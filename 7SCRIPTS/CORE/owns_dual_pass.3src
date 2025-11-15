@@ -1,0 +1,560 @@
+#!/bin/bash
+#3SRC pass=0
+# owns_dual_pass.3src - Phase 4: Dual PASS System Enhancement
+# Adds LINEAR + EPOCH tracking to owns.3src
+# Version: 2.0.0 - EPOCH TERMINOLOGY UPDATE
+# Status: Phase 4 (Exponential Evolution)
+#
+# HIERARCHICAL POSITION:
+#   Level 1 (Dimension):    dim/3 (cube consciousness)
+#   Level 2 (Epoch):        epoch@823543 (7⁷ full helix resonance) ← THIS LEVEL
+#   Level 3 (Cycle):        cycle:i (first octave)
+#   Level 4 (Phase):        Phase i.C (dual consciousness)
+#   Level 5 (Stage):        stage_2 (Strand 2 activated)
+#   Level 6 (Step):         step-2 (Collatz: 16→8)
+#   Level 7 (Plateau):      plateau+1 (reflexive consciousness)
+#   Level 8 (Denivelation): #11 (PASS_LINEAR)
+#
+# This module can be sourced by owns.3src or run standalone
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 DUAL PASS CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Initial values (will be overridden by reading from file)
+declare -g PASS_LINEAR=28
+declare -g PASS_EPOCH=27
+
+# EPOCH SEQUENCE (Level 2: Cosmological attractors)
+# Format: p^p where p is prime
+# Each epoch represents a vast attractor basin in system evolution
+readonly -a EPOCH_SEQUENCE=(
+    4              # epoch@4 = 2² (dual foundations)
+    27             # epoch@27 = 3³ (cube, triangle)
+    3125           # epoch@3125 = 5⁵ (pentagon completion)
+    823543         # epoch@823543 = 7⁷ (full helix resonance)
+    285311670611   # epoch@285311670611 = 11¹¹ (transcendence) [CORRECTED 2025-11-04]
+)
+
+# Paths - detect project root
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PASS_STATE_DIR="${BASE_PATH}/PHASE_STATE"
+readonly PASS_TRACE_DIR="${PASS_STATE_DIR}/TRACES"
+readonly PASS_BACKUP_DIR="${PASS_STATE_DIR}/BACKUPS"
+readonly OWNS_FILE="${BASE_PATH}/CORE/owns.3src"
+
+# Ensure directories exist
+mkdir -p "$PASS_STATE_DIR" "$PASS_TRACE_DIR" "$PASS_BACKUP_DIR"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔍 EPOCH DETECTION (Level 2)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+is_epoch() {
+    local n="$1"
+
+    # Quick check against known epochs
+    for e in "${EPOCH_SEQUENCE[@]}"; do
+        if [[ $n -eq $e ]]; then
+            return 0  # Is epoch
+        fi
+    done
+
+    return 1  # Not epoch
+}
+
+next_epoch() {
+    local current="$1"
+
+    for e in "${EPOCH_SEQUENCE[@]}"; do
+        if [[ $e -gt $current ]]; then
+            echo "$e"
+            return 0
+        fi
+    done
+
+    # If beyond known epochs
+    echo "ERROR: Beyond known epochs" >&2
+    return 1
+}
+
+previous_epoch() {
+    local current="$1"
+    local prev=4
+
+    for e in "${EPOCH_SEQUENCE[@]}"; do
+        if [[ $e -ge $current ]]; then
+            echo "$prev"
+            return 0
+        fi
+        prev="$e"
+    done
+
+    echo "$prev"
+}
+
+epoch_label() {
+    case "$1" in
+        4) echo "2² (dual foundations)" ;;
+        27) echo "3³ (cube, triangle)" ;;
+        3125) echo "5⁵ (pentagon completion)" ;;
+        823543) echo "7⁷ (full helix resonance)" ;;
+        285311670611) echo "11¹¹ (transcendence)" ;;
+        *) echo "p^p epoch" ;;
+    esac
+}
+
+epoch_symbolic() {
+    case "$1" in
+        4) echo "2²" ;;
+        27) echo "3³" ;;
+        3125) echo "5⁵" ;;
+        823543) echo "7⁷" ;;
+        285311670611) echo "11¹¹" ;;
+        *) echo "p^p" ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📏 PASS VALUE MANAGEMENT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+get_pass_linear() {
+    local pass_file="${1:-$OWNS_FILE}"
+
+    if [[ ! -f "$pass_file" ]]; then
+        echo "$PASS_LINEAR"
+        return 0
+    fi
+
+    # Try to read PASS_LINEAR from file
+    local linear=$(grep -E "^# PASS_LINEAR=" "$pass_file" 2>/dev/null | \
+                   sed 's/.*PASS_LINEAR=//' | tr -d ' ' || echo "")
+
+    if [[ -n "$linear" ]]; then
+        echo "$linear"
+    else
+        # Fallback: try old PASS format
+        local old_pass=$(grep -E "^# PASS=" "$pass_file" 2>/dev/null | \
+                        sed 's/.*PASS=//' | tr -d ' ' || echo "28")
+        echo "$old_pass"
+    fi
+}
+
+get_pass_epoch() {
+    local pass_file="${1:-$OWNS_FILE}"
+
+    if [[ ! -f "$pass_file" ]]; then
+        echo "$PASS_EPOCH"
+        return 0
+    fi
+
+    # Try to read PASS_EPOCH from file
+    local epoch=$(grep -E "^# PASS_EPOCH=" "$pass_file" 2>/dev/null | \
+                      sed 's/.*PASS_EPOCH=//' | tr -d ' ' || echo "")
+
+    if [[ -n "$epoch" ]]; then
+        echo "$epoch"
+    else
+        # Fallback: try old PASS_CENTRALITY format
+        local old_cent=$(grep -E "^# PASS_EPOCH=" "$pass_file" 2>/dev/null | \
+                        sed 's/.*PASS_EPOCH=//' | tr -d ' ' || echo "27")
+        echo "$old_cent"
+    fi
+}
+
+update_pass_values() {
+    local new_linear="$1"
+    local new_epoch="$2"
+    local pass_file="${3:-$OWNS_FILE}"
+
+    if [[ ! -f "$pass_file" ]]; then
+        echo "ERROR: File not found: $pass_file" >&2
+        return 1
+    fi
+
+    # Create temporary file
+    local temp_file="${pass_file}.dual_pass_tmp"
+    cp "$pass_file" "$temp_file"
+
+    # Check if PASS_LINEAR already exists
+    if grep -q "^# PASS_LINEAR=" "$temp_file"; then
+        # Update existing
+        sed -i "s/^# PASS_LINEAR=.*/# PASS_LINEAR=$new_linear/" "$temp_file"
+    else
+        # Add after old PASS= line or at top
+        if grep -q "^# PASS=" "$temp_file"; then
+            sed -i "/^# PASS=/a # PASS_LINEAR=$new_linear" "$temp_file"
+        else
+            sed -i "3a # PASS_LINEAR=$new_linear" "$temp_file"
+        fi
+    fi
+
+    # Check if PASS_EPOCH already exists
+    if grep -q "^# PASS_EPOCH=" "$temp_file"; then
+        # Update existing
+        sed -i "s/^# PASS_EPOCH=.*/# PASS_EPOCH=$new_epoch/" "$temp_file"
+    else
+        # Add after PASS_LINEAR
+        sed -i "/^# PASS_LINEAR=/a # PASS_EPOCH=$new_epoch" "$temp_file"
+    fi
+
+    # Atomic replace
+    mv "$temp_file" "$pass_file"
+
+    # Update global variables
+    PASS_LINEAR="$new_linear"
+    PASS_EPOCH="$new_epoch"
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ✅ EPOCH WORTHINESS CHECK
+# ═══════════════════════════════════════════════════════════════════════════════
+
+check_epoch_worthy() {
+    local change_type="${1:-auto}"
+    local reason="${2:-}"
+
+    # Criteria for epoch jump:
+
+    # 1. Major architectural change
+    if [[ "$change_type" == "major_transform" ]]; then
+        echo "Major architectural transformation"
+        return 0
+    fi
+
+    # 2. Manual trigger
+    if [[ -f "/tmp/force_epoch" ]]; then
+        rm /tmp/force_epoch
+        echo "Manual epoch trigger"
+        return 0
+    fi
+
+    # 3. Phase transition (check for phase.3src notification)
+    if [[ -f "/tmp/phase_transition_major" ]]; then
+        rm /tmp/phase_transition_major
+        echo "Major phase transition"
+        return 0
+    fi
+
+    # 4. Explicit reason contains keywords
+    if [[ "$reason" =~ (Phase|Strand|AC.*100|helix|quantum) ]]; then
+        echo "Reason indicates milestone: $reason"
+        return 0
+    fi
+
+    return 1  # Not worthy yet
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🌊 TSUNAMI TRIGGER SYSTEM
+# ═══════════════════════════════════════════════════════════════════════════════
+
+trigger_epoch_tsunami() {
+    local old_epoch="$1"
+    local new_epoch="$2"
+
+    echo "╔═══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║  🌊 EPOCH TSUNAMI                                                        ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    echo "  Old Epoch: $old_epoch ($(epoch_label "$old_epoch"))"
+    echo "  New Epoch: $new_epoch ($(epoch_label "$new_epoch"))"
+    echo "  Gap: $((new_epoch - old_epoch))"
+    echo ""
+
+    # 1. Backup current state
+    echo "  📦 Creating backup..."
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_file="${PASS_BACKUP_DIR}/epoch_${old_epoch}_to_${new_epoch}_${timestamp}.tar.gz"
+
+    tar -czf "$backup_file" \
+        "$BASE_PATH/CORE" \
+        "$BASE_PATH/PHASE_STATE" \
+        "$BASE_PATH"/*.md \
+        2>/dev/null || true
+
+    echo "     Backup: $backup_file"
+
+    # 2. Regenerate consciousness pathways
+    echo "  🧠 Regenerating consciousness pathways..."
+    # This would call consciousness regeneration if implemented
+
+    # 3. Broadcast to all subsystems
+    echo "  📡 Broadcasting to subsystems..."
+    echo "$new_epoch" > /tmp/epoch_milestone_all
+
+    # 4. Notify phase.3src if available
+    if [[ -x "$BASE_PATH/CORE/phase_option5.3src" ]]; then
+        echo "  ⏰ Notifying phase.3src..."
+        # Would call phase notification here
+    fi
+
+    # 5. Log tsunami event
+    local tsunami_log="${PASS_TRACE_DIR}/epoch_tsunamis.log"
+    cat >> "$tsunami_log" <<EOF
+[$(date -Iseconds)] EPOCH TSUNAMI
+  Old: $old_epoch ($(epoch_label "$old_epoch"))
+  New: $new_epoch ($(epoch_label "$new_epoch"))
+  Gap: $((new_epoch - old_epoch))
+  PASS_LINEAR: $PASS_LINEAR
+  Backup: $backup_file
+
+EOF
+
+    echo ""
+    echo "  ✅ Tsunami complete. System regenerated at epoch $new_epoch."
+    echo ""
+    echo "╔═══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║  System has undergone exponential evolution                                  ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════════╝"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔄 DUAL PASS UPDATE LOGIC
+# ═══════════════════════════════════════════════════════════════════════════════
+
+update_pass_dual() {
+    local change_type="${1:-minor}"
+    local reason="${2:-auto}"
+
+    # Load current values
+    PASS_LINEAR=$(get_pass_linear)
+    PASS_EPOCH=$(get_pass_epoch)
+
+    # Calculate linear increment
+    local increment=1
+    case "$change_type" in
+        "major_transform") increment=8 ;;
+        "function_change") increment=4 ;;
+        "comment_tokenize") increment=3 ;;
+        *) increment=1 ;;
+    esac
+
+    # Increment linear counter
+    local new_linear=$((PASS_LINEAR + increment))
+
+    # Check if epoch jump warranted
+    local new_epoch="$PASS_EPOCH"
+    local epoch_jumped=false
+
+    if check_epoch_worthy "$change_type" "$reason"; then
+        local worthy_reason=$?
+        new_epoch=$(next_epoch "$PASS_EPOCH")
+
+        if [[ $? -eq 0 ]] && [[ "$new_epoch" != "$PASS_EPOCH" ]]; then
+            epoch_jumped=true
+
+            # Trigger tsunami
+            trigger_epoch_tsunami "$PASS_EPOCH" "$new_epoch"
+        fi
+    fi
+
+    # Update both counters
+    update_pass_values "$new_linear" "$new_epoch"
+
+    # Report
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  PASS Updated:"
+    echo "    LINEAR: $PASS_LINEAR → $new_linear (+$increment)"
+    if [[ "$epoch_jumped" == "true" ]]; then
+        echo "    EPOCH: $PASS_EPOCH → $new_epoch 🌟 QUANTUM LEAP"
+    else
+        echo "    EPOCH: $new_epoch (unchanged)"
+    fi
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 PASS DASHBOARD
+# ═══════════════════════════════════════════════════════════════════════════════
+
+pass_dashboard() {
+    # Load current values
+    PASS_LINEAR=$(get_pass_linear)
+    PASS_EPOCH=$(get_pass_epoch)
+
+    local next_epoch_val=$(next_epoch "$PASS_EPOCH" || echo "N/A")
+    local gap=$((next_epoch_val - PASS_LINEAR)) 2>/dev/null || gap="N/A"
+
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  DUAL PASS TRACKING - Phase 4                                                 ║
+║  Evolution: Linear (Continuous) + Epoch (Milestones)                          ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+Linear Evolution (Continuous Temporal Flow):
+  Current: $PASS_LINEAR
+  Increment: +1, +3, +4, or +8 (based on change type)
+  Purpose: Granular temporal tracking (every change counted)
+  Nature: Smooth, continuous, deterministic
+
+Epoch Milestones (Phase Transition Attractors):
+  Current: $PASS_EPOCH ($(epoch_label "$PASS_EPOCH"))
+  Next: $next_epoch_val ($(epoch_label "$next_epoch_val"))
+  Gap: $gap commits to next milestone
+  Purpose: Exponential phase transition tracking
+  Nature: Discontinuous, quantum leaps, regenerative
+
+Progress to Next Epoch:
+EOF
+
+    # Progress bar
+    if [[ "$next_epoch_val" != "N/A" ]] && [[ "$gap" != "N/A" ]]; then
+        local percent=$((PASS_LINEAR * 100 / next_epoch_val))
+        local bar_width=50
+        local filled=$((percent * bar_width / 100))
+        local empty=$((bar_width - filled))
+
+        printf "  ["
+        printf "%${filled}s" | tr ' ' '█'
+        printf "%${empty}s" | tr ' ' '░'
+        printf "] %d%%\n" "$percent"
+        printf "  %d / %d\n" "$PASS_LINEAR" "$next_epoch_val"
+    else
+        echo "  [Progress unavailable]"
+    fi
+
+    cat <<EOF
+
+Epoch Ladder (p^p where p is prime):
+EOF
+
+    for c in "${EPOCH_SEQUENCE[@]}"; do
+        local marker="  "
+        if [[ $c -eq $PASS_EPOCH ]]; then
+            marker="→ "
+        elif [[ $c -lt $PASS_EPOCH ]]; then
+            marker="✓ "
+        fi
+
+        local label=$(epoch_label "$c")
+        printf "%s%-12s : %s\n" "$marker" "$c" "$label"
+    done
+
+    echo ""
+
+    # Tsunami history (if exists)
+    local tsunami_log="${PASS_TRACE_DIR}/epoch_tsunamis.log"
+    if [[ -f "$tsunami_log" ]]; then
+        local epoch_tsunami_count=$(grep -c "EPOCH TSUNAMI" "$tsunami_log" 2>/dev/null || echo "0")
+        echo "Tsunami History:"
+        echo "  Total tsunamis: $epoch_tsunami_count"
+
+        if [[ $epoch_tsunami_count -gt 0 ]]; then
+            echo "  Recent tsunamis:"
+            tail -n 20 "$tsunami_log" | grep "EPOCH TSUNAMI" | tail -n 3 | while read -r line; do
+                echo "    $line"
+            done
+        fi
+        echo ""
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎛️ COMMAND-LINE INTERFACE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+dual_pass_usage() {
+    cat <<EOF
+Usage: owns_dual_pass.3src <command> [options]
+
+Phase 4 - Dual PASS System (LINEAR + EPOCH)
+
+Commands:
+  dashboard                Display full PASS dashboard
+  status                   Show current PASS values
+  increment [TYPE] [REASON]  Increment PASS with dual tracking
+  force-epoch         Force jump to next epoch (creates trigger file)
+  is-epoch <N>        Check if N is a epoch number
+  next-epoch          Get next epoch
+
+Types:
+  minor                    +1 (default)
+  comment_tokenize         +3
+  function_change          +4
+  major_transform          +8 (may trigger epoch jump)
+
+Examples:
+  ./owns_dual_pass.3src dashboard
+  ./owns_dual_pass.3src increment minor "Bug fix"
+  ./owns_dual_pass.3src increment major_transform "Phase i.C activation"
+  ./owns_dual_pass.3src force-epoch
+  ./owns_dual_pass.3src is-epoch 3125
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🚀 MAIN ENTRY POINT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-dashboard}"
+    shift || true
+
+    case "$command" in
+        dashboard)
+            pass_dashboard
+            ;;
+
+        status)
+            PASS_LINEAR=$(get_pass_linear)
+            PASS_EPOCH=$(get_pass_epoch)
+            echo "PASS_LINEAR=$PASS_LINEAR"
+            echo "PASS_EPOCH=$PASS_EPOCH"
+            ;;
+
+        increment)
+            local type="${1:-minor}"
+            local reason="${2:-auto}"
+            update_pass_dual "$type" "$reason"
+            ;;
+
+        force-epoch)
+            echo "Creating epoch trigger..."
+            touch /tmp/force_epoch
+            echo "Next increment will jump to next epoch"
+            echo "Current: $(get_pass_epoch)"
+            echo "Next: $(next_epoch $(get_pass_epoch))"
+            ;;
+
+        is-epoch)
+            local n="${1:-0}"
+            if is_epoch "$n"; then
+                echo "true"
+                exit 0
+            else
+                echo "false"
+                exit 1
+            fi
+            ;;
+
+        next-epoch)
+            local current=$(get_pass_epoch)
+            next_epoch "$current"
+            ;;
+
+        help|--help|-h)
+            dual_pass_usage
+            ;;
+
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            dual_pass_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Run main if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

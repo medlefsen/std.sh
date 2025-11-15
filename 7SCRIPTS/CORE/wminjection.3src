@@ -1,0 +1,146 @@
+#!/bin/bash
+
+# Démonstration de l'effet d'injection amélioré avec alternance début/fin
+
+echo "=== Démonstration Effet d'Injection Amélioré ==="
+echo ""
+
+cat << 'EOF'
+AMÉLIORATIONS APPORTÉES:
+
+1. CORRECTION DE LA RACE CONDITION
+   ✓ Séparation claire entre caractères injectés et restants
+   ✓ Gestion des positions avec INJECTED_POSITIONS et REMAINING_POSITIONS
+   ✓ Alphabet hybride sans conflit
+
+2. EFFET D'INJECTION ALTERNÉ
+   ✓ Injection alternée début/fin pour effet plus dramatique
+   ✓ Les caractères apparaissent en vagues depuis les extrémités
+   ✓ Progression plus visuelle et inspirante
+
+3. CORRECTION DES ERREURS D'AFFICHAGE
+   ✓ Remplacement des expressions problématiques dans echo
+   ✓ Syntaxe bash plus compatible
+
+========================================
+EOF
+
+echo "Comparaison des effets:"
+echo ""
+
+# Fonction de démonstration
+demo_effect() {
+    local description="$1"
+    local code="$2"
+    local rate="$3"
+    local delay="$4"
+    
+    echo ">>> $description"
+    echo "Code: $code"
+    echo "Rate: $rate, Delay: ${delay}s"
+    echo ""
+    read -p "Appuyez sur Entrée pour lancer (10s)..."
+    
+    ./wmatrix.2rl "$code" "$rate" "$delay" 8 0.05 &
+    local pid=$!
+    sleep 10
+    kill $pid 2>/dev/null
+    wait $pid 2>/dev/null
+    
+    echo ""
+    echo "Effet terminé."
+    echo "========================================"
+    echo ""
+}
+
+# Test 1: Effet d'injection lente pour bien voir l'alternance
+demo_effect "Injection Lente - Alternance Début/Fin Visible" \
+    "function processData(items) { return items.filter(x => x.valid); }" \
+    2 3
+
+# Test 2: Effet rapide pour voir la fluidité
+demo_effect "Injection Rapide - Effet de Vague" \
+    "SELECT users.name, orders.total FROM users JOIN orders ON users.id = orders.user_id;" \
+    8 1
+
+# Test 3: Votre ligne bash avec l'effet amélioré
+demo_effect "Votre Code Bash - Nouvel Effet Sans Race Condition" \
+    'if [[ -n "$2" && "$2" =~ ^[0-9]+$ && "$2" -gt 0 ]]; then' \
+    5 2
+
+# Test 4: Code très long pour voir l'effet sur une grande séquence
+demo_effect "Code Long - Effet d'Injection Progressive" \
+    'const validateUserInput = (input) => { return input && input.length > 0 && /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(input); };' \
+    4 3
+
+# Test 5: Effet très rapide pour l'impact visuel
+demo_effect "Injection Flash - Impact Visuel Maximum" \
+    "UPDATE inventory SET quantity = quantity - ? WHERE product_id = ?;" \
+    15 0
+
+echo "=== Analyse des Améliorations ==="
+echo ""
+
+cat << 'EOF'
+RÉSULTATS OBSERVÉS:
+
+1. ÉLIMINATION DE LA RACE CONDITION:
+   • Les caractères injectés restent fixés à leur position
+   • Plus de mélange aléatoire une fois le caractère en place
+   • Alphabet hybride cohérent sans conflit
+
+2. EFFET D'INJECTION ALTERNÉ:
+   • Injection visuelle depuis les extrémités vers le centre
+   • Progression plus dramatique et engageante
+   • Effet de "décodage" plus réaliste
+
+3. PERFORMANCE AMÉLIORÉE:
+   • Gestion plus efficace des positions
+   • Moins de calculs redondants
+   • Meilleure fluidité de l'animation
+
+ALGORITHME D'INJECTION:
+   Phase 1: Alphabet Matrix complet (pre-injection)
+   Phase 2: Injection alternée début/fin
+            - Caractères pairs: depuis le début
+            - Caractères impairs: depuis la fin
+   Phase 3: Alphabet hybride stabilisé
+
+BÉNÉFICES:
+   ✓ Plus de race condition
+   ✓ Effet visuel plus impressionnant
+   ✓ Meilleure compatibilité bash
+   ✓ Performance optimisée
+   ✓ Code plus lisible et maintenant
+
+EOF
+
+echo "Voulez-vous tester avec votre propre code ? (y/n)"
+read -r response
+
+if [[ "$response" =~ ^[Yy] ]]; then
+    echo ""
+    read -p "Entrez votre code: " user_code
+    read -p "Rate d'injection (1-20, défaut 6): " user_rate
+    read -p "Délai avant injection (défaut 2): " user_delay
+    
+    user_rate=${user_rate:-6}
+    user_delay=${user_delay:-2}
+    
+    echo ""
+    echo "Test avec votre code et l'effet d'injection amélioré..."
+    echo "Observez l'alternance début/fin et l'absence de race condition !"
+    echo ""
+    read -p "Appuyez sur Entrée pour lancer..."
+    
+    ./wmatrix.2rl "$user_code" "$user_rate" "$user_delay" 10 0.05
+fi
+
+echo ""
+echo "Démonstration terminée !"
+echo ""
+echo "L'effet d'injection amélioré offre:"
+echo "  • Une progression visuelle plus engageante"
+echo "  • Une stabilité technique sans race condition"
+echo "  • Un effet de décodage plus authentique"
+echo "  • Une meilleure compatibilité bash"

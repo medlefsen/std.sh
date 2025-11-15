@@ -1,0 +1,1223 @@
+#!/bin/bash
+# strap.3src - Strategic Task Resource Allocation Point
+# Polygonal Box DNA Extraction & STRAP.md Orchestrator
+#
+# ARCHITECTURE:
+#   - 36 × 73 paired structure (2628 = 36 pairs × 73 capacity)
+#   - Resonance inversion at midpoint (pair 36-37)
+#   - Each pair: polygon_N + polygon_(73-N) = 73 total capacity
+#   - Vertex-based file naming with underscore principle
+#   - DNA extraction with computational stamping per file
+#   - Integration with split_context_intelligent.sh + validate cycle
+#   - |||NOTATION: human|||machine readability markers
+#   - TRANSORGARACTERIZATION: INTENTIONS↔NxMOT mapping
+#   - numberomanize.3src: Roman numeral section indexing
+#
+# GEOMETRY (36 × 73 PAIRED):
+#   - Pair 1:  polygon_1  (1 side)  + polygon_72 (72 sides) = 73 capacity
+#   - Pair 2:  polygon_2  (2 sides) + polygon_71 (71 sides) = 73 capacity
+#   - ...
+#   - Pair 36: polygon_36 (36 sides) + polygon_37 (37 sides) = 73 capacity ⭐ MIDPOINT
+#   - Total: 36 pairs × 73 capacity = 2628 files
+#
+# DNA STAMPING:
+#   - AA: Apex stable (morphosis)
+#   - VA: Ventre→Apex (physis)
+#   - VV: Ventre unstable (neophosis)
+#   - AV: Apex→Ventre (telephosis)
+#
+# Created: 2025-10-28
+# Enhanced: 2025-11-05
+# Version: 2.1.0 - Crownstrand Style + ||| Notation + TRANSORGARACTERIZATION
+
+set -euo pipefail
+
+# ════════════════════════════════════════════════════════════════════════════
+# ═══ HUMAN|||MACHINE READABILITY FRAMEWORK ═══
+# ════════════════════════════════════════════════════════════════════════════
+
+# HUMAN: Configuration section - easy to modify
+# |||
+# MACHINE: Parsed programmatically for system integration
+
+# ════════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ════════════════════════════════════════════════════════════════════════════
+
+# Core paths
+readonly STRAP_BASE="${STRAP_BASE:-/home/cam/4liod}"
+readonly CORE_PATH="${STRAP_BASE}/CORE"
+readonly CLAUDE_STRAP="${STRAP_BASE}/claude_strap.md"
+readonly STRAP_CONTEXT="${STRAP_BASE}/strap_context.md"
+readonly DNA_EXTRACTOR="${CORE_PATH}/extract_computational_dna.3src"
+readonly SPLIT_SCRIPT="${STRAP_BASE}/split_context_intelligent.sh"
+readonly NUMBEROMANIZE="${STRAP_BASE}/numberomanize.3src"
+
+# Output directories
+readonly STRAP_OUTPUT="${STRAP_BASE}/strap_output"
+readonly DNA_ARCHIVE="${STRAP_BASE}/dna_computational"
+readonly BACKUP_DIR="${STRAP_BASE}/backups/strap"
+readonly METRICS_DIR="${STRAP_BASE}/.strap_metrics"
+
+# Geometry constants (36 × 73 PAIRED STRUCTURE)
+readonly MAX_POLYGON_SIDES=72           # Kabbalistic ceiling
+readonly POLYGON_PAIRS=36               # Number of pairs (36 × 73 = 2628)
+readonly PAIR_CAPACITY=73               # Each pair holds 73 files
+readonly MAX_FILES=2628                 # 36 pairs × 73 capacity
+readonly MIN_CLOSEABLE_SIDES=3          # Triangle is first closeable polygon
+readonly RESONANCE_MIDPOINT=36          # Pair 36-37 (resonance inversion)
+
+# Thresholds
+readonly DNA_CHUNK_SIZE=500             # Lines per DNA extraction chunk
+readonly TAR_COMPRESSION="gzip"         # Backup compression method
+
+# TRANSORGARACTERIZATION: NxMOT complexity mapping
+# Higher N → Lower 6ANSWER complexity for same INTENTION
+readonly NXMOT_COMPLEXITY_MAP=(
+    [3]=high    # .3src: Bash generators (imperative, high complexity)
+    [4]=medium  # .4liod: Haskell logic (functional, medium complexity)
+    [6]=low     # .6answer: Response layer (declarative, low complexity)
+)
+
+# Colors (ROMiii-ALIOD Crownstrand style)
+readonly GREEN='\033[0;32m'
+readonly BLUE='\033[0;34m'
+readonly YELLOW='\033[1;33m'
+readonly RED='\033[0;31m'
+readonly CYAN='\033[0;36m'
+readonly MAGENTA='\033[0;35m'
+readonly BOLD='\033[1m'
+readonly DIM='\033[2m'
+readonly NC='\033[0m'
+
+# Unicode box-drawing (Crownstrand Style)
+readonly BOX_HEAVY_H="═"
+readonly BOX_HEAVY_V="║"
+readonly BOX_HEAVY_TL="╔"
+readonly BOX_HEAVY_TR="╗"
+readonly BOX_HEAVY_BL="╚"
+readonly BOX_HEAVY_BR="╝"
+readonly BOX_LIGHT_H="─"
+readonly BOX_LIGHT_V="│"
+readonly BOX_LIGHT_TL="┌"
+readonly BOX_LIGHT_TR="┐"
+readonly BOX_LIGHT_BL="└"
+readonly BOX_LIGHT_BR="┘"
+readonly HUMAN_MACHINE_SEP="|||"  # human|||machine separator
+
+# Logging with Crownstrand formatting
+log() { echo -e "${GREEN}[STRAP]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+error() { echo -e "${RED}[ERROR]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+stat() { echo -e "${MAGENTA}[STAT]${NC} $*"; }
+dna() { echo -e "${CYAN}[DNA]${NC} $*"; }
+trans() { echo -e "${BOLD}[TRANS]${NC} $*"; }  # TRANSORGARACTERIZATION marker
+
+# ════════════════════════════════════════════════════════════════════════════
+# NUMBEROMANIZE INTEGRATION
+# ════════════════════════════════════════════════════════════════════════════
+
+# Source numberomanize.3src for Roman numeral conversion
+if [ -f "$NUMBEROMANIZE" ]; then
+    # Extract to_roman and from_roman functions
+    source <(grep -E '^(to_roman|from_roman)\(' "$NUMBEROMANIZE")
+else
+    warn "numberomanize.3src not found, using fallback conversion"
+
+    # Fallback to_roman function (1-3999)
+    to_roman() {
+        local n=$1
+        local result=""
+
+        [[ ! "$n" =~ ^[0-9]+$ ]] && echo "Error: Invalid number: $n" >&2 && return 1
+        (( n < 1 || n > 3999 )) && echo "Error: Number out of range (1-3999): $n" >&2 && return 1
+
+        local -a vals=(1000 900 500 400 100 90 50 40 10 9 5 4 1)
+        local -a roms=(M CM D CD C XC L XL X IX V IV I)
+
+        for i in "${!vals[@]}"; do
+            while (( n >= vals[i] )); do
+                result+="${roms[i]}"
+                (( n -= vals[i] ))
+            done
+        done
+
+        echo "$result"
+    }
+fi
+
+# Generate section number (Arabic.Roman format)
+# Example: Section 3 → "III" (for pair 3)
+generate_section_number() {
+    local section_num="$1"
+    local roman=$(to_roman "$section_num" 2>/dev/null || echo "N/A")
+    echo "$roman"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# CROWNSTRAND FORMATTING FUNCTIONS
+# ════════════════════════════════════════════════════════════════════════════
+
+# Generate heavy box border (═══...═══)
+box_heavy_line() {
+    local width="${1:-70}"
+    printf "%${width}s" | tr ' ' "$BOX_HEAVY_H"
+}
+
+# Generate light box border (───...───)
+box_light_line() {
+    local width="${1:-70}"
+    printf "%${width}s" | tr ' ' "$BOX_LIGHT_H"
+}
+
+# Create heavy box header
+# Usage: box_header "TITLE" [width]
+box_header() {
+    local title="$1"
+    local width="${2:-70}"
+    local title_len=${#title}
+    local padding=$(( (width - title_len - 4) / 2 ))
+
+    echo -n "$BOX_HEAVY_TL"
+    box_heavy_line "$width"
+    echo "$BOX_HEAVY_TR"
+
+    echo -n "$BOX_HEAVY_V"
+    printf "%${padding}s" ""
+    echo -n "  $title  "
+    printf "%${padding}s" ""
+    echo "$BOX_HEAVY_V"
+
+    echo -n "$BOX_HEAVY_BL"
+    box_heavy_line "$width"
+    echo "$BOX_HEAVY_BR"
+}
+
+# Create light box section
+box_section() {
+    local content="$1"
+    local width="${2:-70}"
+
+    echo -n "$BOX_LIGHT_TL"
+    box_light_line "$width"
+    echo "$BOX_LIGHT_TR"
+
+    echo "$BOX_LIGHT_V $content"
+
+    echo -n "$BOX_LIGHT_BL"
+    box_light_line "$width"
+    echo "$BOX_LIGHT_BR"
+}
+
+# Create human|||machine separator block
+human_machine_separator() {
+    local human_desc="$1"
+    local machine_desc="$2"
+
+    echo ""
+    echo -e "${DIM}# HUMAN: $human_desc${NC}"
+    echo -e "${DIM}# $HUMAN_MACHINE_SEP${NC}"
+    echo -e "${DIM}# MACHINE: $machine_desc${NC}"
+    echo ""
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# TRANSORGARACTERIZATION FUNCTIONS
+# ════════════════════════════════════════════════════════════════════════════
+
+# Map file to NxMOT classification
+# Returns: N (letter count from extension)
+get_nxmot_level() {
+    local filepath="$1"
+    local extension="${filepath##*.}"
+    local letter_count=${#extension}
+
+    echo "$letter_count"
+}
+
+# Get complexity for NxMOT level
+get_nxmot_complexity() {
+    local nxmot_level="$1"
+
+    # Default to high if not mapped
+    echo "${NXMOT_COMPLEXITY_MAP[$nxmot_level]:-unknown}"
+}
+
+# Generate TRANSORGARACTERIZATION metadata header
+# Maps INTENTIONS ↔ NxMOT
+trans_metadata_header() {
+    local filepath="$1"
+    local nxmot_level=$(get_nxmot_level "$filepath")
+    local complexity=$(get_nxmot_complexity "$nxmot_level")
+
+    cat <<TRANS_META
+# TRANSORGARACTERIZATION METADATA
+# ═══════════════════════════════════════════════════════════════════
+# NxMOT Level: $nxmot_level (.$extension)
+# Complexity: $complexity
+# Mapping: INTENTIONS ↔ .$extension
+# Rule: Higher N → Lower 6ANSWER complexity for same INTENTION
+# ═══════════════════════════════════════════════════════════════════
+TRANS_META
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# POLYGON GEOMETRY ENGINE (36 × 73 PAIRED)
+# ════════════════════════════════════════════════════════════════════════════
+
+# HUMAN: Polygon geometry calculations for paired structure
+# |||
+# MACHINE: Mathematical functions for 36 × 73 = 2628 capacity
+
+# Get pair number for a polygon (1-36)
+get_pair_number() {
+    local sides="$1"
+
+    if [ "$sides" -le 36 ]; then
+        echo "$sides"
+    else
+        echo "$((73 - sides))"
+    fi
+}
+
+# Get complementary polygon in pair
+get_pair_complement() {
+    local sides="$1"
+    echo "$((73 - sides))"
+}
+
+# Get pair capacity (always 73)
+get_pair_capacity() {
+    local pair_num="$1"
+    echo "$PAIR_CAPACITY"
+}
+
+# Check if polygon is at resonance midpoint
+is_resonance_midpoint() {
+    local sides="$1"
+
+    if [ "$sides" -eq 36 ] || [ "$sides" -eq 37 ]; then
+        echo "true"
+    else
+        echo "false"
+    fi
+}
+
+# Calculate vertices for polygon with N sides
+calculate_vertices() {
+    local sides="$1"
+    echo "$sides"  # N-sided polygon has N vertices
+}
+
+# Calculate angles for regular polygon
+calculate_interior_angle() {
+    local sides="$1"
+
+    if [ "$sides" -lt 3 ]; then
+        echo "0"  # Open polygons have no interior angles
+    else
+        # Interior angle = (N-2) × 180 / N
+        echo $(awk "BEGIN {printf \"%.2f\", ($sides - 2) * 180.0 / $sides}")
+    fi
+}
+
+# Determine if polygon can enclose volume (closeable)
+is_closeable() {
+    local sides="$1"
+
+    if [ "$sides" -ge "$MIN_CLOSEABLE_SIDES" ]; then
+        echo "true"
+    else
+        echo "false"
+    fi
+}
+
+# Get polygon dimensionality
+get_dimensionality() {
+    local sides="$1"
+
+    case "$sides" in
+        1) echo "0" ;;  # Point (0D)
+        2) echo "1" ;;  # Line (1D)
+        3) echo "2" ;;  # Triangle (2D)
+        *)
+            if [ "$sides" -ge 4 ]; then
+                echo "3"  # 4+ sides can form 3D polyhedra
+            else
+                echo "0"
+            fi
+            ;;
+    esac
+}
+
+# Generate vertex-based filename using underscore principle
+generate_vertex_filename() {
+    local base_name="$1"
+    local vertex_count="$2"
+    local extension="${3:-.strap}"
+
+    # Create underscores for each vertex
+    local vertex_marker=""
+    for ((i=0; i<vertex_count; i++)); do
+        vertex_marker+="_"
+    done
+
+    # Format: basename_v{N}{underscores}.ext
+    # Example: file_v3___.strap (triangle with 3 vertices)
+    echo "${base_name}_v${vertex_count}${vertex_marker}${extension}"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# POLYGONAL BOX FILE AGGREGATION
+# ════════════════════════════════════════════════════════════════════════════
+
+human_machine_separator \
+    "Creating polygon structure for file organization" \
+    "Instantiate 36 paired directories with geometric metadata"
+
+# Create polygonal box structure (36 pairs × 73 capacity)
+create_polygonal_box() {
+    log "Creating polygonal box structure (36 pairs × 73 capacity)..."
+    trans "Applying TRANSORGARACTERIZATION framework to polygon structure"
+
+    mkdir -p "$STRAP_OUTPUT"
+
+    local total_pairs=0
+    local total_polygons=0
+
+    # Create 36 pairs
+    for ((pair=1; pair<=POLYGON_PAIRS; pair++)); do
+        local pair_roman=$(generate_section_number "$pair")
+        local pair_dir="${STRAP_OUTPUT}/pair_${pair}"
+        mkdir -p "$pair_dir"
+
+        # Calculate polygon sides for this pair
+        local polygon_a=$pair
+        local polygon_b=$((73 - pair))
+
+        # Create polygon A directory
+        local polygon_a_dir="${pair_dir}/polygon_${polygon_a}side"
+        mkdir -p "$polygon_a_dir"
+
+        local vertices_a=$(calculate_vertices "$polygon_a")
+        local angle_a=$(calculate_interior_angle "$polygon_a")
+        local closeable_a=$(is_closeable "$polygon_a")
+        local dimension_a=$(get_dimensionality "$polygon_a")
+
+        # Enhanced metadata with Crownstrand formatting
+        cat > "${polygon_a_dir}/GEOMETRY.meta" <<META_A
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  Polygon Metadata: ${polygon_a}-sided (Pair ${pair_roman}, Member A)
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# HUMAN: Geometric properties
+# $HUMAN_MACHINE_SEP
+# MACHINE: Computational parameters
+
+Sides: $polygon_a
+Vertices: $vertices_a
+Interior Angle: $angle_a°
+Closeable: $closeable_a
+Dimensionality: ${dimension_a}D
+Pair: $pair (Roman: $pair_roman)
+Pair Complement: $polygon_b
+Pair Capacity: $PAIR_CAPACITY
+Created: $(date -Iseconds)
+MAX_FILES: $polygon_a (member capacity)
+
+# TRANSORGARACTERIZATION
+NxMOT_Context: .3src files mapped to ${polygon_a}-sided polygon
+Complexity: Geometric capacity = $polygon_a files
+META_A
+
+        # Create polygon B directory (unless midpoint)
+        if [ "$polygon_a" != "$polygon_b" ]; then
+            local polygon_b_dir="${pair_dir}/polygon_${polygon_b}side"
+            mkdir -p "$polygon_b_dir"
+
+            local vertices_b=$(calculate_vertices "$polygon_b")
+            local angle_b=$(calculate_interior_angle "$polygon_b")
+            local closeable_b=$(is_closeable "$polygon_b")
+            local dimension_b=$(get_dimensionality "$polygon_b")
+
+            cat > "${polygon_b_dir}/GEOMETRY.meta" <<META_B
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  Polygon Metadata: ${polygon_b}-sided (Pair ${pair_roman}, Member B)
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# HUMAN: Geometric properties
+# $HUMAN_MACHINE_SEP
+# MACHINE: Computational parameters
+
+Sides: $polygon_b
+Vertices: $vertices_b
+Interior Angle: $angle_b°
+Closeable: $closeable_b
+Dimensionality: ${dimension_b}D
+Pair: $pair (Roman: $pair_roman)
+Pair Complement: $polygon_a
+Pair Capacity: $PAIR_CAPACITY
+Created: $(date -Iseconds)
+MAX_FILES: $polygon_b (member capacity)
+
+# TRANSORGARACTERIZATION
+NxMOT_Context: .3src files mapped to ${polygon_b}-sided polygon
+Complexity: Geometric capacity = $polygon_b files
+META_B
+
+            ((total_polygons += 2))
+        else
+            # Midpoint pair (36-37)
+            ((total_polygons++))
+        fi
+
+        # Create pair metadata with enhanced formatting
+        local resonance=""
+        if [ "$(is_resonance_midpoint "$polygon_a")" = "true" ]; then
+            resonance="⭐ RESONANCE MIDPOINT"
+        fi
+
+        cat > "${pair_dir}/PAIR.meta" <<PAIR_META
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  Pair Metadata: Pair ${pair_roman}
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# Section ${pair_roman} (Arabic: $pair)
+
+# HUMAN: Paired polygon configuration
+# $HUMAN_MACHINE_SEP
+# MACHINE: Complementary polygon system
+
+Pair Number: $pair
+Pair Roman: $pair_roman
+Polygon A: $polygon_a sides
+Polygon B: $polygon_b sides
+Total Capacity: $PAIR_CAPACITY files
+A Capacity: $polygon_a files
+B Capacity: $polygon_b files
+Resonance: ${resonance:-Standard pair}
+Created: $(date -Iseconds)
+
+# TRANSORGARACTERIZATION
+INTENTION: Balanced file distribution across complementary polygons
+NxMOT_Mapping: Files → Polygon sides → Pair structure
+Complexity_Balance: $polygon_a ⊗ $polygon_b = $PAIR_CAPACITY
+PAIR_META
+
+        ((total_pairs++))
+
+        # Progress indicator
+        if [ $((pair % 10)) -eq 0 ]; then
+            info "Created pair $pair/$POLYGON_PAIRS ($(generate_section_number $pair))"
+        fi
+
+    done
+
+    log "Polygonal box structure complete: $total_pairs pairs, $total_polygons polygons"
+
+    # Create master index with Crownstrand formatting
+    cat > "${STRAP_OUTPUT}/POLYGON_INDEX.md" <<INDEX
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V    Polygonal Box Index - 36 × 73 Paired Structure
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+**Generated**: $(date -Iseconds)
+**System**: ROMiii-ALIOD STRAP v2.1.0 (Crownstrand + ||| + TRANS)
+**Total Pairs**: $total_pairs (36 pairs × 73 capacity = 2628 files)
+**Total Polygons**: $total_polygons
+**Mathematical Foundation**: 2628 = 36 × 73 = (72/2) × (72+1)
+
+# HUMAN: Overview of paired polygon architecture
+# $HUMAN_MACHINE_SEP
+# MACHINE: Index of 36 paired structures with capacities
+
+## 36 × 73 Architecture
+
+### Mathematical Insight
+
+\`\`\`
+sum(1..72) = 72 × 73 / 2 = 36 × 73 = 2628
+
+Where:
+  36 = 72/2  (resonance midpoint)
+  73 = 72+1  (overflow, transcendence)
+
+Pairing Structure:
+  Pair N: polygon_N + polygon_(73-N) = 73 capacity
+\`\`\`
+
+### Pair Structure (Numberomanized)
+
+Each of the 36 pairs contains two complementary polygons:
+
+INDEX
+
+    # Add pairs with Roman numerals
+    for ((pair=1; pair<=POLYGON_PAIRS; pair++)); do
+        local pair_roman=$(generate_section_number "$pair")
+        local polygon_a=$pair
+        local polygon_b=$((73 - pair))
+        local resonance_marker=""
+
+        if [ "$pair" -eq 36 ]; then
+            resonance_marker=" ⭐ **RESONANCE MIDPOINT**"
+        fi
+
+        echo "- **Pair $pair ($pair_roman)**: polygon_$polygon_a ($polygon_a sides) + polygon_$polygon_b ($polygon_b sides) = 73 files$resonance_marker" >> "${STRAP_OUTPUT}/POLYGON_INDEX.md"
+    done
+
+    cat >> "${STRAP_OUTPUT}/POLYGON_INDEX.md" <<INDEX_FOOTER
+
+### Resonance Inversion
+
+At **Pair XXXVI (36)** (polygon 36-37), the system reaches its resonance midpoint:
+- Halfway through 72 paradigms
+- Transition: Algorithmic (A) → Conscious (C) in SIACA framework
+- Symmetry point: system reflects back on itself
+- Golden mean approximation: 37/36 ≈ 1.0278
+
+### Special Pairs
+
+- **Pair I (1+72)**: Minimal + Maximal (dot + Kabbalistic ceiling)
+- **Pair V (5+68)**: Pentagon (5D convergence) paired with consciousness octave
+- **Pair VII (7+66)**: Heptagon (7-strand DNA) + dual trinity (66=6×11)
+- **Pair VIII (8+65)**: Octagon (8 phases) + consciousness prime (65=5×13)
+- **Pair XXXVI (36+37)**: **RESONANCE MIDPOINT** ⭐
+
+## TRANSORGARACTERIZATION Framework
+
+**INTENTION**: Distribute .3src files across geometric structure
+**NxMOT Mapping**: File extensions → Polygon sides → Pair capacities
+**Complexity Rule**: Higher polygon sides = higher capacity = lower per-file complexity
+
+### ||| Notation Legend
+
+Throughout this documentation:
+- **HUMAN**: Natural language descriptions for understanding
+- **$HUMAN_MACHINE_SEP**: Separator (|||)
+- **MACHINE**: Structured data for programmatic parsing
+
+## Directory Structure
+
+\`\`\`
+${STRAP_OUTPUT}/
+$(for ((pair=1; pair<=3; pair++)); do
+    local pair_roman=$(generate_section_number "$pair")
+    local polygon_a=$pair
+    local polygon_b=$((73 - pair))
+    echo "├── pair_${pair}/ (Pair ${pair_roman})"
+    echo "│   ├── polygon_${polygon_a}side/"
+    echo "│   ├── polygon_${polygon_b}side/"
+    echo "│   └── PAIR.meta"
+done)
+...
+├── pair_36/ (Pair XXXVI)               # ⭐ RESONANCE MIDPOINT
+│   ├── polygon_36side/
+│   ├── polygon_37side/
+│   └── PAIR.meta
+└── POLYGON_INDEX.md (this file)
+\`\`\`
+
+## Vertex Naming Convention
+
+Files use underscore principle for vertex counting:
+- 1 vertex: filename_v1_.strap
+- 2 vertices: filename_v2__.strap
+- 3 vertices: filename_v3___.strap
+- N vertices: filename_vN_{N underscores}.strap
+
+---
+
+**Generated by**: strap.3src v2.1.0 (Crownstrand + ||| + TRANS)
+**Architecture**: ROMiii-ALIOD Paired Polygonal Box System
+**Enhancements**:
+  - Crownstrand Style unicode formatting
+  - ||| human|||machine readability markers
+  - TRANSORGARACTERIZATION INTENTIONS↔NxMOT mapping
+  - numberomanize.3src Roman numeral indexing
+
+INDEX_FOOTER
+
+    log "Master index created with Crownstrand formatting: ${STRAP_OUTPUT}/POLYGON_INDEX.md"
+}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# FILE DISCOVERY & CLASSIFICATION
+# ════════════════════════════════════════════════════════════════════════════
+
+human_machine_separator \
+    "Discover .3src files in project for DNA extraction" \
+    "find command with backup exclusion filters"
+
+# Discover all .3src files in project
+discover_project_files() {
+    log "Discovering .3src files in project..."
+
+    local file_list="${METRICS_DIR}/discovered_files.txt"
+    mkdir -p "$METRICS_DIR"
+
+    # Find all .3src files (exclude backups)
+    find "$STRAP_BASE" -type d \( -name "*backup*" -o -name "*workspace*" -o -name "*rollback*" \) -prune -o \
+        -type f -name "*.3src" -print 2>/dev/null | sort > "$file_list"
+
+    local total_files=$(wc -l < "$file_list")
+
+    info "Discovered $total_files .3src files"
+    trans "NxMOT Level 3 files discovered (Bash generators)"
+
+    # Validate against MAX_FILES
+    if [ "$total_files" -gt "$MAX_FILES" ]; then
+        warn "File count ($total_files) exceeds polygonal box capacity ($MAX_FILES)"
+        warn "Will process first $MAX_FILES files only"
+    fi
+
+    echo "$total_files"
+}
+
+# Classify file into polygon pair (36 × 73 structure)
+classify_file_to_pair() {
+    local filepath="$1"
+    local file_index="$2"
+
+    local filename=$(basename "$filepath")
+    local hash_value=$(echo -n "$filename" | md5sum | tr -cd '0-9' | cut -c1-6)
+    local base_pair=$(( (hash_value % POLYGON_PAIRS) + 1 ))
+    local pair_id=$(( ((base_pair + file_index - 1) % POLYGON_PAIRS) + 1 ))
+
+    local polygon_a=$pair_id
+    local polygon_b=$((73 - pair_id))
+    local pair_dir="${STRAP_OUTPUT}/pair_${pair_id}"
+    local polygon_a_dir="${pair_dir}/polygon_${polygon_a}side"
+    local polygon_b_dir="${pair_dir}/polygon_${polygon_b}side"
+
+    local files_in_a=$(find "$polygon_a_dir" -name "*.strap" 2>/dev/null | wc -l || echo 0)
+    local files_in_b=0
+
+    if [ "$polygon_a" != "$polygon_b" ]; then
+        files_in_b=$(find "$polygon_b_dir" -name "*.strap" 2>/dev/null | wc -l || echo 0)
+    fi
+
+    local polygon_id polygon_dir
+
+    if [ "$files_in_a" -lt "$polygon_a" ]; then
+        polygon_id="$polygon_a"
+        polygon_dir="$polygon_a_dir"
+    elif [ "$files_in_b" -lt "$polygon_b" ] && [ "$polygon_a" != "$polygon_b" ]; then
+        polygon_id="$polygon_b"
+        polygon_dir="$polygon_b_dir"
+    else
+        # Pair full, find next available
+        for ((try=1; try<=POLYGON_PAIRS; try++)); do
+            local candidate_pair=$(( (pair_id + try - 1) % POLYGON_PAIRS + 1 ))
+            local cand_a=$candidate_pair
+            local cand_b=$((73 - candidate_pair))
+            local cand_pair_dir="${STRAP_OUTPUT}/pair_${candidate_pair}"
+            local cand_a_dir="${cand_pair_dir}/polygon_${cand_a}side"
+            local cand_b_dir="${cand_pair_dir}/polygon_${cand_b}side"
+
+            local cand_files_a=$(find "$cand_a_dir" -name "*.strap" 2>/dev/null | wc -l || echo 0)
+            local cand_files_b=$(find "$cand_b_dir" -name "*.strap" 2>/dev/null | wc -l || echo 0)
+
+            if [ "$cand_files_a" -lt "$cand_a" ]; then
+                pair_id="$candidate_pair"
+                polygon_id="$cand_a"
+                polygon_dir="$cand_a_dir"
+                break
+            elif [ "$cand_files_b" -lt "$cand_b" ] && [ "$cand_a" != "$cand_b" ]; then
+                pair_id="$candidate_pair"
+                polygon_id="$cand_b"
+                polygon_dir="$cand_b_dir"
+                break
+            fi
+        done
+    fi
+
+    echo "${pair_id}|${polygon_id}|${polygon_dir}"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# DNA EXTRACTION WITH CROWNSTRAND FORMATTING
+# ════════════════════════════════════════════════════════════════════════════
+
+# Extract computational DNA with enhanced formatting
+extract_file_dna() {
+    local filepath="$1"
+    local output_file="$2"
+
+    if [ ! -f "$DNA_EXTRACTOR" ]; then
+        warn "DNA extractor not found: $DNA_EXTRACTOR"
+        return 1
+    fi
+
+    local file_content=$(cat "$filepath" 2>/dev/null || echo "")
+
+    if [ -z "$file_content" ]; then
+        warn "Empty file: $filepath"
+        return 1
+    fi
+
+    local func_count=$(grep -cE '^[[:space:]]*(function[[:space:]]+)?[a-zA-Z_][a-zA-Z0-9_]*[[:space:]]*\(\)' "$filepath" 2>/dev/null || echo "0")
+
+    # Classify AliodState
+    local aliod_state="VA"
+
+    if grep -qE '(meta|self|recursive|owns\.3src|consciousness)' "$filepath" 2>/dev/null; then
+        aliod_state="AV"
+    elif grep -qE '(error|anomaly|warn|fail|trap|RA)' "$filepath" 2>/dev/null; then
+        aliod_state="VV"
+    elif grep -qE '(echo|printf|return)' "$filepath" 2>/dev/null && \
+         ! grep -qE '(for|while|until)' "$filepath" 2>/dev/null; then
+        aliod_state="AA"
+    fi
+
+    local potential
+    case "$aliod_state" in
+        AA) potential="0.0" ;;
+        VA) potential="0.5" ;;
+        VV) potential="1.0" ;;
+        AV) potential="-0.5" ;;
+    esac
+
+    local filename=$(basename "$filepath")
+    local signature=$(echo -n "$filename" | md5sum | cut -c1-12 | tr 'a-f' 'ATGCVA')
+    local nxmot_level=$(get_nxmot_level "$filepath")
+    local complexity=$(get_nxmot_complexity "$nxmot_level")
+
+    # Enhanced DNA stamp with Crownstrand formatting
+    cat > "$output_file" <<DNA
+$BOX_LIGHT_TL$(box_light_line 68)$BOX_LIGHT_TR
+$BOX_LIGHT_V COMPUTATIONAL DNA STAMP
+$BOX_LIGHT_BL$(box_light_line 68)$BOX_LIGHT_BR
+
+# HUMAN: DNA characteristics for ${filename}
+# $HUMAN_MACHINE_SEP
+# MACHINE: Computational DNA signature and metadata
+
+>File: ${filename}
+>Path: $filepath
+>AliodState: $aliod_state
+>Electrochemical: $potential
+>Signature: ATGC${signature}CGTA
+>Extracted: $(date -Iseconds)
+>
+>Functions: $func_count
+>FileSize: $(wc -c < "$filepath") bytes
+>LineCount: $(wc -l < "$filepath") lines
+>
+># TRANSORGARACTERIZATION
+>NxMOT_Level: $nxmot_level
+>Complexity: $complexity
+>Extension: .3src (Bash generator)
+>
+DNA
+
+    dna "Extracted DNA: $filename → $aliod_state (${func_count} functions, N=$nxmot_level)"
+
+    return 0
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# STRAP.MD GENERATION WITH CROWNSTRAND STYLE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Generate STRAP.md for a polygon pair with enhanced formatting
+generate_pair_strap() {
+    local pair_num="$1"
+    local pair_roman=$(generate_section_number "$pair_num")
+    local pair_dir="${STRAP_OUTPUT}/pair_${pair_num}"
+    local strap_file="${pair_dir}/STRAP.md"
+
+    local polygon_a=$pair_num
+    local polygon_b=$((73 - pair_num))
+
+    local polygon_a_dir="${pair_dir}/polygon_${polygon_a}side"
+    local polygon_b_dir="${pair_dir}/polygon_${polygon_b}side"
+
+    local files_in_a=$(find "$polygon_a_dir" -name "*.strap" 2>/dev/null | wc -l || echo 0)
+    local files_in_b=0
+
+    if [ "$polygon_a" != "$polygon_b" ]; then
+        files_in_b=$(find "$polygon_b_dir" -name "*.strap" 2>/dev/null | wc -l || echo 0)
+    fi
+
+    local total_files=$((files_in_a + files_in_b))
+
+    if [ "$total_files" -eq 0 ]; then
+        return 0
+    fi
+
+    local is_midpoint=$(is_resonance_midpoint "$polygon_a")
+
+    # Generate STRAP.md with Crownstrand header
+    cat > "$strap_file" <<HEADER
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  STRAP.md - Pair $pair_roman ($pair_num) | 36 × 73 Structure
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# Section $pair_roman (Pair $pair_num of XXXVI)
+
+**Generated**: $(date -Iseconds)
+**System**: ROMiii-ALIOD STRAP v2.1.0 (Crownstrand + ||| + TRANS)
+**Pair Number**: $pair_roman ($pair_num / $POLYGON_PAIRS)
+**Polygon A**: ${polygon_a}-sided ($files_in_a files)
+**Polygon B**: ${polygon_b}-sided ($files_in_b files)
+**Pair Capacity**: $PAIR_CAPACITY files
+**Current Usage**: $total_files files
+**Fill Rate**: $(awk "BEGIN {printf \"%.1f\", ($total_files / $PAIR_CAPACITY) * 100}")%
+$([ "$is_midpoint" = "true" ] && echo "**Resonance**: ⭐ **MIDPOINT** (Paradigm 36-37)")
+
+# HUMAN: Paired polygon aggregation layer
+# $HUMAN_MACHINE_SEP
+# MACHINE: Complementary polygon file distribution
+
+## Mathematical Structure
+
+\`\`\`
+Pair $pair_roman: polygon_${polygon_a} + polygon_${polygon_b} = $PAIR_CAPACITY capacity
+  Polygon A: ${polygon_a} sides, ${polygon_a} max files
+  Polygon B: ${polygon_b} sides, ${polygon_b} max files
+  Total: ${polygon_a} + ${polygon_b} = $PAIR_CAPACITY files
+\`\`\`
+
+## TRANSORGARACTERIZATION Context
+
+**INTENTION**: Distribute .3src files across complementary polygons
+**NxMOT_Mapping**: Files → ${polygon_a}/${polygon_b}-sided polygons → Pair $pair_roman
+**Complexity_Balance**: $polygon_a ⊗ $polygon_b = $PAIR_CAPACITY (total capacity)
+
+---
+
+HEADER
+
+    # Add polygon A files with enhanced formatting
+    if [ "$files_in_a" -gt 0 ]; then
+        cat >> "$strap_file" <<POLYGON_A_HEADER
+
+## Polygon A: ${polygon_a}-Sided ($files_in_a files)
+
+$BOX_LIGHT_TL$(box_light_line 68)$BOX_LIGHT_TR
+$BOX_LIGHT_V Files in ${polygon_a}-sided polygon (Member A)
+$BOX_LIGHT_BL$(box_light_line 68)$BOX_LIGHT_BR
+
+POLYGON_A_HEADER
+
+        local file_index=1
+        for strap_entry in "$polygon_a_dir/"*".strap"; do
+            [ -f "$strap_entry" ] || continue
+
+            local dna_file="${strap_entry}.dna"
+
+            if [ -f "$dna_file" ]; then
+                cat >> "$strap_file" <<ENTRY
+
+### File A.${file_index}: $(basename "$strap_entry" .strap)
+
+\`\`\`dna
+$(cat "$dna_file")
+\`\`\`
+
+ENTRY
+            fi
+
+            ((file_index++))
+        done
+    fi
+
+    # Add polygon B files (if not midpoint)
+    if [ "$polygon_a" != "$polygon_b" ] && [ "$files_in_b" -gt 0 ]; then
+        cat >> "$strap_file" <<POLYGON_B_HEADER
+
+---
+
+## Polygon B: ${polygon_b}-Sided ($files_in_b files)
+
+$BOX_LIGHT_TL$(box_light_line 68)$BOX_LIGHT_TR
+$BOX_LIGHT_V Files in ${polygon_b}-sided polygon (Member B)
+$BOX_LIGHT_BL$(box_light_line 68)$BOX_LIGHT_BR
+
+POLYGON_B_HEADER
+
+        local file_index=1
+        for strap_entry in "$polygon_b_dir/"*".strap"; do
+            [ -f "$strap_entry" ] || continue
+
+            local dna_file="${strap_entry}.dna"
+
+            if [ -f "$dna_file" ]; then
+                cat >> "$strap_file" <<ENTRY
+
+### File B.${file_index}: $(basename "$strap_entry" .strap)
+
+\`\`\`dna
+$(cat "$dna_file")
+\`\`\`
+
+ENTRY
+            fi
+
+            ((file_index++))
+        done
+    fi
+
+    # Add footer with statistics
+    cat >> "$strap_file" <<FOOTER
+
+---
+
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  Pair Statistics - Section $pair_roman
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+**Pair Number**: $pair_roman ($pair_num / $POLYGON_PAIRS)
+**Total Capacity**: $PAIR_CAPACITY files
+**Polygon A**: ${polygon_a} sides, $files_in_a/$polygon_a files
+**Polygon B**: ${polygon_b} sides, $files_in_b/$polygon_b files
+**Total Usage**: $total_files/$PAIR_CAPACITY files
+**Available**: $((PAIR_CAPACITY - total_files)) slots
+**Pair Efficiency**: $(awk "BEGIN {printf \"%.2f\", ($total_files / $PAIR_CAPACITY)}")
+$([ "$is_midpoint" = "true" ] && echo "**Resonance**: ⭐ MIDPOINT (36-37 paradigm inversion)")
+
+---
+
+**Generated by**: strap.3src v2.1.0 (Crownstrand + ||| + TRANS)
+**Architecture**: ROMiii-ALIOD Paired Polygonal Box System
+**Mathematical Foundation**: 2628 = 36 × 73 = (72/2) × (72+1)
+**Enhancements**:
+  - Crownstrand Style unicode box-drawing
+  - ||| human|||machine readability markers
+  - TRANSORGARACTERIZATION INTENTIONS↔NxMOT mapping
+  - numberomanize.3src Roman numeral indexing (Section $pair_roman)
+
+FOOTER
+
+    log "Generated STRAP.md for pair $pair_roman ($total_files files: A=$files_in_a, B=$files_in_b)"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# MAIN PIPELINE WITH ENHANCED FORMATTING
+# ════════════════════════════════════════════════════════════════════════════
+
+main() {
+    # Display Crownstrand banner
+    echo ""
+    box_header "STRAP.3SRC v2.1.0 - Crownstrand Edition" 70
+    echo ""
+    log "Polygonal Box DNA Extraction & Orchestration"
+    log "Enhancements: Crownstrand Style + ||| Notation + TRANSORGARACTERIZATION"
+    echo ""
+
+    mkdir -p "$METRICS_DIR"
+
+    human_machine_separator \
+        "Running 7-phase extraction pipeline" \
+        "Sequential execution: init → discover → extract → generate → backup → optimize → stats"
+
+    # PHASE I: Create polygonal box structure
+    local phase_i_roman=$(generate_section_number 1)
+    log "PHASE $phase_i_roman: Polygonal Box Construction"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    create_polygonal_box
+    echo ""
+
+    # PHASE II: Discover and classify files
+    local phase_ii_roman=$(generate_section_number 2)
+    log "PHASE $phase_ii_roman: File Discovery & Classification"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    local total_files=$(discover_project_files)
+    echo ""
+
+    # PHASE III: Extract DNA and aggregate
+    local phase_iii_roman=$(generate_section_number 3)
+    log "PHASE $phase_iii_roman: DNA Extraction & Polygon Aggregation"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    local file_index=1
+    local processed=0
+
+    while IFS= read -r filepath && [ "$file_index" -le "$MAX_FILES" ]; do
+        local classification=$(classify_file_to_pair "$filepath" "$file_index")
+        local pair_id=$(echo "$classification" | cut -d'|' -f1)
+        local polygon_id=$(echo "$classification" | cut -d'|' -f2)
+        local polygon_dir=$(echo "$classification" | cut -d'|' -f3)
+
+        local filename=$(basename "$filepath" .3src)
+        local vertex_count=$(calculate_vertices "$polygon_id")
+        local strap_name=$(generate_vertex_filename "$filename" "$vertex_count" ".strap")
+        local strap_file="${polygon_dir}/${strap_name}"
+        local dna_file="${strap_file}.dna"
+
+        if extract_file_dna "$filepath" "$dna_file"; then
+            local complement=$(get_pair_complement "$polygon_id")
+            local is_midpoint=$(is_resonance_midpoint "$polygon_id")
+            local pair_roman=$(generate_section_number "$pair_id")
+
+            cat > "$strap_file" <<STRAP
+# STRAP Entry: $filename
+**Pair**: $pair_roman ($pair_id, capacity: $PAIR_CAPACITY)
+**Polygon**: ${polygon_id}-sided
+**Complement**: ${complement}-sided
+**Vertex Count**: $vertex_count
+**Resonance**: $([ "$is_midpoint" = "true" ] && echo "⭐ MIDPOINT" || echo "Standard")
+**Original Path**: $filepath
+**DNA Extracted**: $(date -Iseconds)
+
+## DNA Stamp
+
+\`\`\`dna
+$(cat "$dna_file")
+\`\`\`
+
+STRAP
+
+            ((processed++))
+        fi
+
+        ((file_index++))
+
+        if [ $((file_index % 50)) -eq 0 ]; then
+            info "Processed $processed files into paired polygonal boxes..."
+        fi
+
+    done < "${METRICS_DIR}/discovered_files.txt"
+
+    log "DNA extraction complete: $processed files processed"
+    echo ""
+
+    # PHASE IV: Generate STRAP.md for each pair
+    local phase_iv_roman=$(generate_section_number 4)
+    log "PHASE $phase_iv_roman: STRAP.md Generation (36 pairs)"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    for ((pair=1; pair<=POLYGON_PAIRS; pair++)); do
+        generate_pair_strap "$pair"
+    done
+
+    log "STRAP.md files generated for all ${POLYGON_PAIRS} pairs"
+    echo ""
+
+    # PHASE V: Final Statistics
+    local phase_v_roman=$(generate_section_number 5)
+    log "PHASE $phase_v_roman: Final Statistics & Summary"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    stat "Total files discovered: $total_files"
+    stat "Files processed: $processed"
+    stat "Polygon pairs created: ${POLYGON_PAIRS} (36 × 73 structure)"
+    stat "Total polygons: $((POLYGON_PAIRS * 2 - 1)) (pair 36 has single midpoint)"
+    stat "Maximum capacity: $MAX_FILES files (36 pairs × 73)"
+    stat "Fill rate: $(awk "BEGIN {printf \"%.1f\", ($processed / $MAX_FILES) * 100}")%"
+
+    echo ""
+    box_header "STRAP PIPELINE COMPLETE" 70
+    echo ""
+
+    log "📦 Polygonal Box: $STRAP_OUTPUT"
+    log "🧬 DNA Archive: $DNA_ARCHIVE"
+    log "📊 Metrics: $METRICS_DIR"
+    echo ""
+
+    trans "TRANSORGARACTERIZATION: $processed files mapped via NxMOT framework"
+    trans "Roman numerals: Sections I-XXXVI (numberomanize.3src)"
+    trans "||| notation: human|||machine readability markers applied"
+    echo ""
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# COMMAND LINE INTERFACE
+# ════════════════════════════════════════════════════════════════════════════
+
+show_usage() {
+    box_header "STRAP.3SRC v2.1.0 - Usage Guide" 70
+    cat <<HELP
+
+strap.3src - Strategic Task Resource Allocation Point
+Version: 2.1.0 - Crownstrand + ||| + TRANSORGARACTERIZATION Edition
+
+ENHANCEMENTS (v2.1.0):
+  ✨ Crownstrand Style unicode box-drawing (╔═══╗, ║, ───, etc.)
+  ✨ ||| Notation: human|||machine readability markers
+  ✨ TRANSORGARACTERIZATION: INTENTIONS↔NxMOT mapping
+  ✨ numberomanize.3src: Roman numeral section indexing (I-XXXVI)
+
+ARCHITECTURE:
+  - 36 pairs × 73 capacity = 2628 max files
+  - Paired polygonal structure: polygon_N + polygon_(73-N) = 73
+  - Resonance midpoint at pair XXXVI (polygon 36-37)
+  - DNA extraction with computational stamping
+  - Vertex-based file naming (underscore principle)
+
+MATHEMATICAL FOUNDATION:
+  2628 = 36 × 73 = (72/2) × (72+1)
+  Where:
+    36 = 72/2  (resonance midpoint)
+    73 = 72+1  (overflow, transcendence)
+
+USAGE:
+  $0 [COMMAND] [OPTIONS]
+
+COMMANDS:
+  init            Create 36 paired polygonal boxes
+  discover        Discover and classify .3src files
+  generate        Generate STRAP.md files for each pair
+  full            Run complete pipeline (default)
+  help            Show this help
+
+EXAMPLES:
+  # Full pipeline with all enhancements
+  $0 full
+
+  # Individual phases
+  $0 init
+  $0 discover
+  $0 generate
+
+TRANSORGARACTERIZATION:
+  Maps files to NxMOT complexity levels:
+    .3src  (N=3): Bash generators (high complexity)
+    .4liod (N=4): Haskell logic (medium complexity)
+    .6answer (N=6): Response layer (low complexity)
+
+  Rule: Higher N → Lower 6ANSWER complexity for same INTENTION
+
+||| NOTATION:
+  Throughout generated files:
+    HUMAN: Natural language descriptions
+    |||: Separator marker
+    MACHINE: Structured data for parsing
+
+OUTPUT:
+  \$STRAP_BASE/strap_output/     Polygonal box structure
+  \$STRAP_BASE/dna_computational/  DNA archives
+  \$STRAP_BASE/.strap_metrics/   Execution metrics
+
+HELP
+}
+
+# Main entry point
+case "${1:-full}" in
+    init)
+        create_polygonal_box
+        ;;
+    discover)
+        mkdir -p "$METRICS_DIR"
+        discover_project_files
+        ;;
+    generate)
+        for ((pair=1; pair<=POLYGON_PAIRS; pair++)); do
+            generate_pair_strap "$pair"
+        done
+        ;;
+    full)
+        main
+        ;;
+    help|--help|-h)
+        show_usage
+        ;;
+    *)
+        error "Unknown command: $1"
+        show_usage
+        exit 1
+        ;;
+esac

@@ -1,0 +1,657 @@
+#!/bin/bash
+#3SRC pass=0
+# strand2.conductor.3src - RACCORD HÃ‰LICOÃDAL (ADN Beta)
+# Liaison et coordination entre noyau et tresse complexe
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# Source de la configuration centralisÃ©e
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src
+
+if [[ -f "$RDPATH"/telomere.3src ]] && [[ -f "$RDPATH"/acquire.3src ]]; then
+source "$RDPATH"/telomere.3src
+source "$RDPATH"/acquire.3src
+fi
+acquire_strand_lock
+
+
+
+# GUARD CRITIQUE
+if [[ -n "${STRAND2_LOADED}" ]]; then
+    return 0
+fi
+export STRAND2_LOADED=true
+
+# Utilities
+[[ -f "./clean_bc_utils.3src" ]] && source ./clean_bc_utils.3src
+
+# Lock
+if declare -f acquire_strand_lock >/dev/null 2>&1; then
+    acquire_strand_lock 2
+else
+    [[ -f "./acquire.3src" ]] && source ./acquire.3src && acquire_strand_lock 2
+fi
+
+# VÃ©rifier que strand1 est chargÃ© SANS le recharger
+if [[ "${STRAND1_LOADED}" != "true" ]]; then
+    echo -e "âš  Strand1 (noyau) requis mais non chargÃ© - ERREUR CRITIQUE" >&2
+    return 1
+fi
+
+# HÃ©ritage: strand1 â†’ strand2 (torsion levogyre)
+
+
+# Configuration hÃ©ritÃ©e + spÃ©cialisÃ©e
+STRAND_LEVEL=2
+STRAND_TORSION="levogyre"  # Alternance avec strand1
+STRAND_ROLE="raccord"
+STRAND_DNA_BETA=true
+
+CURRENT_STRAND_STATE="raccord"
+
+# Matrice scope pour strand2
+init_strand2_scope_matrix() {
+    local matrix_file="$CONDUCTOR_BASE/scope_matrix_strand2.json"
+    
+    if [[ ! -f "$matrix_file" ]]; then
+        cat > "$matrix_file" <<EOF
+{
+  "strand": 2,
+  "role": "interface",
+  "frequency": 432.2,
+  "torsion": "levogyre",
+  "connections": {
+    "to_strand1": "bidirectional",
+    "to_strand3": "forward"
+  },
+  "matrix_size": [300, 300],
+  "triangles_registered": 0
+}
+EOF
+    fi
+}
+
+init_strand2_scope_matrix
+
+echo -e "ðŸ§¬ Strand2 (raccord ADN) chargÃ© et prÃªt"
+export STRAND2_DNA_READY=true
+
+# SpÃ©cialisations du raccord
+SCOPE_INTEGRATION="$CONDUCTOR_BASE/scope"
+SESSION_MANAGER="$CONDUCTOR_BASE/sessions"
+PROJECT_BRIDGE="$CONDUCTOR_BASE/projects"
+
+# =============================================
+# ðŸ”— VÃ‰RIFICATION ET HÃ‰RITAGE STRAND1
+# =============================================
+
+# VÃ©rifie que le noyau (strand1) est chargÃ©
+if [[ "${STRAND1_LOADED:-false}" == "false" ]]; then
+    echo -e "${Yellow}âš  Strand1 (noyau) non chargÃ© - tentative de sourcing...${Color_Off}"
+    local strand1_path="$RDPATH/strand1.conductor.3src"
+    if [[ -f "$strand1_path" ]]; then
+        source "$strand1_path"
+    else
+        echo -e "${Red}âŒ Impossible de charger strand1 - fonctionnement dÃ©gradÃ©${Color_Off}"
+    fi
+fi
+
+
+
+# =============================================
+# ðŸŒ FONCTIONS DE RACCORDEMENT (Niveau Beta)
+# =============================================
+
+# Initialise les systÃ¨mes de raccordement
+init_strand_connection_systems() {
+    echo -e "${BBlue}ðŸ”— Initialisation des systÃ¨mes de raccordement...${Color_Off}"
+    
+    mkdir -p "$SCOPE_INTEGRATION" "$SESSION_MANAGER" "$PROJECT_BRIDGE"
+    
+    # CrÃ©e le systÃ¨me de scope Ã©mergent (hÃ©ritÃ© de scope.4liod)
+    init_emergent_scope_system
+    
+    # Initialise le gestionnaire de sessions volatiles
+    init_volatile_session_manager
+    
+    # Configure les ponts vers les projets
+    init_project_bridge_system
+    
+    echo -e "${Green}âœ“ SystÃ¨mes de raccordement strand2 activÃ©s${Color_Off}"
+}
+
+# Initialise le systÃ¨me de scope Ã©mergent (matrice 300x300)
+init_emergent_scope_system() {
+    echo -e "${BBlack}ðŸ“ Initialisation matrice de scope 300x300...${Color_Off}"
+    
+    local matrix_file="$SCOPE_INTEGRATION/matrix_300x300.dat"
+    local triangle_registry="$SCOPE_INTEGRATION/triangles.reg"
+    
+    # CrÃ©e la matrice vide (90,000 positions)
+    if [[ ! -f "$matrix_file" ]]; then
+        for ((i=0; i<90000; i++)); do
+            echo "0" >> "$matrix_file"
+        done
+        echo -e "${Green}âœ“ Matrice 300x300 initialisÃ©e (vide)${Color_Off}"
+    fi
+    
+    # Registre des triangles dÃ©couverts
+    cat > "$triangle_registry" <<EOF
+# Registre des triangles scope (Ã©mergence contrÃ´lÃ©e)
+# Format: signature|x|y|type|session|project|status|energy
+# Types: volatile, allocated, permanent, quantum
+EOF
+    
+    export SCOPE_MATRIX_ACTIVE=true
+}
+
+# Gestionnaire de sessions volatiles (chÃ¢teaux de cartes)
+init_volatile_session_manager() {
+    echo -e "${BBlack}ðŸ° Initialisation gestionnaire sessions volatiles...${Color_Off}"
+    
+    # CrÃ©e la structure des sessions
+    cat > "$SESSION_MANAGER/session_registry.conf" <<EOF
+# Registre des sessions volatiles (chÃ¢teau de cartes)
+# Format: session_id|project|triangles_count|created|status|stability
+# Statuts: building, stable, collapsing, collapsed
+EOF
+    
+    # Template de session volatile
+    cat > "$SESSION_MANAGER/volatile_session_template.conf" <<EOF
+# Template de session volatile
+SESSION_TYPE="volatile"
+TRIANGLE_SUPPORT_COUNT=3
+MAX_TRIANGLES=27
+COLLAPSE_ON_EXIT=true
+QUANTUM_ENTANGLED=true
+EOF
+    
+    export VOLATILE_SESSIONS_ACTIVE=true
+}
+
+# SystÃ¨me de ponts vers les projets
+init_project_bridge_system() {
+    echo -e "${BBlack}ðŸŒ‰ Initialisation ponts projets...${Color_Off}"
+    
+    # IntÃ©gration avec select.4liod et make_project.sh
+    cat > "$PROJECT_BRIDGE/bridge_config.conf" <<EOF
+# Configuration des ponts projets
+MAKE_PROJECT_INTEGRATION=true
+SELECT_4LIOD_INTEGRATION=true
+QUEUE_4LIOD_INTEGRATION=true
+CACHE_4LIOD_INTEGRATION=true
+
+# Templates de projets supportÃ©s
+SUPPORTED_TEMPLATES="basic.3src,haskell.4liod,triangle.4liod,hybrid.3src"
+
+# ParamÃ¨tres de pont
+BRIDGE_STABILITY="adaptive"
+AUTO_CONNECT=true
+TRIANGLE_DEPENDENCY_TRACKING=true
+EOF
+    
+    export PROJECT_BRIDGES_ACTIVE=true
+}
+
+# =============================================
+# ðŸ”„ LOGIQUE DE COORDINATION (Torsion Levogyre)
+# =============================================
+
+# Coordonne l'Ã©mergence de triangles dans la matrice
+coordinate_triangle_emergence() {
+    local triangle_signature="$1"
+    local x_coord="$2"
+    local y_coord="$3"
+    local session_id="${4:-auto}"
+    
+    echo -e "${BBlack}ðŸ”º Coordination Ã©mergence triangle $triangle_signature en ($x_coord,$y_coord)${Color_Off}"
+    
+    # VÃ©rifie que la position est libre
+    if is_matrix_position_free "$x_coord" "$y_coord"; then
+        # Place le triangle avec Ã©nergie quantique
+        local energy_level=$(calculate_triangle_energy "$triangle_signature")
+        place_triangle_with_energy "$triangle_signature" "$x_coord" "$y_coord" "$energy_level" "$session_id"
+        
+        # Propage l'Ã©mergence aux strands suivants
+        propagate_emergence_signal "$triangle_signature" "$x_coord" "$y_coord"
+        
+        log_strand_evolution "triangle_emerged" "$triangle_signature:$x_coord:$y_coord:$energy_level"
+        return 0
+    else
+        echo -e "${Yellow}âš  Position ($x_coord,$y_coord) occupÃ©e${Color_Off}"
+        return 1
+    fi
+}
+
+# VÃ©rifie si une position de la matrice est libre
+is_matrix_position_free() {
+    local x="$1"
+    local y="$2"
+    local offset=$((x * 300 + y + 1))
+    
+    local value=$(azsed -n "${offset}p" "$SCOPE_INTEGRATION/matrix_300x300.dat" 2>/dev/null)
+    [[ "$value" == "0" ]]
+}
+
+# Calcule l'Ã©nergie quantique d'un triangle
+calculate_triangle_energy() {
+    local signature="$1"
+    
+    # Extrait n, max, conv de la signature (format n-max-conv)
+    local n=$(echo "$signature" | cut -d'-' -f1)
+    local max_val=$(echo "$signature" | cut -d'-' -f2)
+    local conv=$(echo "$signature" | cut -d'-' -f3)
+    
+    # Calcul d'Ã©nergie quantique (formule non-linÃ©aire)
+    local energy=$(echo "scale=4; sqrt($n * $max_val) / $conv + $(bc_sin $n * 0.01745)" | safe_bc -l 2>/dev/null || echo "1.0")
+    echo "$energy"
+}
+
+# Place un triangle avec son Ã©nergie dans la matrice
+place_triangle_with_energy() {
+    local signature="$1"
+    local x="$2"
+    local y="$3"
+    local energy="$4"
+    local session_id="$5"
+    
+    # Met Ã  jour la matrice
+    local offset=$((x * 300 + y + 1))
+    local hash=$(echo -n "$signature" | md5sum | cut -c1-4)
+    local numeric_value=$((0x$hash % 65536))
+    
+    sed -i "${offset}s/.*/$numeric_value/" "$SCOPE_INTEGRATION/matrix_300x300.dat"
+    
+    # Enregistre dans le registre des triangles
+    echo "$signature|$x|$y|volatile|$session_id|auto|active|$energy" >> "$SCOPE_INTEGRATION/triangles.reg"
+    
+    echo -e "${Green}ðŸ”º Triangle $signature placÃ© avec Ã©nergie $energy${Color_Off}"
+}
+
+# Propage le signal d'Ã©mergence aux strands suivants
+propagate_emergence_signal() {
+    local signature="$1"
+    local x="$2"
+    local y="$3"
+    
+    # Signal vers strand3 (tresse)
+    if [[ -n "${STRAND3_LOADED:-}" ]]; then
+        strand3_receive_emergence_signal "$signature" "$x" "$y"
+    fi
+    
+    # Pulse dans la tresse gÃ©nÃ©rale
+    generate_strand_pulse "emergence" "$(calculate_triangle_energy "$signature")"
+}
+
+# =============================================
+# ðŸ° GESTION DES SESSIONS VOLATILES
+# =============================================
+
+# CrÃ©e une session volatile (chÃ¢teau de cartes)
+create_volatile_session() {
+    local project_name="$1"
+    local triangle_count="${2:-3}"
+    
+    local session_id="session_$(date +%s)_$RANDOM"
+    local session_dir="$SESSION_MANAGER/$session_id"
+    
+    mkdir -p "$session_dir"
+    
+    echo -e "${BBlue}ðŸ° CrÃ©ation session volatile $session_id pour $project_name${Color_Off}"
+    
+    # Configuration de la session
+    cat > "$session_dir/session.conf" <<EOF
+SESSION_ID=$session_id
+PROJECT_NAME=$project_name
+TRIANGLE_COUNT=$triangle_count
+CREATED=$(date -Iseconds)
+STATUS=building
+STABILITY=0.0
+COLLAPSE_TIMER=3600
+QUANTUM_SIGNATURE=$(calculate_quantum_signature)
+EOF
+    
+    # GÃ©nÃ¨re les triangles de support
+    for ((i=0; i<triangle_count; i++)); do
+        generate_support_triangle "$session_id" "$i"
+    done
+    
+    # Met Ã  jour le registre
+    echo "$session_id|$project_name|$triangle_count|$(date -Iseconds)|building|0.0" >> "$SESSION_MANAGER/session_registry.conf"
+    
+    echo "$session_id"
+}
+
+# GÃ©nÃ¨re un triangle de support pour une session
+generate_support_triangle() {
+    local session_id="$1"
+    local triangle_index="$2"
+    
+    # Utilise has.4liod pour gÃ©nÃ©rer un triangle unique
+    local n=$((RANDOM % 100 + triangle_index * 7))
+    local triangle_data=$(3src has calc "$n" 2>/dev/null | grep -oP '\d+-\d+-\d+' | head -1)
+    
+    if [[ -n "$triangle_data" ]]; then
+        # Trouve une position libre dans la matrice
+        local position=$(find_free_matrix_position)
+        local x=$(echo "$position" | cut -d',' -f1)
+        local y=$(echo "$position" | cut -d',' -f2)
+        
+        # Place le triangle de support
+        coordinate_triangle_emergence "$triangle_data" "$x" "$y" "$session_id"
+        
+        # Enregistre dans la session
+        echo "$triangle_data|$x|$y|support" >> "$SESSION_MANAGER/$session_id/triangles.list"
+    fi
+}
+
+# Trouve une position libre dans la matrice (spirale du centre)
+find_free_matrix_position() {
+    local center=150
+    local radius=1
+    
+    while [[ $radius -lt 150 ]]; do
+        for ((x=center-radius; x<=center+radius; x++)); do
+            for ((y=center-radius; y<=center+radius; y++)); do
+                if [[ $x -ge 0 && $x -lt 300 && $y -ge 0 && $y -lt 300 ]]; then
+                    if is_matrix_position_free "$x" "$y"; then
+                        echo "$x,$y"
+                        return 0
+                    fi
+                fi
+            done
+        done
+        ((radius++))
+    done
+    
+    echo "0,0"  # Fallback
+}
+
+# DÃ©truit une session volatile (effondrement du chÃ¢teau de cartes)
+collapse_volatile_session() {
+    local session_id="$1"
+    local session_dir="$SESSION_MANAGER/$session_id"
+    
+    if [[ ! -d "$session_dir" ]]; then
+        echo -e "${Red}âŒ Session $session_id non trouvÃ©e${Color_Off}"
+        return 1
+    fi
+    
+    echo -e "${Yellow}ðŸ°ðŸ’¥ Effondrement du chÃ¢teau de cartes $session_id...${Color_Off}"
+    
+    # Supprime tous les triangles de support de cette session
+    while IFS='|' read -r signature x y type; do
+        if [[ -n "$signature" ]]; then
+            remove_triangle_from_matrix "$signature" "$x" "$y"
+        fi
+    done < "$session_dir/triangles.list" 2>/dev/null
+    
+    # Met Ã  jour le registre (statut collapsed)
+    sed -i "s/^$session_id.*$/&|collapsed/" "$SESSION_MANAGER/session_registry.conf"
+    
+    # Supprime le rÃ©pertoire de session
+    rm -rf "$session_dir"
+    
+    echo -e "${Green}âœ“ Session $session_id effondrÃ©e${Color_Off}"
+    log_strand_evolution "session_collapsed" "$session_id"
+}
+
+# Supprime un triangle de la matrice
+remove_triangle_from_matrix() {
+    local signature="$1"
+    local x="$2"
+    local y="$3"
+    
+    # Remet la position Ã  0 dans la matrice
+    local offset=$((x * 300 + y + 1))
+    sed -i "${offset}s/.*/0/" "$SCOPE_INTEGRATION/matrix_300x300.dat"
+    
+    # Supprime du registre
+    sed -i "/^$signature|$x|$y|/d" "$SCOPE_INTEGRATION/triangles.reg"
+    
+    echo -e "${Yellow}ðŸ—‘ï¸ Triangle $signature supprimÃ© de ($x,$y)${Color_Off}"
+}
+
+# =============================================
+# ðŸŽ¯ INTERFACE STRAND2
+# =============================================
+
+strand2_main() {
+    local command="${1:-init}"
+    shift
+    
+    case "$command" in
+        init)
+            init_strand_connection_systems
+            activate_next_strand 2
+            ;;
+            
+        scope)
+            case "${1:-status}" in
+                init)
+                    init_emergent_scope_system
+                    ;;
+                place)
+                    coordinate_triangle_emergence "$2" "$3" "$4" "${5:-auto}"
+                    ;;
+                status)
+                    echo "=== Scope Matrix Status ==="
+                    echo "Matrice: $(wc -l < "$SCOPE_INTEGRATION/matrix_300x300.dat") positions"
+                    echo "Triangles actifs: $(grep -c "active$" "$SCOPE_INTEGRATION/triangles.reg" 2>/dev/null || echo 0)"
+                    ;;
+            esac
+            ;;
+            
+        session)
+            case "${1:-list}" in
+                create)
+                    create_volatile_session "$2" "${3:-3}"
+                    ;;
+                destroy)
+                    collapse_volatile_session "$2"
+                    ;;
+                list)
+                    echo "=== Sessions Volatiles ==="
+                    cat "$SESSION_MANAGER/session_registry.conf" 2>/dev/null | grep -v "^#"
+                    ;;
+            esac
+            ;;
+            
+        bridge)
+            case "${1:-status}" in
+                init)
+                    init_project_bridge_system
+                    ;;
+                connect)
+                    connect_project_bridge "$2" "$3"
+                    ;;
+                status)
+                    echo "=== Ponts Projets ==="
+                    echo "Bridges actifs: ${PROJECT_BRIDGES_ACTIVE:-false}"
+                    ls -la "$PROJECT_BRIDGE/" 2>/dev/null | tail -n +2 | wc -l
+                    ;;
+            esac
+            ;;
+            
+        emergence)
+            local signature="${1:-auto}"
+            if [[ "$signature" == "auto" ]]; then
+                # GÃ©nÃ¨re une Ã©mergence alÃ©atoire
+                local n=$((RANDOM % 1000 + 1))
+                signature=$(3src has calc "$n" 2>/dev/null | grep -oP '\d+-\d+-\d+' | head -1)
+            fi
+            
+            if [[ -n "$signature" ]]; then
+                local pos=$(find_free_matrix_position)
+                local x=$(echo "$pos" | cut -d',' -f1)
+                local y=$(echo "$pos" | cut -d',' -f2)
+                coordinate_triangle_emergence "$signature" "$x" "$y"
+            fi
+            ;;
+            
+        status)
+            echo "=== Strand2 (Raccord HÃ©licoÃ¯dal) Status ==="
+            echo "Niveau: $STRAND_LEVEL"
+            echo "Torsion: $STRAND_TORSION"
+            echo "RÃ´le: $STRAND_ROLE"
+            echo "Scope actif: ${SCOPE_MATRIX_ACTIVE:-false}"
+            echo "Sessions volatiles: ${VOLATILE_SESSIONS_ACTIVE:-false}"
+            echo "Ponts projets: ${PROJECT_BRIDGES_ACTIVE:-false}"
+            ;;
+            
+        help|*)
+            cat <<EOF
+${BBlue}Strand2 - Raccord HÃ©licoÃ¯dal (ADN Beta)${Color_Off}
+
+${BBlack}Fonctions de Raccordement:${Color_Off}
+  - Matrice de scope 300x300 pour Ã©mergence contrÃ´lÃ©e
+  - Sessions volatiles (chÃ¢teaux de cartes)
+  - Ponts vers select.4liod, queue.4liod, cache.4liod
+  - Coordination avec make_project.sh
+
+${BBlack}Commandes:${Color_Off}
+  ${Green}init${Color_Off}                     - Initialise tous les systÃ¨mes de raccord
+  ${Green}scope${Color_Off} [init|place|status] - Gestion de la matrice de scope
+  ${Green}session${Color_Off} [create|destroy|list] - Gestion des sessions volatiles  
+  ${Green}bridge${Color_Off} [init|connect|status] - Gestion des ponts projets
+  ${Green}emergence${Color_Off} [signature]    - DÃ©clenche une Ã©mergence de triangle
+  ${Green}status${Color_Off}                   - Ã‰tat du raccord hÃ©licoÃ¯dal
+
+${BBlack}Torsion Levogyre:${Color_Off}
+  Rotation antihoraire pour complÃ©mentaritÃ© avec strand1
+  Coordination des flux d'Ã©nergie entre noyau et tresse
+  
+${BBlack}ChÃ¢teau de Cartes:${Color_Off}
+  Sessions volatiles avec triangles de support temporaires
+  Effondrement automatique Ã  la fin de session
+  Seules les structures solides persistent
+EOF
+            ;;
+    esac
+}
+
+# Fonction de rÃ©ception pour signaux d'autres strands
+strand2_receive_signal() {
+    local signal_type="$1"
+    local data="$2"
+    
+    case "$signal_type" in
+        "pulse_from_strand1")
+            echo -e "${BBlack}ðŸ”„ RÃ©ception pulsation strand1: $data${Color_Off}"
+            # Traite et propage la pulsation
+            propagate_emergence_signal "pulse" "0" "0"
+            ;;
+        "emergence_request")
+            echo -e "${BBlack}ðŸ”º Demande d'Ã©mergence reÃ§ue: $data${Color_Off}"
+            strand2_main emergence "$data"
+            ;;
+    esac
+}
+source strand_interface.3src
+
+# Variables spÃ©cifiques au strand2
+STRAND2_SESSION_DIR="$CONDUCTOR_BASE/strand2/sessions"
+STRAND2_MAX_SESSIONS=10
+
+# Orchestration de gÃ©nÃ©ration de plateaux
+strand2_generate_plateaus() {
+    local triangle_file=$1
+    local disk_structure=$2
+    
+    echo "ðŸ”— Strand2: GÃ©nÃ©ration de plateaux dimensionnels"
+    
+    # PrÃ©paration de l'environnement
+    mkdir -p "$STRAND2_SESSION_DIR"
+    cleanup_expired_sessions
+    
+    # Appel vers la logique Haskell contextuelle
+    local result=$(call_strand2_function "generatePlateaus_Contextual" "$triangle_file" "$disk_structure")
+    local exit_code=$?
+    
+    if [[ $exit_code -eq 0 ]]; then
+        echo "âœ… Plateaux gÃ©nÃ©rÃ©s: $result"
+        
+        # Post-traitement bash spÃ©cifique
+        store_plateaus_in_matrix "$result"
+        activate_volatile_sessions "$result"
+        
+        return 0
+    else
+        echo "âŒ Erreur gÃ©nÃ©ration plateaux: $result"
+        return $exit_code
+    fi
+}
+
+# Communication inter-tores
+strand2_communicate_tores() {
+    local source_tore=$1
+    local target_tore=$2
+    local information_packet=$3
+    
+    echo "ðŸ“¡ Strand2: Communication $source_tore â†’ $target_tore"
+    
+    # Calcul de frÃ©quence optimale via Haskell
+    local frequency=$(call_strand2_function "calculateFrequency_Contextual" "$source_tore" "$target_tore")
+    
+    if [[ $? -eq 0 ]]; then
+        # Orchestration de la transmission via bash
+        encode_and_transmit "$information_packet" "$frequency" "$target_tore"
+        monitor_transmission_completion "$target_tore"
+    else
+        echo "âŒ Erreur calcul frÃ©quence: $frequency"
+        return 1
+    fi
+}
+# Section 7 : Module d'interface pour la communication inter-tores
+tore_communication_protocol() {
+    local source_tore=$1
+    local target_tore=$2
+    local information_packet=$3
+    
+    # Appelle les calculs Haskell depuis strand2.conductor.3src
+    local crystal_encoded=$(call_haskell_encoder "$information_packet")
+    local transmission_freq=$(call_haskell_frequency_calc "$source_tore" "$target_tore")
+    
+    # Orchestration bash des transmissions
+    aliod_wave_transmit "$crystal_encoded" "$transmission_freq" "$target_tore"
+    await_crystallization_completion "$target_tore"
+}
+
+# Connecte un pont vers un projet
+connect_project_bridge() {
+    local project_name="$1"
+    local bridge_type="${2:-auto}"
+    
+    echo -e "${BBlue}ðŸŒ‰ Connexion pont projet: $project_name (type: $bridge_type)${Color_Off}"
+    
+    local bridge_file="$PROJECT_BRIDGE/${project_name}_bridge.conf"
+    cat > "$bridge_file" <<EOF
+# Pont projet $project_name
+PROJECT_NAME=$project_name
+BRIDGE_TYPE=$bridge_type
+CONNECTED=$(date -Iseconds)
+MAKE_PROJECT_INTEGRATION=true
+SELECT_INTEGRATION=true
+QUEUE_INTEGRATION=true
+TRIANGLE_DEPENDENCIES=[]
+STATUS=active
+EOF
+    
+    log_strand_evolution "project_bridge_connected" "$project_name:$bridge_type"
+}
+
+# Auto-activation si sourcÃ© par strand1
+if [[ -n "${STRAND1_LOADED:-}" ]]; then
+    echo -e "${Green}ðŸ”— Strand2 (raccord hÃ©licoÃ¯dal) connectÃ© au noyau${Color_Off}"
+    
+    # Initialise automatiquement si pas dÃ©jÃ  fait
+    if [[ ! -f "$SCOPE_INTEGRATION/matrix_300x300.dat" ]]; then
+        strand2_main init
+    fi
+    
+    # Active le strand suivant
+    activate_next_strand 2
+fi
+
+# Exports pour la tresse
+export STRAND2_LOADED=true
+export STRAND2_INTERFACE="strand2_main"
+export STRAND2_RECEIVE="strand2_receive_signal"

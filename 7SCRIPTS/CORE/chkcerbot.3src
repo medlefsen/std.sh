@@ -1,0 +1,83 @@
+#!/bin/bash
+
+#3SRC pass=8
+MYSQL_USER="usermail"
+MYSQL_DB="servermail"
+LOG_FILE="/var/log/mailuserd.log"
+APACHE_RELOAD=false
+
+function ensure_certbot_installed() {
+  echo "🔍 Vérification de certbot..."
+  if ! command -v certbot >/dev/null; then
+    echo "📦 Installation de certbot via snap..."
+    apt install -y snapd
+    snap install core && snap refresh core
+    snap install --classic certbot
+    ln -sf /snap/bin/certbot /usr/bin/certbot
+  fi
+}
+function list_virtualhosts() {
+  echo "🔍 Recherche des domaines dans sites-enabled (liens suivis)..."
+  domain_list=$(find -L /etc/apache2/sites-enabled -type f -exec grep -Ei 'Server(Name|Alias)' {} \; 2>/dev/null | awk '{print $2}' | sort -u)
+
+  if [[ -z "$domain_list" ]]; then
+    echo "⚠️ Aucun VHost activé détecté. Fallback vers sites-available..."
+    domain_list=$(find /etc/apache2/sites-available -type f -exec grep -Ei 'Server(Name|Alias)' {} \; 2>/dev/null | awk '{print $2}' | sort -u)
+  fi
+
+  mapfile -t domain_array <<< "$domain_list"
+}
+
+function choose_domains() {
+  list_virtualhosts
+
+  if [[ ${#domain_array[@]} -eq 0 ]]; then
+    echo "❌ Aucun domaine détecté automatiquement. Tu veux entrer manuellement ? (y/N)"
+    read manual
+    if [[ "$manual" == "y" || "$manual" == "Y" ]]; then
+      read -p "📝 Entrez un nom de domaine valide : " domain
+    else
+      echo "🚪 Abandon..."
+  echo "🌐 Voici les domaines trouvés par certbot :"
+  certbot_domains=$(certbot certonly --apache --dry-run 2>/dev/null | grep -Eo '[a-z0-9.-]+\.[a-z]{2,}' | sort -u)
+  mapfile -t domain_array <<< "$certbot_domains"
+      exit 1
+    fi
+  else
+    echo "🗂 Sélectionne un domaine (ou entre manuellement si absent) :"
+    select domain in "${domain_array[@]}" "Autre (manuel)"; do
+      [[ "$domain" == "Autre (manuel)" ]] && read -p "Entrez le domaine : " domain
+      break
+    done
+  fi
+}
+
+function request_certificate() {
+  echo "🔐 Obtention du certificat SSL pour $domain"
+  certbot --apache -d "$domain"
+}
+
+function insert_domain_into_mysql() {
+  domain_exists=$(mysql -u"$MYSQL_USER" -sse "SELECT COUNT(*) FROM virtual_domains WHERE name='$domain'" "$MYSQL_DB")
+  if [[ "$domain_exists" == "0" ]]; then
+    echo "📥 Insertion du domaine $domain dans MySQL..."
+    mysql -u"$MYSQL_USER" -e "INSERT INTO virtual_domains (name) VALUES ('$domain');" "$MYSQL_DB"
+  else
+    echo "ℹ️ Domaine $domain déjà présent dans la base."
+  fi
+}
+
+function reload_services() {
+  echo "🔄 Rechargement des services..."
+  systemctl reload postfix dovecot apache2
+}
+
+### 🚀 Programme principal
+ensure_certbot_installed
+choose_domains
+request_certificate
+insert_domain_into_mysql
+reload_services
+
+echo "✅ Configuration terminée pour $domain"
+echo "$(date '+%F %T') [SSL_CONFIGURED] $domain" >> "$LOG_FILE"

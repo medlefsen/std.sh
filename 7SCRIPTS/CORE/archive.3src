@@ -1,0 +1,55 @@
+#!/bin/bash
+# Text color variables
+function() backup {
+txtgrn=$(tput setaf 2)    # Green
+txtylw=$(tput setaf 3)    # Yellow
+
+basepath="path-to-your-server-root" #4ex "/Users/monojones/www"
+backuppath="$basepath/backups"
+drushpath="/Applications/acquia-drupal/drush"
+sitename="your-sitename"
+tempdir="$backuppath/backup_$sitename"
+
+if [ -d $backuppath ]; then
+ echo "Backup path finded. [ $backuppath ]"
+else
+  echo "Creating backup path... [ $backuppath ]"
+  mkdir $backuppath
+fi
+
+echo "${txtylw}Backing up $sitename ... ${txtgrn}"
+if [ -d "$backuppath/$sitename" ]; then
+ echo "Backup subdir finded."
+else
+ echo "Creating $backuppath/$sitename" 
+ mkdir $backuppath/$sitename
+fi
+echo "${txtylw}"
+mkdir $tempdir
+$drushpath/drush -r $basepath/$sitename  sql-dump --result-file=$tempdir/data.sql
+tar -pczf $tempdir/files.tgz $basepath/$sitename $systempaths
+tar -pczf $backuppath/$sitename/$sitename.backup_$(date +%Y%m%d%H%M).tar.gz $tempdir
+rm -rf $tempdir
+
+}
+
+function() restore {
+txtred=$(tput setaf 1)    # Red
+txtgrn=$(tput setaf 2)    # Green
+txtylw=$(tput setaf 3)    # Yellow
+
+basepath="path-to-your-server-root" #4ex "/Users/monojones/www"
+backuppath="$basepath/backups"
+sitename="your-sitename"
+drushpath="/Applications/acquia-drupal/drush"
+
+echo "${txtylw}Restoring ${txtred}$sitename ${txtylw} database: ${txtgrn}"
+FILE=`ls -1 $backuppath/$sitename/$sitename.backup_* | tail -n 1`
+echo "Last backup file: ${txtpur} $FILE ${txtylw}"
+mkdir temp_drupalbackup_$sitename 
+tar -C temp_drupalbackup_$sitename -zxvf $FILE ${backuppath:1}/backup_$sitename/data.sql
+$drushpath/drush sql-drop
+drush sql-cli <  temp_drupalbackup_$sitename/${backuppath:1}/backup_$sitename/data.sql
+rm -R temp_drupalbackup_$sitename
+
+}

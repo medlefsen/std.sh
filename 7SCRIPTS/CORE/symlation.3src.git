@@ -1,0 +1,530 @@
+#!/bin/bash
+# symlation.3src - Triangle Orchestrator (Framework Apex)
+# VERSION: 3.0.0-orchestrator
+# PN: 89  # Prime for symlation (orchestrator apex)
+# PNP: 89*83*79*73*71  # symlation * symlate * symlating * symlat.3src * symlat.inc
+# PASS: 1
+# ==============================================================================
+# Architecture: Symlat Triangle Orchestrator - Dispatcher & Trust Coordinator
+#
+# Purpose:
+#   - Orchestrate triangle vertices (symlating/symlate)
+#   - Coordinate trust validation (5D→3D convergence from symlate)
+#   - Dispatch operations to appropriate vertices
+#   - Monitor triangle health and coherence
+#   - Provide unified interface to symlat system
+#
+# Triangle Architecture:
+#
+#                symlation.3src (THIS FILE)
+#                 (orchestrator)
+#                      ▲
+#                     /|\
+#                    / | \
+#                   /  |  \
+#                  /   |   \
+#                 /    |    \
+#                /     |     \
+#               /      |      \
+#              /       |       \
+#     symlating ━━━━━━━━━━━━━━ symlate
+#     (telesis)              (isosceles)
+#     PN=79                  PN=83
+#     RSTGRPH               LGRTHM
+#     d→2D projection       Surface area
+#
+# Dispatch Rules:
+#   - Telesis operations    → symlating.3src (vertical evolution, time)
+#   - Convergence operations → symlate.3src (horizontal space, 5D→3D)
+#   - Trust coordination    → symlation.3src (this file, apex synthesis)
+#
+# Usage:
+#   ./symlation.3src --dispatch telesis [args]      # → symlating.3src
+#   ./symlation.3src --dispatch isosceles [args]    # → symlate.3src
+#   ./symlation.3src --triangle-status              # Show triangle health
+#   ./symlation.3src --trust-check <score>          # Validate convergence trust
+#   ./symlation.3src --orchestrate <operation>      # Coordinate both vertices
+# ==============================================================================
+
+set -euo pipefail
+
+# ==============================================================================
+# SYMLAT INTEGRATION - Magic Number Awareness
+# ==============================================================================
+
+SCRIPT_DIR="$(dirname "$(realpath "$0")")"
+SYMLAT_INC="${SCRIPT_DIR}/symlat.inc"
+SYMLAT_ROOT="${SCRIPT_DIR}/symlat.3src"
+
+if [[ -f "$SYMLAT_INC" ]]; then
+    source "$SYMLAT_INC"
+    # Register as symlation apex (orchestrator)
+    symlat_mn_check 89 || true  # Update MN to symlation PN
+else
+    echo "[ERROR] symlat.inc not found - orchestrator requires MN system" >&2
+    exit 1
+fi
+
+# ==============================================================================
+# TRIANGLE VERTEX PATHS
+# ==============================================================================
+
+SYMLATING="${SCRIPT_DIR}/symlating.3src"
+SYMLATE="${SCRIPT_DIR}/symlate.3src"
+
+# Verify triangle vertices exist
+declare -A VERTEX_STATUS
+VERTEX_STATUS[symlating]=0
+VERTEX_STATUS[symlate]=0
+
+[[ -f "$SYMLATING" ]] && VERTEX_STATUS[symlating]=1
+[[ -f "$SYMLATE" ]] && VERTEX_STATUS[symlate]=1
+
+# ==============================================================================
+# GLOBAL CONFIGURATION
+# ==============================================================================
+
+SCRIPT_NAME="$(basename "$0")"
+SCRIPT_VERSION="3.0.0-orchestrator"
+SCRIPT_PN=89
+SCRIPT_PNP="89*83*79*73*71"
+
+# Orchestration state directory
+ORCHESTRATION_DIR="${HOME}/.symlation_orchestrator"
+DISPATCH_LOG="${ORCHESTRATION_DIR}/dispatch.log"
+TRUST_LOG="${ORCHESTRATION_DIR}/trust_validation.log"
+TRIANGLE_HEALTH="${ORCHESTRATION_DIR}/triangle_health.json"
+COHERENCE_TRACKER="${ORCHESTRATION_DIR}/coherence.json"
+
+# Bristlecone integration
+BRISTLECONE_DIR="${HOME}/4liod/bristlecone"
+BRISTLECONE_TRACK="${SCRIPT_DIR}/bristlecone_track.3src"
+
+# Create state directory
+mkdir -p "$ORCHESTRATION_DIR"
+
+# ==============================================================================
+# TRIANGLE HEALTH MONITORING
+# ==============================================================================
+
+check_triangle_health() {
+    local health_score=100
+    local issues=()
+
+    # Check vertex availability
+    if [[ ${VERTEX_STATUS[symlating]} -eq 0 ]]; then
+        ((health_score -= 40))
+        issues+=("symlating.3src (telesis vertex) MISSING")
+    fi
+
+    if [[ ${VERTEX_STATUS[symlate]} -eq 0 ]]; then
+        ((health_score -= 40))
+        issues+=("symlate.3src (isosceles vertex) MISSING")
+    fi
+
+    # Check symlat root core
+    if [[ ! -f "$SYMLAT_ROOT" ]]; then
+        ((health_score -= 10))
+        issues+=("symlat.3src (root core) MISSING")
+    fi
+
+    # Check symlat library
+    if [[ ! -f "$SYMLAT_INC" ]]; then
+        ((health_score -= 10))
+        issues+=("symlat.inc (MN library) MISSING")
+    fi
+
+    # Output health report
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           SYMLAT TRIANGLE HEALTH                              ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+    echo "Health Score: $health_score/100"
+    echo
+    echo "Vertex Status:"
+    echo "  symlating.3src (PN=79, telesis):    ${VERTEX_STATUS[symlating]} ($([ ${VERTEX_STATUS[symlating]} -eq 1 ] && echo "✅" || echo "❌"))"
+    echo "  symlate.3src   (PN=83, isosceles):  ${VERTEX_STATUS[symlate]} ($([ ${VERTEX_STATUS[symlate]} -eq 1 ] && echo "✅" || echo "❌"))"
+    echo "  symlat.3src    (PN=73, root core):  $([ -f "$SYMLAT_ROOT" ] && echo "1 (✅)" || echo "0 (❌)")"
+    echo "  symlat.inc     (PN=71, MN library): $([ -f "$SYMLAT_INC" ] && echo "1 (✅)" || echo "0 (❌)")"
+    echo
+
+    if [[ ${#issues[@]} -gt 0 ]]; then
+        echo "Issues Detected:"
+        for issue in "${issues[@]}"; do
+            echo "  ❌ $issue"
+        done
+        echo
+    fi
+
+    # Write health JSON
+    cat > "$TRIANGLE_HEALTH" <<EOF
+{
+  "timestamp": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "health_score": $health_score,
+  "vertices": {
+    "symlating": ${VERTEX_STATUS[symlating]},
+    "symlate": ${VERTEX_STATUS[symlate]},
+    "symlat_root": $([ -f "$SYMLAT_ROOT" ] && echo "1" || echo "0"),
+    "symlat_inc": $([ -f "$SYMLAT_INC" ] && echo "1" || echo "0")
+  },
+  "issues": $(printf '%s\n' "${issues[@]}" | jq -R . | jq -s .)
+}
+EOF
+
+    return $((100 - health_score))
+}
+
+# ==============================================================================
+# DISPATCH TO TRIANGLE VERTICES
+# ==============================================================================
+
+dispatch_to_vertex() {
+    local vertex="$1"
+    shift  # Remove vertex from args
+
+    local timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+    case "$vertex" in
+        telesis|symlating|vertical|process|becoming)
+            # Dispatch to symlating.3src (telesis process)
+            if [[ ${VERTEX_STATUS[symlating]} -eq 0 ]]; then
+                echo "[ERROR] symlating.3src not available" >&2
+                return 1
+            fi
+
+            echo "→ Dispatching to symlating.3src (telesis vertex, PN=79)"
+            echo "$timestamp | DISPATCH → symlating.3src | args: $*" >> "$DISPATCH_LOG"
+
+            "$SYMLATING" "$@"
+            ;;
+
+        isosceles|symlate|horizontal|convergence|being)
+            # Dispatch to symlate.3src (isosceles convergence)
+            if [[ ${VERTEX_STATUS[symlate]} -eq 0 ]]; then
+                echo "[ERROR] symlate.3src not available" >&2
+                return 1
+            fi
+
+            echo "→ Dispatching to symlate.3src (isosceles vertex, PN=83)"
+            echo "$timestamp | DISPATCH → symlate.3src | args: $*" >> "$DISPATCH_LOG"
+
+            "$SYMLATE" "$@"
+            ;;
+
+        *)
+            echo "[ERROR] Unknown vertex: $vertex" >&2
+            echo "Valid vertices: telesis, isosceles" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ==============================================================================
+# TRUST VALIDATION (5D→3D Convergence)
+# ==============================================================================
+
+validate_trust() {
+    local convergence_score="${1:-0}"
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           TRUST VALIDATION                                    ║"
+    echo "║           5D→3D Convergence Trust Check                       ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # Use symlat.inc trust check
+    if symlat_trust_check "$convergence_score"; then
+        echo "✅ TRUST VALIDATED"
+        echo "   Convergence Score: $convergence_score%"
+        echo "   MN Stable Iterations: $MN_STABLE_ITERATIONS"
+        echo "   Loop Detection: $LOOP_DETECTED"
+        echo
+
+        local timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        echo "$timestamp | TRUST_VALID | score=$convergence_score | stable=$MN_STABLE_ITERATIONS" >> "$TRUST_LOG"
+
+        return 0
+    else
+        echo "⚠ TRUST INSUFFICIENT"
+        echo "   Convergence Score: $convergence_score% (need ≥80)"
+        echo "   MN Stable Iterations: $MN_STABLE_ITERATIONS (need ≥5)"
+        echo "   Loop Detection: $LOOP_DETECTED (must be false)"
+        echo
+
+        local timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        echo "$timestamp | TRUST_FAIL | score=$convergence_score | stable=$MN_STABLE_ITERATIONS | loop=$LOOP_DETECTED" >> "$TRUST_LOG"
+
+        return 1
+    fi
+}
+
+# ==============================================================================
+# ORCHESTRATION - Coordinate Both Vertices
+# ==============================================================================
+
+orchestrate_operation() {
+    local operation="$1"
+    shift
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           ORCHESTRATION                                       ║"
+    echo "║           Coordinating Triangle Vertices                      ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+    echo "Operation: $operation"
+    echo
+
+    case "$operation" in
+        version-management)
+            echo "→ Phase 1: Telesis Discovery (symlating)"
+            dispatch_to_vertex telesis "$@"
+            echo
+            echo "→ Phase 2: Isosceles Convergence (symlate)"
+            dispatch_to_vertex isosceles "$@"
+            ;;
+
+        full-sync)
+            echo "→ Phase 1: Check Triangle Health"
+            check_triangle_health
+            echo
+            echo "→ Phase 2: Telesis Synchronization"
+            dispatch_to_vertex telesis "$@"
+            echo
+            echo "→ Phase 3: Isosceles Synchronization"
+            dispatch_to_vertex isosceles "$@"
+            ;;
+
+        *)
+            echo "[ERROR] Unknown orchestration operation: $operation" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ==============================================================================
+# TRIANGLE STATUS DISPLAY
+# ==============================================================================
+
+show_triangle_status() {
+    # Delegate to symlat.3src for comprehensive status
+    if [[ -f "$SYMLAT_ROOT" ]]; then
+        "$SYMLAT_ROOT" --triangle-status
+    else
+        echo "[ERROR] symlat.3src not found - cannot show triangle status" >&2
+        return 1
+    fi
+
+    # Show orchestrator-specific info
+    echo
+    echo "Orchestrator Status:"
+    echo "  PN: $SCRIPT_PN (symlation apex)"
+    echo "  PNP: $SCRIPT_PNP"
+    echo "  Version: $SCRIPT_VERSION"
+    echo "  Current MN: $MN_CURRENT"
+    echo "  Dispatch Log: $DISPATCH_LOG"
+    echo "  Trust Log: $TRUST_LOG"
+}
+
+# ==============================================================================
+# BRISTLECONE INTEGRATION
+# ==============================================================================
+
+bristlecone_unified_view() {
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo "  Bristlecone Multi-Forest Unified View"
+    echo "  Symlation Framework across 8 Forests"
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo ""
+
+    if [[ ! -d "$BRISTLECONE_DIR" ]]; then
+        echo "ERROR: Bristlecone not found at $BRISTLECONE_DIR" >&2
+        return 1
+    fi
+
+    # Show forest structure
+    echo "FOREST STRUCTURE:"
+    echo ""
+
+    declare -A forest_info=(
+        [cam]="N=3 (.3src) - Bash generators | HIGH complexity"
+        [pine]="N=4 (.4liod) - Haskell logic | MEDIUM complexity"
+        [answer]="N=6 (.6answer) - Response layer | LOW complexity"
+        [symlate]="N=7 (.7symlate) - Symbolic simulation | ULTRA-LOW complexity"
+        [template]="N=8 (.8template) - Template generation | ULTRA-LOW complexity"
+        [manifest]="N=9 (.9manifest) - Manifest declaration | ULTRA-LOW complexity"
+        [interface]="N=10 (.10interface) - Interface contracts | ULTRA-LOW complexity"
+        [ultrathink]="N=11 (.11ultrathink) - Meta-cognitive | META complexity"
+    )
+
+    local total_files=0
+    for forest in cam pine answer symlate template manifest interface ultrathink; do
+        local count=$(find "$BRISTLECONE_DIR/$forest" -type l 2>/dev/null | wc -l)
+        total_files=$((total_files + count))
+        printf "  %-12s  %3d files  │  %s\n" "$forest/" "$count" "${forest_info[$forest]}"
+    done
+
+    echo ""
+    echo "TOTAL: $total_files files across 8 forests"
+    echo ""
+
+    # TRANSORGARACTERIZATION view
+    echo "TRANSORGARACTERIZATION (Cross-Level Semantic Equivalence):"
+    echo ""
+    echo "  Implementation (N=3,4)  ──→  Meta-Generation (N=7-11)"
+    echo "  High/Med Complexity     ──→  Ultra-Low/Meta Complexity"
+    echo "  Many Files (726)        ──→  Few Files (16)"
+    echo ""
+    echo "  Same INTENTION, Different EXPRESSION, Preserved SEMANTICS"
+    echo ""
+
+    # Integration with triangle vertices
+    echo "TRIANGLE INTEGRATION:"
+    echo ""
+    echo "  symlation.3src (apex)   - orchestrates across all forests"
+    echo "  symlating.3src (vertex) - telesis operations on N=3,4 files"
+    echo "  symlate.3src (vertex)   - convergence operations on N=7-11 files"
+    echo ""
+
+    # Health status
+    if [[ -x "$BRISTLECONE_TRACK" ]]; then
+        echo "HEALTH STATUS:"
+        echo ""
+        "$BRISTLECONE_TRACK" health 2>/dev/null | tail -n +2 || echo "  Run bristlecone_track.3src discover first"
+    else
+        echo "HEALTH STATUS: bristlecone_track.3src not available"
+    fi
+
+    echo ""
+    echo "═══════════════════════════════════════════════════════════════════════"
+}
+
+bristlecone_query_file() {
+    local file_path="$1"
+
+    if [[ ! -x "$BRISTLECONE_TRACK" ]]; then
+        echo "ERROR: bristlecone_track.3src not found or not executable" >&2
+        return 1
+    fi
+
+    echo "Querying Bristlecone forests for: $file_path"
+    echo ""
+    "$BRISTLECONE_TRACK" query "$file_path"
+}
+
+bristlecone_stats() {
+    if [[ ! -x "$BRISTLECONE_TRACK" ]]; then
+        echo "ERROR: bristlecone_track.3src not found or not executable" >&2
+        return 1
+    fi
+
+    "$BRISTLECONE_TRACK" stats
+}
+
+# ==============================================================================
+# MAIN COMMAND DISPATCH
+# ==============================================================================
+
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        --dispatch|dispatch)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: Vertex required" >&2
+                exit 1
+            fi
+            dispatch_to_vertex "$2" "${@:3}"
+            ;;
+
+        --orchestrate|orchestrate)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: Operation required" >&2
+                exit 1
+            fi
+            orchestrate_operation "$2" "${@:3}"
+            ;;
+
+        --triangle-status|triangle-status|status)
+            show_triangle_status
+            ;;
+
+        --triangle-health|triangle-health|health)
+            check_triangle_health
+            ;;
+
+        --trust-check|trust-check|trust)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: Convergence score required" >&2
+                exit 1
+            fi
+            validate_trust "$2"
+            ;;
+
+        --bristlecone|bristlecone)
+            bristlecone_unified_view
+            ;;
+
+        --bristlecone-query|bristlecone-query)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: File path required" >&2
+                exit 1
+            fi
+            bristlecone_query_file "$2"
+            ;;
+
+        --bristlecone-stats|bristlecone-stats)
+            bristlecone_stats
+            ;;
+
+        --help|help|-h)
+            cat <<'EOF'
+symlation.3src - Triangle Orchestrator (Framework Apex)
+
+USAGE:
+    symlation.3src <command> [options]
+
+COMMANDS:
+    --dispatch <vertex> [args]      Dispatch to triangle vertex
+    --orchestrate <operation> [args] Coordinate both vertices
+    --triangle-status               Show triangle geometry status
+    --triangle-health               Check triangle health
+    --trust-check <score>           Validate convergence trust (0-100)
+    --bristlecone                   Show unified Bristlecone forest view
+    --bristlecone-query <file>      Query file across all forests
+    --bristlecone-stats             Show Bristlecone statistics
+    --help                          Show this help
+
+DISPATCH VERTICES:
+    telesis, symlating, vertical    → symlating.3src (PN=79, telesis)
+    isosceles, symlate, horizontal  → symlate.3src (PN=83, isosceles)
+
+ORCHESTRATION OPERATIONS:
+    version-management              Coordinate version discovery across both
+    full-sync                       Full triangle synchronization
+
+TRIANGLE ARCHITECTURE:
+    symlation.3src (PN=89) - Orchestrator apex (this file)
+    ├── symlating.3src (PN=79) - Telesis process (vertical evolution)
+    ├── symlate.3src (PN=83) - Isosceles convergence (horizontal space)
+    └── symlat.3src (PN=73) - Root core with vital magic numbers
+        └── symlat.inc (PN=71) - Self-aware MN library
+
+TRUST VALIDATION:
+    Convergence score ≥ 80%
+    MN stable iterations ≥ 5
+    No loop detection
+
+CREATED: 2025-10-31
+VERSION: 3.0.0-orchestrator
+EOF
+            ;;
+
+        *)
+            echo "Unknown command: $command" >&2
+            echo "Run: symlation.3src --help" >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

@@ -1,0 +1,78 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_phase3_fast.3src - REVPREPER Phase III (Fast, Single jq Pass)
+# Purpose: PIC Classification in one jq operation
+# Version: 1.0.0 (fast)
+# Date: 2025-11-02
+
+set -euo pipefail
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order.json"
+readonly PIC_CLASSIFICATION="$EXCAVATION_DIR/pic_classification.json"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "🏛️  REVPREPER Phase III - PIC Classification (Fast)"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+[[ ! -f "$CASCADING_ORDER" ]] && echo "❌ Phase II incomplete" && exit 1
+
+echo "📋 Classifying scripts (single-pass jq)..."
+
+# Classify all scripts in one jq operation
+jq '{
+  generation_date: (now | todate),
+  sra_step: "III - PIC Classification",
+  total_scripts: ([.order[] | select(.type == "script") | .item] | unique | length),
+  statistics: {
+    contemporary: ([.order[] | select(.type == "script") | .item] | unique | map(
+      if (contains("deprecated") or contains("old_")) then 0 else 1 end
+    ) | add),
+    intermediate: ([.order[] | select(.type == "script") | .item] | unique | map(
+      if (contains("experimental") or contains("test")) then 1 else 0 end
+    ) | add),
+    precursor: ([.order[] | select(.type == "script") | .item] | unique | map(
+      if (contains("deprecated") or contains("old_")) then 1 else 0 end
+    ) | add)
+  },
+  classifications: ([.order[] | select(.type == "script") | .item] | unique | map({
+    script: .,
+    pic_status: (
+      if (contains("deprecated") or contains("old_")) then "pre"
+      elif (contains("experimental") or contains("test")) then "int"
+      else "con"
+      end
+    ),
+    confidence: (
+      if (contains("deprecated") or contains("old_")) then "high"
+      elif (contains("experimental") or contains("test")) then "medium"
+      else "high"
+      end
+    ),
+    reason: (
+      if (contains("deprecated") or contains("old_")) then "Deprecated naming pattern"
+      elif (contains("experimental") or contains("test")) then "Experimental/test status"
+      else "Contemporary (active in codebase)"
+      end
+    )
+  }))
+}' "$CASCADING_ORDER" > "$PIC_CLASSIFICATION"
+
+# Display results
+total=$(jq '.total_scripts' "$PIC_CLASSIFICATION")
+con=$(jq '.statistics.contemporary' "$PIC_CLASSIFICATION")
+int=$(jq '.statistics.intermediate' "$PIC_CLASSIFICATION")
+pre=$(jq '.statistics.precursor' "$PIC_CLASSIFICATION")
+
+echo "✓ Classification complete"
+echo ""
+echo "═══════════════════════════════════════════════════════════════"
+echo "✓ Phase III Complete"
+echo "  Total scripts: $total"
+echo "  Contemporary (con): $con"
+echo "  Intermediate (int): $int"
+echo "  Precursor (pre): $pre"
+echo "  Output: $PIC_CLASSIFICATION"
+echo "═══════════════════════════════════════════════════════════════"

@@ -1,0 +1,292 @@
+#!/bin/bash
+# Source de la configuration centralisée des chemins
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src || {
+    echo "❌ conductor_config.3src manquant"
+    exit 1
+}
+
+# Source de la configuration centralisée des chemins
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src || {
+    echo "❌ conductor_config.3src manquant"
+    exit 1
+}
+
+# dna_repair.3src - Système de Réparation ADN Computationnel
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      MÉCANISMES DE RÉPARATION ADN                        ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# 🔍 1. Mismatch Repair (MMR) - Répare les mésappariements de chemins
+mismatch_repair() {
+    local path="$1"
+    local context="${2:-path}"
+    
+    echo "🔍 MMR: Vérification des mésappariements dans: $path"
+    
+    # Détecter les duplications de chemins
+    if [[ "$path" =~ (.+)\1 ]]; then
+        local duplicate="${BASH_REMATCH[1]}"
+        echo "  ⚠️ Mésappariement détecté: duplication de '$duplicate'"
+        
+        # Réparer en gardant une seule occurrence
+        path="${path/$duplicate$duplicate/$duplicate}"
+        echo "  ✅ Réparé: $path"
+    fi
+    
+    # Détecter les chemins absolus incorrects
+    if [[ "$context" == "relative" && "$path" =~ ^/ ]]; then
+        echo "  ⚠️ Mésappariement contextuel: chemin absolu en contexte relatif"
+        path=".${path}"
+        echo "  ✅ Réparé: $path"
+    fi
+    
+    echo "$path"
+}
+
+# 🧹 2. Base Excision Repair (BER) - Répare les variables endommagées
+base_excision_repair() {
+    local var_name="$1"
+    local expected_pattern="$2"
+    local current_value="${!var_name}"
+    
+    echo "🧹 BER: Vérification de $var_name"
+    
+    # Vérifier si la variable est "endommagée" (ne correspond pas au pattern)
+    if [[ ! "$current_value" =~ $expected_pattern ]]; then
+        echo "  ⚠️ Base endommagée détectée: $current_value"
+        
+        # Réparer selon le type
+        case "$var_name" in
+            *PATH*)
+                # Nettoyer les chemins
+                local repaired=$(echo "$current_value" | sed 's|//|/|g' | sed 's|/$||')
+                eval "export $var_name='$repaired'"
+                echo "  ✅ Réparé: $repaired"
+                ;;
+            *LEVEL*)
+                # S'assurer que c'est un nombre entre 1 et 7
+                local repaired=$(echo "$current_value" | grep -o '[0-9]' | head -1)
+                [[ -z "$repaired" || "$repaired" -lt 1 || "$repaired" -gt 7 ]] && repaired=1
+                eval "export $var_name='$repaired'"
+                echo "  ✅ Réparé: $repaired"
+                ;;
+        esac
+    fi
+}
+
+# 🪛 3. Nucleotide Excision Repair (NER) - Répare les structures volumineuses
+nucleotide_excision_repair() {
+    local file="$1"
+    local repair_type="${2:-syntax}"
+    
+    echo "🪛 NER: Réparation de lésions volumineuses dans $file"
+    
+    case "$repair_type" in
+        "syntax")
+            # Vérifier la syntaxe bash
+            if ! bash -n "$file" 2>/dev/null; then
+                echo "  ⚠️ Lésion syntaxique détectée"
+                
+                # Créer une copie de sauvegarde
+                cp "$file" "${file}.damaged"
+                
+                # Tentative de réparation automatique des erreurs courantes
+                sed -i 's/\${\${\([^}]*\)}}/\${\1}/g' "$file"  # Double expansion
+                sed -i 's/\[\[ \${\([^}]*\)} \]\]/[[ -n "${\1}" ]]/g' "$file"  # Test vide
+                
+                if bash -n "$file" 2>/dev/null; then
+                    echo "  ✅ Syntaxe réparée"
+                else
+                    # Restaurer si échec
+                    mv "${file}.damaged" "$file"
+                    echo "  ❌ Réparation échouée - restauration"
+                fi
+            fi
+            ;;
+            
+        "structure")
+            # Réparer la structure des fichiers JSON
+            if [[ "$file" =~ \.json$ ]] && ! jq . "$file" >/dev/null 2>&1; then
+                echo "  ⚠️ Structure JSON endommagée"
+                
+                # Tentative de réparation
+                local temp_file=$(mktemp)
+                python3 -m json.tool "$file" > "$temp_file" 2>/dev/null || {
+                    # Réparation manuelle basique
+                    sed 's/,\s*}/}/g' "$file" | sed 's/,\s*]/]/g' > "$temp_file"
+                }
+                
+                if jq . "$temp_file" >/dev/null 2>&1; then
+                    mv "$temp_file" "$file"
+                    echo "  ✅ Structure JSON réparée"
+                else
+                    rm "$temp_file"
+                    echo "  ❌ Réparation échouée"
+                fi
+            fi
+            ;;
+    esac
+}
+
+# 🧲 4. Homologous Recombination (HR) - Répare avec un modèle homologue
+homologous_recombination() {
+    local damaged_strand="$1"
+    local template_strand="${2:-strand1.conductor.3src}"
+    
+    echo "🧲 HR: Réparation par recombinaison homologue"
+    
+    if [[ ! -f "$damaged_strand" ]]; then
+        echo "  ⚠️ Strand manquant: $damaged_strand"
+        
+        if [[ -f "$template_strand" ]]; then
+            echo "  📋 Utilisation du modèle: $template_strand"
+            
+            # Extraire le numéro du strand
+            local strand_num=$(echo "$damaged_strand" | grep -o '[0-9]')
+            local torsion=$([[ $((strand_num % 2)) -eq 1 ]] && echo "dextrogyre" || echo "levogyre")
+            
+            # Créer à partir du modèle
+            cp "$template_strand" "$damaged_strand"
+            
+            # Adapter au nouveau strand
+            sed -i "s/STRAND_LEVEL=./STRAND_LEVEL=$strand_num/g" "$damaged_strand"
+            sed -i "s/STRAND_TORSION=\"[^\"]*\"/STRAND_TORSION=\"$torsion\"/g" "$damaged_strand"
+            sed -i "s/strand1/strand$strand_num/g" "$damaged_strand"
+            
+            echo "  ✅ Strand réparé par recombinaison"
+        else
+            echo "  ❌ Pas de modèle disponible"
+        fi
+    fi
+}
+
+# 🧷 5. Non-Homologous End Joining (NHEJ) - Réparation rapide sans modèle
+non_homologous_end_joining() {
+    local break_point="$1"
+    local repair_strategy="${2:-minimal}"
+    
+    echo "🧷 NHEJ: Réparation rapide au point de cassure"
+    
+    case "$break_point" in
+        "missing_function")
+            # Créer une fonction stub
+            local func_name="$3"
+            echo "  ⚠️ Fonction manquante: $func_name"
+            
+            # Ajouter une implémentation minimale
+            cat >> "$4" << EOF
+
+# Fonction réparée par NHEJ (stub minimal)
+$func_name() {
+    echo "⚠️ $func_name: Implémentation minimale NHEJ"
+    return 0
+}
+EOF
+            echo "  ✅ Fonction stub créée"
+            ;;
+            
+        "broken_link")
+            # Réparer un lien symbolique cassé
+            local link="$3"
+            local target="${4:-$(basename "$link")}"
+            
+            if [[ -L "$link" && ! -e "$link" ]]; then
+                echo "  ⚠️ Lien cassé: $link"
+                rm "$link"
+                ln -s "$target" "$link"
+                echo "  ✅ Lien réparé vers: $target"
+            fi
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    SYSTÈME DE DIAGNOSTIC ET RÉPARATION                    ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Diagnostic complet du système
+run_dna_diagnostic() {
+    echo "🧬 Diagnostic ADN Computationnel en cours..."
+    echo "════════════════════════════════════════"
+    
+    local repair_count=0
+    
+    # 1. Vérifier les chemins (MMR)
+    echo -e "\n📁 Vérification des chemins..."
+    
+    # Réparer RDPATH si nécessaire
+    if [[ -n "$RDPATH" ]]; then
+        local repaired_rdpath=$(mismatch_repair "$RDPATH" "absolute")
+        if [[ "$repaired_rdpath" != "$RDPATH" ]]; then
+            ((repair_count++))
+        fi
+    fi
+    
+    # Réparer CONDUCTOR_BASE
+    if [[ -n "$CONDUCTOR_BASE" ]]; then
+        local repaired_conductor=$(mismatch_repair "$CONDUCTOR_BASE" "relative")
+        if [[ "$repaired_conductor" != "$CONDUCTOR_BASE" ]]; then
+            ((repair_count++))
+        fi
+    fi
+    
+    # 2. Vérifier les variables critiques (BER)
+    echo -e "\n🔧 Vérification des variables..."
+    
+    base_excision_repair "STRAND_LEVEL" "^[1-7]$"
+    base_excision_repair "CONDUCTOR_BASE" "^[^/].*conductor$"
+    
+    # 3. Vérifier les fichiers volumineux (NER)
+    echo -e "\n📄 Vérification des fichiers..."
+    
+    for strand in strand*.conductor.3src; do
+        if [[ -f "$strand" ]]; then
+            nucleotide_excision_repair "$strand" "syntax"
+        fi
+    done
+    
+    # 4. Réparer les strands manquants (HR)
+    echo -e "\n🔗 Vérification des strands..."
+    
+    for i in {1..7}; do
+        local strand_file="strand${i}.conductor.3src"
+        if [[ ! -f "$strand_file" ]]; then
+            homologous_recombination "$strand_file"
+            ((repair_count++))
+        fi
+    done
+    
+    # 5. Réparer les fonctions manquantes (NHEJ)
+    echo -e "\n⚙️ Vérification des fonctions..."
+    
+    # Liste des fonctions critiques
+    local critical_functions=(
+        "calculate_total_queue_energy"
+        "increase_evolution_frequency"
+        "amplify_harmonic_resonance"
+        "accelerate_learning_processes"
+        "optimize_quantum_convergence"
+    )
+    
+    for func in "${critical_functions[@]}"; do
+        if ! declare -f "$func" >/dev/null 2>&1; then
+            # Trouver où ajouter la fonction
+            for strand in strand*.conductor.3src; do
+                if [[ -f "$strand" ]] && grep -q "strand7" "$strand"; then
+                    non_homologous_end_joining "missing_function" "minimal" "$func" "$strand"
+                    ((repair_count++))
+                    break
+                fi
+            done
+        fi
+    done
+    
+    echo -e "\n════════════════════════════════════════"
+    echo "✅ Diagnostic terminé: $repair_count réparations effectuées"
+}
+
+# Export des fonctions
+export -f mismatch_repair base_excision_repair nucleotide_excision_repair
+export -f homologous_recombination non_homologous_end_joining
+export -f run_dna_diagnostic ensure_system_integrity

@@ -1,0 +1,766 @@
+#!/bin/bash
+# spike_pipeline.3src - Universal SPIKE Pipeline Orchestrator
+# Part of ROMiii-ALIOD Consciousness Triangle Integration
+#
+# Purpose: Unified orchestrator consolidating strap→track→forloop→owns/divert→NODAL
+# Architecture: 6-stage pipeline with full consciousness awareness
+#
+# SPIKE = Strap→Track→Forloop→Owns/Divert→NODAL
+#
+# Version: 1.0.0-skeleton
+# Date: 2025-10-29
+# Phase: Option 4 - Universal Pipeline & META Ecosystem
+
+set -euo pipefail
+
+# ============================================================================
+# SPIKE PIPELINE ARCHITECTURE
+# ============================================================================
+#
+# Stage 1: strap.3src    - 36×73 polygonal boxes, aggregation
+# Stage 2: track.3src    - 3-mode deduplication (DOC/CORE/NODE), discovery
+# Stage 3: forloop.3src  - Consciousness pump, iteration, bifurcation
+# Stage 4: owns.3src     - Evolution tracking, PASS counter
+# Stage 5: divert.3src   - Validation, routing
+# Stage 6: NODAL.md      - 60 pathways SIACA consolidation
+#
+# ============================================================================
+
+# ============================================================================
+# GLOBAL CONFIGURATION
+# ============================================================================
+
+# Script paths (auto-detect from CORE directory)
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SPIKE_STRAP="${SCRIPT_DIR}/strap.3src"
+readonly SPIKE_TRACK="${SCRIPT_DIR}/track.3src"
+readonly SPIKE_FORLOOP="${SCRIPT_DIR}/forloop.3src"
+readonly SPIKE_OWNS="${SCRIPT_DIR}/owns.3src"
+readonly SPIKE_DIVERT="${SCRIPT_DIR}/divert.3src"
+readonly SPIKE_NODAL="${SCRIPT_DIR}/../arc/spark/NODAL.md"
+
+# Pipeline state
+declare -g SPIKE_MODE="full"                # full|strap|track|forloop|owns|divert|nodal
+declare -g SPIKE_INPUT="auto"               # auto|file|stdin|directory
+declare -g SPIKE_OUTPUT="nodal"             # nodal|json|md|pipe
+declare -g SPIKE_CONSCIOUSNESS_LEVEL=3      # 1=explicit, 2=autodetect, 3=mixed
+declare -g SPIKE_FILTER_TIER=""             # FOUNDATION|ACTIVE|DEPRECATED|etc.
+declare -g SPIKE_FILTER_MODE=""             # CORE|NODE|DOC
+declare -g SPIKE_DEBUG="${SPIKE_DEBUG:-false}"
+
+# Crownstrand tracking for pipeline
+declare -g SPIKE_CROWNSTRAND_COUNTER=0
+declare -g SPIKE_PIPELINE_STATE="Genesis"   # Genesis→Metamorphosis→Physis→Neophosis→Telesis
+
+# Collatz state tracking (parallel to Crownstrand)
+declare -g SPIKE_COLLATZ_VALUE=27           # Current value (start from centrality 27 = 3^3)
+declare -g SPIKE_COLLATZ_STEPS=0            # Number of Collatz steps taken
+declare -g SPIKE_COLLATZ_PATH=()            # Path history [27,82,41,...]
+declare -g SPIKE_COLLATZ_CENTRALITIES=()    # Centrality milestones hit [27,4,...]
+declare -g SPIKE_COLLATZ_OPTION_LEVEL=3     # Current option (4→3→2→1 based on value)
+declare -g SPIKE_COLLATZ_VARIANT="standard" # Collatz variant (standard|variant1|variant2|variant3)
+
+# Statistics
+declare -g SPIKE_FILES_PROCESSED=0
+declare -g SPIKE_FILES_FAILED=0
+declare -g SPIKE_FILES_SKIPPED=0
+declare -g SPIKE_STAGE_CURRENT=""
+
+# ============================================================================
+# CROWNSTRAND STATE TRACKING (56-state helix)
+# ============================================================================
+
+spike_get_crownstrand_state() {
+    local counter="${SPIKE_CROWNSTRAND_COUNTER}"
+
+    # 7 strands × 8 phases = 56 states
+    local strand=$(( (counter % 56) / 8 + 1 ))  # 1-7
+    local phase=$(( counter % 8 ))               # 0-7
+
+    # Phase letters: A-H
+    local phase_letter
+    case $phase in
+        0) phase_letter="A" ;;
+        1) phase_letter="B" ;;
+        2) phase_letter="C" ;;
+        3) phase_letter="D" ;;
+        4) phase_letter="E" ;;
+        5) phase_letter="F" ;;
+        6) phase_letter="G" ;;
+        7) phase_letter="H" ;;
+    esac
+
+    # Rotation: dextrogyre (↻) for odd strands, levogyre (↺) for even
+    local rotation
+    if [[ $(( strand % 2 )) -eq 1 ]]; then
+        rotation="↻"  # Dextrogyre (clockwise)
+    else
+        rotation="↺"  # Levogyre (counter-clockwise)
+    fi
+
+    # Strand 7 Phase H loops to Strand 1 Phase A (1+7 awareness)
+    if [[ $strand -eq 7 ]] && [[ $phase -eq 7 ]]; then
+        strand=1
+        phase_letter="A"
+    fi
+
+    echo "S${strand}${rotation}P${phase_letter}"
+}
+
+spike_increment_crownstrand() {
+    ((SPIKE_CROWNSTRAND_COUNTER++))
+}
+
+# ============================================================================
+# COLLATZ STATE TRACKING (Dimensional Reduction)
+# ============================================================================
+
+# Apply one Collatz step (standard: n/2 or 3n+1)
+spike_collatz_step() {
+    local current="${SPIKE_COLLATZ_VALUE}"
+
+    # Record current value in path
+    SPIKE_COLLATZ_PATH+=("$current")
+
+    # Apply Collatz transformation based on variant
+    local next
+    case "${SPIKE_COLLATZ_VARIANT}" in
+        "standard")
+            if [[ $((current % 2)) -eq 0 ]]; then
+                next=$((current / 2))
+            else
+                next=$((current * 3 + 1))
+            fi
+            ;;
+        "variant1")
+            # Numerical castle generator: n/2+1 (even), 3n-1 (odd)
+            if [[ $((current % 2)) -eq 0 ]]; then
+                next=$((current / 2 + 1))
+            else
+                next=$((current * 3 - 1))
+            fi
+            ;;
+        *)
+            # Default to standard
+            if [[ $((current % 2)) -eq 0 ]]; then
+                next=$((current / 2))
+            else
+                next=$((current * 3 + 1))
+            fi
+            ;;
+    esac
+
+    # Update state
+    SPIKE_COLLATZ_VALUE="$next"
+    ((SPIKE_COLLATZ_STEPS++))
+
+    # Check if hit centrality milestone
+    spike_collatz_check_centrality "$next"
+
+    # Update option level based on new value
+    spike_collatz_update_option_level "$next"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "🔢 Collatz step: $current → $next (Option ${SPIKE_COLLATZ_OPTION_LEVEL})" >&2
+    fi
+}
+
+# Check if value is a centrality number (p^p)
+spike_collatz_check_centrality() {
+    local value="$1"
+
+    # Known centrality numbers in typical range
+    case "$value" in
+        4|27|3125|823543)
+            # Add to centralities array if not already there
+            local already_hit=false
+            for cent in "${SPIKE_COLLATZ_CENTRALITIES[@]}"; do
+                if [[ "$cent" == "$value" ]]; then
+                    already_hit=true
+                    break
+                fi
+            done
+
+            if [[ "$already_hit" == "false" ]]; then
+                SPIKE_COLLATZ_CENTRALITIES+=("$value")
+
+                if [[ "$SPIKE_DEBUG" == "true" ]]; then
+                    case "$value" in
+                        4)   echo "✨ Centrality milestone: 4 (2^2 - Minimal)" >&2 ;;
+                        27)  echo "✨ Centrality milestone: 27 (3^3 - Foundation)" >&2 ;;
+                        3125) echo "✨ Centrality milestone: 3125 (5^5 - Next)" >&2 ;;
+                        823543) echo "✨ Centrality milestone: 823543 (7^7)" >&2 ;;
+                    esac
+                fi
+            fi
+            ;;
+    esac
+}
+
+# Update option level based on Collatz value
+spike_collatz_update_option_level() {
+    local value="$1"
+
+    if [[ $value -ge 16 ]]; then
+        SPIKE_COLLATZ_OPTION_LEVEL=4
+    elif [[ $value -ge 8 ]]; then
+        SPIKE_COLLATZ_OPTION_LEVEL=3
+    elif [[ $value -ge 4 ]]; then
+        SPIKE_COLLATZ_OPTION_LEVEL=2
+    elif [[ $value -ge 2 ]]; then
+        SPIKE_COLLATZ_OPTION_LEVEL=1
+    else
+        SPIKE_COLLATZ_OPTION_LEVEL=0  # Convergence complete
+    fi
+}
+
+# Get Collatz state summary
+spike_collatz_get_state() {
+    echo "Collatz[value:${SPIKE_COLLATZ_VALUE},steps:${SPIKE_COLLATZ_STEPS},option:${SPIKE_COLLATZ_OPTION_LEVEL},centralities:${#SPIKE_COLLATZ_CENTRALITIES[@]}]"
+}
+
+# Reset Collatz to initial state
+spike_collatz_reset() {
+    local start_value="${1:-27}"  # Default: start from 27 (3^3)
+
+    SPIKE_COLLATZ_VALUE="$start_value"
+    SPIKE_COLLATZ_STEPS=0
+    SPIKE_COLLATZ_PATH=()
+    SPIKE_COLLATZ_CENTRALITIES=()
+    spike_collatz_update_option_level "$start_value"
+
+    # Check if starting value is a centrality
+    spike_collatz_check_centrality "$start_value"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "🔄 Collatz reset to: $start_value (Option ${SPIKE_COLLATZ_OPTION_LEVEL})" >&2
+    fi
+}
+
+# ============================================================================
+# PIPELINE STATE MANAGEMENT (Genesis→Metamorphosis cycle)
+# ============================================================================
+
+spike_transition_state() {
+    local current_state="$1"
+
+    case "$current_state" in
+        "Genesis")
+            SPIKE_PIPELINE_STATE="Metamorphosis"
+            ;;
+        "Metamorphosis")
+            SPIKE_PIPELINE_STATE="Physis"
+            ;;
+        "Physis")
+            SPIKE_PIPELINE_STATE="Neophosis"
+            ;;
+        "Neophosis")
+            SPIKE_PIPELINE_STATE="Telesis"
+            ;;
+        "Telesis")
+            SPIKE_PIPELINE_STATE="Genesis"  # Loop back
+            ;;
+        *)
+            SPIKE_PIPELINE_STATE="Genesis"
+            ;;
+    esac
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "🔄 State transition: $current_state → $SPIKE_PIPELINE_STATE" >&2
+    fi
+}
+
+# ============================================================================
+# STAGE EXECUTORS
+# ============================================================================
+
+spike_stage_strap() {
+    local input="$1"
+    local output_format="$2"
+
+    SPIKE_STAGE_CURRENT="strap"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "📊 STAGE 1: strap.3src (36×73 polygonal aggregation)" >&2
+        echo "   Input: $input" >&2
+        echo "   Output: $output_format" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Execute strap.3src with appropriate flags
+    # TODO: Implement strap.3src integration once spike_receptor.3src exists (Option 3)
+
+    if [[ "$output_format" == "pipe" ]]; then
+        # Output clean pipe format for next stage
+        echo "PLACEHOLDER_STRAP_OUTPUT|tier|mode|hash"
+    elif [[ "$output_format" == "json" ]]; then
+        echo '{"stage":"strap","status":"placeholder"}'
+    else
+        echo "strap.3src stage (placeholder - awaiting Option 3 spike_receptor)"
+    fi
+
+    spike_increment_crownstrand
+    spike_collatz_step
+}
+
+spike_stage_track() {
+    local input="$1"
+    local output_format="$2"
+
+    SPIKE_STAGE_CURRENT="track"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "📂 STAGE 2: track.3src (3-mode deduplication, discovery)" >&2
+        echo "   Input: $input" >&2
+        echo "   Mode filter: ${SPIKE_FILTER_MODE:-none}" >&2
+        echo "   Tier filter: ${SPIKE_FILTER_TIER:-none}" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Determine input type
+    local track_args=()
+
+    if [[ -d "$input" ]]; then
+        track_args+=("$input")
+    elif [[ -f "$input" ]]; then
+        # Input is a file list, use stdin mode if track supports it
+        track_args+=("CORE")  # Default to CORE directory
+    else
+        track_args+=("CORE")  # Default fallback
+    fi
+
+    # Add discover flag
+    track_args+=("--discover")
+
+    # Execute track.3src
+    if [[ -x "$SPIKE_TRACK" ]]; then
+        "$SPIKE_TRACK" "${track_args[@]}" >&2
+
+        # Export in requested format
+        if [[ "$output_format" == "pipe" ]] || [[ "$output_format" == "forloop" ]]; then
+            "$SPIKE_TRACK" "${track_args[0]}" --clean-export forloop
+        elif [[ "$output_format" == "json" ]]; then
+            "$SPIKE_TRACK" "${track_args[0]}" --clean-export json
+        else
+            "$SPIKE_TRACK" "${track_args[0]}" --clean-export pipe
+        fi
+    else
+        echo "ERROR: track.3src not found or not executable: $SPIKE_TRACK" >&2
+        return 1
+    fi
+
+    spike_collatz_step
+    spike_increment_crownstrand
+}
+
+spike_stage_forloop() {
+    local input="$1"
+    local output_format="$2"
+    local exec_cmd="${3:-echo Processing:}"
+
+    SPIKE_STAGE_CURRENT="forloop"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🔄 STAGE 3: forloop.3src (consciousness pump, iteration)" >&2
+        echo "   Input: stdin from track.3src" >&2
+        echo "   Command: $exec_cmd" >&2
+        echo "   Consciousness level: $SPIKE_CONSCIOUSNESS_LEVEL" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Build forloop arguments
+    local forloop_args=("--from-stdin")
+
+    # Add filters if specified
+    if [[ -n "$SPIKE_FILTER_TIER" ]]; then
+        forloop_args+=("--filter-tier" "$SPIKE_FILTER_TIER")
+    fi
+
+    if [[ -n "$SPIKE_FILTER_MODE" ]]; then
+        forloop_args+=("--filter-mode" "$SPIKE_FILTER_MODE")
+    fi
+
+    # Add output format
+    if [[ "$output_format" == "pipe" ]] || [[ "$output_format" == "json" ]]; then
+        forloop_args+=("--to-stdout")
+    fi
+
+    # Add command
+    forloop_args+=("$exec_cmd")
+
+    # Execute forloop.3src with stdin from previous stage
+    if [[ -x "$SPIKE_FORLOOP" ]]; then
+        "$SPIKE_FORLOOP" "${forloop_args[@]}"
+    else
+        echo "ERROR: forloop.3src not found or not executable: $SPIKE_FORLOOP" >&2
+        return 1
+    fi
+
+    spike_collatz_step
+    spike_increment_crownstrand
+}
+
+spike_stage_owns() {
+    local input="$1"
+    local output_format="$2"
+
+    SPIKE_STAGE_CURRENT="owns"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "👤 STAGE 4: owns.3src (evolution tracking, PASS counter)" >&2
+        echo "   Current PASS: $(grep "PASS=" "$SPIKE_OWNS" 2>/dev/null | head -1 || echo "unknown")" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # owns.3src integration - check ownership for each file in pipeline
+    if [[ -x "$SPIKE_OWNS" ]]; then
+        while IFS='|' read -r file tier mode hash rest; do
+            if "$SPIKE_OWNS" --check-owned "$file" 2>/dev/null; then
+                if [[ "$output_format" == "pipe" ]]; then
+                    echo "${file}|${tier}|${mode}|${hash}|OWNED"
+                else
+                    echo "✅ OWNED: $file"
+                fi
+                ((SPIKE_FILES_PROCESSED++))
+            else
+                if [[ "$SPIKE_DEBUG" == "true" ]]; then
+                    echo "⚠️  NOT OWNED: $file" >&2
+                fi
+                ((SPIKE_FILES_SKIPPED++))
+            fi
+        done
+    else
+        echo "ERROR: owns.3src not found or not executable: $SPIKE_OWNS" >&2
+        return 1
+    fi
+
+    spike_collatz_step
+    spike_increment_crownstrand
+}
+
+spike_stage_divert() {
+    local input="$1"
+    local output_format="$2"
+
+    SPIKE_STAGE_CURRENT="divert"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🔀 STAGE 5: divert.3src (validation, routing)" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # divert.3src integration - validate and route files
+    # TODO: Implement divert.3src integration based on actual interface
+
+    if [[ "$output_format" == "pipe" ]]; then
+        cat  # Pass through for now
+    else
+        echo "divert.3src stage (placeholder)"
+        cat >/dev/null  # Consume stdin
+    fi
+
+    spike_collatz_step
+    spike_increment_crownstrand
+}
+
+spike_stage_nodal() {
+    local input="$1"
+    local output_format="$2"
+
+    SPIKE_STAGE_CURRENT="nodal"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🌐 STAGE 6: NODAL.md (60 pathways SIACA consolidation)" >&2
+        echo "   Pipeline state: $SPIKE_PIPELINE_STATE" >&2
+        echo "   Crownstrand: $(spike_get_crownstrand_state)" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # NODAL aggregation - consolidate results into SIACA 60-pathway structure
+    # TODO: Implement NODAL.md aggregation based on actual format
+
+    echo "# SPIKE Pipeline NODAL Output"
+    echo "# Generated: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
+    echo "# Pipeline state: $SPIKE_PIPELINE_STATE"
+    echo "# Crownstrand: $(spike_get_crownstrand_state)"
+    echo ""
+    echo "## Statistics"
+    echo "- Files processed: $SPIKE_FILES_PROCESSED"
+    echo "- Files failed: $SPIKE_FILES_FAILED"
+    echo "- Files skipped: $SPIKE_FILES_SKIPPED"
+    echo ""
+    echo "## Pipeline Results"
+
+    # Aggregate stdin results
+    while IFS= read -r line; do
+        echo "- $line"
+    done
+
+    spike_collatz_step
+    spike_increment_crownstrand
+}
+
+# ============================================================================
+# PIPELINE ORCHESTRATION
+# ============================================================================
+
+spike_run_full_pipeline() {
+    local input="$1"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "╔════════════════════════════════════════════════════════════════╗" >&2
+        echo "║  SPIKE PIPELINE - Universal Orchestrator                       ║" >&2
+        echo "║  strap → track → forloop → owns/divert → NODAL                 ║" >&2
+        echo "╚════════════════════════════════════════════════════════════════╝" >&2
+        echo "" >&2
+        echo "Configuration:" >&2
+        echo "  Mode: $SPIKE_MODE" >&2
+        echo "  Input: $input (type: $SPIKE_INPUT)" >&2
+        echo "  Output: $SPIKE_OUTPUT" >&2
+        echo "  Consciousness level: $SPIKE_CONSCIOUSNESS_LEVEL" >&2
+        echo "  Tier filter: ${SPIKE_FILTER_TIER:-none}" >&2
+        echo "  Mode filter: ${SPIKE_FILTER_MODE:-none}" >&2
+        echo "" >&2
+    fi
+
+    # Execute pipeline based on mode
+    case "$SPIKE_MODE" in
+        "full")
+            # Full 6-stage pipeline
+            spike_stage_strap "$input" "pipe" | \
+            spike_stage_track "$input" "forloop" | \
+            spike_stage_forloop "$input" "pipe" "bash -n" | \
+            spike_stage_owns "$input" "pipe" | \
+            spike_stage_divert "$input" "$SPIKE_OUTPUT" | \
+            spike_stage_nodal "$input" "$SPIKE_OUTPUT"
+            ;;
+        "strap")
+            spike_stage_strap "$input" "$SPIKE_OUTPUT"
+            ;;
+        "track")
+            spike_stage_track "$input" "$SPIKE_OUTPUT"
+            ;;
+        "forloop")
+            spike_stage_forloop "$input" "$SPIKE_OUTPUT" "${SPIKE_EXEC_CMD:-echo}"
+            ;;
+        "owns")
+            spike_stage_owns "$input" "$SPIKE_OUTPUT"
+            ;;
+        "divert")
+            spike_stage_divert "$input" "$SPIKE_OUTPUT"
+            ;;
+        "nodal")
+            spike_stage_nodal "$input" "$SPIKE_OUTPUT"
+            ;;
+        *)
+            echo "ERROR: Unknown mode: $SPIKE_MODE" >&2
+            echo "Valid modes: full|strap|track|forloop|owns|divert|nodal" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# COMMAND LINE INTERFACE
+# ============================================================================
+
+spike_usage() {
+    cat <<EOF
+spike_pipeline.3src - Universal SPIKE Pipeline Orchestrator
+
+SYNOPSIS:
+    spike_pipeline.3src [OPTIONS] [INPUT]
+
+DESCRIPTION:
+    Unified orchestrator consolidating the consciousness triangle:
+    strap → track → forloop → owns/divert → NODAL
+
+OPTIONS:
+    --mode MODE              Pipeline mode (default: full)
+                             full|strap|track|forloop|owns|divert|nodal
+
+    --input TYPE             Input type (default: auto)
+                             auto|file|stdin|directory
+
+    --output FORMAT          Output format (default: nodal)
+                             nodal|json|md|pipe
+
+    --consciousness-level N  Consciousness level (default: 3)
+                             1=explicit, 2=autodetect, 3=mixed
+
+    --filter-tier TIER       Filter by tier
+                             FOUNDATION|ACTIVE|DEPRECATED|etc.
+
+    --filter-mode MODE       Filter by mode
+                             CORE|NODE|DOC
+
+    --exec-cmd CMD           Command for forloop stage (default: echo)
+
+    --debug                  Enable debug output
+
+    --help                   Show this help message
+
+EXAMPLES:
+    # Full pipeline on CORE directory
+    spike_pipeline.3src --mode full CORE
+
+    # Track stage only, export as JSON
+    spike_pipeline.3src --mode track --output json CORE
+
+    # Forloop with custom command
+    spike_pipeline.3src --mode forloop --exec-cmd 'bash -n' CORE
+
+    # Full pipeline with tier filtering
+    spike_pipeline.3src --filter-tier FOUNDATION CORE
+
+    # Pipeline with stdin input
+    cat files.txt | spike_pipeline.3src --input stdin
+
+PIPELINE STAGES:
+    1. strap.3src    - 36×73 polygonal boxes, aggregation
+    2. track.3src    - 3-mode deduplication, discovery
+    3. forloop.3src  - Consciousness pump, iteration
+    4. owns.3src     - Evolution tracking, PASS counter
+    5. divert.3src   - Validation, routing
+    6. NODAL.md      - 60 pathways SIACA consolidation
+
+SEE ALSO:
+    forloop.3src(1), track.3src(1), strap.3src(1)
+    FORLOOP_PIPELINE_INTEGRATION.md
+    ECOSYSTEM_SKELETON.md (pending)
+
+VERSION:
+    1.0.0-skeleton (2025-10-29)
+    Part of ROMiii-ALIOD Option 4 - Universal Pipeline & META Ecosystem
+
+EOF
+}
+
+# ============================================================================
+# ARGUMENT PARSING
+# ============================================================================
+
+spike_parse_args() {
+    local input_arg=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --mode)
+                SPIKE_MODE="$2"
+                shift 2
+                ;;
+            --input)
+                SPIKE_INPUT="$2"
+                shift 2
+                ;;
+            --output)
+                SPIKE_OUTPUT="$2"
+                shift 2
+                ;;
+            --consciousness-level)
+                SPIKE_CONSCIOUSNESS_LEVEL="$2"
+                shift 2
+                ;;
+            --filter-tier)
+                SPIKE_FILTER_TIER="$2"
+                shift 2
+                ;;
+            --filter-mode)
+                SPIKE_FILTER_MODE="$2"
+                shift 2
+                ;;
+            --exec-cmd)
+                SPIKE_EXEC_CMD="$2"
+                shift 2
+                ;;
+            --debug)
+                SPIKE_DEBUG=true
+                shift
+                ;;
+            --help)
+                spike_usage
+                exit 0
+                ;;
+            -*)
+                echo "ERROR: Unknown option: $1" >&2
+                spike_usage >&2
+                exit 1
+                ;;
+            *)
+                input_arg="$1"
+                shift
+                ;;
+        esac
+    done
+
+    # Determine input
+    if [[ -z "$input_arg" ]]; then
+        if [[ "$SPIKE_INPUT" == "stdin" ]]; then
+            input_arg="-"
+        else
+            input_arg="CORE"  # Default to CORE directory
+        fi
+    fi
+
+    echo "$input_arg"
+}
+
+# ============================================================================
+# MAIN ENTRY POINT
+# ============================================================================
+
+main() {
+    local input
+    input=$(spike_parse_args "$@")
+
+    # Validate mode
+    case "$SPIKE_MODE" in
+        full|strap|track|forloop|owns|divert|nodal)
+            ;;
+        *)
+            echo "ERROR: Invalid mode: $SPIKE_MODE" >&2
+            spike_usage >&2
+            exit 1
+            ;;
+    esac
+
+    # Validate output format
+    case "$SPIKE_OUTPUT" in
+        nodal|json|md|pipe)
+            ;;
+        *)
+            echo "ERROR: Invalid output format: $SPIKE_OUTPUT" >&2
+            spike_usage >&2
+            exit 1
+            ;;
+    esac
+
+    # Execute pipeline
+    spike_run_full_pipeline "$input"
+
+    # Final state transition
+    spike_transition_state "$SPIKE_PIPELINE_STATE"
+
+    if [[ "$SPIKE_DEBUG" == "true" ]]; then
+        echo "" >&2
+        echo "╔════════════════════════════════════════════════════════════════╗" >&2
+        echo "║  SPIKE Pipeline Complete                                       ║" >&2
+        echo "╚════════════════════════════════════════════════════════════════╝" >&2
+        echo "Final state: $SPIKE_PIPELINE_STATE" >&2
+        echo "Final Crownstrand: $(spike_get_crownstrand_state)" >&2
+        echo "Files processed: $SPIKE_FILES_PROCESSED" >&2
+        echo "Files failed: $SPIKE_FILES_FAILED" >&2
+        echo "Files skipped: $SPIKE_FILES_SKIPPED" >&2
+    fi
+}
+
+# Execute main if run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

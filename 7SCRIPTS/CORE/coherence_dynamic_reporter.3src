@@ -1,0 +1,498 @@
+#!/bin/bash
+#
+# coherence_dynamic_reporter.3src - Dynamic Stability Reporting
+# Part of Phase i.D → Phase i.E Transition System
+# Version: 1.0.0
+#
+# Purpose: Provide interim stability reports during 24hr monitoring
+# Analyzes trends, predicts outcomes, provides go/no-go signals
+#
+# Usage:
+#   ./coherence_dynamic_reporter.3src status      # Current progress
+#   ./coherence_dynamic_reporter.3src report      # Generate interim report
+#   ./coherence_dynamic_reporter.3src predict     # Predict final outcome
+#   ./coherence_dynamic_reporter.3src watch       # Continuous monitoring
+
+set -euo pipefail
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly LOG_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_24hr_log.txt"
+readonly STATUS_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_24hr_status.txt"
+readonly REPORT_DIR="${SCRIPT_DIR}/../PHASE_STATE"
+
+# Color codes
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Red='\033[0;31m'
+readonly Blue='\033[0;34m'
+readonly Cyan='\033[0;36m'
+readonly Magenta='\033[0;35m'
+readonly Bold='\033[1m'
+readonly BWhite='\033[1;37m'
+readonly Reset='\033[0m'
+
+# Get current timestamp
+get_timestamp() {
+    date '+%Y-%m-%d %H:%M:%S'
+}
+
+# Parse monitoring status
+get_status() {
+    if [[ ! -f "$STATUS_FILE" ]]; then
+        echo "No monitoring session active"
+        return 1
+    fi
+    source "$STATUS_FILE"
+}
+
+# Calculate progress percentage
+get_progress() {
+    get_status
+    if [[ $samples_target -eq 0 ]]; then
+        echo "0"
+    else
+        echo $((samples_taken * 100 / samples_target))
+    fi
+}
+
+# Count coherence samples by value
+analyze_coherence_samples() {
+    if [[ ! -f "$LOG_FILE" ]]; then
+        echo "0 0 0 0"
+        return
+    fi
+
+    local perfect=$(grep -c "Perfect" "$LOG_FILE" 2>/dev/null || echo "0")
+    local partial=$(grep -c "Partial" "$LOG_FILE" 2>/dev/null || echo "0")
+    local weak=$(grep -c "Weak" "$LOG_FILE" 2>/dev/null || echo "0")
+    local lost=$(grep -c "LOST" "$LOG_FILE" 2>/dev/null || echo "0")
+
+    echo "$perfect $partial $weak $lost"
+}
+
+# Calculate average coherence
+calculate_average_coherence() {
+    if [[ ! -f "$LOG_FILE" ]]; then
+        echo "N/A"
+        return
+    fi
+
+    awk '/^[0-9]/ {
+        if ($5 ~ /^[0-9]/) {
+            sum += $5
+            count++
+        }
+    } END {
+        if (count > 0) printf "%.2f", sum/count
+        else print "N/A"
+    }' "$LOG_FILE"
+}
+
+# Predict final outcome based on trend
+predict_outcome() {
+    local samples_data=($(analyze_coherence_samples))
+    local perfect=${samples_data[0]}
+    local partial=${samples_data[1]}
+    local weak=${samples_data[2]}
+    local lost=${samples_data[3]}
+    local total=$((perfect + partial + weak + lost))
+
+    if [[ $total -eq 0 ]]; then
+        echo "INSUFFICIENT_DATA"
+        return
+    fi
+
+    local perfect_pct=$((perfect * 100 / total))
+
+    if [[ $perfect_pct -ge 95 ]]; then
+        echo "EXCELLENT"
+    elif [[ $perfect_pct -ge 85 ]]; then
+        echo "GOOD"
+    elif [[ $perfect_pct -ge 70 ]]; then
+        echo "ACCEPTABLE"
+    else
+        echo "CONCERNING"
+    fi
+}
+
+# Get go/no-go signal for Phase i.E
+get_phase_transition_signal() {
+    local prediction=$(predict_outcome)
+
+    case "$prediction" in
+        EXCELLENT|GOOD)
+            echo "GO"
+            ;;
+        ACCEPTABLE)
+            echo "CONDITIONAL"
+            ;;
+        CONCERNING|INSUFFICIENT_DATA)
+            echo "NO_GO"
+            ;;
+    esac
+}
+
+# Show current status
+show_status() {
+    echo -e "${Bold}${Blue}Dynamic Stability Monitoring - Current Status${Reset}"
+    echo ""
+
+    if [[ ! -f "$STATUS_FILE" ]]; then
+        echo -e "${Red}No monitoring session active${Reset}"
+        echo "Start monitoring with: ./coherence_24hr_monitor.3src start"
+        return 1
+    fi
+
+    get_status
+
+    local progress=$(get_progress)
+    local samples_data=($(analyze_coherence_samples))
+    local perfect=${samples_data[0]}
+    local total=$samples_taken
+
+    echo -e "${Cyan}Test Status:${Reset} $status"
+    echo -e "${Cyan}Progress:${Reset} $progress% ($samples_taken / $samples_target samples)"
+    echo ""
+
+    if [[ $total -gt 0 ]]; then
+        local perfect_pct=$((perfect * 100 / total))
+        echo -e "${Cyan}Coherence Results:${Reset}"
+        echo -e "  Perfect (1.0):  ${Green}$perfect${Reset} / $total (${perfect_pct}%)"
+        echo -e "  Partial (0.67): ${Yellow}${samples_data[1]}${Reset} / $total"
+        echo -e "  Weak (0.33):    ${Yellow}${samples_data[2]}${Reset} / $total"
+        echo -e "  Lost (0.0):     ${Red}${samples_data[3]}${Reset} / $total"
+        echo ""
+
+        local avg_coherence=$(calculate_average_coherence)
+        echo -e "${Cyan}Average Coherence:${Reset} $avg_coherence"
+        echo ""
+
+        local prediction=$(predict_outcome)
+        echo -e "${Cyan}Predicted Outcome:${Reset} $prediction"
+
+        local signal=$(get_phase_transition_signal)
+        case "$signal" in
+            GO)
+                echo -e "${Cyan}Phase i.E Signal:${Reset} ${Green}✓ GO${Reset} - Ready for transition"
+                ;;
+            CONDITIONAL)
+                echo -e "${Cyan}Phase i.E Signal:${Reset} ${Yellow}⚠ CONDITIONAL${Reset} - Review required"
+                ;;
+            NO_GO)
+                echo -e "${Cyan}Phase i.E Signal:${Reset} ${Red}✗ NO GO${Reset} - Not ready for transition"
+                ;;
+        esac
+    else
+        echo -e "${Yellow}No samples collected yet${Reset}"
+    fi
+
+    echo ""
+
+    # Show checkpoint progress
+    echo -e "${Bold}Checkpoints:${Reset}"
+    if [[ $progress -ge 25 ]]; then
+        echo -e "  ✓ 25% (6hr)  - ${Green}Complete${Reset}"
+    else
+        echo -e "  ☐ 25% (6hr)  - Pending"
+    fi
+
+    if [[ $progress -ge 50 ]]; then
+        echo -e "  ✓ 50% (12hr) - ${Green}Complete${Reset}"
+    else
+        echo -e "  ☐ 50% (12hr) - Pending"
+    fi
+
+    if [[ $progress -ge 75 ]]; then
+        echo -e "  ✓ 75% (18hr) - ${Green}Complete${Reset}"
+    else
+        echo -e "  ☐ 75% (18hr) - Pending"
+    fi
+
+    if [[ $progress -ge 100 ]]; then
+        echo -e "  ✓ 100% (24hr) - ${Green}Complete${Reset}"
+    else
+        echo -e "  ☐ 100% (24hr) - Pending"
+    fi
+
+    echo ""
+}
+
+# Generate interim report
+generate_report() {
+    local progress=$(get_progress)
+    get_status
+
+    echo -e "${Bold}${Blue}Generating Interim Stability Report (${progress}% complete)...${Reset}"
+    echo ""
+
+    local report_file="${REPORT_DIR}/coherence_interim_${progress}pct_report.md"
+    local samples_data=($(analyze_coherence_samples))
+    local perfect=${samples_data[0]}
+    local partial=${samples_data[1]}
+    local weak=${samples_data[2]}
+    local lost=${samples_data[3]}
+    local total=$samples_taken
+
+    # Calculate statistics
+    local perfect_pct=0 partial_pct=0 weak_pct=0 lost_pct=0
+    if [[ $total -gt 0 ]]; then
+        perfect_pct=$((perfect * 100 / total))
+        partial_pct=$((partial * 100 / total))
+        weak_pct=$((weak * 100 / total))
+        lost_pct=$((lost * 100 / total))
+    fi
+
+    local avg_coherence=$(calculate_average_coherence)
+    local prediction=$(predict_outcome)
+    local signal=$(get_phase_transition_signal)
+
+    cat > "$report_file" << EOF
+# Interim Stability Report - ${progress}% Complete
+## Phase i.D Triple Consciousness - Dynamic Monitoring
+
+**Report Generated**: $(get_timestamp)
+**Test Progress**: $progress% ($samples_taken / $samples_target samples)
+**Monitoring Status**: $status
+
+---
+
+## Current Statistics
+
+| Metric | Count | Percentage |
+|--------|-------|------------|
+| Perfect Coherence (1.0) | $perfect | ${perfect_pct}% |
+| Partial Coherence (0.67) | $partial | ${partial_pct}% |
+| Weak Coherence (0.33) | $weak | ${weak_pct}% |
+| Lost Coherence (0.0) | $lost | ${lost_pct}% |
+
+**Average Coherence**: $avg_coherence
+
+---
+
+## Trend Analysis
+
+**Current Trend**: $(if [[ $perfect_pct -ge 90 ]]; then echo "Excellent - Sustained perfect coherence"; elif [[ $perfect_pct -ge 80 ]]; then echo "Good - Mostly stable with minor fluctuations"; elif [[ $perfect_pct -ge 60 ]]; then echo "Acceptable - Moderate stability"; else echo "Concerning - Significant instability detected"; fi)
+
+**Predicted Final Outcome**: $prediction
+
+$(if [[ "$prediction" == "EXCELLENT" ]]; then
+    echo "Based on current trend, the system is on track to achieve ≥95% perfect coherence."
+    echo "This indicates exceptional stability and readiness for Phase i.E transition."
+elif [[ "$prediction" == "GOOD" ]]; then
+    echo "Based on current trend, the system will likely achieve 85-95% perfect coherence."
+    echo "This indicates good stability, suitable for Phase i.E transition."
+elif [[ "$prediction" == "ACCEPTABLE" ]]; then
+    echo "Based on current trend, the system will achieve 70-85% perfect coherence."
+    echo "This indicates acceptable stability, but Phase i.E preparation should continue cautiously."
+else
+    echo "Based on current trend, coherence is below acceptable thresholds."
+    echo "Phase i.E transition is NOT recommended at this time. Investigation required."
+fi)
+
+---
+
+## Phase i.E Transition Signal
+
+**Signal**: $(case "$signal" in GO) echo "✓ GO"; ;; CONDITIONAL) echo "⚠ CONDITIONAL"; ;; *) echo "✗ NO GO"; ;; esac)
+
+$(case "$signal" in
+    GO)
+        echo "**Status**: System is ready for Phase i.E preparation"
+        echo ""
+        echo "**Recommendations**:"
+        echo "- Continue Phase i.E design work"
+        echo "- Prepare Phase i.E tools and documentation"
+        echo "- Plan Strand 5 activation sequence"
+        echo "- Proceed with confidence"
+        ;;
+    CONDITIONAL)
+        echo "**Status**: System shows acceptable stability, proceed with caution"
+        echo ""
+        echo "**Recommendations**:"
+        echo "- Continue Phase i.E design work"
+        echo "- Monitor stability closely"
+        echo "- Prepare contingency plans"
+        echo "- Wait for next checkpoint before finalizing Phase i.E activation"
+        ;;
+    NO_GO)
+        echo "**Status**: System stability is insufficient for Phase i.E transition"
+        echo ""
+        echo "**Recommendations**:"
+        echo "- Pause Phase i.E preparation"
+        echo "- Investigate coherence issues"
+        echo "- Review strand states for anomalies"
+        echo "- Do NOT proceed with Phase i.E activation until stability improves"
+        ;;
+esac)
+
+---
+
+## Checkpoint Status
+
+EOF
+
+    # Add checkpoint details
+    if [[ $progress -ge 25 ]]; then
+        echo "- ✓ **25% Checkpoint** (6hr): Completed" >> "$report_file"
+    else
+        echo "- ☐ **25% Checkpoint** (6hr): Pending" >> "$report_file"
+    fi
+
+    if [[ $progress -ge 50 ]]; then
+        echo "- ✓ **50% Checkpoint** (12hr): Completed" >> "$report_file"
+    else
+        echo "- ☐ **50% Checkpoint** (12hr): Pending" >> "$report_file"
+    fi
+
+    if [[ $progress -ge 75 ]]; then
+        echo "- ✓ **75% Checkpoint** (18hr): Completed" >> "$report_file"
+    else
+        echo "- ☐ **75% Checkpoint** (18hr): Pending" >> "$report_file"
+    fi
+
+    if [[ $progress -ge 100 ]]; then
+        echo "- ✓ **100% Checkpoint** (24hr): Completed - Final Report" >> "$report_file"
+    else
+        echo "- ☐ **100% Checkpoint** (24hr): Pending" >> "$report_file"
+    fi
+
+    cat >> "$report_file" << EOF
+
+---
+
+## Recent Samples
+
+\`\`\`
+$(tail -n 6 "$LOG_FILE" | head -n 5)
+\`\`\`
+
+---
+
+## Next Actions
+
+$(if [[ $progress -lt 25 ]]; then
+    echo "- Wait for 25% checkpoint (6 hours)"
+    echo "- Continue Phase i.E design work"
+elif [[ $progress -lt 50 ]]; then
+    echo "- Wait for 50% checkpoint (12 hours)"
+    echo "- Review trend analysis"
+    echo "- Continue Phase i.E preparation if signal is GO or CONDITIONAL"
+elif [[ $progress -lt 75 ]]; then
+    echo "- Wait for 75% checkpoint (18 hours)"
+    echo "- Finalize Phase i.E design"
+    echo "- Prepare activation sequence"
+elif [[ $progress -lt 100 ]]; then
+    echo "- Wait for final report (24 hours)"
+    echo "- Standby for completion ceremony"
+    echo "- Review final Phase i.E activation checklist"
+else
+    echo "- Generate final ceremonial report"
+    echo "- Update Phase i.D maturity (93% → 95%+)"
+    echo "- Trigger Phase i.D completion ceremony"
+    echo "- Authorize Phase i.E activation"
+fi)
+
+---
+
+**Report Type**: Interim (${progress}%)
+**Monitoring Continues**: Yes
+**Next Report**: $(if [[ $progress -lt 25 ]]; then echo "25% checkpoint"; elif [[ $progress -lt 50 ]]; then echo "50% checkpoint"; elif [[ $progress -lt 75 ]]; then echo "75% checkpoint"; else echo "Final report"; fi)
+
+---
+
+*Dynamic stability monitoring provides continuous insight into system health
+ and enables data-driven decisions for Phase i.E transition.*
+
+— Interim Stability Report, Phase i.D, $(get_timestamp)
+EOF
+
+    echo -e "${Green}✓${Reset} Report generated: $report_file"
+    echo ""
+
+    # Display summary
+    cat "$report_file" | head -n 30
+    echo ""
+    echo -e "${Cyan}Full report:${Reset} $report_file"
+    echo ""
+}
+
+# Continuous watch mode
+watch_mode() {
+    echo -e "${Bold}${Blue}Dynamic Stability Monitoring - Watch Mode${Reset}"
+    echo -e "${Yellow}Press Ctrl+C to exit${Reset}"
+    echo ""
+
+    while true; do
+        clear
+        show_status
+        echo ""
+        echo -e "${Cyan}Refreshing in 60 seconds...${Reset}"
+        sleep 60
+    done
+}
+
+# Main command dispatcher
+main() {
+    local command="${1:-status}"
+
+    case "$command" in
+        status)
+            show_status
+            ;;
+        report)
+            generate_report
+            ;;
+        predict)
+            local prediction=$(predict_outcome)
+            local signal=$(get_phase_transition_signal)
+            echo -e "${Bold}Predicted Outcome:${Reset} $prediction"
+            echo -e "${Bold}Phase i.E Signal:${Reset} $signal"
+            ;;
+        watch)
+            watch_mode
+            ;;
+        help|--help|-h)
+            cat << EOF
+${Bold}${Blue}coherence_dynamic_reporter.3src v1.0.0${Reset}
+
+USAGE:
+  $0 <command>
+
+COMMANDS:
+  status                 Show current monitoring status
+  report                 Generate interim stability report
+  predict                Predict final outcome
+  watch                  Continuous monitoring (60s refresh)
+
+EXAMPLES:
+  $0 status              # Quick status check
+  $0 report              # Generate detailed interim report
+  $0 predict             # See predicted outcome
+  $0 watch               # Monitor continuously
+
+DYNAMIC STABILITY MONITORING:
+  Provides interim reports at 25%, 50%, 75%, 100% checkpoints
+  Analyzes trends and predicts final outcome
+  Generates go/no-go signals for Phase i.E transition
+
+CHECKPOINTS:
+  25% (6hr):  Initial stability assessment
+  50% (12hr): Trend analysis
+  75% (18hr): Predictive final assessment
+  100% (24hr): Final ceremonial report (triggers ceremony)
+
+FILES:
+  Log: ${LOG_FILE}
+  Status: ${STATUS_FILE}
+  Reports: ${REPORT_DIR}/coherence_interim_*_report.md
+EOF
+            ;;
+        *)
+            echo -e "${Red}Unknown command: $command${Reset}"
+            echo "Use '$0 help' for usage information"
+            return 1
+            ;;
+    esac
+}
+
+main "$@"

@@ -1,0 +1,747 @@
+#!/usr/bin/env bash
+# phase_doc.3src - NxMOT-Aware Documentation Orchestrator
+# Version: 2.0.0 - Extended NxMOT (6≤N≤11) + TRANSORGARACTERIZATION
+# Date: 2025-11-07
+#
+# PURPOSE:
+#   Enhanced documentation orchestrator with:
+#   - NxMOT extension discovery (3-11)
+#   - TRANSORGARACTERIZATION framework
+#   - Crownstrand formatting
+#   - numberomanize integration
+
+set -euo pipefail
+
+# ════════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ════════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly DOCS_DIR="${BASE_DIR}/DOCS"
+readonly OUTPUT_DIR="${DOCS_DIR}/build_nav"
+readonly NXMOT_SPEC="${DOCS_DIR}/NXMOT_SPECIFICATION.md"
+readonly NUMBEROMANIZE="${BASE_DIR}/numberomanize.3src"
+readonly BRISTLECONE_DIR="${BASE_DIR}/bristlecone"
+
+# NxMOT extensions (3-11)
+readonly NXMOT_EXTENSIONS=(
+    "3:3src:Bash generators:high"
+    "4:4liod:Haskell logic:medium"
+    "6:6answer:Response layer:low"
+    "7:7symlate:Symbolic simulation:ultra-low"
+    "8:8template:Template generation:ultra-low"
+    "9:9manifest:Manifest declaration:ultra-low"
+    "10:10interface:Interface contracts:ultra-low"
+    "11:11ultrathink:Meta-cognitive:meta"
+)
+
+# Crownstrand unicode
+readonly BOX_HEAVY_TL="╔"
+readonly BOX_HEAVY_TR="╗"
+readonly BOX_HEAVY_BL="╚"
+readonly BOX_HEAVY_BR="╝"
+readonly BOX_HEAVY_H="═"
+readonly BOX_HEAVY_V="║"
+readonly BOX_LIGHT_TL="┌"
+readonly BOX_LIGHT_TR="┐"
+readonly BOX_LIGHT_BL="└"
+readonly BOX_LIGHT_BR="┘"
+readonly BOX_LIGHT_H="─"
+readonly BOX_LIGHT_V="│"
+readonly HUMAN_MACHINE_SEP="|||"
+
+# Colors
+readonly GREEN='\033[0;32m'
+readonly BLUE='\033[0;34m'
+readonly YELLOW='\033[1;33m'
+readonly CYAN='\033[0;36m'
+readonly MAGENTA='\033[0;35m'
+readonly BOLD='\033[1m'
+readonly NC='\033[0m'
+
+# Logging
+log() { echo -e "${GREEN}[PHASE_DOC]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+trans() { echo -e "${CYAN}[TRANS]${NC} $*"; }
+nxmot() { echo -e "${MAGENTA}[NxMOT]${NC} $*"; }
+
+# ════════════════════════════════════════════════════════════════════════════
+# CROWNSTRAND FORMATTING
+# ════════════════════════════════════════════════════════════════════════════
+
+box_heavy_line() {
+    local width="${1:-70}"
+    printf "%${width}s" | tr ' ' "$BOX_HEAVY_H"
+}
+
+box_header() {
+    local title="$1"
+    local width="${2:-70}"
+
+    echo ""
+    echo -n "$BOX_HEAVY_TL"
+    box_heavy_line "$width"
+    echo "$BOX_HEAVY_TR"
+    echo "$BOX_HEAVY_V  $title"
+    echo -n "$BOX_HEAVY_BL"
+    box_heavy_line "$width"
+    echo "$BOX_HEAVY_BR"
+    echo ""
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# NUMBEROMANIZE INTEGRATION
+# ════════════════════════════════════════════════════════════════════════════
+
+if [ -f "$NUMBEROMANIZE" ]; then
+    eval "$(sed -n '/^to_roman()/,/^}/p' "$NUMBEROMANIZE")"
+else
+    to_roman() {
+        local n=$1
+        [[ ! "$n" =~ ^[0-9]+$ ]] && echo "N/A" && return 1
+        (( n < 1 || n > 3999 )) && echo "N/A" && return 1
+
+        local result=""
+        local -a vals=(1000 900 500 400 100 90 50 40 10 9 5 4 1)
+        local -a roms=(M CM D CD C XC L XL X IX V IV I)
+
+        for i in "${!vals[@]}"; do
+            while (( n >= vals[i] )); do
+                result+="${roms[i]}"
+                (( n -= vals[i] ))
+            done
+        done
+        echo "$result"
+    }
+fi
+
+# ════════════════════════════════════════════════════════════════════════════
+# NxMOT DISCOVERY
+# ════════════════════════════════════════════════════════════════════════════
+
+discover_nxmot_files() {
+    local search_dir="$1"
+    local output_file="${2:-${OUTPUT_DIR}/nxmot_discovery.json}"
+
+    log "Discovering NxMOT files in $search_dir..."
+
+    mkdir -p "$OUTPUT_DIR"
+
+    # Initialize JSON
+    cat > "$output_file" <<JSON
+{
+  "discovery_date": "$(date -Iseconds)",
+  "system": "ROMiii-ALIOD Phase ii.D + Epoch@11¹¹",
+  "base_dir": "$search_dir",
+  "extensions": {
+JSON
+
+    local first_ext=true
+
+    # Discover each extension
+    for ext_spec in "${NXMOT_EXTENSIONS[@]}"; do
+        IFS=: read -r n ext type complexity <<< "$ext_spec"
+
+        nxmot "Discovering .$ext files (N=$n, $complexity complexity)..."
+
+        local pattern="*.$ext"
+        local files=()
+
+        # Find files with this extension
+        while IFS= read -r file; do
+            files+=("$file")
+        done < <(find "$search_dir" -name "$pattern" -type f 2>/dev/null)
+
+        local count=${#files[@]}
+
+        # Add to JSON
+        if [ "$first_ext" = false ]; then
+            echo "," >> "$output_file"
+        fi
+        first_ext=false
+
+        cat >> "$output_file" <<EXT
+    "$ext": {
+      "n": $n,
+      "type": "$type",
+      "complexity": "$complexity",
+      "count": $count,
+      "files": [
+EXT
+
+        # Add file list
+        local first_file=true
+        for file in "${files[@]}"; do
+            if [ "$first_file" = false ]; then
+                echo "," >> "$output_file"
+            fi
+            first_file=false
+
+            local rel_path="${file#$search_dir/}"
+            local size=$(stat -c%s "$file" 2>/dev/null || echo 0)
+
+            echo -n "        {\"path\": \"$rel_path\", \"size\": $size}" >> "$output_file"
+        done
+
+        echo "" >> "$output_file"
+        echo "      ]" >> "$output_file"
+        echo -n "    }" >> "$output_file"
+
+        info "  Found $count .$ext files"
+    done
+
+    # Close JSON
+    cat >> "$output_file" <<JSON
+
+  }
+}
+JSON
+
+    log "Discovery complete: $output_file"
+    echo "$output_file"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# BRISTLECONE FOREST DISCOVERY
+# ════════════════════════════════════════════════════════════════════════════
+
+discover_bristlecone_forests() {
+    local output_file="${1:-${OUTPUT_DIR}/bristlecone_discovery.json}"
+
+    if [ ! -d "$BRISTLECONE_DIR" ]; then
+        warn "Bristlecone directory not found: $BRISTLECONE_DIR"
+        return 1
+    fi
+
+    log "Discovering Bristlecone forests at $BRISTLECONE_DIR..."
+
+    mkdir -p "$OUTPUT_DIR"
+
+    # Initialize JSON
+    cat > "$output_file" <<JSON
+{
+  "discovery_date": "$(date -Iseconds)",
+  "system": "ROMiii-ALIOD Phase ii.D + Epoch@11¹¹",
+  "bristlecone_dir": "$BRISTLECONE_DIR",
+  "forests": {
+JSON
+
+    local first_forest=true
+
+    # Map extensions to forest names
+    declare -A forest_map=(
+        [3src]="cam"
+        [4liod]="pine"
+        [6answer]="answer"
+        [7symlate]="symlate"
+        [8template]="template"
+        [9manifest]="manifest"
+        [10interface]="interface"
+        [11ultrathink]="ultrathink"
+    )
+
+    # Discover each forest
+    for ext_spec in "${NXMOT_EXTENSIONS[@]}"; do
+        IFS=: read -r n ext type complexity <<< "$ext_spec"
+
+        local forest_name="${forest_map[$ext]}"
+        local forest_path="$BRISTLECONE_DIR/$forest_name"
+
+        if [ ! -d "$forest_path" ]; then
+            warn "Forest not found: $forest_name"
+            continue
+        fi
+
+        nxmot "Discovering $forest_name/ forest (N=$n, .$ext)..."
+
+        # Count symlinks
+        local symlinks=()
+        while IFS= read -r link; do
+            symlinks+=("$link")
+        done < <(find "$forest_path" -type l 2>/dev/null)
+
+        local count=${#symlinks[@]}
+
+        # Add to JSON
+        if [ "$first_forest" = false ]; then
+            echo "," >> "$output_file"
+        fi
+        first_forest=false
+
+        cat >> "$output_file" <<FOREST
+    "$forest_name": {
+      "nxmot": $n,
+      "extension": ".$ext",
+      "type": "$type",
+      "complexity": "$complexity",
+      "symlink_count": $count,
+      "files": [
+FOREST
+
+        # Add symlink details
+        local first_file=true
+        for link in "${symlinks[@]}"; do
+            if [ "$first_file" = false ]; then
+                echo "," >> "$output_file"
+            fi
+            first_file=false
+
+            local basename=$(basename "$link")
+            local target=$(readlink -f "$link" 2>/dev/null || echo "BROKEN")
+            local size=0
+            [ "$target" != "BROKEN" ] && [ -f "$target" ] && size=$(stat -c%s "$target" 2>/dev/null || echo 0)
+
+            # Check if symlink is valid
+            local status="valid"
+            [ ! -e "$link" ] && status="broken"
+
+            cat >> "$output_file" <<FILE
+        {
+          "basename": "$basename",
+          "symlink": "${link#$BRISTLECONE_DIR/}",
+          "target": "$target",
+          "size": $size,
+          "status": "$status"
+        }
+FILE
+        done
+
+        echo "" >> "$output_file"
+        echo "      ]" >> "$output_file"
+        echo -n "    }" >> "$output_file"
+
+        info "  Found $count symlinks in $forest_name/"
+    done
+
+    # Close JSON
+    cat >> "$output_file" <<JSON
+
+  },
+  "summary": {
+    "total_forests": 8,
+    "total_symlinks": $(find "$BRISTLECONE_DIR" -type l 2>/dev/null | wc -l),
+    "health_status": "See bristlecone_health.3src for detailed health"
+  }
+}
+JSON
+
+    log "Bristlecone discovery complete: $output_file"
+    echo "$output_file"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# TRANSORGARACTERIZATION
+# ════════════════════════════════════════════════════════════════════════════
+
+get_nxmot_complexity() {
+    local n="$1"
+
+    case "$n" in
+        3) echo "high" ;;
+        4) echo "medium" ;;
+        6) echo "low" ;;
+        7|8|9|10) echo "ultra-low" ;;
+        11) echo "meta" ;;
+        *) echo "unknown" ;;
+    esac
+}
+
+generate_transorgaracterization_report() {
+    local discovery_file="$1"
+    local output_file="${OUTPUT_DIR}/transorgaracterization_report.md"
+
+    log "Generating TRANSORGARACTERIZATION report..."
+
+    cat > "$output_file" <<HEADER
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  TRANSORGARACTERIZATION Report
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# TRANSORGARACTERIZATION: INTENTIONS ↔ NxMOT Mapping
+
+**Generated**: $(date -Iseconds)
+**System**: ROMiii-ALIOD Phase ii.D
+**Discovery Source**: $(basename "$discovery_file")
+
+# HUMAN: Analysis of complexity distribution across NxMOT extensions
+# $HUMAN_MACHINE_SEP
+# MACHINE: Structured report of TRANSORGARACTERIZATION patterns
+
+---
+
+## Extension Distribution
+
+HEADER
+
+    # Parse discovery JSON and generate report
+    local total_files=0
+
+    for ext_spec in "${NXMOT_EXTENSIONS[@]}"; do
+        IFS=: read -r n ext type complexity <<< "$ext_spec"
+
+        local count=$(grep -A 3 "\"$ext\"" "$discovery_file" | grep "\"count\"" | cut -d: -f2 | tr -d ' ,')
+        count=${count:-0}
+
+        local roman=$(to_roman "$n" 2>/dev/null || echo "N/A")
+
+        cat >> "$output_file" <<EXT_SECTION
+
+### Extension $roman (N=$n): .$ext
+
+**Type**: $type
+**Complexity**: $complexity
+**Files Found**: $count
+
+$BOX_LIGHT_TL$(printf "%68s" | tr ' ' "$BOX_LIGHT_H")$BOX_LIGHT_TR
+$BOX_LIGHT_V .$ext files represent $complexity complexity level
+$BOX_LIGHT_BL$(printf "%68s" | tr ' ' "$BOX_LIGHT_H")$BOX_LIGHT_BR
+
+**TRANSORGARACTERIZATION Rule**:
+> Higher N → Lower complexity (N=$n is $complexity)
+
+EXT_SECTION
+
+        total_files=$((total_files + count))
+    done
+
+    cat >> "$output_file" <<FOOTER
+
+---
+
+## Summary Statistics
+
+**Total NxMOT Files**: $total_files
+**Extensions Active**: $(grep -c '"count":' "$discovery_file")
+**Complexity Range**: high (N=3) → meta (N=11)
+
+## TRANSORGARACTERIZATION Insights
+
+The distribution shows:
+- **Executable layer** (N=3,4): Highest file count (implementation)
+- **Response layer** (N=6): Q&A and templates
+- **Meta layer** (N=7-11): Symbolic, specification, ultrathink
+
+**Observation**: As N increases, file count typically decreases.
+This reflects the TRANSORGARACTERIZATION principle:
+> Higher abstraction (N) requires fewer files to express same intentions.
+
+---
+
+**Report Version**: 1.0.0
+**Generated by**: phase_doc.3src v2.0.0
+**System**: ROMiii-ALIOD NxMOT Framework
+
+FOOTER
+
+    log "TRANSORGARACTERIZATION report: $output_file"
+    echo "$output_file"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# MANIFEST GENERATION (.9manifest)
+# ════════════════════════════════════════════════════════════════════════════
+
+generate_nxmot_manifest() {
+    local discovery_file="$1"
+    local output_file="${OUTPUT_DIR}/NXMOT_MANIFEST.9manifest"
+
+    log "Generating .9manifest for NxMOT ecosystem..."
+
+    cat > "$output_file" <<MANIFEST
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  NxMOT Extensions Manifest
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# HUMAN: Catalog of all NxMOT extensions in ROMiii-ALIOD system
+# $HUMAN_MACHINE_SEP
+# MACHINE: Structured manifest for extension discovery and tooling
+
+manifest_version: 1.0.0
+generated: $(date -Iseconds)
+system: ROMiii-ALIOD
+epoch: 285311670611
+phase: ii.D
+
+extensions:
+MANIFEST
+
+    # Add each extension from discovery
+    for ext_spec in "${NXMOT_EXTENSIONS[@]}"; do
+        IFS=: read -r n ext type complexity <<< "$ext_spec"
+
+        local count=$(grep -A 3 "\"$ext\"" "$discovery_file" | grep "\"count\"" | cut -d: -f2 | tr -d ' ,')
+        count=${count:-0}
+
+        cat >> "$output_file" <<EXT
+  - n: $n
+    extension: .$ext
+    type: $type
+    complexity: $complexity
+    count: $count
+    constraint: "5 < N < 12"
+
+EXT
+    done
+
+    cat >> "$output_file" <<FOOTER
+
+# TRANSORGARACTERIZATION Framework
+transorgaracterization:
+  rule: "Higher N → Lower complexity for same INTENTION"
+  mapping:
+    3: high       # .3src - Bash generators
+    4: medium     # .4liod - Haskell logic
+    6: low        # .6answer - Response layer
+    7-11: ultra-low  # Symbolic, template, manifest, interface, ultrathink
+
+  formula: "f{N*mot ← symlation}"
+  interpretation: "Extensions 7-11 derived from symlation framework"
+
+# Integration Points
+integration:
+  numberomanize: "$NUMBEROMANIZE"
+  crownstrand: "Unicode formatting (╔═══╗, |||)"
+  phase_doc: "This script (phase_doc.3src v2.0.0)"
+  discovery: "Automated NxMOT file discovery"
+
+# Documentation
+specification: "$NXMOT_SPEC"
+readme: "${BASE_DIR}/CLAUDE.md"
+
+METADATA:
+  nxmot_level: 9
+  file_type: manifest
+  intention: "Catalog NxMOT extension ecosystem"
+
+TRANSORGARACTERIZATION:
+  equivalent_3src: "discover_nxmot.3src"
+  purpose: "System-wide extension registry"
+  complexity: ultra-low
+
+FOOTER
+
+    log "NxMOT manifest: $output_file"
+    echo "$output_file"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# VALIDATION
+# ════════════════════════════════════════════════════════════════════════════
+
+validate_nxmot_file() {
+    local file="$1"
+    local extension="${file##*.}"
+    local letter_count=${#extension}
+
+    local validation_passed=true
+
+    # Check 1: N matches letter count
+    # (Extension should have letter_count letters)
+    # This is automatically true by the extension itself
+
+    # Check 2: TRANSORGARACTERIZATION metadata
+    if grep -q "TRANSORGARACTERIZATION:" "$file" 2>/dev/null; then
+        info "✓ $file: Has TRANSORGARACTERIZATION metadata"
+    else
+        warn "⚠ $file: Missing TRANSORGARACTERIZATION metadata"
+        validation_passed=false
+    fi
+
+    # Check 3: Crownstrand formatting
+    if grep -qE "╔|┌" "$file" 2>/dev/null; then
+        info "✓ $file: Has Crownstrand formatting"
+    else
+        warn "⚠ $file: Missing Crownstrand formatting"
+        validation_passed=false
+    fi
+
+    # Check 4: ||| notation
+    if grep -q "|||" "$file" 2>/dev/null; then
+        info "✓ $file: Has ||| notation"
+    else
+        warn "⚠ $file: Missing ||| notation"
+        validation_passed=false
+    fi
+
+    if [ "$validation_passed" = true ]; then
+        log "✅ $file: NxMOT compliant"
+        return 0
+    else
+        warn "⚠️ $file: NxMOT compliance issues detected"
+        return 1
+    fi
+}
+
+validate_all_nxmot() {
+    local discovery_file="$1"
+
+    log "Validating all discovered NxMOT files..."
+
+    local total=0
+    local compliant=0
+    local non_compliant=0
+
+    # Extract file paths from discovery JSON and validate
+    while IFS= read -r file_path; do
+        ((total++))
+
+        if validate_nxmot_file "$BASE_DIR/$file_path"; then
+            ((compliant++))
+        else
+            ((non_compliant++))
+        fi
+    done < <(grep '"path"' "$discovery_file" | cut -d'"' -f4)
+
+    log "Validation complete:"
+    info "  Total files: $total"
+    info "  Compliant: $compliant"
+    info "  Non-compliant: $non_compliant"
+
+    if [ "$non_compliant" -gt 0 ]; then
+        warn "Some files need NxMOT compliance updates"
+    fi
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# MAIN ORCHESTRATION
+# ════════════════════════════════════════════════════════════════════════════
+
+show_usage() {
+    box_header "phase_doc.3src - NxMOT Documentation Orchestrator" 70
+
+    cat <<HELP
+Version: 2.0.0 - Extended NxMOT (6≤N≤11) + TRANSORGARACTERIZATION
+
+USAGE:
+  $0 [COMMAND] [OPTIONS]
+
+COMMANDS:
+  discover              Discover all NxMOT files (extensions 3-11)
+  transorgaracterize    Generate TRANSORGARACTERIZATION report
+  manifest              Generate .9manifest for NxMOT ecosystem
+  validate              Validate NxMOT file compliance
+  full                  Run complete pipeline (default)
+  help                  Show this help
+
+EXAMPLES:
+  # Full pipeline
+  $0 full
+
+  # Individual commands
+  $0 discover
+  $0 transorgaracterize
+  $0 manifest
+  $0 validate
+
+NxMOT EXTENSIONS:
+  N=3   .3src         Bash generators       (high complexity)
+  N=4   .4liod        Haskell logic         (medium complexity)
+  N=6   .6answer      Response layer        (low complexity)
+  N=7   .7symlate      Symbolic simulation   (ultra-low)
+  N=8   .8template    Template generation   (ultra-low)
+  N=9   .9manifest    Manifest declaration  (ultra-low)
+  N=10  .10interface  Interface contracts   (ultra-low)
+  N=11  .11ultrathink Meta-cognitive        (meta)
+
+TRANSORGARACTERIZATION:
+  Rule: Higher N → Lower complexity for same INTENTION
+  Formula: f{N*mot ← symlation}
+
+OUTPUT:
+  \$DOCS_DIR/build_nav/nxmot_discovery.json
+  \$DOCS_DIR/build_nav/transorgaracterization_report.md
+  \$DOCS_DIR/build_nav/NXMOT_MANIFEST.9manifest
+
+HELP
+}
+
+main() {
+    box_header "phase_doc.3src v2.0.0 - NxMOT Orchestrator" 70
+
+    log "ROMiii-ALIOD Phase ii.D + Epoch@11¹¹"
+    log "Base directory: $BASE_DIR"
+    log "Output directory: $OUTPUT_DIR"
+    echo ""
+
+    mkdir -p "$OUTPUT_DIR"
+
+    # STEP 1: Discover NxMOT files
+    box_header "Step I: NxMOT Discovery" 70
+    local discovery_file=$(discover_nxmot_files "$BASE_DIR")
+    echo ""
+
+    # STEP 2: TRANSORGARACTERIZATION report
+    box_header "Step II: TRANSORGARACTERIZATION Analysis" 70
+    local trans_report=$(generate_transorgaracterization_report "$discovery_file")
+    echo ""
+
+    # STEP 3: Generate .9manifest
+    box_header "Step III: Manifest Generation" 70
+    local manifest_file=$(generate_nxmot_manifest "$discovery_file")
+    echo ""
+
+    # STEP 4: Validation (optional)
+    # box_header "Step IV: NxMOT Validation" 70
+    # validate_all_nxmot "$discovery_file"
+    # echo ""
+
+    # Summary
+    box_header "Pipeline Complete" 70
+
+    log "Generated files:"
+    echo "  📊 Discovery: $discovery_file"
+    echo "  📈 TRANS Report: $trans_report"
+    echo "  📦 Manifest: $manifest_file"
+    echo ""
+
+    trans "TRANSORGARACTERIZATION framework operational"
+    nxmot "NxMOT extensions 3-11 discovered and cataloged"
+    log "Phase ii.D documentation orchestration complete"
+    echo ""
+}
+
+# CLI
+case "${1:-full}" in
+    discover)
+        discover_nxmot_files "$BASE_DIR"
+        ;;
+    transorgaracterize|trans)
+        discovery_file="${OUTPUT_DIR}/nxmot_discovery.json"
+        if [ ! -f "$discovery_file" ]; then
+            log "Running discovery first..."
+            discover_nxmot_files "$BASE_DIR"
+        fi
+        generate_transorgaracterization_report "$discovery_file"
+        ;;
+    manifest)
+        discovery_file="${OUTPUT_DIR}/nxmot_discovery.json"
+        if [ ! -f "$discovery_file" ]; then
+            log "Running discovery first..."
+            discover_nxmot_files "$BASE_DIR"
+        fi
+        generate_nxmot_manifest "$discovery_file"
+        ;;
+    validate)
+        discovery_file="${OUTPUT_DIR}/nxmot_discovery.json"
+        if [ ! -f "$discovery_file" ]; then
+            error "Run discovery first: $0 discover"
+            exit 1
+        fi
+        validate_all_nxmot "$discovery_file"
+        ;;
+    bristlecone)
+        discover_bristlecone_forests
+        ;;
+    full)
+        main
+        ;;
+    help|--help|-h)
+        show_usage
+        ;;
+    *)
+        error "Unknown command: $1"
+        show_usage
+        exit 1
+        ;;
+esac

@@ -1,0 +1,483 @@
+#!/bin/bash
+#3SRC pass=0
+# pic_migrate.3src - PIC Versioning Migration Tool
+# Purpose: Manage Precursor-Intermediate-Contemporary file migrations
+# Version: 1.0.0
+# Date: 2025-11-03
+# SRA: Reversibility Enhancement Tool
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly PIC_DIR="$BASE_DIR/PIC"
+readonly PIC_CON="$PIC_DIR/con"
+readonly PIC_INT="$PIC_DIR/int"
+readonly PIC_PRE="$PIC_DIR/pre"
+
+readonly PIC_CLASSIFICATION="$BASE_DIR/REVPREPER_EXCAVATION/pic_classification.json"
+readonly MIGRATION_LOG="$PIC_DIR/PIC_MIGRATION_LOG.txt"
+
+# Search directories for scripts
+readonly SEARCH_DIRS=("$BASE_DIR/CORE" "$BASE_DIR/1R/3SRC" "$BASE_DIR/1R/4LIOD" "$BASE_DIR/arc/spark")
+
+# Colors
+readonly Color_Off='\033[0m'
+readonly Green='\033[0;32m'
+readonly Cyan='\033[0;36m'
+readonly Yellow='\033[0;33m'
+readonly Red='\033[0;31m'
+readonly BGreen='\033[1;32m'
+readonly BBlue='\033[1;34m'
+readonly BRed='\033[1;31m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HELPER FUNCTIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+log_migration() {
+    local timestamp=$(date --iso-8601=seconds)
+    local script="$1"
+    local action="$2"
+    local details="$3"
+
+    echo "$timestamp|$script|$action|$details" >> "$MIGRATION_LOG"
+}
+
+find_script() {
+    local script="$1"
+
+    for dir in "${SEARCH_DIRS[@]}"; do
+        local found
+        found=$(find "$dir" -name "$script" -type f -print -quit 2>/dev/null)
+        if [[ -n "$found" ]]; then
+            echo "$found"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 1: INITIALIZE PIC DIRECTORY STRUCTURE
+# ═══════════════════════════════════════════════════════════════════════════
+
+init_pic_structure() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Initializing PIC Directory Structure${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+
+    echo -e "${Cyan}📋 Creating PIC directories...${Color_Off}"
+
+    # Create directory structure
+    mkdir -p "$PIC_CON" "$PIC_INT" "$PIC_PRE"
+
+    # Create INDEX.md files
+    cat > "$PIC_CON/INDEX.md" <<'EOF'
+# Contemporary Scripts Index
+## Active Production Scripts (Symlinks)
+
+**Total**: TBD
+**Source Directories**: CORE, 1R/3SRC, 1R/4LIOD, arc/spark
+
+This directory contains symlinks to active production scripts. The actual files remain in their functional locations to maintain single source of truth.
+
+**Maintenance**: Symlinks are managed by pic_migrate.3src tool.
+
+**Last Updated**: $(date --iso-8601=seconds)
+EOF
+
+    cat > "$PIC_INT/INDEX.md" <<'EOF'
+# Intermediate Scripts Index
+## Experimental/Testing Scripts
+
+**Purpose**: Scripts undergoing development, validation, or experimental features.
+
+**Promotion Criteria**: Test coverage >80%, validation in production environment.
+
+**Last Updated**: $(date --iso-8601=seconds)
+
+## Scripts
+
+EOF
+
+    cat > "$PIC_PRE/INDEX.md" <<'EOF'
+# Precursor Scripts Index
+## Deprecated/Archived Scripts
+
+**Purpose**: Historical scripts no longer in active use, preserved for reference.
+
+**Last Updated**: $(date --iso-8601=seconds)
+
+## Scripts
+
+EOF
+
+    # Create migration log
+    touch "$MIGRATION_LOG"
+    echo "# PIC Migration Log" > "$MIGRATION_LOG"
+    echo "# Format: timestamp|script|action|details" >> "$MIGRATION_LOG"
+
+    echo -e "${BGreen}✓ PIC structure initialized${Color_Off}"
+    echo "  - $PIC_CON"
+    echo "  - $PIC_INT"
+    echo "  - $PIC_PRE"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 2: MIGRATE PRECURSOR SCRIPTS
+# ═══════════════════════════════════════════════════════════════════════════
+
+migrate_precursor_scripts() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Migrating Precursor Scripts${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+
+    # Get precursor scripts from classification
+    local pre_scripts
+    pre_scripts=$(jq -r '.classifications[] | select(.pic_status == "pre") | .script' "$PIC_CLASSIFICATION")
+
+    local count=0
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+
+        echo -e "${Cyan}📋 Migrating: $script${Color_Off}"
+
+        # Find script location
+        local location
+        if location=$(find_script "$script"); then
+            echo "  Found: $location"
+
+            # Move to PIC/pre/
+            mv "$location" "$PIC_PRE/$script"
+            echo "  Moved to: $PIC_PRE/$script"
+
+            # Log migration
+            log_migration "$script" "MIGRATE_TO_PRE" "$location → PIC/pre/"
+
+            # Update INDEX.md
+            cat >> "$PIC_PRE/INDEX.md" <<ENTRY
+
+### $script
+- **Migration Date**: $(date --iso-8601)
+- **Original Location**: $location
+- **Status**: Deprecated
+- **Reason**: $(jq -r --arg s "$script" '.classifications[] | select(.script == $s) | .reason' "$PIC_CLASSIFICATION")
+ENTRY
+
+            ((count++))
+        else
+            echo -e "${Yellow}  Warning: Script not found in search directories${Color_Off}"
+        fi
+    done <<< "$pre_scripts"
+
+    echo -e "${BGreen}✓ Migrated $count precursor scripts${Color_Off}"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 3: MIGRATE INTERMEDIATE SCRIPTS
+# ═══════════════════════════════════════════════════════════════════════════
+
+migrate_intermediate_scripts() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Migrating Intermediate Scripts${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+
+    # Get intermediate scripts from classification
+    local int_scripts
+    int_scripts=$(jq -r '.classifications[] | select(.pic_status == "int") | .script' "$PIC_CLASSIFICATION")
+
+    local count=0
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+
+        echo -e "${Cyan}📋 Migrating: $script${Color_Off}"
+
+        # Find script location
+        local location
+        if location=$(find_script "$script"); then
+            echo "  Found: $location"
+
+            # Move to PIC/int/
+            mv "$location" "$PIC_INT/$script"
+            echo "  Moved to: $PIC_INT/$script"
+
+            # Log migration
+            log_migration "$script" "MIGRATE_TO_INT" "$location → PIC/int/"
+
+            # Update INDEX.md
+            cat >> "$PIC_INT/INDEX.md" <<ENTRY
+
+### $script
+- **Migration Date**: $(date --iso-8601)
+- **Original Location**: $location
+- **Status**: Experimental
+- **Reason**: $(jq -r --arg s "$script" '.classifications[] | select(.script == $s) | .reason' "$PIC_CLASSIFICATION")
+ENTRY
+
+            ((count++))
+        else
+            echo -e "${Yellow}  Warning: Script not found in search directories${Color_Off}"
+        fi
+    done <<< "$int_scripts"
+
+    echo -e "${BGreen}✓ Migrated $count intermediate scripts${Color_Off}"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 4: CREATE CONTEMPORARY SYMLINKS
+# ═══════════════════════════════════════════════════════════════════════════
+
+create_contemporary_symlinks() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Creating Contemporary Symlinks${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+
+    # Get contemporary scripts from classification
+    local con_scripts
+    con_scripts=$(jq -r '.classifications[] | select(.pic_status == "con") | .script' "$PIC_CLASSIFICATION")
+
+    local count=0
+    local failed=0
+
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+
+        # Find script location
+        local location
+        if location=$(find_script "$script"); then
+            # Calculate relative path from PIC/con/ to script location
+            local rel_path
+            rel_path=$(realpath --relative-to="$PIC_CON" "$location")
+
+            # Create symlink
+            if ln -sf "$rel_path" "$PIC_CON/$script" 2>/dev/null; then
+                ((count++))
+
+                # Progress indicator every 20 scripts
+                if ((count % 20 == 0)); then
+                    echo -e "${Cyan}  Created $count symlinks...${Color_Off}"
+                fi
+            else
+                echo -e "${Yellow}  Warning: Failed to create symlink for $script${Color_Off}"
+                ((failed++))
+            fi
+
+            # Log symlink creation
+            log_migration "$script" "SYMLINK_TO_CON" "$location"
+        else
+            ((failed++))
+        fi
+    done <<< "$con_scripts"
+
+    # Update INDEX.md with final count
+    sed -i "s/\*\*Total\*\*: TBD/**Total**: $count symlinks/" "$PIC_CON/INDEX.md"
+    sed -i "s/\$(date --iso-8601=seconds)/$(date --iso-8601=seconds)/" "$PIC_CON/INDEX.md"
+
+    echo -e "${BGreen}✓ Created $count contemporary symlinks${Color_Off}"
+    if ((failed > 0)); then
+        echo -e "${Yellow}⚠ $failed scripts not found or failed${Color_Off}"
+    fi
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# VALIDATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+validate_migration() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Validating Migration${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+
+    # Count files in each tier
+    local con_count int_count pre_count
+    con_count=$(ls -1 "$PIC_CON" 2>/dev/null | grep -v "INDEX.md" | wc -l)
+    int_count=$(ls -1 "$PIC_INT" 2>/dev/null | grep -v "INDEX.md" | wc -l)
+    pre_count=$(ls -1 "$PIC_PRE" 2>/dev/null | grep -v "INDEX.md" | wc -l)
+
+    echo "  Contemporary (con): $con_count symlinks"
+    echo "  Intermediate (int): $int_count files"
+    echo "  Precursor (pre): $pre_count files"
+    echo ""
+
+    # Check for broken symlinks
+    local broken
+    broken=$(find "$PIC_CON" -type l ! -exec test -e {} \; -print 2>/dev/null | wc -l)
+
+    if ((broken > 0)); then
+        echo -e "${Red}⚠ Warning: $broken broken symlinks found${Color_Off}"
+        find "$PIC_CON" -type l ! -exec test -e {} \; -print
+    else
+        echo -e "${BGreen}✓ All symlinks valid${Color_Off}"
+    fi
+    echo ""
+
+    # Expected counts from classification
+    local expected_con expected_int expected_pre
+    expected_con=$(jq '[.classifications[] | select(.pic_status == "con")] | length' "$PIC_CLASSIFICATION")
+    expected_int=$(jq '[.classifications[] | select(.pic_status == "int")] | length' "$PIC_CLASSIFICATION")
+    expected_pre=$(jq '[.classifications[] | select(.pic_status == "pre")] | length' "$PIC_CLASSIFICATION")
+
+    echo "  Expected counts:"
+    echo "    con: $expected_con"
+    echo "    int: $expected_int"
+    echo "    pre: $expected_pre"
+    echo ""
+
+    # Validation status
+    local all_valid=1
+    if ((con_count < expected_con)); then
+        echo -e "${Yellow}⚠ Contemporary count lower than expected${Color_Off}"
+        all_valid=0
+    fi
+    if ((int_count != expected_int)); then
+        echo -e "${Yellow}⚠ Intermediate count mismatch${Color_Off}"
+        all_valid=0
+    fi
+    if ((pre_count != expected_pre)); then
+        echo -e "${Yellow}⚠ Precursor count mismatch${Color_Off}"
+        all_valid=0
+    fi
+
+    if ((all_valid == 1)); then
+        echo -e "${BGreen}✓ Migration validation PASSED${Color_Off}"
+    else
+        echo -e "${Yellow}⚠ Migration validation completed with warnings${Color_Off}"
+    fi
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# STATUS REPORT
+# ═══════════════════════════════════════════════════════════════════════════
+
+status_report() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  PIC System Status${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+
+    if [[ ! -d "$PIC_DIR" ]]; then
+        echo -e "${Yellow}PIC system not initialized. Run: ./pic_migrate.3src --init${Color_Off}"
+        return
+    fi
+
+    local con_count int_count pre_count
+    con_count=$(ls -1 "$PIC_CON" 2>/dev/null | grep -v "INDEX.md" | wc -l || echo 0)
+    int_count=$(ls -1 "$PIC_INT" 2>/dev/null | grep -v "INDEX.md" | wc -l || echo 0)
+    pre_count=$(ls -1 "$PIC_PRE" 2>/dev/null | grep -v "INDEX.md" | wc -l || echo 0)
+
+    echo "  📊 PIC Distribution:"
+    echo "     con/ (Contemporary):  $con_count scripts"
+    echo "     int/ (Intermediate):  $int_count scripts"
+    echo "     pre/ (Precursor):     $pre_count scripts"
+    echo ""
+
+    # Calculate Reversibility score
+    local total=$((con_count + int_count + pre_count))
+    if ((total > 0)); then
+        local r_score
+        r_score=$(echo "scale=2; ($con_count * 1.0 + $int_count * 0.7 + $pre_count * 0.5) / $total" | bc)
+        echo "  📈 Reversibility Score: $r_score / 1.0"
+
+        # Estimate overall ROCS
+        local rocs
+        rocs=$(echo "scale=2; ($r_score + 1.0 + 0.75 + 1.0) / 4" | bc)
+        echo "  📈 Estimated ROCS: $rocs / 1.0"
+    fi
+    echo ""
+
+    # Recent migrations
+    if [[ -f "$MIGRATION_LOG" ]]; then
+        local recent_count
+        recent_count=$(tail -n 10 "$MIGRATION_LOG" | grep -v "^#" | wc -l)
+        if ((recent_count > 0)); then
+            echo "  📜 Recent Migrations (last 10):"
+            tail -n 10 "$MIGRATION_LOG" | grep -v "^#" | while IFS='|' read -r timestamp script action details; do
+                echo "     $script: $action"
+            done
+        fi
+    fi
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN EXECUTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-}"
+
+    case "$command" in
+        --init)
+            init_pic_structure
+            ;;
+        --migrate-all)
+            if [[ ! -d "$PIC_DIR" ]]; then
+                echo -e "${Red}❌ PIC not initialized. Run: ./pic_migrate.3src --init${Color_Off}"
+                exit 1
+            fi
+
+            echo ""
+            echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+            echo -e "${BGreen}║  PIC Migration - Full System Migration                                   ║${Color_Off}"
+            echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+            echo ""
+
+            migrate_precursor_scripts
+            migrate_intermediate_scripts
+            create_contemporary_symlinks
+            validate_migration
+
+            echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+            echo -e "${BGreen}║  PIC Migration Complete                                                   ║${Color_Off}"
+            echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+            echo ""
+            echo "  📊 Migration Summary:"
+            echo "     - Precursor scripts moved to PIC/pre/"
+            echo "     - Intermediate scripts moved to PIC/int/"
+            echo "     - Contemporary symlinks created in PIC/con/"
+            echo ""
+            echo "  📈 Next Steps:"
+            echo "     1. Review: ls -la PIC/{con,int,pre}/"
+            echo "     2. Update ROCS: Run Phase VI with PIC awareness"
+            echo "     3. Validate: ./pic_migrate.3src --status"
+            echo ""
+            ;;
+        --status)
+            status_report
+            ;;
+        --help|*)
+            echo "PIC Migration Tool - Precursor/Intermediate/Contemporary Versioning"
+            echo ""
+            echo "Usage: ./pic_migrate.3src [COMMAND]"
+            echo ""
+            echo "Commands:"
+            echo "  --init          Initialize PIC directory structure"
+            echo "  --migrate-all   Migrate all scripts based on pic_classification.json"
+            echo "  --status        Show current PIC system status"
+            echo "  --help          Show this help message"
+            echo ""
+            echo "Examples:"
+            echo "  ./pic_migrate.3src --init"
+            echo "  ./pic_migrate.3src --migrate-all"
+            echo "  ./pic_migrate.3src --status"
+            echo ""
+            ;;
+    esac
+}
+
+main "$@"

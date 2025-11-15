@@ -1,0 +1,26 @@
+#!/bin/bash
+declare -a array DOCK=( "" "" )
+declare -g SOURCE
+distant_bridge() {
+if [[ -z "${DOCK[1]}" ]] || [[ "$BOOT_TERMINATED" == false ]] ; then
+SOURCE=". "
+DOCK=( " $PWD" "." )
+echo "✅ Nouvel environnement"
+elif [[ "$BOOT_TERMINATED" == true ]] && [[ -f "/telomere.3src" ]] ; then
+SOURCE="${SOURCE}${SOURCE}/${DOCK}" # . ./, ../{file/dir},/,
+echo "✅ Environnement dynamique"
+elif [[ ! -f "/telomere.3src" ]] ; then
+echo "✅ Environnement validé"
+else
+SOURCE="${SOURCE% }"
+DOCK=( "$PWD" "|" )
+echo "${SOURCE% }"
+echo "✅ Environnement paritaire"
+fi
+export SOURCE
+export DOCK
+}
+
+distant_bridge
+${SOURCE}${DOCK[1]}/telomere.3src
+${SOURCE}${DOCK[1]}/quantum_bootstrap.3src

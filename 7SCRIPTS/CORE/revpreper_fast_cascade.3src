@@ -1,0 +1,117 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_fast_cascade.3src - REVPREPER Phase II (Fast Version)
+# Purpose: Build cascading order using efficient set operations
+# Version: 1.0.0 (fast)
+# Date: 2025-11-02
+
+set -euo pipefail
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly ROMIII_EXCAVATION="$EXCAVATION_DIR/romiii_excavation.json"
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order.json"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "🏛️  REVPREPER Phase II (Fast) - Cascading Order"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+# Check Phase I output exists
+if [[ ! -f "$ROMIII_EXCAVATION" ]]; then
+    echo "❌ Error: ROMiii excavation not found"
+    exit 1
+fi
+
+# Build order using temp files for performance
+temp_order=$(mktemp)
+temp_seen=$(mktemp)
+
+echo "📋 Building cascading order..."
+
+idx=1
+
+# Part 1
+echo '{"order":'$idx',"type":"documentation","item":"ROMiii_Part1","depth":0}' >> "$temp_order"
+((idx++))
+
+while read -r script; do
+    [[ -z "$script" ]] && continue
+    echo "$script" >> "$temp_seen"
+    echo '{"order":'$idx',"type":"script","item":"'$script'","depth":1,"referenced_by":"ROMiii_Part1"}' >> "$temp_order"
+    ((idx++))
+done < <(jq -r '.parts[0].script_references[]' "$ROMIII_EXCAVATION")
+
+part1_count=$((idx - 2))
+echo "✓ ROMiii Part 1: $part1_count scripts"
+
+# Part 2
+echo '{"order":'$idx',"type":"documentation","item":"ROMiii_Part2","depth":0}' >> "$temp_order"
+((idx++))
+
+part2_new=0
+while read -r script; do
+    [[ -z "$script" ]] && continue
+    if ! grep -qxF "$script" "$temp_seen" 2>/dev/null; then
+        echo "$script" >> "$temp_seen"
+        echo '{"order":'$idx',"type":"script","item":"'$script'","depth":1,"referenced_by":"ROMiii_Part2"}' >> "$temp_order"
+        ((idx++))
+        ((part2_new++))
+    fi
+done < <(jq -r '.parts[1].script_references[]' "$ROMIII_EXCAVATION")
+
+echo "✓ ROMiii Part 2: $part2_new new scripts"
+
+# Part 3
+echo '{"order":'$idx',"type":"documentation","item":"ROMiii_Part3","depth":0}' >> "$temp_order"
+((idx++))
+
+part3_new=0
+while read -r script; do
+    [[ -z "$script" ]] && continue
+    if ! grep -qxF "$script" "$temp_seen" 2>/dev/null; then
+        echo "$script" >> "$temp_seen"
+        echo '{"order":'$idx',"type":"script","item":"'$script'","depth":1,"referenced_by":"ROMiii_Part3"}' >> "$temp_order"
+        ((idx++))
+        ((part3_new++))
+    fi
+done < <(jq -r '.parts[2].script_references[]' "$ROMIII_EXCAVATION")
+
+echo "✓ ROMiii Part 3: $part3_new new scripts"
+echo ""
+
+# Assemble final JSON
+echo "📋 Assembling JSON..."
+order_array=$(jq -s '.' "$temp_order")
+
+total_items=$(wc -l < "$temp_order")
+unique_scripts=$(wc -l < "$temp_seen")
+
+final=$(jq -n \
+    --arg date "$(date -u +"%Y-%m-%d %H:%M:%S")" \
+    --argjson total "$total_items" \
+    --argjson scripts "$unique_scripts" \
+    --argjson order "$order_array" \
+    '{
+        generation_date: $date,
+        sra_step: "II - Cascading Order (Fast)",
+        algorithm: "romiii_foundation_cascade_v2",
+        total_items: $total,
+        statistics: {
+            documentation_items: 3,
+            script_items: $scripts,
+            unique_scripts: $scripts
+        },
+        order: $order
+    }')
+
+echo "$final" > "$CASCADING_ORDER"
+
+rm -f "$temp_order" "$temp_seen"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "✓ Phase II Complete"
+echo "  Total items: $total_items"
+echo "  Unique scripts: $unique_scripts"
+echo "  Output: $CASCADING_ORDER"
+echo "═══════════════════════════════════════════════════════════════"

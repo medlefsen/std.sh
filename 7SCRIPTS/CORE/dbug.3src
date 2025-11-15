@@ -1,0 +1,358 @@
+#!/bin/bash
+# Généré automatiquement par 3src le 202503280112
+
+source /var/www/3src/src/vendor/4liod/color.inc
+sargv="$*"
+            shopt -s extdebug
+safe_mode() { 
+    case $1 in
+        1)
+            set -Eeuo pipefail
+            shopt -s extdebug
+            ;;
+        0)
+            shopt -s extdebug
+            ;;
+    esac
+}
+safe_mode 0
+
+
+dbug_sandbox() {
+    CMD=""
+SKIPCMD="$BASH_COMMAND"
+    TS=M
+    DBUG=S
+    dbug_set "$DBUG"
+
+#exit 0
+#    C=I
+    echo
+}
+
+dbug_set() { 
+    case $1 in 
+        [Gg])
+                    echo PGREP: "$(pgrep -f "$$")" 
+            PS4=':${BASH_SOURCE}:${LINENO}+'
+            set -x
+            DBUG=$TS
+            if [[ -z "$(pgrep -f "$$")" ]] || [[ ! "$DBUG" = [Ss] ]]; then
+echo "activation dbug"
+                trap dbug_get DEBUG
+		    else
+echo "désactivation dbug"
+			#trap "" DEBUG
+            fi
+            ;;
+        [Tt])
+            C=N
+            trap "" DEBUG
+            DBUG=$TS
+            ;;
+        ask|*)
+            case $DBUG in
+                [Gg])
+                    echo PGREP: "$(pgrep -f "$$")" 
+            if [[ -z "$(pgrep -f "$$")" ]] || [[ ! "$TS" = [Ss] ]]; then
+                        trap dbug_get DEBUG
+		    else
+		   echo "dbug désactivé"
+			trap "" DEBUG
+                    fi
+                    ;;
+                [Tt])
+                    trap "" DEBUG
+                    ;;
+                *)
+			echo $DBUG $TS
+                    TS=$DBUG
+                    if [[ -z "$DBUG" ]] || [[ "$TS" = [IiAa] ]]; then
+                        read -e -n1 -p 'dbug: [G]arder [A]ctif, [T]oujours [I]nactif, [M]ode avancé [J]ournal' DBUG
+			#Mode Avancé: ignorer une commande, modifier une commande, inserer un marqueur numéroté de la commande dans le fichier source
+                        echo "DBUG:$DBUG"
+                    fi
+
+                    if [[ "$TS" = [Ss] ]]; then
+                        echo "Annulation de la commande $SKIPCMD"
+                    TS=S
+			DBUG=M
+			#skip_cmd
+                    fi
+                    if [[ "$DBUG" = [Mm] ]] && [[ ! "$TS" = [MmSs] ]]; then
+                        echo "Sélection Mode avancé $BASH_COMMAND"
+                    TS=J
+			DBUG=S
+                    fi
+
+                    if [[ "$DBUG" = [Ii] ]]; then
+                        echo "TS inactif: $TS"
+                        DBUG=T
+                        TS=I
+                    elif [[ "$DBUG" = [aA] ]]; then
+                        echo "TS actif: $TS"
+                        DBUG=G
+                        TS=A
+                    elif [[ "$DBUG" = [Tt] ]]; then
+                        echo "TS toujours inactif: $TS"
+                        TS=T
+                        DBUG=""
+                        dbug_env
+                    elif [[ "$DBUG" = [Gg] ]]; then
+                        echo "TS garder actif: $TS"
+                        TS=G
+                        DBUG=""
+                        dbug_env
+                    elif [[ "$DBUG" = [Ss] ]]; then
+                        echo "TS mode avancé: $TS"
+			if [[ "$TS" = [Ss]  ]];then
+                        echo "Exécution de la commande"
+			#TS=S
+			#DBUG=G
+			#trap "" DEBUG
+                        #dbug_env
+			dbug_set "$DBUG"
+                        return 1 
+			else
+			if [[ -z "$SB" ]];then
+                        echo "Démarrage du sandbox"
+                        dbug_sandbox
+			return 1
+			else
+			echo "Simulation sandbox"
+			
+			fi
+			fi
+                    else
+			#mode avancé première itération et mode journal
+			if [[ -z "$LOGFILE" ]]; then
+                        read -e -p 'dbug: [Chemin fichier journal] :' LOGFILE
+                        echo
+                        echo "Fichier journal: $LOGFILE"
+                        L=I
+                        C=""
+			fi
+			if [[ "$DBUG" = [Mm] ]] && [[ -z "$CMD" ]]; then
+			DBUG=S
+                        CMD="DBUG=$DBUG LOGFILE=$LOGFILE bash $0 $sargv"
+                        SCMD="DBUG=S bash $0 $sargv"
+			echo COMMAND SCMD:"$SCMD"
+			TS=P
+			dbug_get T
+			#trap "" DEBUG
+                        cmdscript "$CMD"
+			skip_cmd
+			#CMD=""
+                        exit 0
+			elif [[ "$DBUG" = [Pp] ]] && [[ -z "$CMD" ]];then 
+			#
+			echo COMMAND CMD:"$CMD"
+			TS=P
+			#CMD=""
+			#trap "" DEBUG
+                        skip_cmd
+                        cmdscript "$CMD"
+                        skip_cmd
+			else
+			#TS J
+			#echo COMMAND BASH_COMMAND:"$BASH_COMMAND"
+			#CMD="$BASH_COMMAND"
+			#CMD=""
+			#skip_cmd
+                        #cmdscript "$CMD"
+			DBUG=G
+			fi
+                    fi
+                    dbug_set "$DBUG"
+                    ;;
+            esac
+            ;;
+    esac
+}
+#place la trap skip et rotation de la variable skipcmd
+skip_cmd() {
+if [[ "$BASH_COMMAND" = "skip_cmd" ]]; then
+echo skip_cmd?
+#	return
+fi
+if [[ -n "$SKIPCMD" ]]; then
+       	trap 'caller >/dev/null || cmdscript "$SKIPCMD"' DEBUG
+	SB=1
+elif [[ -n "$CMD" ]]; then
+       	trap 'caller >/dev/null || cmdscript "$CMD"' DEBUG
+	SB=1
+elif [[ -n "$BASH_COMMAND" ]]; then 
+      	trap 'caller >/dev/null || cmdscript "$CMD"' DEBUG
+	SB=1
+fi
+if [[ -n "$BASH_COMMAND" ]]; then
+   if [[ "$CMD" = "$BASH_COMMAND" ]];then
+#sandbox
+	SKIPCMD="$BASH_COMMAND"
+	return
+   else
+	SKIPCMD=""
+	TS=P
+   fi
+elif [[ -n "$CMD" ]]; then
+	SKIPCMD="$CMD"
+elif [[ -n "$SKIPCMD" ]]; then
+	SKIPCMD=""
+fi
+
+}
+cmdscript() { 
+    echo "CMD:$1" "DBUG: $DBUG" "TS: $TS" "C: $C"
+    case $TS in
+        [Ii])
+echo cmdscript "$1" bash_command: "$BASH_COMMAND"
+            if [[ "$1" = "$BASH_COMMAND" ]]; then 
+                echo "$BASH_COMMAND annulé"
+                bash -c "$CMD"
+                C=""
+                dbug_set G
+                return 1
+            fi
+            ;;
+        [Mm]|[Ss]|[Pp])
+		echo mode avancé
+		echo BC: "$BASH_COMMAND"
+	    if [[ -z "$BASH_COMMAND" ]]; then
+		echo "BASH_COMMAND est vide" 
+	    fi
+	    if [[ -z "$CMD" ]]; then
+	    if [[ -n "$BASH_COMMAND" ]]; then
+		echo "la dernière commande $BASH_COMMAND" 
+                bash -c "$BASH_COMMAND"
+		echo CMD:"$CMD"
+                #DBUG=J
+	    fi
+	    fi
+            if [[ -n "$CMD" ]] && [[ -n "$SKIPCMD" ]] && [[ "$TS" = [SsMmPp] ]]; then 
+                echo "$BASH_COMMAND délayé"
+		echo CMD:"$CMD"
+		#dbug_set P
+                bash -c "$SKIPCMD"
+                bash -c "$CMD"
+		#SKIPCMD="$BASH_COMMAND"
+                #skip_cmd
+		#CMD="$BASH_COMMAND"
+
+#trap dbug_get DEBUG
+                #DBUG=M
+                return 1
+            else 
+                echo "BASH_COMMAND:$BASH_COMMAND"
+                DBUG=S
+                #dbug_set G
+                script -c "LOGFILE=$LOGFILE TS=P $CMD"
+		exit
+            fi
+            ;;
+    esac
+    echo
+}
+
+dbug_get() {
+        #CMD="$BASH_COMMAND"
+    if [[ -z "$CMD" ]] && [[ ! "$L" = "T" ]]; then
+	echo "$SKIPCMD"
+    elif [[ -n "$CMD" ]] && [[ ! "$L" = "T" ]]; then
+	echo "$BASH_COMMAND"
+#    else 
+#	return 1
+    fi
+
+    if [[ -n "$CMD" ]]; then
+        echo -e "\033[0;104m\033[1;90mExecution '$CMD'\033[0m"
+        if [[ -z "$C" ]]; then
+            read -i"$L" -e -n1 -p '[D]ebug, [T]race, [N]ormal, [I]ntervenir, [C]onfigurer  ou [Q]uitter ? ' C
+            case $C in
+                [Cc])
+                    DBUG=""
+                    TS=""
+                    dbug_env
+                    ;;
+                [Qq])
+                    echo "Sortie"
+                    exit 1
+                    ;;
+                [Nn])
+                    echo -e "\033[0m"
+                    dbug_get T
+                    ;;
+                [Dd])
+                    #CMD=""
+rotate_cmd $C
+                    ;;
+                [Ii])
+                    echo "Structure de la commande (file facultatif): < file var1=value1 > file2 cmd 2> file3 args 3> file4"
+                    read -e -i "$CMD" CMD
+                    L=D
+                    skip_cmd
+                    cmdscript "$SKIPCMD"
+		    #CMD=""
+                    ;;
+                *)
+                    L=T
+                    #CMD=""
+                    #trap dbug_get DEBUG
+                    ;;
+            esac
+            #CMD=""
+        fi
+    fi
+}
+
+rotate_cmd() {
+if [[ "$TS" = [Ss] ]]; then
+		if [[ -n "$SKIPCMD" ]] && [[ -n "$CMD" ]] || [[ -z "$SKIPCMD" ]]; then
+                    skip_cmd
+                    cmdscript "$CMD"
+                    cmdscript "$SKIPCMD"
+		else
+                    L=$C
+                    C=""
+		fi
+fi
+}
+dbug_env() { 
+    case $DBUG in 
+        "") 
+            DBUG=$TS
+            echo "DBUG: $DBUG"
+            dbug_set ask
+            if [[ -w /etc/environment ]]; then
+                sed -i '/DBUG/d' /etc/environment
+                echo "DBUG=$DBUG" >> /etc/environment
+            fi
+            export DBUG=$DBUG
+            ;;
+        [IiaAGg])
+            dbug_set "$DBUG"
+            ;;
+	[Ss])
+	    DBUG=S
+	   dbug_set "$DBUG"
+	    ;;
+	[Pp])
+	    DBUG=P
+	   dbug_set "$DBUG"
+	    ;;
+    esac
+}
+
+dbug() {
+
+    if [[ -n $(printenv DBUG) ]]; then 
+        DBUG=$(printenv DBUG)
+    elif [[ -r /etc/environment ]] && [[ -n $(grep -e "DBUG" /etc/environment | sed 's/DBUG=//') ]]; then 
+        source /etc/environment
+    fi
+    dbug_env
+}
+
+dbug
+read -p "Aller verifier le PID"
+echo $$ > $$
+touch $$

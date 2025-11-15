@@ -1,0 +1,58 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_phase2_final.3src - REVPREPER Phase II (Final, No Dedup)
+# Purpose: Build cascading order - ROMiii foundation only
+# Version: 1.0.0 (final)
+# Date: 2025-11-02
+
+set -euo pipefail
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly ROMIII_EXCAVATION="$EXCAVATION_DIR/romiii_excavation.json"
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order.json"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "🏛️  REVPREPER Phase II - Cascading Order"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+[[ ! -f "$ROMIII_EXCAVATION" ]] && echo "❌ Phase I incomplete" && exit 1
+
+# Use jq to build entire structure in one pass
+echo "📋 Building cascading order from ROMiii foundation..."
+
+jq '{
+  generation_date: (now | todate),
+  sra_step: "II - Cascading Order",
+  algorithm: "romiii_foundation_v1",
+  total_items: (.parts | map(.script_references | length) | add + 3),
+  statistics: {
+    documentation_items: 3,
+    script_references_part1: .parts[0].script_references | length,
+    script_references_part2: .parts[1].script_references | length,
+    script_references_part3: .parts[2].script_references | length,
+    total_script_references: (.parts | map(.script_references | length) | add),
+    unique_scripts: ([.parts[].script_references[]] | unique | length)
+  },
+  order: (
+    [{order: 1, type: "documentation", item: "ROMiii_Part1", depth: 0}] +
+    (.parts[0].script_references | to_entries | map({order: (.key + 2), type: "script", item: .value, depth: 1, referenced_by: "ROMiii_Part1"})) +
+    [{order: (2 + (.parts[0].script_references | length)), type: "documentation", item: "ROMiii_Part2", depth: 0}] +
+    (.parts[1].script_references | to_entries | map({order: (.key + 3 + (.parts[0].script_references | length)), type: "script", item: .value, depth: 1, referenced_by: "ROMiii_Part2"})) +
+    [{order: (3 + (.parts[0].script_references | length) + (.parts[1].script_references | length)), type: "documentation", item: "ROMiii_Part3", depth: 0}] +
+    (.parts[2].script_references | to_entries | map({order: (.key + 4 + (.parts[0].script_references | length) + (.parts[1].script_references | length)), type: "script", item: .value, depth: 1, referenced_by: "ROMiii_Part3"}))
+  )
+}' "$ROMIII_EXCAVATION" > "$CASCADING_ORDER"
+
+total=$(jq '.total_items' "$CASCADING_ORDER")
+unique=$(jq '.statistics.unique_scripts' "$CASCADING_ORDER")
+
+echo "✓ Cascading order built"
+echo "  Total items: $total"
+echo "  Unique scripts: $unique"
+echo "  Output: $CASCADING_ORDER"
+echo ""
+echo "═══════════════════════════════════════════════════════════════"
+echo "✓ Phase II Complete"
+echo "═══════════════════════════════════════════════════════════════"

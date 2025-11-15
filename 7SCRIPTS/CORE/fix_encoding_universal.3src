@@ -1,0 +1,57 @@
+#!/bin/bash
+# fix_encoding_universal.3src – Bash wrapper for fix_encoding_universal.py
+# v1.14 – Propagates --no-color, preserves timestamps on rollback
+
+set -euo pipefail
+PY_SCRIPT="$(dirname "$0")/fix_encoding_universal.py"
+
+if [[ ! -f "$PY_SCRIPT" ]]; then
+  echo "[ERROR] Python engine missing: $PY_SCRIPT"; exit 1
+fi
+
+TARGET_DIR="${1:-CORE}"
+shift || true
+ARGS=("$@")
+
+echo "[MODE] Sentinel-only emoji normalization active ⚙️"
+echo "[INFO] Starting encoding repair in: $TARGET_DIR"
+
+if ! command -v python3 >/dev/null; then
+  echo "[FATAL] python3 not found."; exit 1
+fi
+
+# Pre-scan
+echo "[SCAN] Skipping >1 MB or STRAP.md ..."
+while IFS= read -r -d '' f; do
+  base=$(basename "$f")
+  if [[ "$base" =~ [Ss][Tt][Rr][Aa][Pp]\.md ]]; then
+    echo "[SKIP] $f (STRAP.md)"
+  elif [[ $(stat -c%s "$f") -gt 1000000 ]]; then
+    sz=$(du -h "$f" | cut -f1)
+    echo "[SKIP] $f ($sz >1 MB)"
+  fi
+done < <(find "$TARGET_DIR" -type f -print0 2>/dev/null || true)
+
+# Run Python engine
+python3 "$PY_SCRIPT" "$TARGET_DIR" "${ARGS[@]}"
+
+# Rollback prompt
+if [[ ! " ${ARGS[*]} " =~ " --dry-run " ]]; then
+  echo
+  read -rp "↩️  Rollback from newest backup? [y/N]: " R
+  if [[ "$R" =~ ^[Yy]$ ]]; then
+    LAST_BACKUP=$(ls -td "$TARGET_DIR"/.encoding_backups_* 2>/dev/null | head -n1)
+    if [[ -n "$LAST_BACKUP" ]]; then
+      echo "[ROLLBACK] Restoring from $LAST_BACKUP ..."
+      while IFS= read -r -d '' f; do
+        rel="${f#$LAST_BACKUP/}"
+        dest="$TARGET_DIR/$rel"
+        install -D -m 0644 "$f" "$dest"
+        touch -r "$f" "$dest"
+      done < <(find "$LAST_BACKUP" -type f -print0)
+      echo "[ROLLBACK] Complete. Timestamps preserved."
+    else
+      echo "[WARN] No backup directory found."
+    fi
+  fi
+fi

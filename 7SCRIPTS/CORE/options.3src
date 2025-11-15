@@ -1,0 +1,452 @@
+  # Insert at appropriate position
+  sed -i "${insert_line}r ${tmp_file}" "$data_script"
+  
+  # Clean up
+  rm "$tmp_file"
+  
+  log_success "Nested functionality integrated into $data_script"
+  
+  # Add menu option to launch nested navigation
+  add_menu_option "$data_script" "🔄 Nested Navigation" "launch_nested_navigation"
+  
+  return 0
+}
+
+# Function to add a menu option to data.3src
+add_menu_option() {
+  local script=$1
+  local option_text=$2
+  # Insert at appropriate position
+  sed -i "${insert_line}r ${tmp_file}" "$data_script"
+  
+  # Clean up
+  rm "$tmp_file"
+  
+  log_success "Nested functionality integrated into $data_script"
+  
+  # Add menu option to launch nested navigation
+  add_menu_option "$data_script" "🔄 Nested Navigation" "launch_nested_navigation"
+  
+  return 0
+}
+
+# Function to add a menu option to data.3src
+add_menu_option() {
+  local script=$1
+  local option_text=$2
+  local function_name=$3
+  
+  log_operation "Adding menu option '$option_text' to $script"
+  
+  # Find menu options array
+  local menu_line=$(grep -n "MENU_OPTIONS=(" "$script" | cut -d':' -f1)
+  
+  if [[ -z "$menu_line" ]]; then
+    log_error "Could not find menu options array in $script"
+    return 1
+  fi
+  
+  # Add option to menu array
+  sed -i "${menu_line}a\\  \"$option_text\"," "$script"
+  
+  # Find menu functions array
+  local func_line=$(grep -n "MENU_FUNCTIONS=(" "$script" | cut -d':' -f1)
+  
+  if [[ -z "$func_line" ]]; then
+    log_error "Could not find menu functions array in $script"
+    return 1
+  }
+  
+  # Add function to menu functions array
+  sed -i "${func_line}a\\  \"$function_name\"," "$script"
+  
+  log_success "Added menu option '$option_text' to $script"
+  return 0
+}
+
+# Function to export nest markers to a file
+export_nest_markers() {
+  local output_file=${1:-"nest_markers.json"}
+  
+  log_operation "Exporting nest markers to $output_file"
+  
+  # Create JSON structure
+  echo "{" > "$output_file"
+  
+  # Add markers
+  local first=true
+  for marker in "${!PN_MARKERS[@]}"; do
+    if [[ "$first" == "true" ]]; then
+      first=false
+    else
+      echo "," >> "$output_file"
+    fi
+    echo "  \"$marker\": ${PN_MARKERS[$marker]}" >> "$output_file"
+  done
+  
+  echo "}" >> "$output_file"
+  
+  log_success "Exported ${#PN_MARKERS[@]} markers to $output_file"
+  return 0
+}
+
+# Function to import nest markers from a file
+import_nest_markers() {
+  local input_file=${1:-"nest_markers.json"}
+  
+  if [[ ! -f "$input_file" ]]; then
+    log_error "Markers file not found: $input_file"
+    return 1
+  }
+  
+  log_operation "Importing nest markers from $input_file"
+  
+  # Clear existing markers
+  PN_MARKERS=()
+  
+  # Parse JSON (simplified approach)
+  while IFS=':' read -r marker level; do
+    if [[ -n "$marker" && -n "$level" ]]; then
+      # Clean up key and value
+      marker=$(echo "$marker" | tr -d '" {,')
+      level=$(echo "$level" | tr -d '", }')
+      
+      # Add to markers array
+      if [[ -n "$marker" && "$level" =~ ^[0-9]+$ ]]; then
+        PN_MARKERS["$marker"]=$level
+      fi
+    fi
+  done < "$input_file"
+  
+  log_success "Imported ${#PN_MARKERS[@]} markers from $input_file"
+  return 0
+}
+
+# Function to generate a visual map of the nest structure
+generate_nest_map() {
+  local output_file=${1:-"nest_map.txt"}
+  local depth=${2:-$NEST_DEPTH}
+  
+  log_operation "Generating nest map with depth $depth to $output_file"
+  
+  # Create map file
+  > "$output_file"
+  
+  # Generate top level header
+  echo "=== NEST STRUCTURE MAP (Depth: $depth) ===" >> "$output_file"
+  echo "" >> "$output_file"
+  
+  # Generate level structure with branches
+  for ((i=0; i<=depth; i++)); do
+    # Calculate indentation
+    local indent=""
+    for ((j=0; j<i; j++)); do
+      indent+="  "
+    done
+    
+    # Generate line with level info
+    echo "${indent}Level $i:" >> "$output_file"
+    
+    # Add options for this level if available
+    setup_nest_options "DEFAULT"
+    if [[ ${#NEST_OPTIONS[@]} -gt 0 ]]; then
+      for option in "${NEST_OPTIONS[@]}"; do
+        echo "${indent}  └─ $option" >> "$output_file"
+      done
+    fi
+    
+    # Add marker info
+    local markers=()
+    for marker in "${!PN_MARKERS[@]}"; do
+      if [[ ${PN_MARKERS[$marker]} -eq $i ]]; then
+        markers+=("$marker")
+      fi
+    done
+    
+    if [[ ${#markers[@]} -gt 0 ]]; then
+      echo "${indent}  📌 Markers: ${markers[*]}" >> "$output_file"
+    fi
+    
+    echo "" >> "$output_file"
+  done
+  
+  log_success "Generated nest map to $output_file"
+  return 0
+}
+
+# Function to optimize nested structure performance
+optimize_nested_performance() {
+  local script_path=$1
+  
+  if [[ ! -f "$script_path" ]]; then
+    log_error "Script not found: $script_path"
+    return 1
+  }
+  
+  log_operation "Optimizing nested structure performance in $script_path"
+  
+  # Create backup
+  cp "$script_path" "${script_path}.orig"
+  
+  # Optimizations:
+  # 1. Remove unnecessary sleep calls
+  sed -i 's/sleep [0-9.]\+/# Optimized: sleep removed/g' "$script_path"
+  
+  # 2. Combine multiple echo statements
+  sed -i '/^[[:space:]]*echo/,/^[[:space:]]*echo/ {
+    /^[[:space:]]*echo/ {
+      : loop
+      N
+      /\necho / {
+        s/\necho \([^"]*\)"/; echo "\1"/
+        t loop
+      }
+    }
+  }' "$script_path"
+  
+  # 3. Cache frequently used values
+  sed -i 's/\$CURRENT_NEST/\${_CACHED_NEST:-\$CURRENT_NEST}/g' "$script_path"
+  sed -i '1,/CURRENT_NEST=0/ s/CURRENT_NEST=0/CURRENT_NEST=0\n_CACHED_NEST=\$CURRENT_NEST/g' "$script_path"
+  
+  # 4. Replace recursion with iteration where possible
+  if grep -q "nested()" "$script_path"; then
+    sed -i '/nested() {/,/^}/ s/nested(/# Recursion optimized: nested(/g' "$script_path"
+    
+    # Add iterative version
+    sed -i '/^nested() {/a \\n  # Optimized iterative implementation\n  local max_depth=$NEST_DEPTH\n  local current=$CURRENT_NEST\n  \n  while [[ $current -le $max_depth ]]; do\n    # Process level\n    _CACHED_NEST=$current\n    process_level $current\n    local result=$?\n    \n    if [[ $result -eq 0 ]]; then\n      ((current++))\n    elif [[ $result -eq 2 ]]; then\n      ((current--))\n      [[ $current -lt 0 ]] && current=0\n    elif [[ $result -eq 4 ]]; then\n      break\n    fi\n  done' "$script_path"
+  fi
+  
+  log_success "Optimized nested structure performance"
+  return 0
+}
+
+# Function to create a visualization of the nest structure
+visualize_nest_structure() {
+  local output_file=${1:-"nest_visualization.html"}
+  local depth=${2:-$NEST_DEPTH}
+  
+  log_operation "Creating nest structure visualization to $output_file"
+  
+  # Create HTML file with visualization
+  cat > "$output_file" << EOF
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Nested Structure Visualization</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .container { display: flex; }
+    .sidebar { width: 200px; border-right: 1px solid #ccc; padding-right: 10px; }
+    .main { flex: 1; padding-left: 20px; }
+    .node { margin: 5px 0; padding: 8px; border-radius: 4px; background-color: #f0f0f0; cursor: pointer; }
+    .node:hover { background-color: #e0e0e0; }
+    .node.active { background-color: #d0d0f0; }
+    .level { margin-bottom: 20px; }
+    .level-title { font-weight: bold; margin-bottom: 10px; }
+    .options { display: flex; flex-wrap: wrap; }
+    .option { margin: 5px; padding: 8px; border-radius: 4px; background-color: #f8f8f8; }
+    .markers { margin-top: 10px; font-style: italic; color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Nested Structure Visualization</h1>
+  <p>Total Depth: $depth levels</p>
+  
+  <div class="container">
+    <div class="sidebar">
+      <h3>Navigation</h3>
+      <div id="nav-tree">
+        <!-- Navigation tree will be generated here -->
+EOF
+
+  # Generate navigation tree
+  for ((i=0; i<=depth; i++)); do
+    echo "        <div class=\"node\" onclick=\"showLevel($i)\">Level $i</div>" >> "$output_file"
+  done
+
+  # Continue HTML structure
+  cat >> "$output_file" << 'EOF'
+      </div>
+    </div>
+    
+    <div class="main" id="level-details">
+      <!-- Level details will be shown here -->
+    </div>
+  </div>
+  
+  <script>
+    // Data structure to hold nest information
+    const nestData = {
+EOF
+
+  # Generate JavaScript data structure with level info
+  for ((i=0; i<=depth; i++)); do
+    # Reset to get options for this level
+    CURRENT_NEST=$i
+    setup_nest_options "DEFAULT"
+    
+    # Start level object
+    echo "      $i: {" >> "$output_file"
+    echo "        level: $i," >> "$output_file"
+    
+    # Add options
+    echo "        options: [" >> "$output_file"
+    for ((j=0; j<${#NEST_OPTIONS[@]}; j++)); do
+      option="${NEST_OPTIONS[$j]}"
+      if [[ $j -lt $((${#NEST_OPTIONS[@]} - 1)) ]]; then
+        echo "          \"$option\"," >> "$output_file"
+      else
+        echo "          \"$option\"" >> "$output_file"
+      fi
+    done
+    echo "        ]," >> "$output_file"
+    
+    # Add markers
+    echo "        markers: [" >> "$output_file"
+    local first=true
+    for marker in "${!PN_MARKERS[@]}"; do
+      if [[ ${PN_MARKERS[$marker]} -eq $i ]]; then
+        if [[ "$first" == "true" ]]; then
+          first=false
+        else
+          echo "," >> "$output_file"
+        fi
+        echo "          \"$marker\"" >> "$output_file"
+      fi
+    done
+    echo "        ]" >> "$output_file"
+    
+    # Close level object
+    if [[ $i -lt $depth ]]; then
+      echo "      }," >> "$output_file"
+    else
+      echo "      }" >> "$output_file"
+    fi
+  done
+
+  # Finish JavaScript and HTML
+  cat >> "$output_file" << 'EOF'
+    };
+    
+    // Function to show level details
+    function showLevel(level) {
+      // Update active node
+      document.querySelectorAll('.node').forEach(n => n.classList.remove('active'));
+      document.querySelectorAll('.node')[level].classList.add('active');
+      
+      // Get level data
+      const data = nestData[level];
+      
+      // Create detail HTML
+      let html = `
+        <div class="level">
+          <h2 class="level-title">Level ${data.level}</h2>
+          
+          <h3>Options</h3>
+          <div class="options">
+      `;
+      
+      // Add options
+      data.options.forEach(opt => {
+        html += `<div class="option">${opt}</div>`;
+      });
+      
+      html += `</div>`;
+      
+      // Add markers if any
+      if (data.markers.length > 0) {
+        html += `<div class="markers">📌 Markers: ${data.markers.join(', ')}</div>`;
+      }
+      
+      html += `</div>`;
+      
+      // Update display
+      document.getElementById('level-details').innerHTML = html;
+    }
+    
+    // Initialize with level 0
+    showLevel(0);
+  </script>
+</body>
+</html>
+EOF
+
+  log_success "Created nest structure visualization at $output_file"
+  
+  # Suggest opening the file
+  echo "You can open $output_file in a web browser to explore the nest structure"
+  
+  return 0
+}
+
+# Check if running as main script or being sourced
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # Running as main script
+  # Add command line argument handling
+  case "$1" in
+    "--generate")
+      depth=${2:-90}
+      output=${3:-"generated_nested.sh"}
+      generate_nested_script "$depth" "$output"
+      ;;
+    "--enhanced")
+      depth=${2:-90}
+      output=${3:-"enhanced_nested.sh"}
+      generate_enhanced_nested "$depth" "$output"
+      ;;
+    "--analyze")
+      script=${2:-"generated_nested.sh"}
+      analyze_nested_script "$script"
+      ;;
+    "--convert")
+      input=$2
+      output=$3
+      format=${4:-"standard"}
+      convert_nested_model "$input" "$output" "$format"
+      ;;
+    "--integrate")
+      nest_script=$2
+      data_script=${3:-"data.3src"}
+      integrate_nested_to_data "$nest_script" "$data_script"
+      ;;
+    "--visualize")
+      output=${2:-"nest_visualization.html"}
+      depth=${3:-90}
+      visualize_nest_structure "$output" "$depth"
+      ;;
+    "--map")
+      output=${2:-"nest_map.txt"}
+      depth=${3:-90}
+      generate_nest_map "$output" "$depth"
+      ;;
+    "--optimize")
+      script=$2
+      optimize_nested_performance "$script"
+      ;;
+    "--help"|*)
+      echo "Usage: ${0##*/} [OPTION]"
+      echo "Options extension for data.3src for nested logic handling"
+      echo ""
+      echo "Options:"
+      echo "  --generate [DEPTH] [OUTPUT]   Generate a nested script with specified depth"
+      echo "  --enhanced [DEPTH] [OUTPUT]   Generate enhanced nested script with PNP navigation"
+      echo "  --analyze [SCRIPT]            Analyze an existing nested script"
+      echo "  --convert INPUT OUTPUT [FMT]  Convert between nest formats (standard,enhanced,modal)"
+      echo "  --integrate NEST DATA         Integrate nested functionality into data.3src"
+      echo "  --visualize [OUTPUT] [DEPTH]  Create HTML visualization of nest structure"
+      echo "  --map [OUTPUT] [DEPTH]        Generate text map of nest structure"
+      echo "  --optimize SCRIPT             Optimize nested script performance"
+      echo "  --help                        Display this help"
+      ;;
+  esac
+else
+  # Being sourced - make functions available
+  # Log successful loading
+  if [[ "$VERBOSE" == "true" ]]; then
+    log_operation "options.3src loaded successfully"
+  fi
+fi
+
+# Source additional extensions if needed
+source "$(dirname "$(readlink -f "$0")")/gen.3src"

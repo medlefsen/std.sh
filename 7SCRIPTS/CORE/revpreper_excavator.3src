@@ -1,0 +1,512 @@
+#!/usr/bin/env bash
+# revpreper_excavator.3src - REVPREPER Documentation Excavation Engine
+# Version: 1.0.0
+# Date: 2025-11-02
+# SRA Step: I.A (Archaeological Preparation - Primary Source Excavation)
+
+set -euo pipefail
+
+SCRIPT_NAME="${0##*/}"
+VERSION="1.0.0"
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Base paths
+BASE_DIR="${BASE_DIR:-/home/cam/4liod}"
+DOCS_DIR="$BASE_DIR/DOCS"
+CORE_DIR="$BASE_DIR/CORE"
+OUTPUT_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+
+# ROMiii Foundation (3 parts)
+ROM III_BASE="$BASE_DIR/ROMiii_Documentation_v3.0_20251027/REFERENCES"
+ROMIII_PART1="$ROMIII_BASE/ROMiii_ALIOD_Technical_Documentation_Complete.md"
+ROMIII_PART2="$ROMIII_BASE/ROMiii_ALIOD_Technical_Documentation_Complete-part2.md"
+ROMIII_PART3="$ROMIII_BASE/ROMiii_ALIOD_Technical_Documentation_Complete-part3.md"
+
+# Output files
+SCRIPT_REFS_JSON="$OUTPUT_DIR/script_references.json"
+DOC_INVENTORY_JSON="$OUTPUT_DIR/documentation_inventory.json"
+ORDERING_JSON="$OUTPUT_DIR/cascading_order.json"
+MANIFEST_JSON="$OUTPUT_DIR/REVPREPER_MANIFEST.json"
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CORE FUNCTIONS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Extract script references from a documentation file
+# Usage: extract_script_refs <doc_file>
+extract_script_refs() {
+    local doc_file="$1"
+
+    if [[ ! -f "$doc_file" ]]; then
+        echo "[]"
+        return 1
+    fi
+
+    # Extract script/library references
+    # Patterns: *.3src, *.lib, *.sh, *.4liod
+    grep -oE '[a-zA-Z0-9_/\.-]+\.(3src|lib|sh|4liod)' "$doc_file" 2>/dev/null | \
+        sort -u | \
+        while IFS= read -r script; do
+            # Clean up path (remove leading ./ or CORE/)
+            script_name=$(basename "$script")
+            echo "\"$script_name\""
+        done | \
+        jq -s '.'  # Convert to JSON array
+}
+
+# Get file metadata (size, lines, modified date)
+# Usage: get_file_metadata <file_path>
+get_file_metadata() {
+    local file="$1"
+
+    if [[ ! -f "$file" ]]; then
+        echo "{}"
+        return 1
+    fi
+
+    local size=$(stat -c%s "$file" 2>/dev/null || echo 0)
+    local lines=$(wc -l < "$file" 2>/dev/null || echo 0)
+    local modified=$(stat -c%y "$file" 2>/dev/null | cut -d' ' -f1 || echo "unknown")
+    local relative_path="${file#$BASE_DIR/}"
+
+    cat <<EOF
+{
+  "absolute_path": "$file",
+  "relative_path": "$relative_path",
+  "filename": "$(basename "$file")",
+  "size_bytes": $size,
+  "line_count": $lines,
+  "modified_date": "$modified"
+}
+EOF
+}
+
+# Excavate ROMiii 3-part documentation
+# Usage: excavate_romiii
+excavate_romiii() {
+    echo "═══════════════════════════════════════════════════════════"
+    echo "🏛️  I.A - Primary Source Excavation: ROMiii Foundation"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+
+    mkdir -p "$OUTPUT_DIR"
+
+    local romiii_data="$OUTPUT_DIR/romiii_excavation.json"
+
+    echo "📋 Excavating ROMiii 3-part documentation..."
+    echo ""
+
+    # Part 1
+    echo "  Part 1: ROMiii_ALIOD_Technical_Documentation_Complete.md"
+    local part1_meta=$(get_file_metadata "$ROMIII_PART1")
+    local part1_refs=$(extract_script_refs "$ROMIII_PART1")
+    local part1_ref_count=$(echo "$part1_refs" | jq 'length')
+    echo "    Lines: $(echo "$part1_meta" | jq -r '.line_count')"
+    echo "    Script references found: $part1_ref_count"
+    echo ""
+
+    # Part 2
+    echo "  Part 2: ROMiii_ALIOD_Technical_Documentation_Complete-part2.md"
+    local part2_meta=$(get_file_metadata "$ROMIII_PART2")
+    local part2_refs=$(extract_script_refs "$ROMIII_PART2")
+    local part2_ref_count=$(echo "$part2_refs" | jq 'length')
+    echo "    Lines: $(echo "$part2_meta" | jq -r '.line_count')"
+    echo "    Script references found: $part2_ref_count"
+    echo ""
+
+    # Part 3
+    echo "  Part 3: ROMiii_ALIOD_Technical_Documentation_Complete-part3.md"
+    local part3_meta=$(get_file_metadata "$ROMIII_PART3")
+    local part3_refs=$(extract_script_refs "$ROMIII_PART3")
+    local part3_ref_count=$(echo "$part3_refs" | jq 'length')
+    echo "    Lines: $(echo "$part3_meta" | jq -r '.line_count')"
+    echo "    Script references found: $part3_ref_count"
+    echo ""
+
+    # Combine into JSON
+    cat <<EOF > "$romiii_data"
+{
+  "excavation_date": "$(date '+%Y-%m-%d %H:%M:%S')",
+  "sra_step": "I.A",
+  "archaeological_context": "Primary Source - ROMiii Foundation (3 parts)",
+  "total_lines": $(($(echo "$part1_meta" | jq -r '.line_count') + $(echo "$part2_meta" | jq -r '.line_count') + $(echo "$part3_meta" | jq -r '.line_count'))),
+  "parts": [
+    {
+      "part": 1,
+      "metadata": $part1_meta,
+      "script_references": $part1_refs
+    },
+    {
+      "part": 2,
+      "metadata": $part2_meta,
+      "script_references": $part2_refs
+    },
+    {
+      "part": 3,
+      "metadata": $part3_meta,
+      "script_references": $part3_refs
+    }
+  ]
+}
+EOF
+
+    echo "✅ ROMiii excavation complete"
+    echo "   Output: $romiii_data"
+    echo ""
+
+    # Extract unique script list
+    local unique_scripts=$(jq -r '.parts[].script_references[]' "$romiii_data" | sort -u)
+    local unique_count=$(echo "$unique_scripts" | wc -l)
+
+    echo "📊 Unique scripts referenced in ROMiii (3 parts): $unique_count"
+    echo ""
+    echo "$unique_scripts" | head -20
+    if (( unique_count > 20 )); then
+        echo "   ... and $((unique_count - 20)) more"
+    fi
+    echo ""
+}
+
+# Enumerate all documentation files
+# Usage: enumerate_documentation
+enumerate_documentation() {
+    echo "═══════════════════════════════════════════════════════════"
+    echo "📚 I.B - Secondary Documentation Discovery"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+
+    local doc_inventory="$OUTPUT_DIR/documentation_inventory.json"
+
+    echo "📋 Enumerating documentation..."
+    echo ""
+
+    # Root level .md files
+    echo "  Scanning: ~/4liod/*.md (root level)"
+    local root_docs=$(find "$BASE_DIR" -maxdepth 1 -name "*.md" -type f 2>/dev/null | wc -l)
+    echo "    Found: $root_docs files"
+    echo ""
+
+    # DOCS/ directory
+    echo "  Scanning: ~/4liod/DOCS/**/*.md (recursive)"
+    local docs_count=$(find "$DOCS_DIR" -name "*.md" -type f 2>/dev/null | wc -l)
+    echo "    Found: $docs_count files"
+    echo ""
+
+    # Build JSON inventory
+    echo "  Building JSON inventory..."
+
+    {
+        echo "{"
+        echo "  \"excavation_date\": \"$(date '+%Y-%m-%d %H:%M:%S')\","
+        echo "  \"sra_step\": \"I.B\","
+        echo "  \"archaeological_context\": \"Secondary Documentation Discovery\","
+        echo "  \"total_files\": $((root_docs + docs_count)),"
+        echo "  \"documentation_sets\": ["
+        echo "    {"
+        echo "      \"location\": \"root\","
+        echo "      \"path\": \"$BASE_DIR\","
+        echo "      \"count\": $root_docs,"
+        echo "      \"files\": ["
+
+        find "$BASE_DIR" -maxdepth 1 -name "*.md" -type f 2>/dev/null | \
+            head -10 | \
+            while IFS= read -r file; do
+                echo "        \"${file#$BASE_DIR/}\","
+            done | sed '$ s/,$//'
+
+        echo "      ]"
+        echo "    },"
+        echo "    {"
+        echo "      \"location\": \"DOCS\","
+        echo "      \"path\": \"$DOCS_DIR\","
+        echo "      \"count\": $docs_count,"
+        echo "      \"files\": ["
+
+        find "$DOCS_DIR" -name "*.md" -type f 2>/dev/null | \
+            head -10 | \
+            while IFS= read -r file; do
+                echo "        \"${file#$BASE_DIR/}\","
+            done | sed '$ s/,$//'
+
+        echo "      ]"
+        echo "    }"
+        echo "  ]"
+        echo "}"
+    } > "$doc_inventory"
+
+    echo "✅ Documentation enumeration complete"
+    echo "   Output: $doc_inventory"
+    echo "   Total files: $((root_docs + docs_count))"
+    echo ""
+}
+
+# Enumerate all CORE scripts
+# Usage: enumerate_scripts
+enumerate_scripts() {
+    echo "═══════════════════════════════════════════════════════════"
+    echo "⚙️  I.C - Script Inventory"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+
+    local script_inventory="$OUTPUT_DIR/script_inventory.json"
+
+    echo "📋 Enumerating CORE scripts..."
+    echo ""
+
+    # Count by extension
+    local src_count=$(find "$CORE_DIR" -maxdepth 1 -name "*.3src" -type f 2>/dev/null | wc -l)
+    local lib_count=$(find "$CORE_DIR" -maxdepth 1 -name "*.lib" -type f 2>/dev/null | wc -l)
+    local sh_count=$(find "$CORE_DIR" -maxdepth 1 -name "*.sh" -type f 2>/dev/null | wc -l)
+    local liod_count=$(find "$BASE_DIR/1R/4LIOD" -name "*.4liod" -type f 2>/dev/null | wc -l)
+
+    echo "  *.3src files: $src_count"
+    echo "  *.lib files: $lib_count"
+    echo "  *.sh files: $sh_count"
+    echo "  *.4liod files: $liod_count"
+    echo "  Total: $((src_count + lib_count + sh_count + liod_count))"
+    echo ""
+
+    # Build JSON
+    {
+        echo "{"
+        echo "  \"excavation_date\": \"$(date '+%Y-%m-%d %H:%M:%S')\","
+        echo "  \"sra_step\": \"I.C\","
+        echo "  \"archaeological_context\": \"Script Inventory\","
+        echo "  \"total_scripts\": $((src_count + lib_count + sh_count + liod_count)),"
+        echo "  \"script_types\": {"
+        echo "    \"3src\": $src_count,"
+        echo "    \"lib\": $lib_count,"
+        echo "    \"sh\": $sh_count,"
+        echo "    \"4liod\": $liod_count"
+        echo "  },"
+        echo "  \"core_scripts\": ["
+
+        find "$CORE_DIR" -maxdepth 1 -type f \( -name "*.3src" -o -name "*.lib" -o -name "*.sh" \) 2>/dev/null | \
+            sort | \
+            while IFS= read -r file; do
+                echo "    \"$(basename "$file")\","
+            done | sed '$ s/,$//'
+
+        echo "  ]"
+        echo "}"
+    } > "$script_inventory"
+
+    echo "✅ Script enumeration complete"
+    echo "   Output: $script_inventory"
+    echo ""
+}
+
+# Build cascading order (ROMiii → scripts → docs → scripts → ...)
+# Usage: build_cascading_order
+build_cascading_order() {
+    echo "═══════════════════════════════════════════════════════════"
+    echo "🔗 II.A - Cascading Reference Ordering"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+
+    local romiii_data="$OUTPUT_DIR/romiii_excavation.json"
+
+    if [[ ! -f "$romiii_data" ]]; then
+        echo "❌ Error: ROMiii excavation data not found. Run excavate_romiii first."
+        return 1
+    fi
+
+    echo "📋 Building cascading order: ROM III → scripts → docs → ..."
+    echo ""
+
+    # Extract ROMiii script references
+    local romiii_scripts=$(jq -r '.parts[].script_references[]' "$romiii_data" | sort -u)
+
+    # Start ordering
+    {
+        echo "{"
+        echo "  \"excavation_date\": \"$(date '+%Y-%m-%d %H:%M:%S')\","
+        echo "  \"sra_step\": \"II.A\","
+        echo "  \"archaeological_context\": \"Cascading Reference Order\","
+        echo "  \"ordering_logic\": \"ROMiii (3 parts) → scripts → CLAUDE.md → scripts → ...\","
+        echo "  \"items\": ["
+        echo "    {"
+        echo "      \"order\": 1,"
+        echo "      \"type\": \"documentation\","
+        echo "      \"name\": \"ROMiii_ALIOD_Technical_Documentation_Complete.md (Part 1)\","
+        echo "      \"path\": \"$ROMIII_PART1\","
+        echo "      \"sra_classification\": \"II.A\","
+        echo "      \"pic_status\": \"con\""
+        echo "    },"
+
+        # Add scripts from ROMiii part 1
+        local order=2
+        echo "$romiii_scripts" | while IFS= read -r script; do
+            if [[ -f "$CORE_DIR/$script" ]]; then
+                echo "    {"
+                echo "      \"order\": $order,"
+                echo "      \"type\": \"script\","
+                echo "      \"name\": \"$script\","
+                echo "      \"path\": \"$CORE_DIR/$script\","
+                echo "      \"sra_classification\": \"TBD\","
+                echo "      \"pic_status\": \"con\""
+                echo "    },"
+            fi
+            ((order++))
+        done
+
+        echo "    {"
+        echo "      \"order\": $((order)),"
+        echo "      \"type\": \"documentation\","
+        echo "      \"name\": \"ROMiii_ALIOD_Technical_Documentation_Complete-part2.md (Part 2)\","
+        echo "      \"path\": \"$ROMIII_PART2\","
+        echo "      \"sra_classification\": \"II.A\","
+        echo "      \"pic_status\": \"con\""
+        echo "    },"
+        echo "    {"
+        echo "      \"order\": $((order + 1)),"
+        echo "      \"type\": \"documentation\","
+        echo "      \"name\": \"ROMiii_ALIOD_Technical_Documentation_Complete-part3.md (Part 3)\","
+        echo "      \"path\": \"$ROMIII_PART3\","
+        echo "      \"sra_classification\": \"II.A\","
+        echo "      \"pic_status\": \"con\""
+        echo "    }"
+        echo "  ]"
+        echo "}"
+    } > "$ORDERING_JSON"
+
+    echo "✅ Cascading order initialized"
+    echo "   Output: $ORDERING_JSON"
+    echo ""
+}
+
+# Generate REVPREPER manifest
+# Usage: generate_manifest
+generate_manifest() {
+    echo "═══════════════════════════════════════════════════════════"
+    echo "📦 Phase I Complete - Generating Manifest"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+
+    local romiii_data="$OUTPUT_DIR/romiii_excavation.json"
+    local doc_inv="$OUTPUT_DIR/documentation_inventory.json"
+    local script_inv="$OUTPUT_DIR/script_inventory.json"
+
+    {
+        echo "{"
+        echo "  \"revpreper_version\": \"1.0.0\","
+        echo "  \"generated\": \"$(date '+%Y-%m-%d %H:%M:%S')\","
+        echo "  \"phase\": \"I - Archaeological Preparation\","
+        echo "  \"system\": \"ROMiii-ALIOD REVPREPER Excavation\","
+        echo "  \"components\": {"
+        echo "    \"romiii_foundation\": \"$romiii_data\","
+        echo "    \"documentation_inventory\": \"$doc_inv\","
+        echo "    \"script_inventory\": \"$script_inv\","
+        echo "    \"cascading_order\": \"$ORDERING_JSON\""
+        echo "  },"
+        echo "  \"statistics\": {"
+        echo "    \"romiii_lines\": $(jq -r '.total_lines' "$romiii_data" 2>/dev/null || echo 0),"
+        echo "    \"total_docs\": $(jq -r '.total_files' "$doc_inv" 2>/dev/null || echo 0),"
+        echo "    \"total_scripts\": $(jq -r '.total_scripts' "$script_inv" 2>/dev/null || echo 0),"
+        echo "    \"unique_romiii_refs\": $(jq -r '.parts[].script_references[]' "$romiii_data" 2>/dev/null | sort -u | wc -l)"
+        echo "  }"
+        echo "}"
+    } > "$MANIFEST_JSON"
+
+    echo "✅ REVPREPER Manifest generated"
+    echo "   Output: $MANIFEST_JSON"
+    echo ""
+
+    # Show statistics
+    echo "📊 Phase I Statistics:"
+    jq -r '.statistics' "$MANIFEST_JSON"
+    echo ""
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CLI INTERFACE
+# ══════════════════════════════════════════════════════════════════════════════
+
+usage() {
+    cat <<EOF
+Usage: $SCRIPT_NAME [COMMAND]
+
+REVPREPER Documentation Excavation Engine v$VERSION
+
+COMMANDS:
+  excavate-romiii     Excavate ROMiii 3-part foundation (Phase I.A)
+  enumerate-docs      Enumerate all documentation (Phase I.B)
+  enumerate-scripts   Enumerate all CORE scripts (Phase I.C)
+  build-order         Build cascading reference order (Phase II.A)
+  generate-manifest   Generate REVPREPER manifest
+  full-phase-i        Run complete Phase I (all above commands)
+
+OUTPUT:
+  All outputs written to: $OUTPUT_DIR/
+
+EXAMPLES:
+  # Run complete Phase I excavation
+  $SCRIPT_NAME full-phase-i
+
+  # Run individual steps
+  $SCRIPT_NAME excavate-romiii
+  $SCRIPT_NAME enumerate-docs
+  $SCRIPT_NAME enumerate-scripts
+  $SCRIPT_NAME build-order
+  $SCRIPT_NAME generate-manifest
+
+EOF
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MAIN
+# ══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-}"
+
+    if [[ -z "$command" ]]; then
+        usage
+        exit 1
+    fi
+
+    case "$command" in
+        excavate-romiii)
+            excavate_romiii
+            ;;
+        enumerate-docs)
+            enumerate_documentation
+            ;;
+        enumerate-scripts)
+            enumerate_scripts
+            ;;
+        build-order)
+            build_cascading_order
+            ;;
+        generate-manifest)
+            generate_manifest
+            ;;
+        full-phase-i)
+            excavate_romiii
+            enumerate_documentation
+            enumerate_scripts
+            build_cascading_order
+            generate_manifest
+            echo "═══════════════════════════════════════════════════════════"
+            echo "✅ Phase I Complete: Archaeological Preparation"
+            echo "═══════════════════════════════════════════════════════════"
+            echo ""
+            echo "Next: Phase II - Semantic Analysis (SRA classification)"
+            echo ""
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Error: Unknown command: $command"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

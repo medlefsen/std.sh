@@ -1,0 +1,121 @@
+#!/bin/bash
+# debug_forloop.sh - Assistant de debug pour ForLoop Maquette
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🔍 ANALYSEUR DE TRACES FORLOOP                                             │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+echo "🔍 ANALYSEUR DE TRACES FORLOOP"
+echo "═══════════════════════════════════════"
+
+# Fonction d'aide
+show_help() {
+    cat << 'EOF'
+🛠️ UTILISATION:
+
+1. EXÉCUTION AVEC TRACES COMPLÈTES:
+   DEBUG_SPIN=true DEBUG_FLOW=true DEBUG_TOKENIZE=true ./forloop.3src /path "[var]" "echo" "param"
+
+2. ANALYSE POST-MORTEM:
+   ./debug_forloop.sh analyze trace.log
+
+3. SIMULATION:
+   ./debug_forloop.sh simulate /path "[var]" "echo" "param"
+
+4. VARIABLES DE DEBUG:
+   • DEBUG_SPIN=true     → 📊 Évolution du compteur spin
+   • DEBUG_TOKENIZE=true → 🔤 Processus de tokenisation  
+   • DEBUG_CONDITIONS=true → ⚖️ Évaluation des conditions
+   • DEBUG_FLOW=true     → 🚀 Flow général d'exécution
+
+5. PATTERNS COURANTS:
+   • "[spin]" avec spin=1,2,3...
+   • "file[count].ext" 
+   • "strand[level].conductor.3src"
+EOF
+}
+
+# Fonction de simulation sans exécution
+simulate() {
+    local dir="$1"
+    local pattern="$2" 
+    local cmd="$3"
+    local param="$4"
+    
+    echo "🎭 SIMULATION FORLOOP"
+    echo "━━━━━━━━━━━━━━━━━━━━━━"
+    echo "📁 Répertoire: $dir"
+    echo "🎯 Pattern: $pattern"
+    echo "⚡ Commande: $cmd"
+    echo "📝 Paramètre: $param"
+    echo
+    
+    # Simule la tokenisation
+    echo "🔤 SIMULATION TOKENISATION:"
+    for var in spin count level num; do
+        for val in "" 1 2 3 test; do
+            export $var="$val"
+            local result=$(echo "$pattern" | sed "s/\[$var\]/$val/g")
+            echo "  $var='$val' → '$result'"
+        done
+    done
+    
+    echo
+    echo "🔍 FICHIERS TROUVÉS:"
+    if [[ -d "$dir" ]]; then
+        find "$dir" -name "*" | head -10
+    else
+        echo "❌ Répertoire non trouvé"
+    fi
+}
+
+# Fonction d'analyse de logs
+analyze() {
+    local logfile="$1"
+    if [[ ! -f "$logfile" ]]; then
+        echo "❌ Fichier de log non trouvé: $logfile"
+        return 1
+    fi
+    
+    echo "📊 ANALYSE DU LOG: $logfile"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    
+    echo "🔢 Évolution du spin:"
+    grep -E "spin=" "$logfile" | tail -20
+    
+    echo
+    echo "🔤 Tokenisations:"
+    grep -E "TOKENIZE:" "$logfile"
+    
+    echo  
+    echo "🎯 Conditions:"
+    grep -E "CONDITIONS CHECK:" "$logfile" -A 5
+    
+    echo
+    echo "🚀 Exécutions:"
+    grep -E "EXÉCUTION:" "$logfile"
+    
+    echo
+    echo "📈 Statistiques:"
+    echo "  Total lignes: $(wc -l < "$logfile")"
+    echo "  Tokenisations: $(grep -c "TOKENIZE:" "$logfile")"
+    echo "  Exécutions: $(grep -c "EXÉCUTION:" "$logfile")"
+    echo "  Erreurs: $(grep -c "❌" "$logfile")"
+}
+
+# Point d'entrée
+case "$1" in
+    "help"|"--help"|"-h"|"")
+        show_help
+        ;;
+    "simulate")
+        simulate "$2" "$3" "$4" "$5"
+        ;;
+    "analyze")
+        analyze "$2"
+        ;;
+    *)
+        echo "❌ Commande inconnue: $1"
+        show_help
+        ;;
+esac

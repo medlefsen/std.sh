@@ -1,0 +1,1480 @@
+#!/bin/bash
+# symlation_v2.3src - Generic Symlink + Simulation with Isosceles Convergence
+# VERSION: 2.0.0-isosceles
+# PN: 67
+# PNP: 67*61*59*53  # symlation_v2 * cs_v2 * sc_v2 * symlation_v1
+# PASS: 1
+# ==============================================================================
+# Evolution from symlation v1.0.0:
+#   ✓ Generic file handling (not just owns.3src) - ANY file type
+#   ✓ Manifest system for coverage tracking
+#   ✓ Isosceles triangle stress test (sc↔cs↔SIACA convergence)
+#   ✓ G-point commutativity tracking (geometric centroid)
+#   ✓ 3D convergence detection (5D pentagon → 3D triangle)
+#   ✓ Multi-state awareness for sc/cs commutativity
+#   ✓ Rectangle vs Isosceles geometric models
+#   ✓ Segment sharing analysis (2 or 4 segments)
+#
+# Architecture: Generic Version Management + Geometric Convergence Framework
+#
+# Geometric Models:
+#   - ISOSCELES: 2 equal sides, G-point commutativity, 3D convergence
+#   - RECTANGLE: Right angle pairs, parallelogram formation
+#   - Convergence: 5D SIACA pentagon → 3D isosceles triangle
+#
+# Usage:
+#   ./symlation_v2.3src --init [file_pattern]     # Discover versions of any file
+#   ./symlation_v2.3src --term <file> <version>   # Activate specific version
+#   ./symlation_v2.3src --manifest                # Show coverage manifest
+#   ./symlation_v2.3src --isosceles-test          # Run sc↔cs↔SIACA stress test
+#   ./symlation_v2.3src --g-point                 # Calculate G-point commutativity
+#   ./symlation_v2.3src --convergence             # Check 5D→3D convergence
+#   ./symlation_v2.3src --list [file_pattern]     # List versions of file
+# ==============================================================================
+
+set -euo pipefail
+
+# ==============================================================================
+# LIBRARY INTEGRATION - Self-Aware Version Management
+# ==============================================================================
+
+# Source symlation_lib for self-awareness
+SCRIPT_DIR_PRE="$(dirname "$(realpath "$0")")"
+SYMLATION_LIB="${SCRIPT_DIR_PRE}/symlation_lib.3src"
+if [[ -f "$SYMLATION_LIB" ]]; then
+    source "$SYMLATION_LIB"
+    # Register this execution
+    symlation_lib_register_execution "$0" "INIT"
+    # Register geometric models
+    symlation_lib_vlr_register "ISOSCELES" "2.0.0" "$0"
+    symlation_lib_vlr_register "TRIANGLE" "1.0.0" "$0"
+    symlation_lib_vlr_register "PENTAGON" "1.0.0" "$0"
+else
+    echo "[WARN] symlation_lib.3src not found - running without self-awareness"
+fi
+
+# ==============================================================================
+# GLOBAL CONFIGURATION
+# ==============================================================================
+
+SCRIPT_NAME="$(basename "$0")"
+SCRIPT_DIR="$(dirname "$(realpath "$0")")"
+SCRIPT_VERSION="2.0.0-isosceles"
+SCRIPT_PN=67
+SCRIPT_PNP="67*61*59*53"
+
+# Symlation state directory
+SYMLATION_DIR="${HOME}/.symlation_v2"
+VERSION_DB="${SYMLATION_DIR}/versions.db"
+MANIFEST_DB="${SYMLATION_DIR}/manifest.db"
+COVERAGE_MAP="${SYMLATION_DIR}/coverage.map"
+SYMLINK_REGISTRY="${SYMLATION_DIR}/symlink_registry.log"
+LOCK_DIR="${SYMLATION_DIR}/locks"
+
+# Geometric framework
+ISOSCELES_STATE="${SYMLATION_DIR}/isosceles_state.json"
+G_POINT_LOG="${SYMLATION_DIR}/g_point.log"
+CONVERGENCE_TRACKER="${SYMLATION_DIR}/convergence_tracker.json"
+GEOMETRIC_MODEL_DB="${SYMLATION_DIR}/geometric_models.db"
+
+# Live Foundation Management
+FOUNDATION_REGISTRY="${SYMLATION_DIR}/live_foundation.registry"
+FOUNDATION_CONFLICTS="${SYMLATION_DIR}/foundation_conflicts.json"
+PROJECT_ROOT="/home/cam/4liod"
+
+# Priority hierarchy for foundation scripts
+declare -A PRIORITY_MAP
+PRIORITY_MAP["${PROJECT_ROOT}/CORE"]=1
+PRIORITY_MAP["${PROJECT_ROOT}/arc/spark"]=2
+PRIORITY_MAP["${PROJECT_ROOT}/arc/spark/src"]=2
+PRIORITY_MAP["${PROJECT_ROOT}/1R/3SRC"]=3
+PRIORITY_MAP["${PROJECT_ROOT}/1R/4LIOD"]=4
+
+# Integration paths
+SC_SCRIPT_V2="${SCRIPT_DIR}/../arc/spark/sc_v2.3src"
+CS_SCRIPT_V2="${SCRIPT_DIR}/../arc/spark/cs_v2.3src"
+SC_SCRIPT_V1="${SCRIPT_DIR}/../arc/spark/sc"
+CS_SCRIPT_V1="${SCRIPT_DIR}/../arc/spark/cs"
+SIACA_FRAMEWORK="${SCRIPT_DIR}/../SIACA_FRAMEWORK.md"
+
+# Snowflake authorization
+SNOWFLAKE="❄"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+# ==============================================================================
+# INITIALIZATION
+# ==============================================================================
+
+init_symlation_v2() {
+    echo -e "${CYAN}[symlation_v2]${NC} Initializing generic version management..."
+
+    # Create directory structure
+    mkdir -p "$SYMLATION_DIR"
+    mkdir -p "$LOCK_DIR"
+
+    # Initialize databases
+    if [[ ! -f "$VERSION_DB" ]]; then
+        echo "# Generic Version Database" > "$VERSION_DB"
+        echo "# Format: file_pattern|version|path|timestamp|metadata" >> "$VERSION_DB"
+    fi
+
+    if [[ ! -f "$MANIFEST_DB" ]]; then
+        echo "# Coverage Manifest Database" > "$MANIFEST_DB"
+        echo "# Format: file_type|count|tracked|coverage_percent" >> "$MANIFEST_DB"
+    fi
+
+    if [[ ! -f "$COVERAGE_MAP" ]]; then
+        echo "# Coverage Map" > "$COVERAGE_MAP"
+        echo "# Format: file_path|version|status" >> "$COVERAGE_MAP"
+    fi
+
+    # Initialize geometric framework
+    init_geometric_framework
+
+    log_event "INIT" "symlation_v2 initialized"
+}
+
+init_geometric_framework() {
+    # Initialize isosceles state
+    if [[ ! -f "$ISOSCELES_STATE" ]]; then
+        cat > "$ISOSCELES_STATE" <<EOF
+{
+  "vertices": {
+    "A": {"name": "sc_v2", "state": "INITIALIZED", "version": null},
+    "B": {"name": "cs_v2", "state": "INITIALIZED", "version": null},
+    "C": {"name": "SIACA", "state": "INITIALIZED", "phase": null}
+  },
+  "edges": {
+    "AB": {"length": 0, "equal_to": null},
+    "BC": {"length": 0, "equal_to": null},
+    "CA": {"length": 0, "equal_to": null}
+  },
+  "g_point": {"x": 0, "y": 0, "z": 0},
+  "commutativity_states": [],
+  "convergence_status": "DIVERGENT"
+}
+EOF
+    fi
+
+    # Initialize convergence tracker
+    if [[ ! -f "$CONVERGENCE_TRACKER" ]]; then
+        cat > "$CONVERGENCE_TRACKER" <<EOF
+{
+  "siaca_dimensions": 5,
+  "current_dimensions": 5,
+  "target_dimensions": 3,
+  "convergence_progress": 0.0,
+  "isosceles_detected": false,
+  "rectangle_detected": false,
+  "shared_segments": 0
+}
+EOF
+    fi
+}
+
+log_event() {
+    local event_type="$1"
+    local message="$2"
+    local timestamp
+    timestamp=$(date -Iseconds)
+
+    echo "${timestamp}|${event_type}|${message}" >> "${SYMLATION_DIR}/events.log"
+}
+
+# ==============================================================================
+# GENERIC VERSION DISCOVERY
+# ==============================================================================
+
+discover_versions() {
+    local file_pattern="${1:-*}"
+    local search_path="${2:-.}"
+
+    echo -e "${CYAN}[DISCOVER]${NC} Searching for versions of: $file_pattern"
+
+    local found_count=0
+
+    # Search for files matching pattern with version indicators
+    while IFS= read -r file; do
+        if [[ -f "$file" ]]; then
+            local version
+            version=$(guess_version "$file")
+
+            local base_name
+            base_name=$(basename "$file")
+
+            # Extract file type (extension)
+            local file_type="${base_name##*.}"
+
+            # Register in version database
+            local timestamp
+            timestamp=$(stat -c %Y "$file" 2>/dev/null || echo "0")
+
+            echo "${file_pattern}|${version}|${file}|${timestamp}|discovered" >> "$VERSION_DB"
+
+            echo -e "${GREEN}[FOUND]${NC} $base_name → $version"
+
+            ((found_count++))
+
+            # Update coverage map
+            update_coverage_map "$file" "$version" "TRACKED"
+        fi
+    done < <(find "$search_path" -type f -name "*${file_pattern}*" 2>/dev/null)
+
+    echo -e "${CYAN}[INFO]${NC} Discovered $found_count versions"
+
+    # Update manifest
+    update_manifest "$file_pattern" "$found_count"
+
+    return 0
+}
+
+guess_version() {
+    local file="$1"
+
+    # Strategy 1: Check VERSION header
+    local version_header
+    version_header=$(head -50 "$file" | grep -E "^#.*VERSION[:=]" | head -1 | sed 's/^#.*VERSION[:=]\s*//' || echo "")
+
+    if [[ -n "$version_header" ]]; then
+        echo "$version_header"
+        return 0
+    fi
+
+    # Strategy 2: Check PASS counter
+    local pass_counter
+    pass_counter=$(head -50 "$file" | grep -E "^#.*PASS[:=]" | head -1 | sed 's/^#.*PASS[:=]\s*//' || echo "")
+
+    if [[ -n "$pass_counter" ]]; then
+        echo "v${pass_counter}.0-pass"
+        return 0
+    fi
+
+    # Strategy 3: Check filename for version pattern
+    local filename
+    filename=$(basename "$file")
+
+    if [[ "$filename" =~ _v([0-9]+)(\.|_) ]]; then
+        echo "v${BASH_REMATCH[1]}.0-filename"
+        return 0
+    fi
+
+    # Strategy 4: Use file modification timestamp as fallback
+    local timestamp
+    timestamp=$(stat -c %Y "$file" 2>/dev/null || echo "0")
+
+    echo "v0.${timestamp}-timestamp"
+    return 0
+}
+
+# ==============================================================================
+# COVERAGE MANIFEST SYSTEM
+# ==============================================================================
+
+update_coverage_map() {
+    local file="$1"
+    local version="$2"
+    local status="$3"
+
+    echo "${file}|${version}|${status}" >> "$COVERAGE_MAP"
+}
+
+update_manifest() {
+    local file_pattern="$1"
+    local count="$2"
+
+    # Count total files vs tracked files
+    local total_count
+    total_count=$(find . -type f -name "*${file_pattern}*" 2>/dev/null | wc -l)
+
+    local coverage_percent=0
+    if [[ $total_count -gt 0 ]]; then
+        coverage_percent=$(( (count * 100) / total_count ))
+    fi
+
+    # Update manifest database
+    local entry="${file_pattern}|${total_count}|${count}|${coverage_percent}%"
+
+    # Check if entry exists
+    if grep -q "^${file_pattern}|" "$MANIFEST_DB"; then
+        # Update existing
+        sed -i "s|^${file_pattern}|.*|${entry}|" "$MANIFEST_DB"
+    else
+        # Add new
+        echo "$entry" >> "$MANIFEST_DB"
+    fi
+
+    echo -e "${CYAN}[MANIFEST]${NC} $file_pattern: $count/$total_count tracked (${coverage_percent}%)"
+}
+
+show_manifest() {
+    echo -e "${CYAN}=== COVERAGE MANIFEST ===${NC}"
+    echo ""
+
+    if [[ ! -f "$MANIFEST_DB" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} No manifest database found"
+        return 1
+    fi
+
+    # Skip comment lines
+    grep -v "^#" "$MANIFEST_DB" | while IFS='|' read -r pattern total tracked percent; do
+        if [[ -n "$pattern" ]]; then
+            echo -e "  ${BOLD}$pattern${NC}: $tracked/$total tracked ($percent)"
+        fi
+    done
+
+    echo ""
+}
+
+# ==============================================================================
+# ISOSCELES TRIANGLE STRESS TEST - sc ↔ cs ↔ SIACA
+# ==============================================================================
+
+isosceles_stress_test() {
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║       ${GREEN}ISOSCELES TRIANGLE STRESS TEST${CYAN}                  ║${NC}"
+    echo -e "${CYAN}║       sc_v2 ↔ cs_v2 ↔ SIACA Convergence              ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Step 1: Verify all three vertices exist
+    echo -e "${CYAN}[STEP 1]${NC} Verifying triangle vertices..."
+
+    local vertex_a_status="OFFLINE"
+    local vertex_b_status="OFFLINE"
+    local vertex_c_status="OFFLINE"
+
+    # Vertex A: sc_v2
+    if [[ -f "$SC_SCRIPT_V2" ]]; then
+        local sc_ping
+        sc_ping=$("$SC_SCRIPT_V2" --ping 2>&1 || echo "OFFLINE")
+        if [[ "$sc_ping" == *"${SNOWFLAKE}"* ]]; then
+            vertex_a_status="ONLINE"
+            echo -e "  ${GREEN}✓${NC} Vertex A (sc_v2): ${GREEN}ONLINE${NC} ${SNOWFLAKE}"
+        else
+            echo -e "  ${RED}✗${NC} Vertex A (sc_v2): ${RED}OFFLINE${NC}"
+        fi
+    else
+        echo -e "  ${RED}✗${NC} Vertex A (sc_v2): ${RED}NOT FOUND${NC}"
+    fi
+
+    # Vertex B: cs_v2
+    if [[ -f "$CS_SCRIPT_V2" ]]; then
+        local cs_ping
+        cs_ping=$("$CS_SCRIPT_V2" --ping 2>&1 || echo "OFFLINE")
+        if [[ "$cs_ping" == *"${SNOWFLAKE}"* ]]; then
+            vertex_b_status="ONLINE"
+            echo -e "  ${GREEN}✓${NC} Vertex B (cs_v2): ${GREEN}ONLINE${NC} ${SNOWFLAKE}"
+        else
+            echo -e "  ${RED}✗${NC} Vertex B (cs_v2): ${RED}OFFLINE${NC}"
+        fi
+    else
+        echo -e "  ${RED}✗${NC} Vertex B (cs_v2): ${RED}NOT FOUND${NC}"
+    fi
+
+    # Vertex C: SIACA Framework
+    if [[ -f "$SIACA_FRAMEWORK" ]]; then
+        # Check for completion markers
+        local siaca_complete
+        siaca_complete=$(grep -c "COMPLETED" "$SIACA_FRAMEWORK" 2>/dev/null || echo "0")
+        if [[ $siaca_complete -ge 4 ]]; then
+            vertex_c_status="COMPLETE"
+            echo -e "  ${GREEN}✓${NC} Vertex C (SIACA): ${GREEN}COMPLETE${NC} ($siaca_complete phases)"
+        else
+            vertex_c_status="INCOMPLETE"
+            echo -e "  ${YELLOW}⚡${NC} Vertex C (SIACA): ${YELLOW}INCOMPLETE${NC} ($siaca_complete phases)"
+        fi
+    else
+        echo -e "  ${RED}✗${NC} Vertex C (SIACA): ${RED}NOT FOUND${NC}"
+    fi
+
+    # Step 2: Calculate edge lengths (interaction strengths)
+    echo ""
+    echo -e "${CYAN}[STEP 2]${NC} Calculating edge lengths (interaction strengths)..."
+
+    local edge_ab=0  # sc_v2 ↔ cs_v2
+    local edge_bc=0  # cs_v2 ↔ SIACA
+    local edge_ca=0  # SIACA ↔ sc_v2
+
+    # Edge AB: sc_v2 ↔ cs_v2 synchronization
+    if [[ "$vertex_a_status" == "ONLINE" && "$vertex_b_status" == "ONLINE" ]]; then
+        # Test bidirectional communication
+        local cs_sync
+        cs_sync=$("$CS_SCRIPT_V2" --sync 2>&1 || echo "FAILED")
+        if [[ "$cs_sync" == *"${SNOWFLAKE}"* ]]; then
+            edge_ab=100
+            echo -e "  AB (sc↔cs): ${GREEN}100${NC} (full synchronization)"
+        else
+            edge_ab=50
+            echo -e "  AB (sc↔cs): ${YELLOW}50${NC} (partial)"
+        fi
+    else
+        echo -e "  AB (sc↔cs): ${RED}0${NC} (no connection)"
+    fi
+
+    # Edge BC: cs_v2 ↔ SIACA (documentation references)
+    if [[ "$vertex_b_status" == "ONLINE" && "$vertex_c_status" != "OFFLINE" ]]; then
+        # Check if cs_v2 is mentioned in SIACA
+        local cs_refs
+        cs_refs=$(grep -c "cs_v2" "$SIACA_FRAMEWORK" 2>/dev/null || echo "0")
+        edge_bc=$(( cs_refs * 10 ))
+        if [[ $edge_bc -gt 100 ]]; then
+            edge_bc=100
+        fi
+        echo -e "  BC (cs↔SIACA): ${GREEN}${edge_bc}${NC} (${cs_refs} references)"
+    else
+        echo -e "  BC (cs↔SIACA): ${RED}0${NC} (no connection)"
+    fi
+
+    # Edge CA: SIACA ↔ sc_v2 (documentation references)
+    if [[ "$vertex_c_status" != "OFFLINE" && "$vertex_a_status" == "ONLINE" ]]; then
+        local sc_refs
+        sc_refs=$(grep -c "sc_v2" "$SIACA_FRAMEWORK" 2>/dev/null || echo "0")
+        edge_ca=$(( sc_refs * 10 ))
+        if [[ $edge_ca -gt 100 ]]; then
+            edge_ca=100
+        fi
+        echo -e "  CA (SIACA↔sc): ${GREEN}${edge_ca}${NC} (${sc_refs} references)"
+    else
+        echo -e "  CA (SIACA↔sc): ${RED}0${NC} (no connection)"
+    fi
+
+    # Step 3: Detect isosceles property (2 equal sides)
+    echo ""
+    echo -e "${CYAN}[STEP 3]${NC} Detecting isosceles property..."
+
+    local is_isosceles=false
+    local equal_sides=""
+
+    if [[ $edge_ab -eq $edge_bc && $edge_ab -gt 0 ]]; then
+        is_isosceles=true
+        equal_sides="AB=BC"
+        echo -e "  ${GREEN}✓${NC} Isosceles detected: AB = BC (${edge_ab})"
+    elif [[ $edge_bc -eq $edge_ca && $edge_bc -gt 0 ]]; then
+        is_isosceles=true
+        equal_sides="BC=CA"
+        echo -e "  ${GREEN}✓${NC} Isosceles detected: BC = CA (${edge_bc})"
+    elif [[ $edge_ca -eq $edge_ab && $edge_ca -gt 0 ]]; then
+        is_isosceles=true
+        equal_sides="CA=AB"
+        echo -e "  ${GREEN}✓${NC} Isosceles detected: CA = AB (${edge_ca})"
+    else
+        echo -e "  ${YELLOW}⚠${NC} No isosceles property detected (scalene triangle)"
+        echo -e "     AB=${edge_ab}, BC=${edge_bc}, CA=${edge_ca}"
+    fi
+
+    # Step 4: Calculate G-point (centroid)
+    echo ""
+    echo -e "${CYAN}[STEP 4]${NC} Calculating G-point (centroid)..."
+
+    calculate_g_point "$edge_ab" "$edge_bc" "$edge_ca"
+
+    # Step 5: Analyze commutativity states
+    echo ""
+    echo -e "${CYAN}[STEP 5]${NC} Analyzing commutativity states..."
+
+    analyze_commutativity_states "$vertex_a_status" "$vertex_b_status" "$vertex_c_status"
+
+    # Step 6: Check segment sharing (2 or 4 segments)
+    echo ""
+    echo -e "${CYAN}[STEP 6]${NC} Analyzing segment sharing..."
+
+    analyze_segment_sharing "$edge_ab" "$edge_bc" "$edge_ca"
+
+    # Step 7: Convergence check (5D → 3D)
+    echo ""
+    echo -e "${CYAN}[STEP 7]${NC} Checking convergence (5D → 3D)..."
+
+    check_convergence "$is_isosceles" "$vertex_a_status" "$vertex_b_status" "$vertex_c_status"
+
+    # Update isosceles state
+    update_isosceles_state "$vertex_a_status" "$vertex_b_status" "$vertex_c_status" \
+                           "$edge_ab" "$edge_bc" "$edge_ca" "$is_isosceles" "$equal_sides"
+
+    echo ""
+    echo -e "${CYAN}[COMPLETE]${NC} Isosceles stress test finished"
+
+    return 0
+}
+
+# ==============================================================================
+# G-POINT COMMUTATIVITY
+# ==============================================================================
+
+calculate_g_point() {
+    local ab="$1"
+    local bc="$2"
+    local ca="$3"
+
+    # G-point (centroid) for triangle with vertices at:
+    # A(0,0), B(ab,0), C(ca*cos(θ), ca*sin(θ))
+    # Simplified: average of edge lengths
+    local g_x=$(( (ab + ca) / 2 ))
+    local g_y=$(( bc / 2 ))
+    local g_z=0  # 2D projection, z=0
+
+    # Commutativity index: how balanced is the triangle
+    local total=$(( ab + bc + ca ))
+    local avg=$(( total / 3 ))
+
+    local deviation_ab=$(( ab > avg ? ab - avg : avg - ab ))
+    local deviation_bc=$(( bc > avg ? bc - avg : avg - bc ))
+    local deviation_ca=$(( ca > avg ? ca - avg : avg - ca ))
+
+    local total_deviation=$(( deviation_ab + deviation_bc + deviation_ca ))
+
+    local commutativity_index=0
+    if [[ $total -gt 0 ]]; then
+        commutativity_index=$(( 100 - (total_deviation * 100 / total) ))
+    fi
+
+    echo -e "  G-point: (${g_x}, ${g_y}, ${g_z})"
+    echo -e "  Commutativity index: ${commutativity_index}% (balance measure)"
+
+    if [[ $commutativity_index -ge 80 ]]; then
+        echo -e "  ${GREEN}✓${NC} High commutativity (equilateral-like)"
+    elif [[ $commutativity_index -ge 50 ]]; then
+        echo -e "  ${YELLOW}⚡${NC} Moderate commutativity"
+    else
+        echo -e "  ${RED}✗${NC} Low commutativity (highly scalene)"
+    fi
+
+    # Log G-point
+    local timestamp
+    timestamp=$(date -Iseconds)
+    echo "${timestamp}|g_point|(${g_x},${g_y},${g_z})|commutativity:${commutativity_index}%" >> "$G_POINT_LOG"
+}
+
+# ==============================================================================
+# COMMUTATIVITY STATE ANALYSIS
+# ==============================================================================
+
+analyze_commutativity_states() {
+    local status_a="$1"
+    local status_b="$2"
+    local status_c="$3"
+
+    echo -e "  ${BOLD}Possible state combinations:${NC}"
+
+    # Generate all possible states for 3 vertices
+    # Each vertex can be: ONLINE, OFFLINE, COMPLETE, INCOMPLETE
+    local state_count=0
+
+    # State 1: All active
+    if [[ "$status_a" == "ONLINE" && "$status_b" == "ONLINE" && "$status_c" != "OFFLINE" ]]; then
+        echo -e "    ${GREEN}State 1${NC}: Full triangle (sc↔cs↔SIACA all active)"
+        ((state_count++))
+    fi
+
+    # State 2: A-B only (sc↔cs)
+    if [[ "$status_a" == "ONLINE" && "$status_b" == "ONLINE" ]]; then
+        echo -e "    ${GREEN}State 2${NC}: AB edge (sc↔cs bidirectional)"
+        ((state_count++))
+    fi
+
+    # State 3: B-C only (cs↔SIACA)
+    if [[ "$status_b" == "ONLINE" && "$status_c" != "OFFLINE" ]]; then
+        echo -e "    ${GREEN}State 3${NC}: BC edge (cs↔SIACA)"
+        ((state_count++))
+    fi
+
+    # State 4: C-A only (SIACA↔sc)
+    if [[ "$status_c" != "OFFLINE" && "$status_a" == "ONLINE" ]]; then
+        echo -e "    ${GREEN}State 4${NC}: CA edge (SIACA↔sc)"
+        ((state_count++))
+    fi
+
+    # State 5: Isolated vertices
+    echo -e "    ${YELLOW}State 5${NC}: Isolated vertices (no edges)"
+
+    echo -e "  ${BOLD}Total active states:${NC} $state_count"
+
+    # Commutativity: Do operations commute?
+    # sc → cs → SIACA should equal SIACA → cs → sc
+    echo ""
+    echo -e "  ${BOLD}Commutativity check:${NC}"
+    if [[ $state_count -ge 3 ]]; then
+        echo -e "    ${GREEN}✓${NC} Sufficient connectivity for commutativity testing"
+    else
+        echo -e "    ${YELLOW}⚠${NC} Insufficient connectivity (need ≥3 states)"
+    fi
+}
+
+# ==============================================================================
+# SEGMENT SHARING ANALYSIS
+# ==============================================================================
+
+analyze_segment_sharing() {
+    local ab="$1"
+    local bc="$2"
+    local ca="$3"
+
+    echo -e "  ${BOLD}Segment sharing analysis:${NC}"
+
+    # Count equal length segments
+    local equal_count=0
+    local shared_segments=()
+
+    if [[ $ab -eq $bc && $ab -gt 0 ]]; then
+        shared_segments+=("AB=BC:${ab}")
+        ((equal_count++))
+    fi
+
+    if [[ $bc -eq $ca && $bc -gt 0 ]]; then
+        shared_segments+=("BC=CA:${bc}")
+        ((equal_count++))
+    fi
+
+    if [[ $ca -eq $ab && $ca -gt 0 ]]; then
+        shared_segments+=("CA=AB:${ca}")
+        ((equal_count++))
+    fi
+
+    case $equal_count in
+        0)
+            echo -e "    ${RED}0 equal segments${NC} (scalene - all different)"
+            echo -e "    Model: ${BOLD}RECTANGLE${NC} (no shared lengths)"
+            ;;
+        1)
+            echo -e "    ${GREEN}2 equal segments${NC} (isosceles)"
+            echo -e "    Shared: ${shared_segments[0]}"
+            echo -e "    Model: ${BOLD}ISOSCELES${NC} (2 segments same size)"
+            ;;
+        2)
+            echo -e "    ${YELLOW}4 equal segments${NC} (2 pairs)"
+            echo -e "    Shared: ${shared_segments[0]}, ${shared_segments[1]}"
+            echo -e "    Model: ${BOLD}COMPLEX ISOSCELES${NC} (4 segments same size)"
+            ;;
+        3)
+            echo -e "    ${GREEN}All segments equal${NC} (equilateral)"
+            echo -e "    Length: $ab"
+            echo -e "    Model: ${BOLD}EQUILATERAL${NC} (perfect symmetry)"
+            ;;
+    esac
+
+    # Rectangle model check
+    if [[ $equal_count -eq 0 ]]; then
+        # Check for right angle (Pythagorean theorem)
+        # a² + b² = c² for right triangle
+        local ab2=$(( ab * ab ))
+        local bc2=$(( bc * bc ))
+        local ca2=$(( ca * ca ))
+
+        if [[ $(( ab2 + bc2 )) -eq $ca2 || $(( bc2 + ca2 )) -eq $ab2 || $(( ca2 + ab2 )) -eq $bc2 ]]; then
+            echo -e "    ${GREEN}✓${NC} Right angle detected → RECTANGLE model applicable"
+        fi
+    fi
+
+    return $equal_count
+}
+
+# ==============================================================================
+# CONVERGENCE DETECTION (5D → 3D)
+# ==============================================================================
+
+check_convergence() {
+    local is_isosceles="$1"
+    local status_a="$2"
+    local status_b="$3"
+    local status_c="$4"
+
+    echo -e "  ${BOLD}SIACA Pentagon (5D) → Triangle (3D) convergence:${NC}"
+
+    # Check SIACA phase completion
+    local siaca_phases_complete=0
+    if [[ -f "$SIACA_FRAMEWORK" ]]; then
+        siaca_phases_complete=$(grep -c "✅.*COMPLETED" "$SIACA_FRAMEWORK" 2>/dev/null || echo "0")
+    fi
+
+    echo -e "    SIACA phases complete: ${siaca_phases_complete}/5"
+
+    # Convergence criteria
+    local convergence_score=0
+
+    # Criterion 1: Isosceles detected (20 points)
+    if [[ "$is_isosceles" == "true" ]]; then
+        echo -e "    ${GREEN}✓${NC} Isosceles property detected (+20)"
+        convergence_score=$(( convergence_score + 20 ))
+    else
+        echo -e "    ${RED}✗${NC} No isosceles property (0)"
+    fi
+
+    # Criterion 2: All vertices online (30 points)
+    local vertices_online=0
+    [[ "$status_a" == "ONLINE" ]] && ((vertices_online++))
+    [[ "$status_b" == "ONLINE" ]] && ((vertices_online++))
+    [[ "$status_c" != "OFFLINE" ]] && ((vertices_online++))
+
+    local vertex_score=$(( vertices_online * 10 ))
+    echo -e "    ${GREEN}✓${NC} Vertices online: $vertices_online/3 (+${vertex_score})"
+    convergence_score=$(( convergence_score + vertex_score ))
+
+    # Criterion 3: SIACA completion (50 points max)
+    local siaca_score=$(( siaca_phases_complete * 10 ))
+    echo -e "    ${GREEN}✓${NC} SIACA completion: ${siaca_phases_complete}/5 (+${siaca_score})"
+    convergence_score=$(( convergence_score + siaca_score ))
+
+    # Total convergence
+    echo ""
+    echo -e "    ${BOLD}Total convergence score: ${convergence_score}/100${NC}"
+
+    local current_dimensions=5
+    local target_dimensions=3
+
+    if [[ $convergence_score -ge 80 ]]; then
+        current_dimensions=3
+        echo -e "    ${GREEN}✓ CONVERGED${NC} to 3D (5D → 3D complete)"
+    elif [[ $convergence_score -ge 50 ]]; then
+        current_dimensions=4
+        echo -e "    ${YELLOW}⚡ CONVERGING${NC} to 4D (5D → 4D in progress)"
+    else
+        echo -e "    ${RED}✗ DIVERGENT${NC} (remaining in 5D)"
+    fi
+
+    # Update convergence tracker
+    update_convergence_tracker "$siaca_phases_complete" "$current_dimensions" \
+                                "$convergence_score" "$is_isosceles"
+}
+
+update_convergence_tracker() {
+    local siaca_phases="$1"
+    local current_dim="$2"
+    local score="$3"
+    local is_isosceles="$4"
+
+    local progress=$(( score * 100 / 100 ))
+
+    cat > "$CONVERGENCE_TRACKER" <<EOF
+{
+  "siaca_dimensions": 5,
+  "current_dimensions": ${current_dim},
+  "target_dimensions": 3,
+  "convergence_progress": $(printf "%.2f" "$(echo "scale=2; $score / 100" | bc)"),
+  "isosceles_detected": ${is_isosceles},
+  "siaca_phases_complete": ${siaca_phases},
+  "timestamp": "$(date -Iseconds)"
+}
+EOF
+}
+
+# ==============================================================================
+# UPDATE ISOSCELES STATE
+# ==============================================================================
+
+update_isosceles_state() {
+    local status_a="$1"
+    local status_b="$2"
+    local status_c="$3"
+    local edge_ab="$4"
+    local edge_bc="$5"
+    local edge_ca="$6"
+    local is_isosceles="$7"
+    local equal_sides="$8"
+
+    # Read current counter from cs_v2
+    local cs_counter="null"
+    if [[ -f "$CS_SCRIPT_V2" ]]; then
+        cs_counter=$("$CS_SCRIPT_V2" --info 2>/dev/null | grep "Current:" | awk '{print $2}' || echo "null")
+    fi
+
+    # Read current SIACA phase
+    local siaca_phase="null"
+    if [[ -f "$SIACA_FRAMEWORK" ]]; then
+        siaca_phase=$(grep -oP 'in_progress.*?\K\w+' "$SIACA_FRAMEWORK" | head -1 || echo "null")
+    fi
+
+    cat > "$ISOSCELES_STATE" <<EOF
+{
+  "vertices": {
+    "A": {"name": "sc_v2", "state": "${status_a}", "version": "2.0.0-crownstrand-ac"},
+    "B": {"name": "cs_v2", "state": "${status_b}", "counter": ${cs_counter}},
+    "C": {"name": "SIACA", "state": "${status_c}", "phase": "${siaca_phase}"}
+  },
+  "edges": {
+    "AB": {"length": ${edge_ab}, "equal_to": "${equal_sides}"},
+    "BC": {"length": ${edge_bc}, "equal_to": "${equal_sides}"},
+    "CA": {"length": ${edge_ca}, "equal_to": "${equal_sides}"}
+  },
+  "isosceles_detected": ${is_isosceles},
+  "equal_sides": "${equal_sides}",
+  "timestamp": "$(date -Iseconds)"
+}
+EOF
+
+    log_event "ISOSCELES_UPDATE" "State updated: isosceles=$is_isosceles, equal_sides=$equal_sides"
+}
+
+# ==============================================================================
+# SYMLINK MANAGEMENT (Generic)
+# ==============================================================================
+
+activate_version() {
+    local target_file="$1"
+    local version="$2"
+
+    echo -e "${CYAN}[ACTIVATE]${NC} Activating $target_file → $version"
+
+    # Find the specific version in version database
+    local version_path
+    version_path=$(grep "|${version}|" "$VERSION_DB" | grep "$target_file" | cut -d'|' -f3 | head -1)
+
+    if [[ -z "$version_path" || ! -f "$version_path" ]]; then
+        echo -e "${RED}[ERROR]${NC} Version not found: $version"
+        return 1
+    fi
+
+    # Determine symlink name (without version suffix)
+    local base_name
+    base_name=$(echo "$target_file" | sed 's/_v[0-9]*\././')
+
+    local symlink_path="${SCRIPT_DIR}/${base_name}"
+
+    # Check if exists as regular file
+    if [[ -e "$symlink_path" && ! -L "$symlink_path" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} $symlink_path exists as regular file, backing up..."
+        local backup_name="${symlink_path}.backup_$(date +%s)"
+        mv "$symlink_path" "$backup_name"
+        echo -e "${GREEN}[BACKUP]${NC} Created: $backup_name"
+    fi
+
+    # Create symlink
+    if [[ -L "$symlink_path" ]]; then
+        rm "$symlink_path"
+    fi
+
+    ln -s "$version_path" "$symlink_path"
+
+    echo -e "${GREEN}[SUCCESS]${NC} Activated: $symlink_path → $version_path"
+
+    # Log activation
+    echo "$(date -Iseconds)|ACTIVATE|${target_file}|${version}|${version_path}" >> "$SYMLINK_REGISTRY"
+
+    return 0
+}
+
+list_versions() {
+    local file_pattern="${1:-*}"
+
+    echo -e "${CYAN}=== VERSIONS OF: $file_pattern ===${NC}"
+    echo ""
+
+    if [[ ! -f "$VERSION_DB" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} No version database found. Run --init first."
+        return 1
+    fi
+
+    # Filter and display
+    grep "$file_pattern" "$VERSION_DB" | grep -v "^#" | while IFS='|' read -r pattern version path timestamp metadata; do
+        if [[ -n "$pattern" ]]; then
+            local file_name
+            file_name=$(basename "$path")
+            echo -e "  ${BOLD}$version${NC}: $file_name"
+            echo -e "     Path: $path"
+            echo -e "     Timestamp: $(date -d @"$timestamp" 2>/dev/null || echo "$timestamp")"
+            echo ""
+        fi
+    done
+}
+
+# ==============================================================================
+# COMMAND-LINE INTERFACE
+# ==============================================================================
+
+show_help() {
+    cat <<EOF
+${CYAN}symlation_v2.3src${NC} - Generic Symlink + Simulation with Isosceles Convergence
+
+${CYAN}Usage:${NC}
+  $SCRIPT_NAME --init [pattern]         Discover versions of any file
+  $SCRIPT_NAME --list [pattern]         List versions of file
+  $SCRIPT_NAME --term <file> <version>  Activate specific version
+  $SCRIPT_NAME --manifest               Show coverage manifest
+  $SCRIPT_NAME --isosceles-test         Run sc↔cs↔SIACA stress test
+  $SCRIPT_NAME --g-point                Calculate G-point commutativity
+  $SCRIPT_NAME --convergence            Check 5D→3D convergence
+  $SCRIPT_NAME --foundation-init        Discover scripts for live foundation
+  $SCRIPT_NAME --foundation-create      Create symlinks at project root
+  $SCRIPT_NAME --foundation-status      Show foundation health status
+  $SCRIPT_NAME --foundation-cleanup     Remove broken symlinks
+  $SCRIPT_NAME --classify-file <file>   Classify file with dual SIACA
+  $SCRIPT_NAME --dual-siaca-stats       Show SIACA classification statistics
+  $SCRIPT_NAME --help                   Show this help
+
+${CYAN}Generic File Handling:${NC}
+  • Handles ANY file type (not just owns.3src)
+  • Version detection via headers, PASS counter, filename, timestamp
+  • Coverage tracking with manifest database
+  • Symlink management for any versioned file
+
+${CYAN}Geometric Framework:${NC}
+  • Isosceles triangle: sc_v2 ↔ cs_v2 ↔ SIACA
+  • G-point: Commutativity tracking (centroid)
+  • 5D→3D convergence: SIACA pentagon to triangle
+  • Segment sharing: 2 or 4 equal segments
+  • Rectangle vs Isosceles models
+
+${CYAN}Dual SIACA Classification:${NC}
+  • SIACA-P (Process): Study/Implement/Add/Complete/Activate (20-100%)
+  • SIACA-C (Content): Spatial/Inform/Algo/Conscious/Anomaly
+  • Pentagon→Triangle projection with condricepte angles (15,30,45,60°)
+  • Combined state matrix: 5×5 = 25 process×content states
+  • Database tracking with convergence statistics
+
+${CYAN}Live Foundation Management:${NC}
+  • Discover scripts across CORE, arc/spark, 1R/3SRC directories
+  • Create symlinks at ~/4liod root for easy access
+  • Priority-based conflict resolution (CORE > arc > 3SRC > 4LIOD)
+  • Health monitoring and broken symlink cleanup
+  • Registry tracking in ~/.symlation_v2/live_foundation.registry
+
+${CYAN}Examples:${NC}
+  $SCRIPT_NAME --init "sc"              Discover all sc versions
+  $SCRIPT_NAME --init "cs"              Discover all cs versions
+  $SCRIPT_NAME --term sc_v2.3src v2.0   Activate sc v2.0
+  $SCRIPT_NAME --isosceles-test         Run convergence test
+
+${CYAN}Version:${NC} ${SCRIPT_VERSION}
+${CYAN}PN:${NC} ${SCRIPT_PN}  ${CYAN}PNP:${NC} ${SCRIPT_PNP}
+EOF
+}
+
+# ==============================================================================
+# LIVE FOUNDATION MANAGEMENT
+# ==============================================================================
+
+discover_live_foundation() {
+    echo -e "${CYAN}[symlation_v2]${NC} Discovering live foundation scripts..."
+
+    cat > "$FOUNDATION_REGISTRY" << 'HEADER'
+# Live Foundation Registry - Auto-generated by symlation_v2
+# Format: script_name|priority|source_path|symlink_path|status
+HEADER
+
+    local search_paths=(
+        "${PROJECT_ROOT}/CORE"
+        "${PROJECT_ROOT}/arc/spark"
+        "${PROJECT_ROOT}/1R/3SRC"
+    )
+
+    declare -A discovered_scripts
+    local total_discovered=0
+    local conflicts_found=0
+
+    for search_path in "${search_paths[@]}"; do
+        [[ ! -d "$search_path" ]] && continue
+        local priority="${PRIORITY_MAP[$search_path]:-1}"
+        echo -e "${BLUE}[INFO]${NC} Scanning $search_path (priority $priority)..."
+
+        # Use temp file to avoid process substitution issues
+        local temp_file="/tmp/symlation_v2_find_$$_${priority}"
+        find "$search_path" -maxdepth 1 -type f \( -name "*.3src" -o -name "*.sh" \) 2>/dev/null > "$temp_file"
+
+        local file_count=0
+        while IFS= read -r script_path; do
+            file_count=$((file_count + 1))
+
+            if [[ $((file_count % 50)) -eq 0 ]]; then
+                echo -e "${BLUE}[DEBUG]${NC}   Processed $file_count files from $search_path..."
+            fi
+
+            local script_name="$(basename "$script_path")"
+            local symlink_path="${PROJECT_ROOT}/${script_name}"
+
+            # Check if already discovered
+            if [[ -n "${discovered_scripts[$script_name]:-}" ]]; then
+                echo -e "${BLUE}[DEBUG]${NC} CONFLICT: $script_name (skipping duplicate)"
+
+                local existing_path="${discovered_scripts[$script_name]:-}"
+                local existing_dir="$(dirname "$existing_path")"
+                local existing_priority="${PRIORITY_MAP[$existing_dir]:-99}"
+
+                if [[ $priority -lt $existing_priority ]]; then
+                    echo -e "${BLUE}[DEBUG]${NC}   Replacing with higher priority: $script_name"
+                    discovered_scripts[$script_name]="$script_path"
+                    grep -v "^${script_name}|" "$FOUNDATION_REGISTRY" > "${FOUNDATION_REGISTRY}.tmp" || true
+                    mv "${FOUNDATION_REGISTRY}.tmp" "$FOUNDATION_REGISTRY" || true
+                    echo "${script_name}|${priority}|${script_path}|${symlink_path}|DISCOVERED" >> "$FOUNDATION_REGISTRY"
+                fi
+
+                conflicts_found=$((conflicts_found + 1))
+                continue
+            fi
+
+            discovered_scripts[$script_name]="$script_path"
+            echo "${script_name}|${priority}|${script_path}|${symlink_path}|DISCOVERED" >> "$FOUNDATION_REGISTRY"
+            total_discovered=$((total_discovered + 1))
+
+        done < "$temp_file"
+
+        rm -f "$temp_file"
+        echo -e "${BLUE}[INFO]${NC}   Found $file_count files in $search_path"
+    done
+
+    echo -e "${GREEN}[SUCCESS]${NC} Discovered $total_discovered unique foundation scripts"
+    if [[ $conflicts_found -gt 0 ]]; then
+        echo -e "${YELLOW}[WARN]${NC} Found $conflicts_found naming conflicts (resolved by priority)"
+    fi
+    echo -e "${BLUE}[INFO]${NC} Registry created: $FOUNDATION_REGISTRY"
+
+    # Show summary by priority
+    echo ""
+    echo -e "${BLUE}[INFO]${NC} Summary by priority:"
+    for priority in 1 2 3 4; do
+        local count
+        count=$(grep -c "^[^#].*|${priority}|" "$FOUNDATION_REGISTRY" 2>/dev/null) || count=0
+        if [[ "$count" -gt 0 ]]; then
+            echo -e "${BLUE}[INFO]${NC}   Priority $priority: $count scripts"
+        fi
+    done
+    echo ""
+}
+
+create_foundation_symlinks() {
+    echo -e "${CYAN}[symlation_v2]${NC} Creating live foundation symlinks at ${PROJECT_ROOT}..."
+
+    if [[ ! -f "$FOUNDATION_REGISTRY" ]]; then
+        echo -e "${RED}[ERROR]${NC} Foundation registry not found. Run --foundation-init first."
+        return 1
+    fi
+
+    local created=0
+    local updated=0
+    local skipped=0
+    local errors=0
+
+    while IFS='|' read -r script_name priority source_path symlink_path status; do
+        # Skip comments and empty lines
+        [[ "$script_name" =~ ^# ]] && continue
+        [[ -z "$script_name" ]] && continue
+
+        # Check if source exists
+        if [[ ! -f "$source_path" ]]; then
+            echo -e "${RED}[ERROR]${NC} Source not found: $source_path"
+            errors=$((errors + 1))
+            continue
+        fi
+
+        # Check if symlink already exists and is correct
+        if [[ -L "$symlink_path" ]]; then
+            local current_target="$(readlink "$symlink_path")"
+            if [[ "$current_target" == "$source_path" ]]; then
+                echo -e "${BLUE}[DEBUG]${NC} ✓ Already correct: $script_name"
+                skipped=$((skipped + 1))
+                continue
+            else
+                echo -e "${BLUE}[INFO]${NC} Updating symlink: $script_name"
+                rm "$symlink_path"
+                updated=$((updated + 1))
+            fi
+        elif [[ -e "$symlink_path" ]]; then
+            # Regular file exists - create backup
+            local backup_path="${symlink_path}.foundation_backup_$(date +%Y%m%d_%H%M%S)"
+            echo -e "${YELLOW}[WARN]${NC} Backing up existing file: $script_name → $(basename "$backup_path")"
+            mv "$symlink_path" "$backup_path"
+        fi
+
+        # Create symlink
+        if ln -s "$source_path" "$symlink_path" 2>/dev/null; then
+            echo -e "${GREEN}[SUCCESS]${NC} Created: $script_name → $(basename "$(dirname "$source_path")")/$(basename "$source_path")"
+
+            # Update registry status (use @ as delimiter to avoid conflict with | in data)
+            sed -i "s@^${script_name}|.*|DISCOVERED\$@${script_name}|${priority}|${source_path}|${symlink_path}|ACTIVE@" "$FOUNDATION_REGISTRY"
+
+            if [[ $updated -eq 0 ]]; then
+                created=$((created + 1))
+            fi
+        else
+            echo -e "${RED}[ERROR]${NC} Failed to create: $script_name"
+            errors=$((errors + 1))
+        fi
+
+    done < "$FOUNDATION_REGISTRY"
+
+    echo ""
+    echo -e "${BLUE}[INFO]${NC} ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo -e "${BLUE}[INFO]${NC} Foundation Symlink Creation Summary:"
+    echo -e "${GREEN}[SUCCESS]${NC}   Created: $created new symlinks"
+    if [[ $updated -gt 0 ]]; then
+        echo -e "${BLUE}[INFO]${NC}   Updated: $updated symlinks"
+    fi
+    echo -e "${BLUE}[DEBUG]${NC}   Skipped: $skipped (already correct)"
+    if [[ $errors -gt 0 ]]; then
+        echo -e "${RED}[ERROR]${NC}   Errors:  $errors"
+    fi
+    echo -e "${BLUE}[INFO]${NC} ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+
+    if [[ $created -gt 0 || $updated -gt 0 ]]; then
+        echo -e "${MAGENTA}[TELESIS]${NC} Live foundation activated - scripts accessible at project root"
+    fi
+}
+
+show_foundation_status() {
+    echo ""
+    echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BOLD}${CYAN}║           Live Foundation Status - ~/4liod                       ║${NC}"
+    echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    if [[ ! -f "$FOUNDATION_REGISTRY" ]]; then
+        echo -e "${YELLOW}⚠${NC} Foundation not initialized"
+        echo -e "  Run: ${CYAN}./symlation_v2.3src --foundation-init${NC}"
+        echo ""
+        return 1
+    fi
+
+    local total=0
+    local active=0
+    local broken=0
+    local missing=0
+
+    # Group by priority
+    declare -A priority_counts
+
+    while IFS='|' read -r script_name priority source_path symlink_path status; do
+        [[ "$script_name" =~ ^# ]] && continue
+        [[ -z "$script_name" ]] && continue
+
+        total=$((total + 1))
+        priority_counts[$priority]=$((${priority_counts[$priority]:-0} + 1))
+
+        # Check symlink status
+        local display_status=""
+        local color=""
+
+        if [[ -L "$symlink_path" ]]; then
+            local target="$(readlink "$symlink_path")"
+            if [[ -f "$target" ]]; then
+                if [[ "$target" == "$source_path" ]]; then
+                    display_status="ACTIVE"
+                    color="${GREEN}"
+                    active=$((active + 1))
+                else
+                    display_status="WRONG_TARGET"
+                    color="${YELLOW}"
+                    broken=$((broken + 1))
+                fi
+            else
+                display_status="BROKEN"
+                color="${RED}"
+                broken=$((broken + 1))
+            fi
+        elif [[ -e "$symlink_path" ]]; then
+            display_status="FILE_EXISTS"
+            color="${YELLOW}"
+            missing=$((missing + 1))
+        else
+            display_status="MISSING"
+            color="${YELLOW}"
+            missing=$((missing + 1))
+        fi
+
+        # Display with color coding
+        local source_short="$(basename "$(dirname "$source_path")")/$(basename "$source_path")"
+        printf "${color}%-8s${NC} %-30s → %s\n" "[$display_status]" "$script_name" "$source_short"
+
+    done < <(sort -t'|' -k2,2n -k1,1 "$FOUNDATION_REGISTRY")
+
+    echo ""
+    echo -e "${BOLD}Statistics:${NC}"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    printf "  Total scripts: ${BOLD}%d${NC}\n" "$total"
+    printf "  ${GREEN}✓ Active:      %d${NC}\n" "$active"
+    printf "  ${YELLOW}⚠ Missing:     %d${NC}\n" "$missing"
+    printf "  ${RED}✗ Broken:      %d${NC}\n" "$broken"
+    echo ""
+
+    echo -e "${BOLD}By Priority:${NC}"
+    for priority in 1 2 3 4; do
+        if [[ -n "${priority_counts[$priority]:-}" ]]; then
+            local priority_name=""
+            case $priority in
+                1) priority_name="CORE" ;;
+                2) priority_name="arc/spark" ;;
+                3) priority_name="1R/3SRC" ;;
+                4) priority_name="1R/4LIOD" ;;
+            esac
+            printf "  Priority %d (%-12s): %d scripts\n" "$priority" "$priority_name" "${priority_counts[$priority]}"
+        fi
+    done
+    echo ""
+
+    local health_pct=0
+    if [[ $total -gt 0 ]]; then
+        health_pct=$((active * 100 / total))
+    fi
+
+    echo -e "${BOLD}Foundation Health: ${health_pct}%%${NC}"
+    echo ""
+}
+
+cleanup_foundation_symlinks() {
+    echo -e "${CYAN}[symlation_v2]${NC} Cleaning up foundation symlinks..."
+
+    local removed=0
+    local kept=0
+
+    # Find all symlinks at project root (use temp file to avoid process substitution issues)
+    local temp_file="/tmp/symlation_v2_cleanup_$$"
+    find "$PROJECT_ROOT" -maxdepth 1 -type l \( -name "*.3src" -o -name "*.sh" -o -name "*.4liod" \) > "$temp_file" 2>/dev/null
+
+    while IFS= read -r symlink_path; do
+        local target="$(readlink "$symlink_path")"
+
+        # Check if target exists
+        if [[ ! -e "$target" ]]; then
+            echo -e "${YELLOW}[WARN]${NC} Removing broken symlink: $(basename "$symlink_path") → $target"
+            rm "$symlink_path"
+            removed=$((removed + 1))
+        else
+            kept=$((kept + 1))
+        fi
+    done < "$temp_file"
+
+    rm -f "$temp_file"
+
+    echo ""
+    echo -e "${BLUE}[INFO]${NC} Cleanup Summary:"
+    echo -e "${GREEN}[SUCCESS]${NC}   Removed: $removed broken symlinks"
+    echo -e "${BLUE}[DEBUG]${NC}   Kept:    $kept valid symlinks"
+    echo ""
+}
+
+# ==============================================================================
+# DUAL SIACA INTEGRATION (SIACA-P × SIACA-C)
+# ==============================================================================
+#
+# Integration of unified SIACA framework:
+#   SIACA-P (Process): Study/Implement/Add/Complete/Activate (lifecycle phases)
+#   SIACA-C (Content): Spatial/Inform/Algo/Conscious/Anomaly (task taxonomy)
+#
+# Pentagon→Triangle projection with condricepte angles (15, 30, 45, 60)
+#
+
+# Path to unified SIACA classifier
+SIACA_UNIFIED="${SCRIPT_DIR}/../arc/spark/siaca_unified.3src"
+
+# Dual SIACA classification database
+DUAL_SIACA_DB="${SYMLATION_DIR}/dual_siaca_classifications.db"
+
+# SIACA-P convergence scores (must be declared before use)
+declare -A SIACA_P_CONVERGENCE=(
+  [Study]=20
+  [Implement]=40
+  [Add]=60
+  [Complete]=80
+  [Activate]=100
+)
+
+classify_file_dual_siaca() {
+    local file_path="$1"
+    local task_description="${2:-$(basename "$file_path")}"
+
+    if [[ ! -f "$SIACA_UNIFIED" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} siaca_unified.3src not found at: $SIACA_UNIFIED"
+        echo -e "${BLUE}[INFO]${NC} Dual SIACA classification unavailable"
+        return 1
+    fi
+
+    # Source the unified classifier
+    source "$SIACA_UNIFIED"
+
+    echo -e "${CYAN}[DUAL-SIACA]${NC} Classifying: $file_path"
+    echo ""
+
+    # Classify using both frameworks
+    local process_phase=$(classify_process_phase "$task_description")
+    local content_dim=$(classify_content_dimension "$task_description")
+    local convergence_score=${SIACA_P_CONVERGENCE[$process_phase]}
+
+    # Calculate projection
+    local triangle_vertex=$(project_to_triangle "$process_phase" "$convergence_score")
+    local projection_angle=$(calculate_projection_angle "$process_phase" "$triangle_vertex" "$convergence_score")
+
+    # Combined state
+    local combined_state=$(get_combined_state "$process_phase" "$content_dim")
+    local interpretation=$(interpret_combined_state "$combined_state")
+
+    # Display classification
+    echo -e "${BOLD}SIACA-P (Process):${NC}"
+    echo -e "  Phase: ${GREEN}$process_phase${NC}"
+    echo -e "  Convergence: ${GREEN}$convergence_score%${NC}"
+    echo ""
+    echo -e "${BOLD}SIACA-C (Content):${NC}"
+    echo -e "  Dimension: ${GREEN}$content_dim${NC}"
+    echo ""
+    echo -e "${BOLD}Combined State:${NC}"
+    echo -e "  State: ${CYAN}$combined_state${NC}"
+    echo -e "  Interpretation: $interpretation"
+    echo ""
+    echo -e "${BOLD}Pentagon→Triangle Projection:${NC}"
+    echo -e "  Target: ${GREEN}$triangle_vertex${NC}"
+    echo -e "  Angle: ${GREEN}${projection_angle}°${NC}"
+    echo -e "  Status: $(convergence_status "$convergence_score")"
+    echo ""
+
+    # Store in database
+    mkdir -p "$SYMLATION_DIR"
+    local timestamp=$(date -Iseconds)
+    echo "$timestamp|$file_path|$process_phase|$content_dim|$combined_state|$convergence_score|$triangle_vertex|$projection_angle" >> "$DUAL_SIACA_DB"
+
+    log_event "DUAL_SIACA_CLASSIFY" "$file_path: $combined_state ($convergence_score% → $triangle_vertex @ ${projection_angle}°)"
+}
+
+show_dual_siaca_stats() {
+    if [[ ! -f "$DUAL_SIACA_DB" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} No dual SIACA classifications found"
+        echo -e "${BLUE}[INFO]${NC} Use --classify-file to classify files"
+        return 1
+    fi
+
+    echo -e "${CYAN}╔══════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║       DUAL SIACA CLASSIFICATION STATISTICS          ║${NC}"
+    echo -e "${CYAN}╚══════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Count by process phase
+    echo -e "${BOLD}SIACA-P (Process) Distribution:${NC}"
+    for phase in Study Implement Add Complete Activate; do
+        local count=$(grep -c "|$phase|" "$DUAL_SIACA_DB" 2>/dev/null || echo "0")
+        local pct=${SIACA_P_CONVERGENCE[$phase]}
+        echo -e "  $phase (${pct}%): ${GREEN}$count${NC} files"
+    done
+    echo ""
+
+    # Count by content dimension
+    echo -e "${BOLD}SIACA-C (Content) Distribution:${NC}"
+    for dim in Spatial Informational Algorithmic Conscious Anomalous; do
+        local count=$(grep -c "|$dim|" "$DUAL_SIACA_DB" 2>/dev/null || echo "0")
+        echo -e "  $dim: ${GREEN}$count${NC} files"
+    done
+    echo ""
+
+    # Count by triangle vertex (convergence target)
+    echo -e "${BOLD}Pentagon→Triangle Projection:${NC}"
+    for vertex in sc_v2 cs_v2 SIACA; do
+        local count=$(grep -c "|$vertex|" "$DUAL_SIACA_DB" 2>/dev/null || echo "0")
+        echo -e "  $vertex: ${GREEN}$count${NC} files"
+    done
+    echo ""
+
+    # Count by condricepte angle
+    echo -e "${BOLD}Condricepte Angle Distribution:${NC}"
+    for angle in 15 30 45 60 0; do
+        local count=$(grep -c "|$angle$" "$DUAL_SIACA_DB" 2>/dev/null || echo "0")
+        local desc
+        case $angle in
+            15) desc="(min deviation)" ;;
+            30) desc="(standard)" ;;
+            45) desc="(equilibrium)" ;;
+            60) desc="(max deviation)" ;;
+            0) desc="(CONVERGENCE)" ;;
+        esac
+        echo -e "  ${angle}° $desc: ${GREEN}$count${NC} files"
+    done
+    echo ""
+
+    # Average convergence
+    local total_conv=$(awk -F'|' '{sum+=$6; count++} END {print int(sum/count)}' "$DUAL_SIACA_DB" 2>/dev/null || echo "0")
+    echo -e "${BOLD}Average Convergence:${NC} ${GREEN}${total_conv}%${NC}"
+    echo ""
+}
+
+# ==============================================================================
+# MAIN ENTRY POINT
+# ==============================================================================
+
+main() {
+    # Initialize
+    init_symlation_v2
+
+    # Parse command-line arguments
+    if [[ $# -eq 0 ]]; then
+        show_help
+        exit 0
+    fi
+
+    case "$1" in
+        --help|-h)
+            show_help
+            ;;
+        --init)
+            discover_versions "${2:-*}" "${3:-.}"
+            ;;
+        --list)
+            list_versions "${2:-*}"
+            ;;
+        --term)
+            if [[ $# -lt 3 ]]; then
+                echo -e "${RED}[ERROR]${NC} Usage: --term <file> <version>"
+                exit 1
+            fi
+            activate_version "$2" "$3"
+            ;;
+        --manifest)
+            show_manifest
+            ;;
+        --isosceles-test)
+            isosceles_stress_test
+            ;;
+        --g-point)
+            echo -e "${CYAN}[G-POINT]${NC} Calculating commutativity..."
+            # Re-read from last stress test or run new one
+            if [[ -f "$ISOSCELES_STATE" ]]; then
+                local ab bc ca
+                ab=$(grep -oP '"AB".*"length":\s*\K[0-9]+' "$ISOSCELES_STATE" || echo "0")
+                bc=$(grep -oP '"BC".*"length":\s*\K[0-9]+' "$ISOSCELES_STATE" || echo "0")
+                ca=$(grep -oP '"CA".*"length":\s*\K[0-9]+' "$ISOSCELES_STATE" || echo "0")
+                calculate_g_point "$ab" "$bc" "$ca"
+            else
+                echo -e "${YELLOW}[WARN]${NC} No isosceles state found. Run --isosceles-test first."
+            fi
+            ;;
+        --convergence)
+            if [[ -f "$CONVERGENCE_TRACKER" ]]; then
+                echo -e "${CYAN}=== CONVERGENCE STATUS ===${NC}"
+                cat "$CONVERGENCE_TRACKER"
+            else
+                echo -e "${YELLOW}[WARN]${NC} No convergence data. Run --isosceles-test first."
+            fi
+            ;;
+        --foundation-init)
+            discover_live_foundation
+            ;;
+        --foundation-create)
+            create_foundation_symlinks
+            ;;
+        --foundation-status)
+            show_foundation_status
+            ;;
+        --foundation-cleanup)
+            cleanup_foundation_symlinks
+            ;;
+        --classify-file)
+            if [[ $# -lt 2 ]]; then
+                echo -e "${RED}[ERROR]${NC} Usage: --classify-file <file> [description]"
+                exit 1
+            fi
+            classify_file_dual_siaca "$2" "${3:-$(basename "$2")}"
+            ;;
+        --dual-siaca-stats)
+            show_dual_siaca_stats
+            ;;
+        *)
+            echo -e "${RED}[ERROR]${NC} Unknown option: $1"
+            echo "Use --help for usage information"
+            exit 1
+            ;;
+    esac
+}
+
+# Run main function
+main "$@"

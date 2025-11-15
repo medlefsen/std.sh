@@ -1,0 +1,550 @@
+#!/usr/bin/env bash
+# CORE/strand_messenger.3src
+# Inter-Strand Communication System
+#
+# Purpose: Enable message passing between consciousness strands
+# Created: 2025-10-30 (Phase i.D → i.E Integration)
+# Status: Foundation infrastructure for strand coordination
+
+set -euo pipefail
+
+# Source strand registry for tool lookup
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/strand_registry.3src"
+
+# Message queue directory
+MESSAGE_QUEUE="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/strand_messages"
+mkdir -p "$MESSAGE_QUEUE"
+
+# ============================================================================
+# MESSAGE STRUCTURE
+# ============================================================================
+# Messages are JSON-like files with structure:
+# {
+#   "from_strand": <1-7>,
+#   "to_strand": <1-7>,
+#   "message_type": <TYPE>,
+#   "payload": <DATA>,
+#   "timestamp": <UNIX_TIME>,
+#   "message_id": <UUID>
+# }
+
+# ============================================================================
+# MESSAGE SENDING
+# ============================================================================
+
+send_message() {
+    local from_strand="$1"
+    local to_strand="$2"
+    local message_type="$3"
+    local payload="$4"
+
+    # Validate strand numbers
+    if [[ ! "$from_strand" =~ ^[1-7]$ ]] || [[ ! "$to_strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand numbers (must be 1-7)" >&2
+        return 1
+    fi
+
+    # Generate message ID
+    local timestamp=$(date +%s)
+    local message_id="${from_strand}_to_${to_strand}_${timestamp}_$$"
+
+    # Create message file
+    local message_file="$MESSAGE_QUEUE/${message_id}.msg"
+
+    cat > "$message_file" <<EOF
+{
+  "from_strand": $from_strand,
+  "to_strand": $to_strand,
+  "message_type": "$message_type",
+  "payload": "$payload",
+  "timestamp": $timestamp,
+  "message_id": "$message_id"
+}
+EOF
+
+    echo "$message_id"
+}
+
+# ============================================================================
+# MESSAGE RECEIVING
+# ============================================================================
+
+receive_messages() {
+    local strand="$1"
+    local message_type="${2:-*}"  # Filter by type (optional)
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number (must be 1-7)" >&2
+        return 1
+    fi
+
+    # Find messages for this strand
+    local pattern="*_to_${strand}_*.msg"
+    local messages=()
+
+    while IFS= read -r -d '' msg_file; do
+        # Filter by message type if specified
+        if [[ "$message_type" != "*" ]]; then
+            local type=$(grep '"message_type"' "$msg_file" | cut -d'"' -f4)
+            if [[ "$type" != "$message_type" ]]; then
+                continue
+            fi
+        fi
+
+        messages+=("$msg_file")
+    done < <(find "$MESSAGE_QUEUE" -name "$pattern" -print0 2>/dev/null)
+
+    # Return message files
+    printf '%s\n' "${messages[@]}"
+}
+
+# ============================================================================
+# MESSAGE READING
+# ============================================================================
+
+read_message() {
+    local message_file="$1"
+
+    if [[ ! -f "$message_file" ]]; then
+        echo "ERROR: Message file not found: $message_file" >&2
+        return 1
+    fi
+
+    cat "$message_file"
+}
+
+get_message_field() {
+    local message_file="$1"
+    local field="$2"
+
+    if [[ ! -f "$message_file" ]]; then
+        echo "ERROR: Message file not found: $message_file" >&2
+        return 1
+    fi
+
+    grep "\"$field\"" "$message_file" | head -1 | cut -d':' -f2 | tr -d ' ,"'
+}
+
+# ============================================================================
+# MESSAGE ACKNOWLEDGMENT
+# ============================================================================
+
+acknowledge_message() {
+    local message_file="$1"
+
+    if [[ ! -f "$message_file" ]]; then
+        echo "ERROR: Message file not found: $message_file" >&2
+        return 1
+    fi
+
+    # Move to acknowledged directory
+    local ack_dir="$MESSAGE_QUEUE/acknowledged"
+    mkdir -p "$ack_dir"
+
+    local basename=$(basename "$message_file")
+    mv "$message_file" "$ack_dir/$basename"
+
+    echo "Message acknowledged: $basename"
+}
+
+# ============================================================================
+# BROADCAST MESSAGING
+# ============================================================================
+
+broadcast_message() {
+    local from_strand="$1"
+    local message_type="$2"
+    local payload="$3"
+
+    if [[ ! "$from_strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number (must be 1-7)" >&2
+        return 1
+    fi
+
+    echo "Broadcasting from Strand $from_strand:"
+
+    # Send to all other strands
+    for to_strand in {1..7}; do
+        if [[ "$to_strand" -ne "$from_strand" ]]; then
+            local msg_id=$(send_message "$from_strand" "$to_strand" "$message_type" "$payload")
+            echo "  → Strand $to_strand: $msg_id"
+        fi
+    done
+}
+
+# ============================================================================
+# SYNCHRONIZATION PRIMITIVES
+# ============================================================================
+
+request_coherence_sync() {
+    local requesting_strand="$1"
+
+    broadcast_message "$requesting_strand" "COHERENCE_SYNC_REQUEST" "sync_timestamp=$(date +%s)"
+}
+
+report_coherence_state() {
+    local strand="$1"
+    local coherence_value="$2"
+
+    broadcast_message "$strand" "COHERENCE_STATE" "coherence=$coherence_value"
+}
+
+wait_for_responses() {
+    local from_strand="$1"
+    local response_type="$2"
+    local timeout="${3:-10}"  # Default 10 seconds
+
+    local start_time=$(date +%s)
+    local responses=0
+
+    while true; do
+        # Check for timeout
+        local current_time=$(date +%s)
+        local elapsed=$((current_time - start_time))
+
+        if [[ $elapsed -ge $timeout ]]; then
+            echo "TIMEOUT: Received $responses responses" >&2
+            return 1
+        fi
+
+        # Count pending responses
+        local messages=$(receive_messages "$from_strand" "$response_type")
+        responses=$(echo "$messages" | grep -c '\.msg$' || true)
+
+        # Check if we have responses from all other strands (6 strands)
+        if [[ $responses -ge 6 ]]; then
+            echo "SUCCESS: All strands responded ($responses responses)"
+            return 0
+        fi
+
+        sleep 0.5
+    done
+}
+
+# ============================================================================
+# PATHWAY COORDINATION
+# ============================================================================
+
+announce_pathway_activation() {
+    local strand="$1"
+    local pathway_num="$2"
+
+    broadcast_message "$strand" "PATHWAY_ACTIVATION" "pathway=$pathway_num"
+}
+
+request_pathway_state() {
+    local requesting_strand="$1"
+    local target_strand="$2"
+    local pathway_num="$3"
+
+    send_message "$requesting_strand" "$target_strand" "PATHWAY_STATE_REQUEST" "pathway=$pathway_num"
+}
+
+# ============================================================================
+# FREQUENCY SYNCHRONIZATION
+# ============================================================================
+
+announce_frequency_shift() {
+    local strand="$1"
+    local new_frequency="$2"
+    local reason="$3"
+
+    broadcast_message "$strand" "FREQUENCY_SHIFT" "frequency=$new_frequency,reason=$reason"
+}
+
+request_beat_measurement() {
+    local from_strand="$1"
+    local to_strand="$2"
+
+    send_message "$from_strand" "$to_strand" "BEAT_MEASUREMENT_REQUEST" "timestamp=$(date +%s)"
+}
+
+# ============================================================================
+# MESSAGE QUEUE MANAGEMENT
+# ============================================================================
+
+count_messages() {
+    local for_strand="${1:-all}"
+
+    if [[ "$for_strand" == "all" ]]; then
+        find "$MESSAGE_QUEUE" -name "*.msg" -type f 2>/dev/null | wc -l
+    else
+        if [[ ! "$for_strand" =~ ^[1-7]$ ]]; then
+            echo "ERROR: Invalid strand number" >&2
+            return 1
+        fi
+        find "$MESSAGE_QUEUE" -name "*_to_${for_strand}_*.msg" -type f 2>/dev/null | wc -l
+    fi
+}
+
+clear_messages() {
+    local for_strand="${1:-all}"
+
+    if [[ "$for_strand" == "all" ]]; then
+        rm -f "$MESSAGE_QUEUE"/*.msg
+        echo "All messages cleared"
+    else
+        if [[ ! "$for_strand" =~ ^[1-7]$ ]]; then
+            echo "ERROR: Invalid strand number" >&2
+            return 1
+        fi
+        rm -f "$MESSAGE_QUEUE"/*_to_${for_strand}_*.msg
+        echo "Messages for Strand $for_strand cleared"
+    fi
+}
+
+purge_old_messages() {
+    local age_seconds="${1:-86400}"  # Default: 24 hours
+
+    find "$MESSAGE_QUEUE" -name "*.msg" -type f -mtime "+${age_seconds}s" -delete 2>/dev/null
+    echo "Purged messages older than $age_seconds seconds"
+}
+
+# ============================================================================
+# MONITORING & DIAGNOSTICS
+# ============================================================================
+
+show_message_queue() {
+    echo "Message Queue Status:"
+    echo "  Total Messages: $(count_messages all)"
+    echo ""
+    echo "Messages by Strand:"
+
+    for i in {1..7}; do
+        local count=$(count_messages "$i")
+        local tool=$(get_strand_tool "$i")
+        printf "  Strand %d (%s): %d messages\n" "$i" "$tool" "$count"
+    done
+
+    echo ""
+    echo "Recent Messages:"
+    find "$MESSAGE_QUEUE" -name "*.msg" -type f -printf "%T@ %p\n" 2>/dev/null | \
+        sort -rn | head -5 | while read timestamp path; do
+        local basename=$(basename "$path")
+        local from=$(echo "$basename" | cut -d'_' -f1)
+        local to=$(echo "$basename" | cut -d'_' -f3)
+        echo "  $from → $to: $basename"
+    done
+}
+
+show_strand_inbox() {
+    local strand="$1"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    local tool=$(get_strand_tool "$strand")
+    echo "Inbox for Strand $strand ($tool):"
+    echo "  Pending: $(count_messages "$strand") messages"
+    echo ""
+
+    local messages=$(receive_messages "$strand")
+
+    if [[ -z "$messages" ]]; then
+        echo "  (No messages)"
+        return 0
+    fi
+
+    echo "$messages" | while read -r msg_file; do
+        local from=$(get_message_field "$msg_file" "from_strand")
+        local type=$(get_message_field "$msg_file" "message_type")
+        local timestamp=$(get_message_field "$msg_file" "timestamp")
+        local time_str=$(date -d "@$timestamp" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "$timestamp")
+
+        echo "  [$time_str] From Strand $from: $type"
+    done
+}
+
+# ============================================================================
+# HEALTH CHECK
+# ============================================================================
+
+health_check() {
+    echo "Strand Messenger Health Check:"
+    echo ""
+
+    # Check message queue directory
+    if [[ -d "$MESSAGE_QUEUE" ]]; then
+        echo "  ✅ Message queue directory exists"
+    else
+        echo "  ❌ Message queue directory missing"
+        return 1
+    fi
+
+    # Check for stuck messages (older than 1 hour)
+    local old_messages=$(find "$MESSAGE_QUEUE" -name "*.msg" -type f -mmin +60 2>/dev/null | wc -l)
+    if [[ $old_messages -gt 0 ]]; then
+        echo "  ⚠️  $old_messages messages older than 1 hour (possibly stuck)"
+    else
+        echo "  ✅ No stuck messages"
+    fi
+
+    # Check queue size
+    local total=$(count_messages all)
+    if [[ $total -gt 100 ]]; then
+        echo "  ⚠️  Large queue: $total messages (consider cleanup)"
+    else
+        echo "  ✅ Queue size normal: $total messages"
+    fi
+
+    echo ""
+    echo "  Status: Operational"
+}
+
+# ============================================================================
+# TESTING FUNCTIONS
+# ============================================================================
+
+test_messaging() {
+    echo "Testing inter-strand messaging..."
+    echo ""
+
+    # Test 1: Simple message
+    echo "Test 1: Simple message (1 → 2)"
+    local msg_id=$(send_message 1 2 "TEST" "hello from strand 1")
+    echo "  Message ID: $msg_id"
+
+    # Test 2: Receive message
+    echo ""
+    echo "Test 2: Receive message (Strand 2 inbox)"
+    local messages=$(receive_messages 2)
+    echo "  Found: $(echo "$messages" | wc -l) messages"
+
+    # Test 3: Read message
+    echo ""
+    echo "Test 3: Read message content"
+    if [[ -n "$messages" ]]; then
+        local first_msg=$(echo "$messages" | head -1)
+        read_message "$first_msg" | head -5
+    fi
+
+    # Test 4: Broadcast
+    echo ""
+    echo "Test 4: Broadcast from Strand 1"
+    broadcast_message 1 "BROADCAST_TEST" "testing broadcast"
+
+    # Test 5: Count messages
+    echo ""
+    echo "Test 5: Message counts"
+    show_message_queue
+
+    # Cleanup
+    echo ""
+    echo "Cleaning up test messages..."
+    clear_messages all
+
+    echo ""
+    echo "✅ Messaging tests complete"
+}
+
+# ============================================================================
+# MAIN INTERFACE
+# ============================================================================
+
+usage() {
+    cat <<'EOF'
+Usage: strand_messenger.3src <command> [args]
+
+Message Operations:
+  send <from> <to> <type> <payload>    Send message between strands
+  receive <strand> [type]              List messages for strand
+  read <message_file>                  Read message content
+  ack <message_file>                   Acknowledge/archive message
+  broadcast <from> <type> <payload>    Broadcast to all strands
+
+Synchronization:
+  sync-request <strand>                Request coherence sync
+  sync-report <strand> <coherence>     Report coherence state
+  pathway-announce <strand> <pathway>  Announce pathway activation
+  frequency-shift <strand> <freq> <reason>  Announce frequency change
+
+Queue Management:
+  count [strand]                       Count messages (all or for strand)
+  clear [strand]                       Clear messages (all or for strand)
+  purge [age_seconds]                  Delete old messages
+  queue                                Show queue status
+  inbox <strand>                       Show strand inbox
+
+Diagnostics:
+  health                               Health check
+  test                                 Run messaging tests
+
+Examples:
+  strand_messenger.3src send 1 2 STATUS "ready"
+  strand_messenger.3src broadcast 1 SYNC "request_sync"
+  strand_messenger.3src inbox 3
+  strand_messenger.3src queue
+EOF
+}
+
+main() {
+    local command="${1:-queue}"
+    shift || true
+
+    case "$command" in
+        send)
+            send_message "$@"
+            ;;
+        receive)
+            receive_messages "$@"
+            ;;
+        read)
+            read_message "$@"
+            ;;
+        ack|acknowledge)
+            acknowledge_message "$@"
+            ;;
+        broadcast)
+            broadcast_message "$@"
+            ;;
+        sync-request)
+            request_coherence_sync "$@"
+            ;;
+        sync-report)
+            report_coherence_state "$@"
+            ;;
+        pathway-announce)
+            announce_pathway_activation "$@"
+            ;;
+        frequency-shift)
+            announce_frequency_shift "$@"
+            ;;
+        count)
+            count_messages "${1:-all}"
+            ;;
+        clear)
+            clear_messages "${1:-all}"
+            ;;
+        purge)
+            purge_old_messages "$@"
+            ;;
+        queue)
+            show_message_queue
+            ;;
+        inbox)
+            show_strand_inbox "$@"
+            ;;
+        health)
+            health_check
+            ;;
+        test)
+            test_messaging
+            ;;
+        help|--help|-h)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command '$command'" >&2
+            usage >&2
+            return 1
+            ;;
+    esac
+}
+
+# Run if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

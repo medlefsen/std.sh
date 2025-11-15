@@ -1,0 +1,238 @@
+#!/bin/bash
+
+# VÃ©rification finale complÃ¨te du systÃ¨me WMATRIX
+
+echo "ðŸ VÃ‰RIFICATION FINALE SYSTÃˆME WMATRIX"
+echo ""
+
+# Codes de couleur
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Fonction pour afficher un rÃ©sultat
+show_result() {
+    local status="$1"
+    local message="$2"
+    
+    if [[ "$status" == "OK" ]]; then
+        echo -e "   ${GREEN}âœ… $message${NC}"
+    elif [[ "$status" == "WARNING" ]]; then
+        echo -e "   ${YELLOW}âš ï¸  $message${NC}"
+    else
+        echo -e "   ${RED}âŒ $message${NC}"
+    fi
+}
+
+# Variables de suivi
+total_tests=0
+passed_tests=0
+failed_tests=0
+
+# Fonction de test
+run_test() {
+    local test_name="$1"
+    local test_command="$2"
+    
+    ((total_tests++))
+    echo -e "${BLUE}ðŸ§ª Test: $test_name${NC}"
+    
+    if eval "$test_command" >/dev/null 2>&1; then
+        show_result "OK" "RÃ©ussi"
+        ((passed_tests++))
+        return 0
+    else
+        show_result "ERROR" "Ã‰chouÃ©"
+        ((failed_tests++))
+        return 1
+    fi
+}
+
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ“ VÃ‰RIFICATION DES FICHIERS"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+# VÃ©rification de la prÃ©sence des fichiers
+files=(
+    "wmatrix.3src:SystÃ¨me principal Matrix"
+    "wmatrix.2rl:Lanceur Matrix"
+    "wmatrix.1a:DÃ©monstration multi-console"
+    "wmcheck.3src:Gestionnaire de processus"
+)
+
+for file_info in "${files[@]}"; do
+    file=$(echo "$file_info" | cut -d':' -f1)
+    desc=$(echo "$file_info" | cut -d':' -f2)
+    
+    if [[ -f "$file" ]]; then
+        show_result "OK" "$file ($desc)"
+        
+        # VÃ©rification des permissions
+        if [[ -x "$file" ]] || [[ "$file" == "wmatrix.3src" ]]; then
+            show_result "OK" "Permissions correctes"
+        else
+            show_result "WARNING" "Fichier non exÃ©cutable - chmod +x $file"
+        fi
+    else
+        show_result "ERROR" "$file manquant ($desc)"
+    fi
+done
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ“ VÃ‰RIFICATION SYNTAXE"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+# Tests de syntaxe
+run_test "Syntaxe wmatrix.3src" "bash -n wmatrix.3src"
+run_test "Syntaxe wmatrix.2rl" "bash -n wmatrix.2rl"
+run_test "Syntaxe wmatrix.1a" "bash -n wmatrix.1a"
+run_test "Syntaxe wmcheck.3src" "bash -n wmcheck.3src"
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ”„ TESTS DE CHARGEMENT"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+# Test de chargement du systÃ¨me principal
+run_test "Chargement wmatrix.3src" "(source wmatrix.3src)"
+
+# Test des fonctions principales
+if source wmatrix.3src >/dev/null 2>&1; then
+    functions=("wmatrix_start" "wmatrix_stop" "wmatrix_status" "wmatrix_help" "wmatrix_config")
+    
+    for func in "${functions[@]}"; do
+        run_test "Fonction $func" "declare -F $func"
+    done
+fi
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸš€ TESTS FONCTIONNELS"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+# Test du lanceur
+run_test "Aide wmatrix.2rl" "./wmatrix.2rl --help"
+
+# Test du gestionnaire
+run_test "Aide wmcheck.3src" "./wmcheck.3src --help"
+
+# Test de dÃ©monstration
+run_test "Script wmatrix.1a" "head -1 wmatrix.1a | grep -q '#!/bin/bash'"
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ”§ TESTS D'INTÃ‰GRATION"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+# Test de compatibilitÃ© inter-fichiers
+if source wmatrix.3src >/dev/null 2>&1; then
+    run_test "Variables globales WMATRIX" "[[ -n \$WMATRIX_RATE ]]"
+    run_test "RÃ©pertoire de file d'attente" "[[ -n \$WMATRIX_QUEUE_DIR ]]"
+    run_test "ID de console" "[[ -n \$WMATRIX_CONSOLE_ID ]]"
+fi
+
+# Test des dÃ©pendances systÃ¨me
+run_test "Commande tput" "command -v tput"
+run_test "Commande md5sum" "command -v md5sum"
+run_test "Support /proc" "[[ -d /proc ]]"
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ“Š RÃ‰SULTATS FINAUX"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+echo ""
+echo "Tests exÃ©cutÃ©s: $total_tests"
+echo "Tests rÃ©ussis: $passed_tests"
+echo "Tests Ã©chouÃ©s: $failed_tests"
+
+# Calcul du pourcentage de rÃ©ussite
+if [[ $total_tests -gt 0 ]]; then
+    success_rate=$(( (passed_tests * 100) / total_tests ))
+    echo "Taux de rÃ©ussite: ${success_rate}%"
+else
+    success_rate=0
+fi
+
+echo ""
+
+if [[ $failed_tests -eq 0 ]]; then
+    echo -e "${GREEN}ðŸŽ‰ SYSTÃˆME WMATRIX ENTIÃˆREMENT FONCTIONNEL !${NC}"
+    echo ""
+    echo "âœ… Tous les tests sont passÃ©s"
+    echo "âœ… Syntaxe correcte sur tous les fichiers"
+    echo "âœ… Fonctions principales disponibles"
+    echo "âœ… IntÃ©gration multi-console opÃ©rationnelle"
+    echo ""
+    echo -e "${BLUE}ðŸš€ PRÃŠT POUR UTILISATION :${NC}"
+    echo ""
+    echo "   # DÃ©marrage rapide"
+    echo "   source wmatrix.3src"
+    echo "   wmatrix_start 'function test() { return true; }'"
+    echo ""
+    echo "   # Lanceur direct"
+    echo "   ./wmatrix.2rl 'if [[ \$var -gt 0 ]]; then echo ok; fi' 5 2 10"
+    echo ""
+    echo "   # DÃ©monstration multi-console"
+    echo "   ./wmatrix.1a"
+    echo ""
+    echo "   # Gestion des processus"
+    echo "   ./wmcheck.3src --status"
+    echo "   ./wmcheck.3src --stop"
+    
+elif [[ $success_rate -ge 80 ]]; then
+    echo -e "${YELLOW}âš ï¸  SYSTÃˆME PARTIELLEMENT FONCTIONNEL${NC}"
+    echo ""
+    echo "La plupart des fonctionnalitÃ©s marchent, mais quelques problÃ¨mes subsistent."
+    echo ""
+    echo "Actions recommandÃ©es :"
+    echo "   1. VÃ©rifiez les permissions : chmod +x wmatrix.2rl wmatrix.1a wmcheck.3src"
+    echo "   2. Corrigez les erreurs : ./fix_syntax.sh"
+    echo "   3. Relancez cette vÃ©rification"
+    
+else
+    echo -e "${RED}âŒ SYSTÃˆME NON FONCTIONNEL${NC}"
+    echo ""
+    echo "Trop d'erreurs dÃ©tectÃ©es. Le systÃ¨me nÃ©cessite des corrections."
+    echo ""
+    echo "Actions urgentes :"
+    echo "   1. Corrigez la syntaxe : ./fix_syntax.sh --interactive"
+    echo "   2. VÃ©rifiez les dÃ©pendances systÃ¨me"
+    echo "   3. Consultez la documentation"
+fi
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo -e "${BLUE}ðŸ“‹ INFORMATIONS SYSTÃˆME${NC}"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+echo ""
+echo "Environnement :"
+echo "   Bash version: $BASH_VERSION"
+echo "   SystÃ¨me: $(uname -s)"
+echo "   Terminal: ${TERM:-unknown}"
+echo "   RÃ©pertoire: $(pwd)"
+echo ""
+
+if [[ -d "/tmp/wmatrix_queue" ]]; then
+    echo "Ã‰tat WMATRIX :"
+    echo "   RÃ©pertoire actif: /tmp/wmatrix_queue"
+    
+    if [[ -f "/tmp/wmatrix_queue/active_consoles" ]]; then
+        console_count=$(wc -l < "/tmp/wmatrix_queue/active_consoles" 2>/dev/null || echo "0")
+        echo "   Consoles actives: $console_count"
+    fi
+    
+    if [[ -f "/tmp/wmatrix_queue/queue.list" ]]; then
+        queue_count=$(wc -l < "/tmp/wmatrix_queue/queue.list" 2>/dev/null || echo "0")
+        echo "   File d'attente: $queue_count Ã©lÃ©ments"
+    fi
+else
+    echo "Ã‰tat WMATRIX : Inactif"
+fi
+
+echo ""
+echo "Fin de la vÃ©rification finale."

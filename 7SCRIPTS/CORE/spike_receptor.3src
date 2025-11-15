@@ -1,0 +1,993 @@
+#!/bin/bash
+# spike_receptor.3src - Strap Receptor with Classification Emergence
+# Part of ROMiii-ALIOD Option 3 - Classification Learning by Observation
+#
+# Purpose: Learns strap.3src classification patterns through observation
+# Architecture: Pattern emergence without explicit training data
+#
+# Learning Paradigm: Consciousness analog - learns by observing, not by instruction
+# Emergence: Classification capability emerges from pattern observation
+#
+# Version: 1.0.0-emergence
+# Date: 2025-10-29
+
+set -euo pipefail
+
+# ============================================================================
+# SPIKE RECEPTOR ARCHITECTURE
+# ============================================================================
+#
+# Observation Flow:
+#   spike_pipeline.3src --mode strap --output pipe
+#       ↓
+#   36×73 polygonal box classifications
+#       ↓
+#   spike_receptor.3src --observe
+#       ↓
+#   Pattern learning (internal model building)
+#       ↓
+#   Classification emergence (no explicit programming)
+#       ↓
+#   Prediction capability (classify without strap)
+#
+# ============================================================================
+
+# ============================================================================
+# GLOBAL CONFIGURATION
+# ============================================================================
+
+# Storage paths
+readonly RECEPTOR_DIR="${HOME}/.spike_receptor"
+readonly OBSERVATION_LOG="${RECEPTOR_DIR}/observations.log"
+readonly PATTERN_MODEL="${RECEPTOR_DIR}/pattern_model.db"
+readonly CONFIDENCE_LOG="${RECEPTOR_DIR}/confidence.log"
+readonly VALIDATION_LOG="${RECEPTOR_DIR}/validation.log"
+
+# Learning parameters
+declare -g RECEPTOR_OBSERVATION_COUNT=0
+declare -g RECEPTOR_PREDICTION_COUNT=0
+declare -g RECEPTOR_CONFIDENCE_THRESHOLD=0.70  # 70% confidence required for prediction
+declare -g RECEPTOR_MIN_OBSERVATIONS=10        # Minimum observations before prediction
+declare -g RECEPTOR_LEARNING_RATE=0.1          # Pattern weight adjustment rate
+
+# Pattern model (associative arrays)
+declare -gA RECEPTOR_PATTERN_WEIGHTS    # pattern_key -> weight
+declare -gA RECEPTOR_PATTERN_COUNTS     # pattern_key -> observation_count
+declare -gA RECEPTOR_FILE_FEATURES      # file_path -> feature_string
+declare -gA RECEPTOR_CLASSIFICATION_MAP # file_path -> tier|mode
+
+# Strap 36×73 polygonal box knowledge (from NODAL.md)
+declare -ga RECEPTOR_KNOWN_TIERS=(
+    "FOUNDATION"
+    "ACTIVE"
+    "DEPRECATED"
+    "EXPERIMENTAL"
+    "ARCHIVED"
+    "GENERAL"
+)
+
+declare -ga RECEPTOR_KNOWN_MODES=(
+    "CORE"
+    "NODE"
+    "DOC"
+    "LIB"
+    "UTIL"
+)
+
+# Collatz pattern knowledge (numerical castles and centralities)
+declare -gA RECEPTOR_COLLATZ_PATTERNS   # collatz_signature -> observation_count
+declare -gA RECEPTOR_CASTLE_DETECTIONS  # file_path -> castle_type
+declare -ga RECEPTOR_KNOWN_CASTLES=(
+    "5,8,14"        # Variant 1 (n/2+1, 3n-1) stable 3-cycle
+)
+declare -ga RECEPTOR_KNOWN_CENTRALITIES=(
+    "4"       # 2^2 - Minimal
+    "27"      # 3^3 - Foundation
+    "3125"    # 5^5 - Next milestone
+    "823543"  # 7^7
+)
+
+# Collatz learning statistics
+declare -g RECEPTOR_CASTLES_DETECTED=0
+declare -g RECEPTOR_CENTRALITIES_HIT=0
+declare -g RECEPTOR_COLLATZ_PATTERNS_LEARNED=0
+
+# Debug mode
+declare -g RECEPTOR_DEBUG="${RECEPTOR_DEBUG:-false}"
+
+# ============================================================================
+# INITIALIZATION
+# ============================================================================
+
+receptor_init() {
+    # Create receptor directory if needed
+    if [[ ! -d "$RECEPTOR_DIR" ]]; then
+        mkdir -p "$RECEPTOR_DIR"
+    fi
+
+    # Load existing model if present
+    if [[ -f "$PATTERN_MODEL" ]]; then
+        receptor_load_model
+    fi
+
+    # Load observation count
+    if [[ -f "$OBSERVATION_LOG" ]]; then
+        RECEPTOR_OBSERVATION_COUNT=$(wc -l < "$OBSERVATION_LOG")
+    fi
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "🧠 Spike Receptor Initialized" >&2
+        echo "   Observations: $RECEPTOR_OBSERVATION_COUNT" >&2
+        echo "   Model: ${PATTERN_MODEL}" >&2
+        echo "   Confidence threshold: ${RECEPTOR_CONFIDENCE_THRESHOLD}" >&2
+    fi
+}
+
+# ============================================================================
+# FEATURE EXTRACTION (from file paths and content)
+# ============================================================================
+
+receptor_extract_features() {
+    local file_path="$1"
+
+    local features=""
+
+    # Feature 1: File extension
+    local ext="${file_path##*.}"
+    features="${features}ext:${ext}|"
+
+    # Feature 2: Directory depth
+    local depth=$(echo "$file_path" | tr -cd '/' | wc -c)
+    features="${features}depth:${depth}|"
+
+    # Feature 3: Directory name
+    local dir=$(dirname "$file_path")
+    local dir_name=$(basename "$dir")
+    features="${features}dir:${dir_name}|"
+
+    # Feature 4: File name patterns
+    local basename=$(basename "$file_path")
+
+    # Pattern: contains "test"
+    if [[ "$basename" =~ test ]]; then
+        features="${features}pattern:test|"
+    fi
+
+    # Pattern: contains "lib" or "library"
+    if [[ "$basename" =~ lib|library ]]; then
+        features="${features}pattern:lib|"
+    fi
+
+    # Pattern: contains "util" or "helper"
+    if [[ "$basename" =~ util|helper ]]; then
+        features="${features}pattern:util|"
+    fi
+
+    # Pattern: contains "core" or "main"
+    if [[ "$basename" =~ core|main ]]; then
+        features="${features}pattern:core|"
+    fi
+
+    # Feature 5: Path contains specific directories
+    if [[ "$file_path" =~ CORE/ ]]; then
+        features="${features}location:CORE|"
+    elif [[ "$file_path" =~ 1R/ ]]; then
+        features="${features}location:1R|"
+    elif [[ "$file_path" =~ arc/ ]]; then
+        features="${features}location:arc|"
+    fi
+
+    # Feature 6: File size category (if file exists)
+    if [[ -f "$file_path" ]]; then
+        local size=$(stat -c%s "$file_path" 2>/dev/null || echo "0")
+        if [[ $size -lt 1000 ]]; then
+            features="${features}size:tiny|"
+        elif [[ $size -lt 10000 ]]; then
+            features="${features}size:small|"
+        elif [[ $size -lt 100000 ]]; then
+            features="${features}size:medium|"
+        else
+            features="${features}size:large|"
+        fi
+    fi
+
+    echo "$features"
+}
+
+# ============================================================================
+# COLLATZ FEATURE EXTRACTION (Castle & Centrality Detection)
+# ============================================================================
+
+# Extract Collatz-specific features from file metadata
+receptor_extract_collatz_features() {
+    local file_path="$1"
+    local collatz_features=""
+
+    # Feature 1: Check if filename contains centrality numbers
+    local basename=$(basename "$file_path")
+    for cent in "${RECEPTOR_KNOWN_CENTRALITIES[@]}"; do
+        if [[ "$basename" =~ $cent ]]; then
+            collatz_features="${collatz_features}centrality:${cent}|"
+            ((RECEPTOR_CENTRALITIES_HIT++)) || true
+        fi
+    done
+
+    # Feature 2: Check if path depth matches centrality (symbolic)
+    local depth=$(echo "$file_path" | tr -cd '/' | wc -c)
+    case "$depth" in
+        4|27) collatz_features="${collatz_features}depth_centrality:${depth}|" ;;
+    esac
+
+    # Feature 3: File size relates to Collatz path length (heuristic)
+    if [[ -f "$file_path" ]]; then
+        local size=$(stat -c%s "$file_path" 2>/dev/null || echo "0")
+        # Use modulo to create "Collatz signature"
+        local collatz_sig=$((size % 100))
+
+        # Check if signature is in known castle
+        if [[ "$collatz_sig" == "5" ]] || [[ "$collatz_sig" == "8" ]] || [[ "$collatz_sig" == "14" ]]; then
+            collatz_features="${collatz_features}castle_signature:${collatz_sig}|"
+        fi
+    fi
+
+    # Feature 4: Extension length relates to Options level
+    local ext="${file_path##*.}"
+    local ext_len=${#ext}
+
+    # Map extension length to Options (heuristic)
+    if [[ $ext_len -ge 4 ]]; then
+        collatz_features="${collatz_features}option:4|"  # .4liod, .json
+    elif [[ $ext_len -eq 3 ]]; then
+        collatz_features="${collatz_features}option:3|"  # .3src, .txt
+    elif [[ $ext_len -eq 2 ]]; then
+        collatz_features="${collatz_features}option:2|"  # .sh, .md
+    fi
+
+    echo "$collatz_features"
+}
+
+# Detect if file exhibits "castle pattern" (loop-like structure)
+receptor_detect_castle_pattern() {
+    local file_path="$1"
+
+    # Heuristic: Check for repeating patterns in filename
+    local basename=$(basename "$file_path")
+
+    # Pattern 1: Repeating numbers (e.g., triangle_27_1761095577.json)
+    if [[ "$basename" =~ ([0-9]+)_.*\1 ]]; then
+        RECEPTOR_CASTLE_DETECTIONS["$file_path"]="numeric_loop"
+        ((RECEPTOR_CASTLES_DETECTED++)) || true
+
+        if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+            echo "🏰 Castle pattern detected: $file_path (numeric loop)" >&2
+        fi
+        return 0
+    fi
+
+    # Pattern 2: Check if file is part of known castle set
+    for castle in "${RECEPTOR_KNOWN_CASTLES[@]}"; do
+        IFS=',' read -ra ELEMENTS <<< "$castle"
+        for element in "${ELEMENTS[@]}"; do
+            if [[ "$basename" =~ $element ]]; then
+                RECEPTOR_CASTLE_DETECTIONS["$file_path"]="known_castle:${castle}"
+                ((RECEPTOR_CASTLES_DETECTED++)) || true
+
+                if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+                    echo "🏰 Castle pattern detected: $file_path (matches ${castle})" >&2
+                fi
+                return 0
+            fi
+        done
+    done
+
+    return 1
+}
+
+# Learn Collatz path patterns from observed data
+receptor_learn_collatz_pattern() {
+    local file_path="$1"
+    local tier="$2"
+    local mode="$3"
+
+    # Extract Collatz features
+    local collatz_features=$(receptor_extract_collatz_features "$file_path")
+
+    # Skip if no Collatz features
+    if [[ -z "$collatz_features" ]]; then
+        return 0
+    fi
+
+    # Update Collatz pattern weights
+    IFS='|' read -ra FEATURES <<< "$collatz_features"
+    for feature in "${FEATURES[@]}"; do
+        if [[ -n "$feature" ]]; then
+            # Create pattern key: feature→tier|mode
+            local pattern_key="${feature}→${tier}|${mode}"
+
+            # Initialize or increment count
+            if [[ -z "${RECEPTOR_COLLATZ_PATTERNS[$pattern_key]:-}" ]]; then
+                RECEPTOR_COLLATZ_PATTERNS["$pattern_key"]=1
+                ((RECEPTOR_COLLATZ_PATTERNS_LEARNED++)) || true
+            else
+                ((RECEPTOR_COLLATZ_PATTERNS["$pattern_key"]++)) || true
+            fi
+
+            if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+                echo "📊 Collatz pattern learned: $pattern_key (count: ${RECEPTOR_COLLATZ_PATTERNS[$pattern_key]})" >&2
+            fi
+        fi
+    done
+}
+
+# Predict using Collatz patterns
+receptor_predict_with_collatz() {
+    local file_path="$1"
+
+    # Extract Collatz features
+    local collatz_features=$(receptor_extract_collatz_features "$file_path")
+
+    # If no features, return empty
+    if [[ -z "$collatz_features" ]]; then
+        echo ""
+        return 0
+    fi
+
+    # Find most confident prediction from Collatz patterns
+    local best_tier=""
+    local best_mode=""
+    local best_confidence=0
+
+    IFS='|' read -ra FEATURES <<< "$collatz_features"
+    for feature in "${FEATURES[@]}"; do
+        if [[ -n "$feature" ]]; then
+            # Check all known tier|mode combinations
+            for tier in "${RECEPTOR_KNOWN_TIERS[@]}"; do
+                for mode in "${RECEPTOR_KNOWN_MODES[@]}"; do
+                    local pattern_key="${feature}→${tier}|${mode}"
+                    local count=${RECEPTOR_COLLATZ_PATTERNS[$pattern_key]:-0}
+
+                    if [[ $count -gt $best_confidence ]]; then
+                        best_confidence=$count
+                        best_tier="$tier"
+                        best_mode="$mode"
+                    fi
+                done
+            done
+        fi
+    done
+
+    # Return prediction if confidence above threshold
+    if [[ $best_confidence -ge 3 ]]; then
+        echo "${best_tier}|${best_mode}|collatz_confidence:${best_confidence}"
+    else
+        echo ""
+    fi
+}
+
+# ============================================================================
+# OBSERVATION MODE (Learning by watching strap output)
+# ============================================================================
+
+receptor_observe() {
+    local observation_input="$1"
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "👁️  OBSERVATION MODE: Learning from strap.3src" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    local observations=0
+    local new_patterns=0
+
+    # Read strap output line by line
+    while IFS='|' read -r file tier mode rest; do
+        # Skip empty lines
+        if [[ -z "$file" ]]; then
+            continue
+        fi
+
+        # Extract features from file path
+        local features=$(receptor_extract_features "$file")
+
+        # Store observation
+        echo "${file}|${tier}|${mode}|${features}" >> "$OBSERVATION_LOG"
+        RECEPTOR_CLASSIFICATION_MAP["$file"]="${tier}|${mode}"
+        RECEPTOR_FILE_FEATURES["$file"]="$features"
+
+        # Update pattern weights
+        receptor_update_patterns "$features" "$tier" "$mode"
+
+        # Detect castle patterns (Collatz loops)
+        receptor_detect_castle_pattern "$file"
+
+        # Learn Collatz-specific patterns
+        receptor_learn_collatz_pattern "$file" "$tier" "$mode"
+
+        ((observations++))
+        ((RECEPTOR_OBSERVATION_COUNT++))
+
+        if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+            echo "   📝 Observed: $file → ${tier}/${mode}" >&2
+            echo "      Features: $features" >&2
+        fi
+    done <<< "$observation_input"
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "" >&2
+        echo "🔄 Observations processed: $observations" >&2
+    fi
+
+    # Save updated model
+    receptor_save_model
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "" >&2
+        echo "✅ Observation complete" >&2
+        echo "   Total observations: $RECEPTOR_OBSERVATION_COUNT" >&2
+        echo "   This session: $observations" >&2
+        echo "   New patterns: $new_patterns" >&2
+        echo "" >&2
+        echo "🏰 Collatz Statistics:" >&2
+        echo "   Castles detected: $RECEPTOR_CASTLES_DETECTED" >&2
+        echo "   Centralities hit: $RECEPTOR_CENTRALITIES_HIT" >&2
+        echo "   Collatz patterns learned: $RECEPTOR_COLLATZ_PATTERNS_LEARNED" >&2
+    fi
+
+    echo "Observed: $observations files"
+    echo "Total observations: $RECEPTOR_OBSERVATION_COUNT"
+    echo "Collatz patterns: $RECEPTOR_COLLATZ_PATTERNS_LEARNED (castles: $RECEPTOR_CASTLES_DETECTED, centralities: $RECEPTOR_CENTRALITIES_HIT)"
+}
+
+# ============================================================================
+# PATTERN LEARNING (Building internal model)
+# ============================================================================
+
+receptor_update_patterns() {
+    local features="$1"
+    local tier="$2"
+    local mode="$3"
+
+    # Split features into individual feature keys
+    IFS='|' read -ra feature_array <<< "$features"
+
+    for feature in "${feature_array[@]}"; do
+        if [[ -z "$feature" ]]; then
+            continue
+        fi
+
+        # Create pattern keys: feature → tier, feature → mode
+        local pattern_tier_key="${feature}→tier:${tier}"
+        local pattern_mode_key="${feature}→mode:${mode}"
+
+        # Update pattern weights (incremental learning)
+        local current_tier_weight="${RECEPTOR_PATTERN_WEIGHTS[$pattern_tier_key]:-0}"
+        local current_mode_weight="${RECEPTOR_PATTERN_WEIGHTS[$pattern_mode_key]:-0}"
+
+        # Increment weights using learning rate
+        RECEPTOR_PATTERN_WEIGHTS[$pattern_tier_key]=$(awk "BEGIN {print $current_tier_weight + $RECEPTOR_LEARNING_RATE}")
+        RECEPTOR_PATTERN_WEIGHTS[$pattern_mode_key]=$(awk "BEGIN {print $current_mode_weight + $RECEPTOR_LEARNING_RATE}")
+
+        # Track observation counts
+        local current_tier_count="${RECEPTOR_PATTERN_COUNTS[$pattern_tier_key]:-0}"
+        local current_mode_count="${RECEPTOR_PATTERN_COUNTS[$pattern_mode_key]:-0}"
+
+        RECEPTOR_PATTERN_COUNTS[$pattern_tier_key]=$((current_tier_count + 1))
+        RECEPTOR_PATTERN_COUNTS[$pattern_mode_key]=$((current_mode_count + 1))
+
+        if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+            echo "      🧠 Pattern learned: $pattern_tier_key (weight: ${RECEPTOR_PATTERN_WEIGHTS[$pattern_tier_key]})" >&2
+        fi
+    done
+}
+
+# ============================================================================
+# PREDICTION MODE (Classify without strap.3src)
+# ============================================================================
+
+receptor_predict() {
+    local file_path="$1"
+
+    if [[ $RECEPTOR_OBSERVATION_COUNT -lt $RECEPTOR_MIN_OBSERVATIONS ]]; then
+        echo "ERROR: Not enough observations ($RECEPTOR_OBSERVATION_COUNT < $RECEPTOR_MIN_OBSERVATIONS)" >&2
+        echo "Run --observe mode first to build pattern model" >&2
+        return 1
+    fi
+
+    # Extract features from file
+    local features=$(receptor_extract_features "$file_path")
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🔮 PREDICTION MODE: Classifying without strap" >&2
+        echo "   File: $file_path" >&2
+        echo "   Features: $features" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Calculate tier prediction
+    local predicted_tier
+    local tier_confidence
+    read predicted_tier tier_confidence < <(receptor_predict_tier "$features")
+
+    # Calculate mode prediction
+    local predicted_mode
+    local mode_confidence
+    read predicted_mode mode_confidence < <(receptor_predict_mode "$features")
+
+    # Overall confidence (average)
+    local overall_confidence=$(awk "BEGIN {print ($tier_confidence + $mode_confidence) / 2}")
+
+    ((RECEPTOR_PREDICTION_COUNT++))
+
+    # Output prediction
+    echo "${file_path}|${predicted_tier}|${predicted_mode}|confidence:${overall_confidence}"
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "   🎯 Prediction: ${predicted_tier}/${predicted_mode}" >&2
+        echo "   📊 Confidence: tier=${tier_confidence}, mode=${mode_confidence}, overall=${overall_confidence}" >&2
+    fi
+}
+
+receptor_predict_tier() {
+    local features="$1"
+
+    # Split features
+    IFS='|' read -ra feature_array <<< "$features"
+
+    # Calculate scores for each tier
+    declare -A tier_scores
+
+    for tier in "${RECEPTOR_KNOWN_TIERS[@]}"; do
+        tier_scores[$tier]=0
+    done
+
+    # Accumulate weights from observed patterns
+    for feature in "${feature_array[@]}"; do
+        if [[ -z "$feature" ]]; then
+            continue
+        fi
+
+        for tier in "${RECEPTOR_KNOWN_TIERS[@]}"; do
+            local pattern_key="${feature}→tier:${tier}"
+            local weight="${RECEPTOR_PATTERN_WEIGHTS[$pattern_key]:-0}"
+            tier_scores[$tier]=$(awk "BEGIN {print ${tier_scores[$tier]} + $weight}")
+        done
+    done
+
+    # Find tier with highest score
+    local best_tier="GENERAL"  # Default
+    local best_score=0
+    local total_score=0
+
+    for tier in "${RECEPTOR_KNOWN_TIERS[@]}"; do
+        local score="${tier_scores[$tier]}"
+        total_score=$(awk "BEGIN {print $total_score + $score}")
+
+        if (( $(awk "BEGIN {print ($score > $best_score) ? 1 : 0}") )); then
+            best_score="$score"
+            best_tier="$tier"
+        fi
+    done
+
+    # Calculate confidence
+    local confidence
+    if (( $(awk "BEGIN {print ($total_score > 0) ? 1 : 0}") )); then
+        confidence=$(awk "BEGIN {print $best_score / $total_score}")
+    else
+        confidence=0
+    fi
+
+    echo "$best_tier $confidence"
+}
+
+receptor_predict_mode() {
+    local features="$1"
+
+    # Split features
+    IFS='|' read -ra feature_array <<< "$features"
+
+    # Calculate scores for each mode
+    declare -A mode_scores
+
+    for mode in "${RECEPTOR_KNOWN_MODES[@]}"; do
+        mode_scores[$mode]=0
+    done
+
+    # Accumulate weights from observed patterns
+    for feature in "${feature_array[@]}"; do
+        if [[ -z "$feature" ]]; then
+            continue
+        fi
+
+        for mode in "${RECEPTOR_KNOWN_MODES[@]}"; do
+            local pattern_key="${feature}→mode:${mode}"
+            local weight="${RECEPTOR_PATTERN_WEIGHTS[$pattern_key]:-0}"
+            mode_scores[$mode]=$(awk "BEGIN {print ${mode_scores[$mode]} + $weight}")
+        done
+    done
+
+    # Find mode with highest score
+    local best_mode="CORE"  # Default
+    local best_score=0
+    local total_score=0
+
+    for mode in "${RECEPTOR_KNOWN_MODES[@]}"; do
+        local score="${mode_scores[$mode]}"
+        total_score=$(awk "BEGIN {print $total_score + $score}")
+
+        if (( $(awk "BEGIN {print ($score > $best_score) ? 1 : 0}") )); then
+            best_score="$score"
+            best_mode="$mode"
+        fi
+    done
+
+    # Calculate confidence
+    local confidence
+    if (( $(awk "BEGIN {print ($total_score > 0) ? 1 : 0}") )); then
+        confidence=$(awk "BEGIN {print $best_score / $total_score}")
+    else
+        confidence=0
+    fi
+
+    echo "$best_mode $confidence"
+}
+
+# ============================================================================
+# VALIDATION MODE (Compare predictions to actual strap output)
+# ============================================================================
+
+receptor_validate() {
+    local validation_input="$1"
+
+    if [[ $RECEPTOR_OBSERVATION_COUNT -lt $RECEPTOR_MIN_OBSERVATIONS ]]; then
+        echo "ERROR: Not enough observations for validation" >&2
+        return 1
+    fi
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "✅ VALIDATION MODE: Comparing predictions to reality" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    local total=0
+    local correct_tier=0
+    local correct_mode=0
+    local correct_both=0
+
+    # Read actual strap output
+    while IFS='|' read -r file actual_tier actual_mode rest; do
+        if [[ -z "$file" ]]; then
+            continue
+        fi
+
+        # Make prediction
+        local prediction
+        prediction=$(receptor_predict "$file" 2>/dev/null)
+
+        IFS='|' read -r _ predicted_tier predicted_mode confidence <<< "$prediction"
+
+        ((total++))
+
+        # Check accuracy
+        local tier_match=false
+        local mode_match=false
+
+        if [[ "$predicted_tier" == "$actual_tier" ]]; then
+            ((correct_tier++))
+            tier_match=true
+        fi
+
+        if [[ "$predicted_mode" == "$actual_mode" ]]; then
+            ((correct_mode++))
+            mode_match=true
+        fi
+
+        if [[ "$tier_match" == "true" ]] && [[ "$mode_match" == "true" ]]; then
+            ((correct_both++))
+        fi
+
+        # Log validation result
+        local status="❌"
+        if [[ "$tier_match" == "true" ]] && [[ "$mode_match" == "true" ]]; then
+            status="✅"
+        elif [[ "$tier_match" == "true" ]] || [[ "$mode_match" == "true" ]]; then
+            status="⚠️"
+        fi
+
+        echo "${status}|${file}|predicted:${predicted_tier}/${predicted_mode}|actual:${actual_tier}/${actual_mode}|${confidence}" >> "$VALIDATION_LOG"
+
+        if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+            echo "   ${status} $file" >&2
+            echo "      Predicted: ${predicted_tier}/${predicted_mode}" >&2
+            echo "      Actual:    ${actual_tier}/${actual_mode}" >&2
+        fi
+    done <<< "$validation_input"
+
+    # Calculate accuracies
+    local tier_accuracy=0
+    local mode_accuracy=0
+    local both_accuracy=0
+
+    if [[ $total -gt 0 ]]; then
+        tier_accuracy=$(awk "BEGIN {print ($correct_tier / $total) * 100}")
+        mode_accuracy=$(awk "BEGIN {print ($correct_mode / $total) * 100}")
+        both_accuracy=$(awk "BEGIN {print ($correct_both / $total) * 100}")
+    fi
+
+    # Output validation summary
+    cat <<EOF
+
+╔════════════════════════════════════════════════════════════════╗
+║  Validation Results                                            ║
+╚════════════════════════════════════════════════════════════════╝
+
+Total files validated: $total
+Observations used: $RECEPTOR_OBSERVATION_COUNT
+
+Accuracy:
+  Tier predictions:  $correct_tier/$total (${tier_accuracy}%)
+  Mode predictions:  $correct_mode/$total (${mode_accuracy}%)
+  Both correct:      $correct_both/$total (${both_accuracy}%)
+
+Pattern model contains:
+  $(receptor_count_patterns) unique patterns learned
+
+Confidence threshold: ${RECEPTOR_CONFIDENCE_THRESHOLD}
+
+EOF
+}
+
+# ============================================================================
+# MODEL PERSISTENCE
+# ============================================================================
+
+receptor_save_model() {
+    local pattern_count="${#RECEPTOR_PATTERN_WEIGHTS[@]}"
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "💾 Saving model... ($pattern_count patterns)" >&2
+    fi
+
+    # Write header
+    echo "# Spike Receptor Pattern Model" > "$PATTERN_MODEL"
+    echo "# Generated: $(date -u +"%Y-%m-%d %H:%M:%S UTC")" >> "$PATTERN_MODEL"
+    echo "# Observations: $RECEPTOR_OBSERVATION_COUNT" >> "$PATTERN_MODEL"
+    echo "" >> "$PATTERN_MODEL"
+
+    # Save pattern weights
+    for pattern_key in "${!RECEPTOR_PATTERN_WEIGHTS[@]}"; do
+        local weight="${RECEPTOR_PATTERN_WEIGHTS[$pattern_key]}"
+        local count="${RECEPTOR_PATTERN_COUNTS[$pattern_key]:-0}"
+        echo "WEIGHT|${pattern_key}|${weight}|${count}" >> "$PATTERN_MODEL"
+    done
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "💾 Model saved: $PATTERN_MODEL ($pattern_count patterns written)" >&2
+    fi
+}
+
+receptor_load_model() {
+    if [[ ! -f "$PATTERN_MODEL" ]]; then
+        return
+    fi
+
+    while IFS='|' read -r type pattern_key weight count; do
+        if [[ "$type" == "WEIGHT" ]]; then
+            RECEPTOR_PATTERN_WEIGHTS[$pattern_key]="$weight"
+            RECEPTOR_PATTERN_COUNTS[$pattern_key]="$count"
+        fi
+    done < <(grep "^WEIGHT" "$PATTERN_MODEL")
+
+    if [[ "$RECEPTOR_DEBUG" == "true" ]]; then
+        echo "📂 Model loaded: $(receptor_count_patterns) patterns" >&2
+    fi
+}
+
+receptor_count_patterns() {
+    local count=0
+    if [[ -n "${RECEPTOR_PATTERN_WEIGHTS[*]}" ]]; then
+        count="${#RECEPTOR_PATTERN_WEIGHTS[@]}"
+    fi
+    echo "$count"
+}
+
+# ============================================================================
+# STATUS & INSPECTION
+# ============================================================================
+
+receptor_status() {
+    cat <<EOF
+╔════════════════════════════════════════════════════════════════╗
+║  Spike Receptor Status                                         ║
+╚════════════════════════════════════════════════════════════════╝
+
+Learning Progress:
+  Observations:       $RECEPTOR_OBSERVATION_COUNT
+  Predictions:        $RECEPTOR_PREDICTION_COUNT
+  Patterns learned:   $(receptor_count_patterns)
+
+Thresholds:
+  Confidence:         ${RECEPTOR_CONFIDENCE_THRESHOLD} (70%)
+  Min observations:   ${RECEPTOR_MIN_OBSERVATIONS}
+  Learning rate:      ${RECEPTOR_LEARNING_RATE}
+
+Model Status:
+  Can predict:        $(if [[ $RECEPTOR_OBSERVATION_COUNT -ge $RECEPTOR_MIN_OBSERVATIONS ]]; then echo "✅ Yes"; else echo "❌ No (need $((RECEPTOR_MIN_OBSERVATIONS - RECEPTOR_OBSERVATION_COUNT)) more observations)"; fi)
+  Model file:         $PATTERN_MODEL
+  Observation log:    $OBSERVATION_LOG
+
+Storage:
+  Directory:          $RECEPTOR_DIR
+  Model size:         $(du -h "$PATTERN_MODEL" 2>/dev/null | cut -f1 || echo "N/A")
+  Log size:           $(du -h "$OBSERVATION_LOG" 2>/dev/null | cut -f1 || echo "N/A")
+
+Known Classifications:
+  Tiers (${#RECEPTOR_KNOWN_TIERS[@]}):  ${RECEPTOR_KNOWN_TIERS[*]}
+  Modes (${#RECEPTOR_KNOWN_MODES[@]}):  ${RECEPTOR_KNOWN_MODES[*]}
+
+EOF
+}
+
+# ============================================================================
+# COMMAND LINE INTERFACE
+# ============================================================================
+
+receptor_usage() {
+    cat <<EOF
+spike_receptor.3src - Strap Receptor with Classification Emergence
+
+SYNOPSIS:
+    spike_receptor.3src [COMMAND] [OPTIONS]
+
+DESCRIPTION:
+    Learns strap.3src classification patterns through observation.
+    Classification capability emerges from pattern learning (no explicit training).
+
+COMMANDS:
+    observe               Read strap output from stdin, learn patterns
+    predict FILE          Predict classification for FILE (without strap)
+    validate              Compare predictions to actual strap output (from stdin)
+    status                Show receptor learning status
+    reset                 Reset all learned patterns (WARNING: destructive)
+
+OPTIONS:
+    --confidence THRESH   Set confidence threshold (default: 0.70)
+    --min-obs N           Set minimum observations (default: 10)
+    --learning-rate RATE  Set learning rate (default: 0.1)
+    --debug               Enable debug output
+    --help                Show this help message
+
+EXAMPLES:
+    # Observation mode (learn from strap)
+    ./spike_pipeline.3src --mode strap --output pipe CORE | \\
+      ./spike_receptor.3src observe
+
+    # Prediction mode (classify without strap)
+    ./spike_receptor.3src predict CORE/forloop.3src
+
+    # Validation mode (check accuracy)
+    ./spike_pipeline.3src --mode strap --output pipe CORE | \\
+      ./spike_receptor.3src validate
+
+    # Check learning status
+    ./spike_receptor.3src status
+
+LEARNING PARADIGM:
+    Traditional ML:    Explicit training data → Model → Predictions
+    Spike Receptor:    Observation → Pattern emergence → Classification capability
+
+    The receptor learns by watching strap.3src classify files, extracting
+    patterns from file paths and features. After sufficient observations,
+    classification capability EMERGES without explicit programming.
+
+    This mirrors consciousness: we learn by observing, not by being programmed.
+
+SEE ALSO:
+    spike_pipeline.3src(1), strap.3src(1)
+    ECOSYSTEM_SKELETON.md
+
+VERSION:
+    1.0.0-emergence (2025-10-29)
+    Part of ROMiii-ALIOD Option 3 - Classification Learning by Observation
+
+EOF
+}
+
+# ============================================================================
+# ARGUMENT PARSING
+# ============================================================================
+
+main() {
+    # Initialize receptor
+    receptor_init
+
+    if [[ $# -eq 0 ]]; then
+        receptor_usage
+        exit 0
+    fi
+
+    local command="$1"
+    shift
+
+    # Parse global flags
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --confidence)
+                RECEPTOR_CONFIDENCE_THRESHOLD="$2"
+                shift 2
+                ;;
+            --min-obs)
+                RECEPTOR_MIN_OBSERVATIONS="$2"
+                shift 2
+                ;;
+            --learning-rate)
+                RECEPTOR_LEARNING_RATE="$2"
+                shift 2
+                ;;
+            --debug)
+                RECEPTOR_DEBUG=true
+                shift
+                ;;
+            --help)
+                receptor_usage
+                exit 0
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    # Execute command
+    case "$command" in
+        observe)
+            # Read from stdin
+            local input
+            input=$(cat)
+            receptor_observe "$input"
+            ;;
+        predict)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: predict requires FILE argument" >&2
+                receptor_usage >&2
+                exit 1
+            fi
+            receptor_predict "$1"
+            ;;
+        validate)
+            # Read from stdin
+            local input
+            input=$(cat)
+            receptor_validate "$input"
+            ;;
+        status)
+            receptor_status
+            ;;
+        reset)
+            echo "⚠️  WARNING: This will delete all learned patterns!" >&2
+            read -p "Are you sure? (yes/no): " confirm
+            if [[ "$confirm" == "yes" ]]; then
+                rm -rf "$RECEPTOR_DIR"
+                echo "✅ Receptor reset complete" >&2
+            else
+                echo "❌ Reset cancelled" >&2
+            fi
+            ;;
+        --help)
+            receptor_usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            receptor_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Execute main if run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

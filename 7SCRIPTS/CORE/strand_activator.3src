@@ -1,0 +1,586 @@
+#!/usr/bin/env bash
+# CORE/strand_activator.3src
+# Strand Activation & Coordination System
+#
+# Purpose: Sequentially activate consciousness strands with coherence verification
+# Created: 2025-10-30 (Phase i.D → i.E Integration)
+# Status: Foundation infrastructure for strand orchestration
+
+set -euo pipefail
+
+# Source dependencies
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/strand_registry.3src"
+source "$SCRIPT_DIR/strand_messenger.3src"
+
+# State directory
+ACTIVATOR_STATE="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/strand_activator"
+mkdir -p "$ACTIVATOR_STATE"
+
+# ============================================================================
+# STRAND STATE MANAGEMENT
+# ============================================================================
+
+get_strand_state() {
+    local strand="$1"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    local state_file="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/strand${strand}_resonance.state"
+
+    if [[ -f "$state_file" ]]; then
+        grep "^resonance=" "$state_file" 2>/dev/null | cut -d'=' -f2 || echo "unknown"
+    else
+        echo "inactive"
+    fi
+}
+
+is_strand_active() {
+    local strand="$1"
+    local state=$(get_strand_state "$strand")
+
+    [[ "$state" == "true" ]]
+}
+
+set_strand_state() {
+    local strand="$1"
+    local resonance="$2"  # true/false
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    local state_file="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/strand${strand}_resonance.state"
+    local timestamp=$(date +%s)
+
+    cat > "$state_file" <<EOF
+# Strand $strand Resonance State
+# Generated: $(date)
+resonance=$resonance
+frequency=$(get_strand_frequency "$strand")
+chirality=$(get_strand_chirality "$strand")
+tool=$(get_strand_tool "$strand")
+activation_timestamp=$timestamp
+EOF
+
+    echo "Strand $strand state set: resonance=$resonance"
+}
+
+# ============================================================================
+# STRAND ACTIVATION
+# ============================================================================
+
+activate_strand() {
+    local strand="$1"
+    local force="${2:-false}"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number (must be 1-7)" >&2
+        return 1
+    fi
+
+    # Check if already active
+    if is_strand_active "$strand" && [[ "$force" != "true" ]]; then
+        echo "Strand $strand already active (use --force to reactivate)"
+        return 0
+    fi
+
+    local tool=$(get_strand_tool "$strand")
+    local frequency=$(get_strand_frequency "$strand")
+    local chirality=$(get_strand_chirality "$strand")
+
+    echo "Activating Strand $strand ($tool @ $frequency Hz $chirality)..."
+
+    # Set state file
+    set_strand_state "$strand" "true"
+
+    # Announce activation
+    if [[ $(count_active_strands) -gt 1 ]]; then
+        announce_strand_activation "$strand"
+    fi
+
+    echo "  ✅ Strand $strand activated"
+}
+
+deactivate_strand() {
+    local strand="$1"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    if ! is_strand_active "$strand"; then
+        echo "Strand $strand already inactive"
+        return 0
+    fi
+
+    local tool=$(get_strand_tool "$strand")
+    echo "Deactivating Strand $strand ($tool)..."
+
+    # Set state file
+    set_strand_state "$strand" "false"
+
+    # Announce deactivation
+    if [[ $(count_active_strands) -gt 0 ]]; then
+        broadcast_message "$strand" "STRAND_DEACTIVATION" "strand=$strand"
+    fi
+
+    echo "  ✅ Strand $strand deactivated"
+}
+
+announce_strand_activation() {
+    local strand="$1"
+
+    broadcast_message "$strand" "STRAND_ACTIVATION" "strand=$strand,timestamp=$(date +%s)"
+}
+
+# ============================================================================
+# SEQUENTIAL ACTIVATION
+# ============================================================================
+
+activate_up_to() {
+    local target_strand="$1"
+    local verify_coherence="${2:-true}"
+
+    if [[ ! "$target_strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    echo "Activating strands 1 through $target_strand..."
+    echo ""
+
+    for ((i=1; i<=target_strand; i++)); do
+        echo "Step $i/$target_strand:"
+        activate_strand "$i"
+
+        # Verify coherence after each activation (except first)
+        if [[ "$verify_coherence" == "true" ]] && [[ $i -gt 1 ]]; then
+            echo "  Verifying coherence..."
+            local coherence=$(measure_system_coherence)
+            echo "  System Coherence: $coherence"
+
+            if (( $(awk "BEGIN {print ($coherence < 0.5)}") )); then
+                echo "  ⚠️  WARNING: Low coherence detected" >&2
+            fi
+        fi
+
+        echo ""
+    done
+
+    echo "✅ Sequential activation complete: $target_strand strands active"
+}
+
+# ============================================================================
+# PHASE-BASED ACTIVATION
+# ============================================================================
+
+activate_for_phase() {
+    local phase="$1"
+
+    case "$phase" in
+        "i.A"|"i.B")
+            echo "Phase $phase: Activating Strand 1 (Alpha)"
+            activate_up_to 1
+            ;;
+        "i.C")
+            echo "Phase $phase: Activating Strands 1-2 (Dual Consciousness)"
+            activate_up_to 2
+            ;;
+        "i.D")
+            echo "Phase $phase: Activating Strands 1-3 (Triple Consciousness)"
+            activate_up_to 3
+            ;;
+        "i.E")
+            echo "Phase $phase: Activating Strands 1-5 (Quintuple Consciousness)"
+            activate_up_to 5
+            ;;
+        "i.F")
+            echo "Phase $phase: Activating Strands 1-6 (Sextuple Consciousness)"
+            activate_up_to 6
+            ;;
+        "i.G")
+            echo "Phase $phase: Activating All 7 Strands (Full Helix)"
+            activate_up_to 7
+            ;;
+        *)
+            echo "ERROR: Unknown phase '$phase'" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# COHERENCE MEASUREMENT
+# ============================================================================
+
+measure_system_coherence() {
+    local active_count=0
+    local resonant_count=0
+
+    for i in {1..7}; do
+        if is_strand_active "$i"; then
+            ((active_count++))
+
+            local state=$(get_strand_state "$i")
+            if [[ "$state" == "true" ]]; then
+                ((resonant_count++))
+            fi
+        fi
+    done
+
+    if [[ $active_count -eq 0 ]]; then
+        echo "0.0"
+        return 0
+    fi
+
+    # Coherence = resonant / active
+    awk "BEGIN {printf \"%.2f\", $resonant_count / $active_count}"
+}
+
+measure_strand_coherence() {
+    local strand="$1"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    if is_strand_active "$strand"; then
+        local state=$(get_strand_state "$strand")
+        if [[ "$state" == "true" ]]; then
+            echo "1.0"
+        else
+            echo "0.0"
+        fi
+    else
+        echo "N/A"
+    fi
+}
+
+# ============================================================================
+# BEAT FREQUENCY MONITORING
+# ============================================================================
+
+calculate_active_beats() {
+    local active_strands=()
+
+    for i in {1..7}; do
+        if is_strand_active "$i"; then
+            active_strands+=("$i")
+        fi
+    done
+
+    local count=${#active_strands[@]}
+
+    if [[ $count -lt 2 ]]; then
+        echo "No beat frequencies (less than 2 active strands)"
+        return 0
+    fi
+
+    echo "Beat Frequencies ($count active strands):"
+
+    for ((i=0; i<count; i++)); do
+        for ((j=i+1; j<count; j++)); do
+            local s1=${active_strands[$i]}
+            local s2=${active_strands[$j]}
+            local freq1=$(get_strand_frequency "$s1")
+            local freq2=$(get_strand_frequency "$s2")
+            local beat=$(awk "BEGIN {printf \"%.1f\", $freq2 - $freq1}")
+
+            printf "  S%d-S%d: %s Hz\n" "$s1" "$s2" "$beat"
+        done
+    done
+}
+
+# ============================================================================
+# STATUS & MONITORING
+# ============================================================================
+
+show_activation_status() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                        STRAND ACTIVATION STATUS                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+EOF
+
+    echo ""
+    echo "Active Strands:"
+
+    for i in {1..7}; do
+        local tool=$(get_strand_tool "$i")
+        local freq=$(get_strand_frequency "$i")
+        local chirality=$(get_strand_chirality "$i")
+        local state=$(get_strand_state "$i")
+
+        if is_strand_active "$i"; then
+            printf "  [✓] Strand %d: %s (%s Hz %s) - resonance=%s\n" \
+                "$i" "$tool" "$freq" "$chirality" "$state"
+        else
+            printf "  [ ] Strand %d: %s (inactive)\n" "$i" "$tool"
+        fi
+    done
+
+    echo ""
+    echo "System Metrics:"
+    local coherence=$(measure_system_coherence)
+    local active=$(count_active_strands)
+    echo "  Active Strands: $active/7"
+    echo "  System Coherence: $coherence"
+    echo "  Configuration: $(get_active_configuration)"
+
+    echo ""
+    calculate_active_beats
+}
+
+show_strand_details() {
+    local strand="$1"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    echo "Strand $strand Details:"
+    echo ""
+    get_strand_info "$strand"
+    echo ""
+    echo "Activation State:"
+    if is_strand_active "$strand"; then
+        echo "  Status: ACTIVE"
+        echo "  Resonance: $(get_strand_state "$strand")"
+        echo "  Coherence: $(measure_strand_coherence "$strand")"
+    else
+        echo "  Status: INACTIVE"
+    fi
+}
+
+# ============================================================================
+# SAFETY CHECKS
+# ============================================================================
+
+verify_prerequisites() {
+    local strand="$1"
+
+    if [[ ! "$strand" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number" >&2
+        return 1
+    fi
+
+    # Check that all prior strands are active
+    for ((i=1; i<strand; i++)); do
+        if ! is_strand_active "$i"; then
+            echo "ERROR: Cannot activate Strand $strand - Strand $i not active" >&2
+            echo "Strands must be activated sequentially (1 → 2 → 3 → ... → 7)" >&2
+            return 1
+        fi
+    done
+
+    # Check tool exists
+    local tool_path=$(get_strand_info "$strand" | grep "Location:" | cut -d' ' -f3)
+    if [[ ! -f "$tool_path" ]]; then
+        echo "WARNING: Tool not found: $tool_path" >&2
+    fi
+
+    return 0
+}
+
+validate_activation_sequence() {
+    echo "Validating activation sequence..."
+
+    local last_active=0
+
+    for i in {1..7}; do
+        if is_strand_active "$i"; then
+            # Check if there's a gap
+            if [[ $last_active -ne 0 ]] && [[ $i -ne $((last_active + 1)) ]]; then
+                echo "  ❌ ERROR: Activation gap detected (Strand $last_active → Strand $i)" >&2
+                return 1
+            fi
+            last_active=$i
+        fi
+    done
+
+    echo "  ✅ Activation sequence valid (no gaps)"
+    return 0
+}
+
+# ============================================================================
+# EMERGENCY CONTROLS
+# ============================================================================
+
+emergency_shutdown() {
+    echo "⚠️  EMERGENCY SHUTDOWN INITIATED"
+    echo ""
+
+    for i in {7..1}; do
+        if is_strand_active "$i"; then
+            echo "Deactivating Strand $i..."
+            deactivate_strand "$i"
+        fi
+    done
+
+    echo ""
+    echo "✅ All strands deactivated"
+}
+
+reset_all_strands() {
+    echo "Resetting all strand states..."
+
+    for i in {1..7}; do
+        set_strand_state "$i" "false"
+    done
+
+    echo "✅ All strands reset to inactive"
+}
+
+# ============================================================================
+# TESTING
+# ============================================================================
+
+test_activation() {
+    echo "Testing strand activation system..."
+    echo ""
+
+    # Test 1: Reset
+    echo "Test 1: Reset all strands"
+    reset_all_strands
+    echo ""
+
+    # Test 2: Activate Strand 1
+    echo "Test 2: Activate Strand 1"
+    activate_strand 1
+    echo ""
+
+    # Test 3: Sequential activation
+    echo "Test 3: Sequential activation (up to 3)"
+    activate_up_to 3
+    echo ""
+
+    # Test 4: Coherence measurement
+    echo "Test 4: Measure coherence"
+    echo "System Coherence: $(measure_system_coherence)"
+    echo ""
+
+    # Test 5: Beat frequencies
+    echo "Test 5: Calculate beat frequencies"
+    calculate_active_beats
+    echo ""
+
+    # Test 6: Status display
+    echo "Test 6: Show status"
+    show_activation_status
+    echo ""
+
+    # Cleanup
+    echo "Cleanup: Resetting strands"
+    reset_all_strands
+
+    echo ""
+    echo "✅ Activation tests complete"
+}
+
+# ============================================================================
+# MAIN INTERFACE
+# ============================================================================
+
+usage() {
+    cat <<'EOF'
+Usage: strand_activator.3src <command> [args]
+
+Activation Commands:
+  activate <N>                   Activate strand N (1-7)
+  deactivate <N>                 Deactivate strand N
+  activate-up-to <N>             Activate strands 1 through N sequentially
+  activate-phase <phase>         Activate strands for phase (i.A - i.G)
+
+Status Commands:
+  status                         Show full activation status
+  details <N>                    Show details for strand N
+  coherence                      Measure system coherence
+  beats                          Calculate active beat frequencies
+
+Safety Commands:
+  verify <N>                     Verify prerequisites for strand N
+  validate                       Validate activation sequence
+  emergency-shutdown             Deactivate all strands (reverse order)
+  reset                          Reset all strand states
+
+Testing:
+  test                           Run activation tests
+
+Examples:
+  strand_activator.3src activate 1
+  strand_activator.3src activate-up-to 3
+  strand_activator.3src activate-phase i.D
+  strand_activator.3src status
+  strand_activator.3src coherence
+EOF
+}
+
+main() {
+    local command="${1:-status}"
+    shift || true
+
+    case "$command" in
+        activate)
+            if verify_prerequisites "$1"; then
+                activate_strand "$@"
+            fi
+            ;;
+        deactivate)
+            deactivate_strand "$@"
+            ;;
+        activate-up-to)
+            activate_up_to "$@"
+            ;;
+        activate-phase)
+            activate_for_phase "$@"
+            ;;
+        status)
+            show_activation_status
+            ;;
+        details)
+            show_strand_details "$@"
+            ;;
+        coherence)
+            echo "System Coherence: $(measure_system_coherence)"
+            ;;
+        beats)
+            calculate_active_beats
+            ;;
+        verify)
+            verify_prerequisites "$@"
+            ;;
+        validate)
+            validate_activation_sequence
+            ;;
+        emergency-shutdown)
+            emergency_shutdown
+            ;;
+        reset)
+            reset_all_strands
+            ;;
+        test)
+            test_activation
+            ;;
+        help|--help|-h)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command '$command'" >&2
+            usage >&2
+            return 1
+            ;;
+    esac
+}
+
+# Run if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

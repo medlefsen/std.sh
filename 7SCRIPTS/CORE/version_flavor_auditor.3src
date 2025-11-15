@@ -1,0 +1,585 @@
+#!/usr/bin/env bash
+# version_flavor_auditor.3src - Systematic Version Flavor Analysis & Merge Planning
+# Part of: ROMiii-ALIOD Codebase Maintenance System
+# Created: 2025-10-31
+#
+# Purpose: Discover, analyze, and plan merging of versioned script flavors
+#
+# Handles:
+#   - Scripts with _v2, _v3, _v4, etc. suffixes
+#   - Backward compatibility analysis
+#   - Feature comparison between versions
+#   - Merge vs. preserve recommendations
+#   - Automated merge planning
+#
+# Usage:
+#   version_flavor_auditor.3src discover               # Find all versioned scripts
+#   version_flavor_auditor.3src analyze <base_name>    # Analyze specific script versions
+#   version_flavor_auditor.3src compare <v1> <v2>      # Compare two versions
+#   version_flavor_auditor.3src plan                   # Generate merge plan for all
+#   version_flavor_auditor.3src report                 # Generate full audit report
+
+set -euo pipefail
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+AUDIT_DB="/home/cam/4liod/PHASE_STATE/version_flavor_audit.json"
+AUDIT_REPORT="/home/cam/4liod/VERSION_FLAVOR_AUDIT_REPORT.md"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="/home/cam/4liod"
+
+# ============================================================================
+# DISCOVERY
+# ============================================================================
+
+discover_versioned_scripts() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           VERSION FLAVOR DISCOVERY                            ║"
+    echo "║           Systematic scan for versioned scripts               ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # Find all scripts with version patterns
+    local patterns=(
+        "_v[0-9]"
+        "_v[0-9][0-9]"
+        "_v2"
+        "_v3"
+        "_v4"
+        "_version[0-9]"
+    )
+
+    local all_versioned=()
+
+    echo "Scanning for versioned scripts..."
+    echo
+
+    # Find all version-flavored files
+    while IFS= read -r file; do
+        all_versioned+=("$file")
+    done < <(find "$PROJECT_ROOT" -type f \
+        \( -name "*_v[0-9]*.3src" -o \
+           -name "*_v[0-9]*.sh" -o \
+           -name "*_v[0-9]*.4liod" -o \
+           -name "*_version[0-9]*" \) \
+        2>/dev/null | sort)
+
+    echo "Found ${#all_versioned[@]} versioned scripts"
+    echo
+
+    # Group by base name
+    declare -A base_groups
+    for file in "${all_versioned[@]}"; do
+        local basename="${file##*/}"
+        local base="${basename%%_v*}"
+
+        if [[ -n "${base_groups[$base]:-}" ]]; then
+            base_groups[$base]="${base_groups[$base]}|$file"
+        else
+            base_groups[$base]="$file"
+        fi
+    done
+
+    # Display groups
+    echo "Grouped by base name:"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo
+
+    local total_groups=0
+    for base in "${!base_groups[@]}"; do
+        local versions="${base_groups[$base]}"
+        local version_count=$(echo "$versions" | tr '|' '\n' | wc -l)
+
+        ((total_groups++))
+        echo "[$total_groups] Base: $base"
+        echo "    Versions: $version_count"
+
+        # Check if base (no version) exists
+        local base_exists=""
+        if [[ -f "$PROJECT_ROOT/CORE/${base}.3src" ]] || \
+           [[ -f "$PROJECT_ROOT/${base}.3src" ]] || \
+           [[ -f "$PROJECT_ROOT/arc/spark/${base}.3src" ]]; then
+            base_exists="✅ YES"
+        else
+            base_exists="❌ NO"
+        fi
+        echo "    Base version exists: $base_exists"
+
+        # List all versions
+        echo "$versions" | tr '|' '\n' | while read -r vfile; do
+            local vname="${vfile##*/}"
+            local size=$(wc -l "$vfile" 2>/dev/null | awk '{print $1}')
+            echo "      - $vname ($size lines)"
+        done
+        echo
+    done
+
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "Total script groups with versions: $total_groups"
+
+    # Save discovery to JSON
+    save_discovery_json "${!base_groups[@]}"
+}
+
+save_discovery_json() {
+    local bases=("$@")
+
+    mkdir -p "$(dirname "$AUDIT_DB")"
+
+    cat > "$AUDIT_DB" <<EOF
+{
+  "discovery_date": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "project_root": "$PROJECT_ROOT",
+  "total_groups": ${#bases[@]},
+  "groups": {
+EOF
+
+    local first=true
+    for base in "${bases[@]}"; do
+        if [[ "$first" == "true" ]]; then
+            first=false
+        else
+            echo "," >> "$AUDIT_DB"
+        fi
+
+        echo "    \"$base\": {" >> "$AUDIT_DB"
+        echo "      \"versions\": []," >> "$AUDIT_DB"
+        echo "      \"analysis\": \"pending\"" >> "$AUDIT_DB"
+        echo -n "    }" >> "$AUDIT_DB"
+    done
+
+    cat >> "$AUDIT_DB" <<EOF
+
+  }
+}
+EOF
+
+    echo
+    echo "Discovery saved to: $AUDIT_DB"
+}
+
+# ============================================================================
+# ANALYSIS
+# ============================================================================
+
+analyze_script_versions() {
+    local base_name="$1"
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           VERSION ANALYSIS: $base_name"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # Find all versions of this script
+    local versions=()
+    while IFS= read -r file; do
+        versions+=("$file")
+    done < <(find "$PROJECT_ROOT" -type f -name "${base_name}*.3src" 2>/dev/null | sort)
+
+    if [[ ${#versions[@]} -eq 0 ]]; then
+        echo "No versions found for: $base_name"
+        return 1
+    fi
+
+    echo "Found ${#versions[@]} versions:"
+    for v in "${versions[@]}"; do
+        echo "  - ${v##*/}"
+    done
+    echo
+
+    # Analyze each version
+    for version_file in "${versions[@]}"; do
+        analyze_single_version "$version_file"
+        echo
+    done
+
+    # Compare versions if multiple exist
+    if [[ ${#versions[@]} -ge 2 ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "COMPARISON ANALYSIS"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo
+        compare_versions "${versions[@]}"
+    fi
+}
+
+analyze_single_version() {
+    local file="$1"
+    local filename="${file##*/}"
+
+    echo "Analysis: $filename"
+    echo "  Path: $file"
+
+    # Size
+    local lines=$(wc -l "$file" 2>/dev/null | awk '{print $1}')
+    echo "  Lines: $lines"
+
+    # Functions
+    local functions=$(grep -c "^[a-z_]*() {" "$file" 2>/dev/null || echo 0)
+    echo "  Functions: $functions"
+
+    # Command-line options (if help exists)
+    local options=$(grep -E "^\s*(--[a-z-]+|\-[a-z])" "$file" 2>/dev/null | wc -l)
+    echo "  CLI Options: ~$options"
+
+    # Last modified
+    local mtime=$(stat -c %y "$file" 2>/dev/null | cut -d' ' -f1)
+    echo "  Last Modified: $mtime"
+
+    # Executable
+    if [[ -x "$file" ]]; then
+        echo "  Executable: ✅ YES"
+    else
+        echo "  Executable: ❌ NO"
+    fi
+}
+
+compare_versions() {
+    local versions=("$@")
+
+    echo "Feature Comparison:"
+    echo
+
+    # Extract functions from each version
+    for v in "${versions[@]}"; do
+        local vname="${v##*/}"
+        echo "  $vname:"
+
+        local funcs=$(grep "^[a-z_]*() {" "$v" 2>/dev/null | sed 's/() {.*//' | sort)
+        if [[ -n "$funcs" ]]; then
+            echo "$funcs" | while read -r func; do
+                echo "    - $func()"
+            done
+        else
+            echo "    (no functions detected)"
+        fi
+        echo
+    done
+
+    # Show unique functions per version
+    echo "Unique Functions per Version:"
+    echo
+
+    # This is a simplified analysis - full implementation would do proper set operations
+    echo "(Detailed diff analysis would go here)"
+}
+
+# ============================================================================
+# BACKWARD COMPATIBILITY CHECK
+# ============================================================================
+
+check_backward_compatibility() {
+    local base_version="$1"
+    local new_version="$2"
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           BACKWARD COMPATIBILITY CHECK                        ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    echo "Base: ${base_version##*/}"
+    echo "New:  ${new_version##*/}"
+    echo
+
+    # Extract command-line options from base
+    local base_opts=$(grep -E "^\s*(--[a-z-]+)" "$base_version" 2>/dev/null | \
+                      grep -oE -- "--[a-z-]+" | sort -u)
+
+    # Extract command-line options from new
+    local new_opts=$(grep -E "^\s*(--[a-z-]+)" "$new_version" 2>/dev/null | \
+                     grep -oE -- "--[a-z-]+" | sort -u)
+
+    echo "Command-Line Options:"
+    echo
+
+    # Count options
+    local base_count=$(echo "$base_opts" | grep -c . || echo 0)
+    local new_count=$(echo "$new_opts" | grep -c . || echo 0)
+
+    echo "  Base version: $base_count options"
+    echo "  New version:  $new_count options"
+    echo
+
+    # Check if all base options exist in new
+    local missing_count=0
+    if [[ $base_count -gt 0 ]]; then
+        echo "  Checking backward compatibility..."
+        while IFS= read -r opt; do
+            if ! echo "$new_opts" | grep -q "^${opt}$"; then
+                echo "    ❌ MISSING: $opt"
+                ((missing_count++))
+            fi
+        done <<< "$base_opts"
+    fi
+
+    if [[ $missing_count -eq 0 ]] && [[ $base_count -gt 0 ]]; then
+        echo "    ✅ All base options present in new version"
+    fi
+    echo
+
+    # Show new options added
+    local added_count=0
+    if [[ $new_count -gt $base_count ]]; then
+        echo "  New options added:"
+        while IFS= read -r opt; do
+            if ! echo "$base_opts" | grep -q "^${opt}$"; then
+                echo "    ➕ $opt"
+                ((added_count++))
+            fi
+        done <<< "$new_opts"
+    fi
+    echo
+
+    # Verdict
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "COMPATIBILITY VERDICT:"
+    echo
+
+    if [[ $missing_count -eq 0 ]]; then
+        echo "  ✅ BACKWARD COMPATIBLE"
+        echo "  Status: New version preserves all base functionality"
+        if [[ $added_count -gt 0 ]]; then
+            echo "  Enhancement: +$added_count new options"
+        fi
+        echo
+        echo "  RECOMMENDATION: Merge into base version"
+    else
+        echo "  ❌ NOT BACKWARD COMPATIBLE"
+        echo "  Status: $missing_count options removed"
+        echo
+        echo "  RECOMMENDATION: Keep both versions (different use cases)"
+    fi
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+}
+
+# ============================================================================
+# MERGE PLANNING
+# ============================================================================
+
+generate_merge_plan() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           MERGE PLAN GENERATION                               ║"
+    echo "║           Systematic merge recommendations                    ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # Find all versioned scripts
+    local base_names=()
+    declare -A version_map
+
+    while IFS= read -r file; do
+        local basename="${file##*/}"
+        local base="${basename%%_v*}"
+
+        # Add to base_names if not already present
+        if [[ ! " ${base_names[@]} " =~ " ${base} " ]]; then
+            base_names+=("$base")
+        fi
+
+        # Track versions for this base
+        if [[ -n "${version_map[$base]:-}" ]]; then
+            version_map[$base]="${version_map[$base]}|$file"
+        else
+            version_map[$base]="$file"
+        fi
+    done < <(find "$PROJECT_ROOT" -type f -name "*_v[0-9]*.3src" 2>/dev/null | sort)
+
+    echo "Found ${#base_names[@]} script families with versions"
+    echo
+
+    # Analyze each family
+    local merge_count=0
+    local keep_both_count=0
+    local review_needed_count=0
+
+    for base in "${base_names[@]}"; do
+        local versions="${version_map[$base]}"
+        local version_count=$(echo "$versions" | tr '|' '\n' | wc -l)
+
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "Script Family: $base"
+        echo "Versions: $version_count"
+        echo
+
+        # Check if base exists
+        local base_file=""
+        if [[ -f "$PROJECT_ROOT/CORE/${base}.3src" ]]; then
+            base_file="$PROJECT_ROOT/CORE/${base}.3src"
+        elif [[ -f "$PROJECT_ROOT/${base}.3src" ]]; then
+            base_file="$PROJECT_ROOT/${base}.3src"
+        fi
+
+        if [[ -n "$base_file" ]]; then
+            echo "  Base version: ${base_file##*/} (EXISTS)"
+
+            # Compare with each versioned file
+            echo "$versions" | tr '|' '\n' | while read -r vfile; do
+                local vname="${vfile##*/}"
+                echo "  Versioned: $vname"
+
+                # Quick compatibility check
+                local base_opts=$(grep -cE "^\s*(--[a-z-]+)" "$base_file" 2>/dev/null || echo "0")
+                local v_opts=$(grep -cE "^\s*(--[a-z-]+)" "$vfile" 2>/dev/null || echo "0")
+                base_opts=$(echo "$base_opts" | tr -d '\n')
+                v_opts=$(echo "$v_opts" | tr -d '\n')
+
+                if [[ ${v_opts:-0} -ge ${base_opts:-0} ]]; then
+                    echo "    → Options: $v_opts (base: $base_opts) - likely enhancement"
+                    echo "    → RECOMMENDATION: Analyze for merge"
+                else
+                    echo "    → Options: $v_opts (base: $base_opts) - likely subset"
+                    echo "    → RECOMMENDATION: Review if still needed"
+                fi
+            done
+        else
+            echo "  Base version: NOT FOUND"
+            echo "  → RECOMMENDATION: Rename newest version to base"
+        fi
+
+        echo
+    done
+
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "SUMMARY:"
+    echo "  Total script families: ${#base_names[@]}"
+    echo "  Detailed analysis available via: version_flavor_auditor.3src analyze <name>"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+}
+
+# ============================================================================
+# REPORT GENERATION
+# ============================================================================
+
+generate_full_report() {
+    echo "Generating full audit report..."
+
+    cat > "$AUDIT_REPORT" <<'EOF'
+# Version Flavor Audit Report
+## Systematic Analysis of Versioned Scripts
+
+**Generated**: $(date)
+**Tool**: version_flavor_auditor.3src
+**Project**: ROMiii-ALIOD
+
+---
+
+## Executive Summary
+
+This report provides a comprehensive analysis of all versioned script "flavors"
+in the codebase, comparing base versions with _v2, _v3, etc. variants.
+
+### Methodology
+
+1. **Discovery**: Scan for all *_v[0-9]*.3src files
+2. **Grouping**: Group by base name
+3. **Analysis**: Extract functions, options, size for each version
+4. **Comparison**: Identify added/removed features
+5. **Compatibility**: Check backward compatibility
+6. **Recommendation**: Merge or preserve based on analysis
+
+---
+
+## Findings
+
+EOF
+
+    # Run discovery and append to report
+    discover_versioned_scripts >> "$AUDIT_REPORT" 2>&1
+
+    echo
+    echo "Report generated: $AUDIT_REPORT"
+}
+
+# ============================================================================
+# MAIN COMMAND DISPATCH
+# ============================================================================
+
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        discover)
+            discover_versioned_scripts
+            ;;
+        analyze)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: Base name required"
+                echo "Usage: version_flavor_auditor.3src analyze <base_name>"
+                exit 1
+            fi
+            analyze_script_versions "$2"
+            ;;
+        compare)
+            if [[ -z "${2:-}" ]] || [[ -z "${3:-}" ]]; then
+                echo "ERROR: Two file paths required"
+                echo "Usage: version_flavor_auditor.3src compare <file1> <file2>"
+                exit 1
+            fi
+            check_backward_compatibility "$2" "$3"
+            ;;
+        plan)
+            generate_merge_plan
+            ;;
+        report)
+            generate_full_report
+            ;;
+        help|--help|-h)
+            cat <<'EOF'
+version_flavor_auditor.3src - Version Flavor Analysis & Merge Planning
+
+USAGE:
+    version_flavor_auditor.3src <command> [options]
+
+COMMANDS:
+    discover                    Scan and discover all versioned scripts
+    analyze <base_name>         Analyze all versions of a script
+    compare <file1> <file2>     Compare two versions for compatibility
+    plan                        Generate merge plan for all versioned scripts
+    report                      Generate full audit report
+    help                        Show this help
+
+WORKFLOW:
+    1. discover  - Find all versioned scripts
+    2. analyze   - Deep dive into specific script family
+    3. compare   - Check backward compatibility
+    4. plan      - Get merge recommendations
+    5. report    - Document everything
+
+EXAMPLES:
+    # Discover all versioned scripts
+    version_flavor_auditor.3src discover
+
+    # Analyze do_strand_wrapper versions
+    version_flavor_auditor.3src analyze do_strand_wrapper
+
+    # Compare two specific versions
+    version_flavor_auditor.3src compare \
+        CORE/do_strand_wrapper.3src \
+        CORE/do_strand_wrapper_v2.3src
+
+    # Generate merge plan
+    version_flavor_auditor.3src plan
+
+    # Full report
+    version_flavor_auditor.3src report
+
+OUTPUT:
+    - Console output (human-readable)
+    - JSON database: /home/cam/4liod/PHASE_STATE/version_flavor_audit.json
+    - Markdown report: /home/cam/4liod/VERSION_FLAVOR_AUDIT_REPORT.md
+
+CREATED: 2025-10-31
+VERSION: 1.0.0
+EOF
+            ;;
+        *)
+            echo "Unknown command: $command"
+            echo "Run: version_flavor_auditor.3src help"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

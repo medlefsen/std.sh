@@ -1,0 +1,16 @@
+// Dans un fichier de synchronisation aliod_conductor_sync.3src
+sync_aliod_conductor_params() {
+    # Extraction des paramètres d'ALIOD
+    local aliod_params=$(extract_aliod_parameters)
+    
+    # Mapping vers les variables conductor
+    export CONDUCTOR_DR="${aliod_params[dR]}"
+    export CONDUCTOR_DSR="${aliod_params[dSR]}"
+    export CONDUCTOR_THICKNESS="${aliod_params[thickness]}"
+    
+    # Mise à jour des états des strands selon les étapes ALIOD
+    for step in $(get_aliod_current_steps); do
+        local strand_id=$(map_step_to_strand "$step")
+        update_strand_state "$strand_id" "active"
+    done
+}

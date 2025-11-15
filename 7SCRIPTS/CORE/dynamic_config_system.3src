@@ -1,0 +1,541 @@
+#!/bin/bash
+# dynamic_config_system.3src - Système de Configuration Dynamique Compressé
+# Architecture: 8 modes × 4 surjectifs × 3 bijectifs avec analyse automatique
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         INITIALISATION DU SYSTÈME                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Chargement des bibliothèques système
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Chargement de std.sh et ses macros si disponible
+if [[ -f "$SCRIPT_DIR/bin/std.sh" ]] && [[ ! "$STDSH_LOADED" = 1 ]]; then
+     export STDSH_PATH="$SCRIPT_DIR"
+     source "$SCRIPT_DIR/lib/bootstrap.sh"
+#    eval "$(bash "$SCRIPT_DIR/bin/std.sh")"
+#    eval `std.sh`
+eval std.sh
+    use macro
+    use args
+    use error
+echo -e "Bibliothèque STD chargée"
+    STD_LOADED=true
+elif [[ "$STDSH_LOADED" = 1 ]]; then
+echo -e "Bibliothèque STD déjà chargée"
+elif [[ -f "$SCRIPT_DIR/bin/std.sh" ]]; then
+echo -e "Bibliothèque STD introuvable"
+    STD_LOADED=false
+else
+if [[ -z "${DOCK}" ]]; then
+echo -e "Bibliothèque STD disponible non chargée"
+    STD_LOADED=false
+else
+echo -e "Bibliothèque STD jamais chargée"
+    STD_LOADED=dock
+fi
+fi
+    # Fallback pour les fonctions essentielles
+    journal() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$1] ${*:2}"; }
+
+# État global du système
+declare -g CONFIG_MODE=""
+declare -g CONFIG_STATE="000"  # 3 bits pour les 8 configurations
+declare -gA DEPENDENCIES=()
+declare -gA FUNCTION_MAP=()
+declare -ga ANALYZED_FILES=()
+
+# Modes de configuration (8 modes × 4 surjectifs × 3 bijectifs)
+declare -gA CONFIG_MODES=(
+    ["000"]="minimal:converge:injection"     # Mode minimal convergent
+    ["001"]="standard:merge:bijection"       # Mode standard fusionné
+    ["010"]="extended:diverge:surjection"    # Mode étendu divergent
+    ["011"]="complete:merge:composition"     # Mode complet fusionné
+    ["100"]="dynamic:converge:morphism"      # Mode dynamique convergent
+    ["101"]="adaptive:diverge:endomorphism"  # Mode adaptatif divergent
+    ["110"]="hybrid:merge:isomorphism"       # Mode hybride fusionné
+    ["111"]="quantum:all:automorphism"       # Mode quantique complet
+)
+
+# Modes surjectifs (plusieurs sources → une cible)
+declare -gA SURJECTIVE_MODES=(
+    ["aggregate"]="Combine plusieurs fonctions en une seule"
+    ["cascade"]="Chaîne de transformations séquentielles"
+    ["multiplex"]="Distribution parallèle vers cible unique"
+    ["compress"]="Compression de multiple sources"
+)
+
+# Modes bijectifs (correspondance 1-1)
+declare -gA BIJECTIVE_MODES=(
+    ["mirror"]="Correspondance exacte bidirectionnelle"
+    ["transform"]="Transformation réversible"
+    ["encode"]="Encodage/décodage symétrique"
+)
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      ANALYSEUR DYNAMIQUE DE DÉPENDANCES                   ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Analyse un fichier avec carriage.3src
+analyze_with_carriage() {
+    local file="$1"
+    local mode="${2:-precise}"
+    
+    if [[ ! -f "$SCRIPT_DIR/carriage.3src" ]]; then
+        journal ERROR "carriage.3src non trouvé"
+        return 1
+    fi
+    
+    journal INFO "Analyse de $file avec carriage.3src en mode $mode"
+    
+    # Exécuter carriage pour obtenir la comptabilité exacte
+    local carriage_output
+    carriage_output=$(CARRIAGE_MODE="$mode" bash "$SCRIPT_DIR/carriage.3src" "$file" 2>&1)
+    
+    # Parser le manifest JSON de carriage
+    if [[ -f "${file%.*}_manifest.json" ]]; then
+        # Extraire les métriques
+        local total_lines=$(grep -o '"total_lines": [0-9]*' "${file%.*}_manifest.json" | cut -d' ' -f2)
+        local total_bytes=$(grep -o '"total_bytes": [0-9]*' "${file%.*}_manifest.json" | cut -d' ' -f2)
+        
+        journal INFO "Métriques: $total_lines lignes, $total_bytes octets"
+    fi
+    
+    ANALYZED_FILES+=("$file")
+}
+
+# Collecte les fonctions avec slabcat.3src
+collect_functions_with_slabcat() {
+    local pattern="${1:-*.3src}"
+    local search_path="${2:-.}"
+    
+    if [[ ! -f "$SCRIPT_DIR/slabcat.3src" ]]; then
+        journal ERROR "slabcat.3src non trouvé"
+        return 1
+    fi
+    
+    journal INFO "Collecte des fonctions avec slabcat.3src"
+    
+    # Utiliser slabcat pour lister et analyser les fichiers
+    local slabcat_output
+    slabcat_output=$(bash "$SCRIPT_DIR/slabcat.3src" \
+        --path "$search_path" \
+        --pattern "$pattern" \
+        --list 2>/dev/null)
+    
+    # Parser les fonctions trouvées
+    while IFS= read -r file; do
+        [[ -z "$file" ]] && continue
+        
+        # Extraire les définitions de fonctions
+        local functions=$(grep -E '^[[:space:]]*(function[[:space:]]+)?[a-zA-Z0-9_]+[[:space:]]*\(\)' "$file" | \
+            sed -E 's/^[[:space:]]*(function[[:space:]]+)?([a-zA-Z0-9_]+)[[:space:]]*\(\).*/\2/')
+        
+        while IFS= read -r func; do
+            [[ -z "$func" ]] && continue
+            FUNCTION_MAP["$func"]="$file"
+            
+            # Analyser les dépendances de la fonction
+            analyze_function_dependencies "$func" "$file"
+        done <<< "$functions"
+    done <<< "$slabcat_output"
+}
+
+# Analyse les dépendances d'une fonction
+analyze_function_dependencies() {
+    local func="$1"
+    local file="$2"
+    
+    # Extraire le corps de la fonction
+    local func_body=$(sed -n "/^[[:space:]]*\(function[[:space:]]\+\)\?${func}[[:space:]]*(/,/^}/p" "$file")
+    
+    # Chercher les appels de fonctions
+    local deps=$(echo "$func_body" | \
+        grep -Eo '\b[a-zA-Z0-9_]+\b' | \
+        grep -v -E '^(if|then|else|elif|fi|for|while|do|done|case|esac|function|return|local|export|declare)$' | \
+        sort -u)
+    
+    # Filtrer pour garder seulement les fonctions définies
+    local verified_deps=""
+    while IFS= read -r dep; do
+        [[ -z "$dep" ]] && continue
+        if [[ -n "${FUNCTION_MAP[$dep]}" ]]; then
+            verified_deps+="$dep "
+        fi
+    done <<< "$deps"
+    
+    DEPENDENCIES["$func"]="$verified_deps"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    GÉNÉRATEUR DE MENU DYNAMIQUE (KMENU)                   ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Génère un menu dynamique basé sur l'analyse
+generate_dynamic_menu() {
+    local menu_type="${1:-function_selection}"
+    
+    # Vérifier si kmenu.3src existe, sinon utiliser notre version
+    if [[ -f "$SCRIPT_DIR/kmenu.3src" ]]; then
+        source "$SCRIPT_DIR/kmenu.3src"
+    else
+        # Version intégrée du générateur de menu
+        internal_menu_generator "$menu_type"
+    fi
+}
+
+# Générateur de menu interne
+internal_menu_generator() {
+    local menu_type="$1"
+    
+    case "$menu_type" in
+        "function_selection")
+            generate_function_menu
+            ;;
+        "configuration_mode")
+            generate_config_mode_menu
+            ;;
+        "dependency_view")
+            generate_dependency_menu
+            ;;
+        *)
+            journal ERROR "Type de menu inconnu: $menu_type"
+            ;;
+    esac
+}
+
+# Menu de sélection des fonctions
+generate_function_menu() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║              SÉLECTION DES FONCTIONS À CONFIGURER             ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+    
+    # Utiliser les macros si std.sh est chargé
+    if [[ "$STD_LOADED" == "true" ]]; then
+        @macro echo "Fonctions disponibles:"
+    else
+        echo "Fonctions disponibles:"
+    fi
+    
+    local i=1
+    local -a function_array=()
+    
+    for func in "${!FUNCTION_MAP[@]}"; do
+        function_array+=("$func")
+        local file="${FUNCTION_MAP[$func]}"
+        local deps="${DEPENDENCIES[$func]}"
+        
+        printf "%3d) %-20s [%s]" "$i" "$func" "$(basename "$file")"
+        [[ -n "$deps" ]] && printf " → %s" "$deps"
+        echo
+        ((i++))
+    done
+    
+    echo
+    read -p "Sélectionnez les fonctions (numéros séparés par des espaces): " selections
+    
+    # Traiter les sélections
+    local selected_functions=()
+    for num in $selections; do
+        if [[ $num -ge 1 && $num -le ${#function_array[@]} ]]; then
+            selected_functions+=("${function_array[$((num-1))]}")
+        fi
+    done
+    
+    echo "Fonctions sélectionnées: ${selected_functions[*]}"
+    export SELECTED_FUNCTIONS=("${selected_functions[@]}")
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                     GÉNÉRATEUR DE CONFIGURATIONS                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Génère une configuration basée sur l'analyse et le mode
+generate_configuration() {
+    local mode="$1"
+    local output_file="${2:-config_output.3src}"
+    
+    # Parser le mode
+    IFS=':' read -r complexity strategy mapping <<< "${CONFIG_MODES[$mode]}"
+    
+    journal INFO "Génération de configuration: $complexity/$strategy/$mapping"
+    
+    # Créer le fichier de configuration
+    cat > "$output_file" << 'EOF'
+#!/bin/bash
+# Configuration générée automatiquement
+# Mode: ${complexity}/${strategy}/${mapping}
+
+# ============================================================================
+# CONFIGURATION COMPRESSÉE
+# ============================================================================
+
+declare -gA CONFIG=(
+EOF
+    
+    # Ajouter les métadonnées
+    cat >> "$output_file" << EOF
+    ["mode"]="$mode"
+    ["complexity"]="$complexity"
+    ["strategy"]="$strategy"
+    ["mapping"]="$mapping"
+    ["generated"]="$(date -Iseconds)"
+    ["analyzed_files"]="${#ANALYZED_FILES[@]}"
+)
+
+# ============================================================================
+# FONCTIONS CONFIGURÉES
+# ============================================================================
+
+EOF
+    
+    # Générer les fonctions selon la stratégie
+    case "$strategy" in
+        "converge")
+            generate_converged_functions "$output_file"
+            ;;
+        "diverge")
+            generate_diverged_functions "$output_file"
+            ;;
+        "merge")
+            generate_merged_functions "$output_file"
+            ;;
+        "all")
+            generate_all_functions "$output_file"
+            ;;
+    esac
+    
+    # Ajouter le système de chargement
+    add_loading_system "$output_file" "$mapping"
+    
+    journal INFO "Configuration générée: $output_file"
+}
+
+# Génère des fonctions convergentes (présentes dans tous les fichiers)
+generate_converged_functions() {
+    local output="$1"
+    
+    echo "# Fonctions convergentes (présentes partout)" >> "$output"
+    
+    # Trouver les fonctions communes
+    local -A function_count=()
+    for func in "${!FUNCTION_MAP[@]}"; do
+        function_count["$func"]=$((${function_count["$func"]:-0} + 1))
+    done
+    
+    for func in "${!function_count[@]}"; do
+        if [[ ${function_count["$func"]} -gt 1 ]]; then
+            echo "# Fonction convergente: $func" >> "$output"
+            generate_compressed_function "$func" "$output"
+        fi
+    done
+}
+
+# Génère une fonction compressée
+generate_compressed_function() {
+    local func="$1"
+    local output="$2"
+    
+    # Version ultra-compressée d'une fonction
+    cat >> "$output" << EOF
+$func() { [[ -n "\$DEBUG" ]] && echo "→$func"; ${DEPENDENCIES[$func]:-:}; }
+EOF
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    SYSTÈME DE CHARGEMENT ADAPTATIF                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Ajoute le système de chargement selon le mapping
+add_loading_system() {
+    local output="$1"
+    local mapping="$2"
+    
+    cat >> "$output" << 'EOF'
+
+# ============================================================================
+# SYSTÈME DE CHARGEMENT ADAPTATIF
+# ============================================================================
+
+load_configuration() {
+    local requested_func="$1"
+    local load_mode="${2:-lazy}"
+    
+    case "$load_mode" in
+        "eager")
+            # Charger toutes les dépendances immédiatement
+            load_all_dependencies "$requested_func"
+            ;;
+        "lazy")
+            # Charger à la demande
+            load_on_demand "$requested_func"
+            ;;
+        "quantum")
+            # Charger selon l'état quantique
+            load_quantum_state "$requested_func"
+            ;;
+    esac
+}
+
+# Chargement à la demande
+load_on_demand() {
+    local func="$1"
+    
+    if ! declare -f "$func" >/dev/null 2>&1; then
+        # Charger depuis la source
+        if [[ -n "${FUNCTION_MAP[$func]}" ]]; then
+            source "${FUNCTION_MAP[$func]}"
+        fi
+    fi
+}
+
+# Point d'entrée principal
+main() {
+    load_configuration "${1:-all}" "${2:-lazy}"
+}
+
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && main "$@"
+EOF
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         INTERFACE PRINCIPALE                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Fonction principale du système
+dynamic_config_main() {
+    local command="${1:-analyze}"
+    shift
+    
+    case "$command" in
+        "analyze")
+            # Analyser les fichiers
+            journal INFO "Analyse des fichiers du projet..."
+            
+            # Utiliser carriage pour l'analyse détaillée
+            for file in *.3src; do
+                [[ -f "$file" ]] && analyze_with_carriage "$file"
+            done
+            
+            # Collecter les fonctions avec slabcat
+            collect_functions_with_slabcat "*.3src" "."
+            
+            # Afficher le résumé
+            echo
+            echo "📊 Résumé de l'analyse:"
+            echo "   Fichiers analysés: ${#ANALYZED_FILES[@]}"
+            echo "   Fonctions trouvées: ${#FUNCTION_MAP[@]}"
+            echo "   Dépendances mappées: ${#DEPENDENCIES[@]}"
+            ;;
+            
+        "menu")
+            # Afficher le menu de configuration
+            generate_dynamic_menu "function_selection"
+            ;;
+            
+        "generate")
+            # Générer une configuration
+            local mode="${1:-001}"
+            local output="${2:-dynamic_config.3src}"
+            generate_configuration "$mode" "$output"
+            ;;
+            
+        "compress")
+            # Créer une version compressée
+            create_compressed_library "$@"
+            ;;
+            
+        "help"|*)
+            cat << EOF
+Usage: $0 [commande] [options...]
+
+Commandes:
+  analyze              Analyser les fichiers du projet
+  menu                 Afficher le menu de sélection
+  generate [mode]      Générer une configuration (mode: 000-111)
+  compress [output]    Créer une bibliothèque compressée
+  help                 Afficher cette aide
+
+Modes de configuration:
+EOF
+            for mode in "${!CONFIG_MODES[@]}"; do
+                echo "  $mode: ${CONFIG_MODES[$mode]}"
+            done
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      GÉNÉRATEUR DE BIBLIOTHÈQUE COMPRESSÉE                ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+create_compressed_library() {
+    local output="${1:-compressed_lib.3src}"
+    
+    journal INFO "Création de la bibliothèque compressée..."
+    
+    # En-tête minimal
+    cat > "$output" << 'EOF'
+#!/bin/bash
+# Bibliothèque compressée auto-générée
+[[ -n "$LIB_LOADED" ]] && return 0
+LIB_LOADED=1
+
+# Fonctions essentielles en une ligne
+EOF
+    
+    # Compresser chaque fonction sélectionnée
+    if [[ -n "${SELECTED_FUNCTIONS[@]}" ]]; then
+        for func in "${SELECTED_FUNCTIONS[@]}"; do
+            # Version ultra-compressée
+            echo "$func(){${DEPENDENCIES[$func]:-:};}" >> "$output"
+        done
+    else
+        # Compresser toutes les fonctions
+        for func in "${!FUNCTION_MAP[@]}"; do
+            echo "$func(){${DEPENDENCIES[$func]:-:};}" >> "$output"
+        done
+    fi
+    
+    # Ajouter le chargeur minimal
+    cat >> "$output" << 'EOF'
+
+# Chargeur
+_l(){declare -f "$1">/dev/null||source "${FUNCTION_MAP[$1]}";}
+EOF
+    
+    chmod +x "$output"
+    journal INFO "Bibliothèque compressée créée: $output"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                            INTÉGRATION MACRO/STD                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Si std.sh est chargé, utiliser les macros avancées
+if [[ "$STD_LOADED" == "true" ]]; then
+    # Créer des macros pour les opérations courantes
+    macroify analyze_with_carriage
+    macroify collect_functions_with_slabcat
+    
+    # Définir des macros personnalisées
+    config_macro() {
+        @args mode output
+        echo "generate_configuration '$mode' '$output'"
+    }
+    macroify config_macro
+fi
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                              POINT D'ENTRÉE                               ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Protection contre les inclusions multiples
+[[ -n "$DYNAMIC_CONFIG_LOADED" ]] && return 0
+DYNAMIC_CONFIG_LOADED=1
+
+# Exécution si appelé directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    dynamic_config_main "$@"
+fi

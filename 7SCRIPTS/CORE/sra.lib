@@ -1,0 +1,387 @@
+#!/usr/bin/env bash
+# sra.lib - SRA Protocol (Semantic→Romanization→Alphabetization)
+# Version: 1.0.0
+# Date: 2025-11-02
+#
+# Three-layer hierarchical step organization:
+# 1. SEMANTIC: Meaningful process description
+# 2. ROMANIZATION: Major steps (I, II, III, IV, V, ...)
+# 3. ALPHABETIZATION: Substeps (A, B, C, D, ...) - context-dependent
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CORE CONCEPTS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# SRA Triple: (Semantic, Roman, Alpha)
+# Example: ("Archaeological Preparation", "I", "A") → "I.A Archaeological Preparation - Encoding Fix"
+
+# Nesting Types:
+# - NESTED: Alphabetic steps are children of Roman steps (I.A, I.B, II.A, II.B)
+# - BANDED: Roman and alphabetic form separate bands at same level (I, II | A, B)
+# - HYBRID: Context-dependent (default)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ROMAN NUMERAL FUNCTIONS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Convert number to Roman numeral (reuse from numberomanize.3src)
+# Usage: sra_to_roman <number>
+sra_to_roman() {
+    local n=$1
+    [[ $n -lt 1 || $n -gt 3999 ]] && echo "?" && return 1
+
+    local result=""
+    local -a vals=(1000 900 500 400 100 90 50 40 10 9 5 4 1)
+    local -a roms=(M CM D CD C XC L XL X IX V IV I)
+
+    for i in "${!vals[@]}"; do
+        while (( n >= vals[i] )); do
+            result+="${roms[i]}"
+            n=$((n - vals[i]))
+        done
+    done
+    echo "$result"
+}
+
+# Convert number to alphabetic (A-Z, then AA, AB, ...)
+# Usage: sra_to_alpha <number>
+sra_to_alpha() {
+    local n=$1
+    [[ $n -lt 1 ]] && echo "?" && return 1
+
+    local result=""
+    n=$((n - 1))  # Convert to 0-based
+
+    # Handle multi-letter progression: A-Z (1-26), AA-AZ (27-52), BA-BZ (53-78), etc.
+    while true; do
+        local remainder=$((n % 26))
+        result="$(printf \\$(printf '%03o' $((65 + remainder))))$result"
+        n=$((n / 26))
+        [[ $n -eq 0 ]] && break
+        n=$((n - 1))
+    done
+
+    echo "$result"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SRA STEP STRUCTURE
+# ══════════════════════════════════════════════════════════════════════════════
+
+# SRA Step: Semantic + Roman + Alpha (optional)
+# Structure: {
+#   semantic: "Process description"
+#   roman: "I" | "II" | "III" | ...
+#   alpha: "A" | "B" | "C" | ... (optional)
+#   nesting: "nested" | "banded" | "auto"
+#   children: [ {substep1}, {substep2}, ... ]
+# }
+
+# Global step registry
+declare -A SRA_STEPS
+declare -A SRA_STEP_PARENTS
+declare -A SRA_STEP_CHILDREN
+declare -A SRA_STEP_SEMANTICS
+declare -A SRA_STEP_NESTING
+SRA_STEP_COUNT=0
+
+# Register a step in the SRA registry
+# Usage: sra_register_step <roman> <semantic> [alpha] [nesting_type]
+sra_register_step() {
+    local roman="$1"
+    local semantic="$2"
+    local alpha="${3:-}"
+    local nesting="${4:-auto}"
+
+    local step_id="${roman}${alpha:+.$alpha}"
+    SRA_STEP_COUNT=$((SRA_STEP_COUNT + 1))
+
+    SRA_STEPS["$step_id"]="$SRA_STEP_COUNT"
+    SRA_STEP_SEMANTICS["$step_id"]="$semantic"
+    SRA_STEP_NESTING["$step_id"]="$nesting"
+
+    # Track parent-child relationships
+    if [[ -n "$alpha" ]]; then
+        SRA_STEP_PARENTS["$step_id"]="$roman"
+        if [[ -z "${SRA_STEP_CHILDREN[$roman]:-}" ]]; then
+            SRA_STEP_CHILDREN["$roman"]="$step_id"
+        else
+            SRA_STEP_CHILDREN["$roman"]+=" $step_id"
+        fi
+    fi
+
+    echo "$step_id"
+}
+
+# Get step semantic description
+# Usage: sra_get_semantic <step_id>
+sra_get_semantic() {
+    local step_id="$1"
+    echo "${SRA_STEP_SEMANTICS[$step_id]:-Unknown Step}"
+}
+
+# Get step full notation: "I.A Semantic Description"
+# Usage: sra_get_notation <step_id>
+sra_get_notation() {
+    local step_id="$1"
+    local semantic=$(sra_get_semantic "$step_id")
+    echo "$step_id $semantic"
+}
+
+# Check if step has children (substeps)
+# Usage: sra_has_children <step_id>
+sra_has_children() {
+    local step_id="$1"
+    [[ -n "${SRA_STEP_CHILDREN[$step_id]:-}" ]] && return 0 || return 1
+}
+
+# Get step children
+# Usage: sra_get_children <step_id>
+sra_get_children() {
+    local step_id="$1"
+    echo "${SRA_STEP_CHILDREN[$step_id]:-}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CONTEXT-DEPENDENT NESTING
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Determine if substeps should be nested or banded
+# Heuristics:
+# - NESTED if: Substeps are sequential parts of parent process
+# - BANDED if: Substeps are parallel/alternative paths
+# - AUTO: Decide based on semantic keywords
+#
+# Usage: sra_determine_nesting <parent_semantic> <child_semantic>
+sra_determine_nesting() {
+    local parent="$1"
+    local child="$2"
+
+    # Keywords suggesting nested structure (sequential substeps)
+    local nested_keywords="preparation|analysis|extraction|generation|processing"
+
+    # Keywords suggesting banded structure (parallel alternatives)
+    local banded_keywords="option|choice|alternative|variant|mode"
+
+    if [[ "$parent" =~ $nested_keywords ]] && [[ "$child" =~ (encoding|deduplication|detection|conversion) ]]; then
+        echo "nested"
+    elif [[ "$child" =~ $banded_keywords ]]; then
+        echo "banded"
+    else
+        echo "nested"  # Default to nested
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# BAND FORMATION (TRIM CREATION)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Create a band from multiple steps
+# Band: Collection of related steps that form a semantic unit
+# Usage: sra_create_band <band_name> <step_ids...>
+declare -A SRA_BANDS
+declare -A SRA_BAND_STEPS
+
+sra_create_band() {
+    local band_name="$1"
+    shift
+    local step_ids="$*"
+
+    SRA_BANDS["$band_name"]="$step_ids"
+
+    # Reverse mapping: step → band
+    for step_id in $step_ids; do
+        SRA_BAND_STEPS["$step_id"]="$band_name"
+    done
+}
+
+# Get band for a step
+# Usage: sra_get_band <step_id>
+sra_get_band() {
+    local step_id="$1"
+    echo "${SRA_BAND_STEPS[$step_id]:-}"
+}
+
+# Get steps in a band
+# Usage: sra_get_band_steps <band_name>
+sra_get_band_steps() {
+    local band_name="$1"
+    echo "${SRA_BANDS[$band_name]:-}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TRIM SPECIFICATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Trim types (from user specification):
+# - word: Single semantic unit (e.g., "ROMiii")
+# - roman: I, II, III, IV, ... MMMCMXCIX
+# - letter: A, B, C, ... Z
+# - number: 1, 2, 3, ...
+# - ordinal: i, ii, iii, iiii
+
+# Detect trim type from string
+# Usage: sra_detect_trim_type <trim>
+sra_detect_trim_type() {
+    local trim="$1"
+
+    # Roman numeral pattern
+    if [[ "$trim" =~ ^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$ ]]; then
+        echo "roman"
+    # Uppercase letter pattern
+    elif [[ "$trim" =~ ^[A-Z]+$ ]]; then
+        echo "letter"
+    # Numeric pattern
+    elif [[ "$trim" =~ ^[0-9]+$ ]]; then
+        echo "number"
+    # Lowercase roman (ordinal) pattern
+    elif [[ "$trim" =~ ^i+$ ]] || [[ "$trim" =~ ^(i+|ii+|iii+|iiii+)$ ]]; then
+        echo "ordinal"
+    # Word pattern (alphanumeric with underscores)
+    else
+        echo "word"
+    fi
+}
+
+# Promote directory to trim/band when file undergoes numberomanization
+# Usage: sra_promote_directory <dir_path> <file_name>
+sra_promote_directory() {
+    local dir_path="$1"
+    local file_name="$2"
+
+    local dir_name=$(basename "$dir_path")
+
+    # Multi-word name becomes band
+    if [[ "$dir_name" =~ _ ]] || [[ "$dir_name" =~ [[:space:]] ]]; then
+        # Band of trims
+        local trims=$(echo "$dir_name" | tr '_' ' ' | tr '-' ' ')
+        echo "Band: $trims"
+    else
+        # Single trim
+        local trim_type=$(sra_detect_trim_type "$dir_name")
+        echo "Trim: $dir_name (type: $trim_type)"
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# VISUALIZATION & REPORTING
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Display SRA tree structure
+# Usage: sra_display_tree
+sra_display_tree() {
+    echo "SRA Step Tree"
+    echo "═══════════════════════════════════════════════════════════"
+
+    # Group by Roman numeral (major steps)
+    local romans=$(for key in "${!SRA_STEPS[@]}"; do
+        echo "$key" | grep -oP '^\w+' | grep -v '\.'
+    done | sort -u)
+
+    for roman in $romans; do
+        local semantic="${SRA_STEP_SEMANTICS[$roman]:-}"
+        echo ""
+        echo "$roman. $semantic"
+
+        # Show children if any
+        if sra_has_children "$roman"; then
+            local children=$(sra_get_children "$roman")
+            for child in $children; do
+                local child_semantic="${SRA_STEP_SEMANTICS[$child]:-}"
+                local alpha="${child##*.}"
+                echo "  $alpha. $child_semantic"
+            done
+        fi
+    done
+
+    echo ""
+    echo "═══════════════════════════════════════════════════════════"
+    echo "Total steps: $SRA_STEP_COUNT"
+}
+
+# Export SRA structure to JSON
+# Usage: sra_export_json
+sra_export_json() {
+    echo "{"
+    echo "  \"steps\": ["
+
+    local first=true
+    for step_id in "${!SRA_STEPS[@]}"; do
+        [[ "$first" == false ]] && echo ","
+        first=false
+
+        local semantic="${SRA_STEP_SEMANTICS[$step_id]:-}"
+        local nesting="${SRA_STEP_NESTING[$step_id]:-auto}"
+        local parent="${SRA_STEP_PARENTS[$step_id]:-}"
+        local band="${SRA_BAND_STEPS[$step_id]:-}"
+
+        echo "    {"
+        echo "      \"id\": \"$step_id\","
+        echo "      \"semantic\": \"$semantic\","
+        echo "      \"nesting\": \"$nesting\""
+        [[ -n "$parent" ]] && echo "      ,\"parent\": \"$parent\""
+        [[ -n "$band" ]] && echo "      ,\"band\": \"$band\""
+        echo -n "    }"
+    done
+
+    echo ""
+    echo "  ]"
+    echo "}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# USAGE EXAMPLES
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Example: Create a typical numberomanize process structure
+sra_example_numberomanize() {
+    # Major steps (Roman)
+    sra_register_step "I" "Archaeological Preparation"
+    sra_register_step "II" "Semantic Analysis"
+    sra_register_step "III" "Band Formation"
+    sra_register_step "IV" "Content Extraction"
+    sra_register_step "V" "Metadata Enrichment"
+
+    # Substeps (Alphabetic) - nested under Roman
+    sra_register_step "I" "Archaeological Preparation" "A" "nested"  # I.A
+    sra_register_step "I" "Archaeological Preparation" "B" "nested"  # I.B
+    sra_register_step "I" "Archaeological Preparation" "C" "nested"  # I.C
+
+    # Update semantics for substeps
+    SRA_STEP_SEMANTICS["I.A"]="Encoding Restoration (fix_encoding_universal.py)"
+    SRA_STEP_SEMANTICS["I.B"]="Stratification Check (deduplicate_encoding_aware.3src)"
+    SRA_STEP_SEMANTICS["I.C"]="Base Name Excavation"
+
+    sra_register_step "II" "Semantic Analysis" "A" "nested"
+    sra_register_step "II" "Semantic Analysis" "B" "nested"
+    sra_register_step "II" "Semantic Analysis" "C" "nested"
+
+    SRA_STEP_SEMANTICS["II.A"]="Document Structure Detection"
+    SRA_STEP_SEMANTICS["II.B"]="Section Pattern Matching"
+    SRA_STEP_SEMANTICS["II.C"]="Archaeological Age Scoring"
+
+    # Create bands
+    sra_create_band "Preparation" "I I.A I.B I.C"
+    sra_create_band "Analysis" "II II.A II.B II.C"
+
+    # Display
+    sra_display_tree
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LIBRARY INITIALIZATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Source guard
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && {
+    echo "sra.lib - SRA Protocol Library v1.0.0"
+    echo "This is a library file. Source it in your script:"
+    echo "  source /path/to/sra.lib"
+    echo ""
+    echo "Example usage:"
+    sra_example_numberomanize
+    exit 0
+}
+
+# Library loaded successfully
+: # No-op to ensure clean source

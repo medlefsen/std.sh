@@ -1,0 +1,201 @@
+#!/bin/bash 
+# pyramid_config.3src - Configuration Pyramidale 3D/4D
+# Utilise rotation_pile.lib pour une gestion avancée
+
+# Charger les dépendances
+[[ -f "./rotation_pile.lib" ]] && source ./rotation_pile.lib
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    CONFIGURATION PYRAMIDALE 3D/4D                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Structure 3D de la pyramide (préparée pour 4D)
+declare -ga PYRAMID_3D=()
+declare -g PYRAMID_X=10  # Largeur
+declare -g PYRAMID_Y=10  # Profondeur  
+declare -g PYRAMID_Z=10  # Hauteur
+declare -g PYRAMID_T=1   # Temps (4ème dimension)
+
+# Initialisation de la pyramide 3D
+
+# Ajouter dans pyramid_config.3src
+
+# Support des pyramid_sets legacy
+load_pyramid_sets() {
+    if [[ -f "./pyramid_sets.3src" ]]; then
+        source ./pyramid_sets.3src
+        
+        # Migrer vers la structure 3D
+        for key in "${!pyramid_sets[@]}"; do
+            local x=$((RANDOM % PYRAMID_X))
+            local y=$((RANDOM % PYRAMID_Y))
+            local z=0  # Niveau de base
+            
+            set_pyramid_element $x $y $z 0 "${pyramid_sets[$key]}"
+        done
+    fi
+}
+
+# Intégration avec les outils de compression
+integrate_compression_tools() {
+    # Support pour empty.3src amélioré
+    if [[ -f "./empty.3src" && -f "./parsing_frame.reg" ]]; then
+        echo "📦 Préparation compression batch"
+        
+        # Parser avec gestion d'erreur robuste
+        parse_file_list_for_compression "./parsing_frame.reg" "/tmp/batch_compress.list"
+        
+        # Créer l'archive avec journalisation
+        if [[ -s "/tmp/batch_compress.list" ]]; then
+            tar czf "pyramid_batch_$(date +%s).tar.gz" \
+                --files-from="/tmp/batch_compress.list" \
+                --transform "s|^|pyramid_export/|" \
+                2>&1 | tee -a "$ROTATION_LOG"
+        fi
+    fi
+}
+
+init_pyramid_3d() {
+    echo "🔺 Initialisation Pyramide 3D..."
+    
+    # Créer la structure 3D
+    for ((t=0; t<PYRAMID_T; t++)); do
+        for ((z=0; z<PYRAMID_Z; z++)); do
+            for ((y=0; y<PYRAMID_Y; y++)); do
+                for ((x=0; x<PYRAMID_X; x++)); do
+                    local index=$((x + y*PYRAMID_X + z*PYRAMID_X*PYRAMID_Y + t*PYRAMID_X*PYRAMID_Y*PYRAMID_Z))
+                    PYRAMID_3D[$index]="empty"
+                done
+            done
+        done
+    done
+    
+    echo "✅ Pyramide 3D initialisée (${PYRAMID_X}×${PYRAMID_Y}×${PYRAMID_Z}×${PYRAMID_T})"
+}
+
+# Placer un élément dans la pyramide
+set_pyramid_element() {
+    local x=$1 y=$2 z=$3 t=${4:-0}
+    local value="$5"
+    
+    local index=$((x + y*PYRAMID_X + z*PYRAMID_X*PYRAMID_Y + t*PYRAMID_X*PYRAMID_Y*PYRAMID_Z))
+    PYRAMID_3D[$index]="$value"
+}
+
+# Récupérer un élément
+get_pyramid_element() {
+    local x=$1 y=$2 z=$3 t=${4:-0}
+    
+    local index=$((x + y*PYRAMID_X + z*PYRAMID_X*PYRAMID_Y + t*PYRAMID_X*PYRAMID_Y*PYRAMID_Z))
+    echo "${PYRAMID_3D[$index]:-empty}"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COMPARAISON DE SCRIPTS DANS L'ESPACE 3D
+# ═══════════════════════════════════════════════════════════════════════════
+
+compare_scripts_3d() {
+    local script1="$1"
+    local script2="$2"
+    local depth="${3:-3}"
+    
+    echo "🔍 Comparaison 3D: $script1 vs $script2"
+    
+    # Placer les scripts dans l'espace 3D
+    set_pyramid_element 0 0 0 0 "$script1"
+    set_pyramid_element 1 0 0 0 "$script2"
+    
+    # Analyser les différences à différents niveaux
+    for ((z=0; z<depth; z++)); do
+        echo "  Niveau $z:"
+        
+        # Comparer les structures
+        if [[ -f "$script1" && -f "$script2" ]]; then
+            local diff_count=$(diff -u "$script1" "$script2" 2>/dev/null | wc -l)
+            set_pyramid_element 0 0 $z 0 "diff:$diff_count"
+            echo "    Différences: $diff_count lignes"
+        fi
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# INTEGRATION AVEC EMPTY.3SRC
+# ═══════════════════════════════════════════════════════════════════════════
+
+process_with_empty() {
+    local parsing_frame="${1:-parsing_frame.reg}"
+    
+    echo "🔄 Traitement avec empty.3src..."
+    
+    # Créer le fichier de parsing si nécessaire
+    if [[ ! -f "$parsing_frame" ]]; then
+        cat > "$parsing_frame" << 'FRAME_EOF'
+# Fichiers à traiter
+unified_config_system.3src
+bridge.3src
+telomere.3src
+aliod_unified_system.3src
+verify_integration.sh
+create_distributed_intelligence.sh
+qtscdi_core.3src
+fix_integration_boot.3src
+conductor_config.3src
+
+# Commandes pour générer des fichiers
+echo "create_integration_master.3src"
+find . -name "*.3src" -type f | head -5
+FRAME_EOF
+    fi
+    
+    # Utiliser la fonction de rotation_pile.lib
+    if declare -f parse_file_list_for_compression >/dev/null; then
+        parse_file_list_for_compression "$parsing_frame"
+    fi
+integrate_compression_tools
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# GESTION DES ÉTATS BOOT
+# ═══════════════════════════════════════════════════════════════════════════
+
+check_boot_state() {
+    local terminated_boot="${TERMINATED_BOOT:-false}"
+    
+    if [[ "$terminated_boot" == "true" ]]; then
+        echo "✅ Système booté - Mode réplication"
+        return 0
+    else
+        echo "🔄 Système non booté - Mode initialisation"
+        return 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# FONCTION PRINCIPALE
+# ═══════════════════════════════════════════════════════════════════════════
+
+pyramid_main() {
+    echo "🔺 PYRAMID CONFIG 3D/4D"
+    echo "════════════════════════"
+    
+    # Initialiser la pyramide
+    init_pyramid_3d
+    
+    # Vérifier l'état du boot
+    if check_boot_state; then
+        echo "Mode: RÉPLICATION"
+        # Logique de réplication
+    else
+        echo "Mode: INITIALISATION"
+        # Logique d'initialisation
+        
+        # Traiter avec empty.3src
+        process_with_empty
+    fi
+    
+    # Afficher l'état
+    show_pile_state
+}
+
+# Auto-exécution
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && load_pyramid_sets; pyramid_main "$@"

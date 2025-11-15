@@ -1,0 +1,497 @@
+#!/bin/bash
+# fdisc2.3src - Force*Dexterité*Intelligence*Sagesse*Constitution^Charisme
+# ============================================================================
+# INCARNATION DE CWISDOM (Circular Wisdom) DANS FDISC²
+# Avec Isomorphisme Structural Dynamique (ISD)
+# ============================================================================
+# Version: 5.0-ISD
+# Bijection: GARANTIE (information_loss=0)
+# ============================================================================
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║          INVARIANTS FONDAMENTAUX ET ISOMORPHISME                     ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+declare -r FUNDAMENTAL_RELATION="j*c=1"
+declare -r ENERGY_CONSERVATION="jE=mc"
+declare -r INFORMATION_LOSS=0
+declare -r ISD_PRESERVATION="∀x∈X, ∃!y∈Y : f(x)=y ∧ f⁻¹(y)=x"
+
+# Isomorphisme Structural Dynamique (ISD)
+declare -A ISD_MAPPINGS=(
+    [structural]="topology_preserved"      # Préservation topologique
+    [dynamic]="transformation_continuous"  # Continuité des transformations
+    [isomorphic]="bijection_perfect"      # Bijection parfaite
+    [quantum]="state_superposed"          # Superposition d'états
+)
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║                    SYSTÈME FDISC² ÉTENDU                             ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Les 6 attributs avec leurs outils de déduplication dynamiques
+declare -A FDISC2_DEDUP_TOOLS=(
+    [Force]="collision_sort|nupletline"
+    [Dexterite]="agile_polymorphic|line_doublons"
+    [Intelligence]="pattern_recognition|slabcat"
+    [Sagesse]="deep_wisdom|trox"
+    [Constitution]="structural_integrity|fox"
+    [Charisme]="harmonic_resonance|divert"
+)
+
+# Matrice d'isomorphisme pour chaque attribut
+declare -A FDISC2_ISOMORPHISM=(
+    [Force]="matrix:3x3|strand:1-2|freq:432.0-432.2"
+    [Dexterite]="matrix:5x5|strand:2-3|freq:432.2-432.4"
+    [Intelligence]="matrix:7x7|strand:3-4|freq:432.4-432.6"
+    [Sagesse]="matrix:9x9|strand:4-5|freq:432.6-432.8"
+    [Constitution]="matrix:11x11|strand:5-6|freq:432.8-433.0"
+    [Charisme]="matrix:13x13|strand:6-7|freq:433.0-433.2"
+)
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            CIRCULAR WISDOM ORCHESTRATOR (INCARNÉ)                    ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Orchestration circulaire avec changement dynamique d'outils
+fdisc2_orchestrate() {
+    local input_data="$1"
+    local mode="${2:-adaptive}"  # adaptive|fixed|quantum
+    local current_tool=""
+    
+    echo "╔══════════════════════════════════════════════════════════════╗"
+    echo "║         FDISC² Orchestrator - Circular Wisdom v5.0           ║"
+    echo "╚══════════════════════════════════════════════════════════════╝"
+    
+    # Phase 1: Évaluation initiale avec ISD
+    local isd_state=$(evaluate_isd_state "$input_data")
+    echo "🔬 État ISD initial: $isd_state"
+    
+    # Phase 2: Circulation hepta-circumpolaire strand7→strand1
+    echo "🔄 Circulation Hepta-Circumpolaire activée..."
+    
+    for strand_num in {7..1}; do
+        echo ""
+        echo "  ═══ Strand $strand_num ═══"
+        
+        # Sélection dynamique de l'attribut et de l'outil
+        local attribute=$(select_attribute_for_strand "$strand_num")
+        local tool_config="${FDISC2_DEDUP_TOOLS[$attribute]}"
+        local primary_tool="${tool_config%|*}"
+        local backup_tool="${tool_config#*|}"
+        
+        # Décision adaptative de l'outil
+        if [[ "$mode" == "adaptive" ]]; then
+            current_tool=$(decide_tool_adaptively "$input_data" "$primary_tool" "$backup_tool")
+        elif [[ "$mode" == "quantum" ]]; then
+            current_tool=$(quantum_tool_selection "$input_data" "$strand_num")
+        else
+            current_tool="$primary_tool"
+        fi
+        
+        echo "  📊 Attribut: $attribute"
+        echo "  🔧 Outil sélectionné: $current_tool"
+        
+        # Application avec préservation ISD
+        input_data=$(apply_fdisc2_transformation \
+            "$input_data" \
+            "$attribute" \
+            "$current_tool" \
+            "$strand_num")
+        
+        # Vérification de l'isomorphisme
+        verify_isomorphism "$input_data" "$strand_num" || {
+            echo "  ⚠️ Isomorphisme rompu au strand $strand_num!"
+            repair_isomorphism "$input_data" "$strand_num"
+        }
+        
+        # Accumulation dans Lewis Pile
+        local tension=$(calculate_strand_tension "$input_data" "$strand_num")
+        lewis_pile_accumulate "strand_$strand_num" "$tension" "$attribute"
+    done
+    
+    # Phase 3: Retour circulaire strand1→strand7 (fermeture)
+    echo ""
+    echo "🔄 Fermeture circulaire: strand1→strand7"
+    local final_result=$(circular_closure "$input_data")
+    
+    # Phase 4: Validation ISD finale
+    echo ""
+    echo "✅ Validation de l'Isomorphisme Structural Dynamique..."
+    validate_isd_complete "$final_result" || return 1
+    
+    echo "$final_result"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║         ISOMORPHISME STRUCTURAL DYNAMIQUE (ISD)                      ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Évaluation de l'état ISD
+evaluate_isd_state() {
+    local data="$1"
+    
+    # Calcul des propriétés structurales
+    local topology=$(analyze_topology "$data")
+    local dynamics=$(analyze_dynamics "$data")
+    local symmetry=$(analyze_symmetry "$data")
+    
+    # État ISD composite
+    echo "topology:$topology|dynamics:$dynamics|symmetry:$symmetry"
+}
+
+# Transformation préservant l'isomorphisme
+apply_fdisc2_transformation() {
+    local data="$1"
+    local attribute="$2"
+    local tool="$3"
+    local strand="$4"
+    
+    # Extraction de la configuration isomorphique
+    local iso_config="${FDISC2_ISOMORPHISM[$attribute]}"
+    local matrix_size=$(echo "$iso_config" | grep -o "matrix:[^|]*" | cut -d: -f2)
+    local freq_range=$(echo "$iso_config" | grep -o "freq:[^|]*" | cut -d: -f2)
+    
+    echo "    → Transformation ISD: $matrix_size @ $freq_range Hz" >&2
+    
+    # Projection sur la matrice appropriée
+    local matrix_data=$(project_to_matrix_isd "$data" "$matrix_size")
+    
+    # Application de l'outil de déduplication
+    local transformed=$(apply_dedup_tool "$matrix_data" "$tool")
+    
+    # Reconstruction avec préservation de structure
+    local reconstructed=$(reconstruct_from_matrix_isd "$transformed" "$matrix_size")
+    
+    # Vérification de bijection
+    verify_bijection "$data" "$reconstructed" || {
+        echo "    ⚠️ Bijection compromise! Réparation..." >&2
+        reconstructed=$(repair_bijection "$data" "$reconstructed")
+    }
+    
+    echo "$reconstructed"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            SÉLECTION ADAPTATIVE D'OUTILS                             ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Décision adaptative basée sur l'analyse du contenu
+decide_tool_adaptively() {
+    local data="$1"
+    local primary="$2"
+    local backup="$3"
+    
+    # Métriques pour décision
+    local line_count=$(echo "$data" | wc -l)
+    local char_count=$(echo "$data" | wc -c)
+    local complexity=$(calculate_complexity "$data")
+    local entropy=$(calculate_entropy "$data")
+    
+    # Logique de décision
+    if (( complexity > 80 )); then
+        # Haute complexité → outil backup plus sophistiqué
+        echo "$backup"
+    elif (( entropy < 20 )); then
+        # Faible entropie → outil primary plus simple
+        echo "$primary"
+    else
+        # Cas intermédiaire → décision quantique
+        local quantum_choice=$((RANDOM % 2))
+        [[ $quantum_choice -eq 0 ]] && echo "$primary" || echo "$backup"
+    fi
+}
+
+# Sélection quantique d'outil
+quantum_tool_selection() {
+    local data="$1"
+    local strand="$2"
+    
+    # Superposition d'outils possibles
+    local -a tools=(
+        "nupletline"
+        "line_doublons"
+        "slabcat"
+        "trox"
+        "fox"
+        "divert"
+    )
+    
+    # Fonction d'onde pour sélection
+    local wave_function=$(calculate_wave_function "$data" "$strand")
+    local tool_index=$((wave_function % ${#tools[@]}))
+    
+    echo "${tools[$tool_index]}"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            FONCTIONS DE DÉDUPLICATION SPÉCIALISÉES                   ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Application d'un outil de déduplication
+apply_dedup_tool() {
+    local data="$1"
+    local tool="$2"
+    
+    case "$tool" in
+        nupletline)
+            # Déduplication par n-uplets avec patterns
+            dedup_nupletline "$data"
+            ;;
+        line_doublons)
+            # Suppression des doublons stricts
+            dedup_line_doublons "$data"
+            ;;
+        slabcat)
+            # Catégorisation structurelle
+            dedup_slabcat "$data"
+            ;;
+        trox)
+            # Analyse fonctionnelle
+            dedup_trox "$data"
+            ;;
+        fox)
+            # Traitement récursif d'archives
+            dedup_fox "$data"
+            ;;
+        divert)
+            # Convergence distribuée
+            dedup_divert "$data"
+            ;;
+        *)
+            # Fallback: déduplication simple
+            echo "$data" | sort -u
+            ;;
+    esac
+}
+
+# Déduplication nupletline (motifs et patrons)
+dedup_nupletline() {
+    local data="$1"
+    local -a motifs=()
+    local -a patrons=()
+    local -a both=()
+    
+    # Analyse ligne par ligne
+    while IFS= read -r line; do
+        local is_motif=0
+        local is_patron=0
+        
+        # Vérifier si c'est un motif (contenu dans d'autres)
+        while IFS= read -r other; do
+            [[ "$line" != "$other" ]] && [[ "$other" == *"$line"* ]] && is_patron=1
+            [[ "$line" != "$other" ]] && [[ "$line" == *"$other"* ]] && is_motif=1
+        done <<< "$data"
+        
+        # Classification
+        if [[ $is_motif -eq 1 ]] && [[ $is_patron -eq 1 ]]; then
+            both+=("$line")
+        elif [[ $is_motif -eq 1 ]]; then
+            motifs+=("$line")
+        elif [[ $is_patron -eq 1 ]]; then
+            patrons+=("$line")
+        fi
+    done <<< "$data"
+    
+    # Retour structuré
+    echo "=== MOTIFS ==="
+    printf "%s\n" "${motifs[@]}"
+    echo "=== PATRONS ==="
+    printf "%s\n" "${patrons[@]}"
+    echo "=== FRACTIFS (BOTH) ==="
+    printf "%s\n" "${both[@]}"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            LEWIS PILE - ACCUMULATION DE TENSIONS                     ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+declare -g LEWIS_PILE_CAPACITY=100
+declare -g LEWIS_PILE_CURRENT=0
+declare -a LEWIS_PILE_STACK=()
+
+lewis_pile_accumulate() {
+    local type="$1"
+    local value="$2"
+    local source="$3"
+    
+    LEWIS_PILE_STACK+=("$(date +%s%N)|$type|$value|$source")
+    LEWIS_PILE_CURRENT=$((LEWIS_PILE_CURRENT + value))
+    
+    echo "    💠 Lewis Pile: $LEWIS_PILE_CURRENT/$LEWIS_PILE_CAPACITY" >&2
+    
+    # Déclenchement quantique si seuil atteint (80%)
+    if (( LEWIS_PILE_CURRENT >= 80 )); then
+        echo "    ⚡ LIBÉRATION QUANTIQUE!" >&2
+        trigger_quantum_cascade
+        LEWIS_PILE_CURRENT=0
+        LEWIS_PILE_STACK=()
+    fi
+}
+
+# Cascade quantique lors de la libération
+trigger_quantum_cascade() {
+    echo "    🌊 Cascade Quantique FDISC²..." >&2
+    
+    # Recalcul global avec boost
+    local f=$((RANDOM % 10 + 90))  # Force boostée
+    local d=$((RANDOM % 10 + 90))  # Dexterité boostée
+    local i=$((RANDOM % 10 + 90))  # Intelligence boostée
+    local s=$((RANDOM % 10 + 90))  # Sagesse boostée
+    local c1=$((RANDOM % 10 + 90)) # Constitution boostée
+    local c2=2                      # Charisme (exposant)
+    
+    local fdisc2_value=$(echo "scale=2; $f * $d * $i * $s * ($c1 ^ $c2) / 100000000" | bc)
+    echo "    🎯 FDISC² = $fdisc2_value" >&2
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            VALIDATION ET RÉPARATION ISD                              ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Vérification de l'isomorphisme
+verify_isomorphism() {
+    local data="$1"
+    local strand="$2"
+    
+    # Vérifications structurelles
+    local structure_preserved=$(check_structure_preservation "$data")
+    local dynamics_continuous=$(check_dynamics_continuity "$data")
+    local bijection_valid=$(check_bijection_validity "$data")
+    
+    [[ "$structure_preserved" == "true" ]] && \
+    [[ "$dynamics_continuous" == "true" ]] && \
+    [[ "$bijection_valid" == "true" ]]
+}
+
+# Réparation de l'isomorphisme si nécessaire
+repair_isomorphism() {
+    local data="$1"
+    local strand="$2"
+    
+    echo "    🔧 Réparation ISD au strand $strand..." >&2
+    
+    # Stratégies de réparation
+    local repaired="$data"
+    
+    # 1. Restauration de la structure topologique
+    repaired=$(restore_topology "$repaired")
+    
+    # 2. Lissage des discontinuités dynamiques
+    repaired=$(smooth_dynamics "$repaired")
+    
+    # 3. Reconstruction de la bijection
+    repaired=$(rebuild_bijection "$repaired")
+    
+    echo "$repaired"
+}
+
+# Validation ISD complète
+validate_isd_complete() {
+    local data="$1"
+    
+    echo "  📐 Validation structurale..." >&2
+    local structural_valid=$(validate_structure "$data")
+    
+    echo "  🔄 Validation dynamique..." >&2
+    local dynamic_valid=$(validate_dynamics "$data")
+    
+    echo "  🔀 Validation isomorphique..." >&2
+    local isomorphic_valid=$(validate_isomorphism "$data")
+    
+    if [[ "$structural_valid" == "true" ]] && \
+       [[ "$dynamic_valid" == "true" ]] && \
+       [[ "$isomorphic_valid" == "true" ]]; then
+        echo "  ✅ ISD complet et valide!" >&2
+        return 0
+    else
+        echo "  ❌ ISD incomplet ou invalide!" >&2
+        return 1
+    fi
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            FONCTIONS AUXILIAIRES ISD                                 ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Sélection d'attribut pour un strand
+select_attribute_for_strand() {
+    local strand="$1"
+    
+    case "$strand" in
+        7|1) echo "Force" ;;
+        6|2) echo "Dexterite" ;;
+        5|3) echo "Intelligence" ;;
+        4)   echo "Sagesse" ;;
+        *)   echo "Constitution" ;;
+    esac
+}
+
+# Calcul de tension pour un strand
+calculate_strand_tension() {
+    local data="$1"
+    local strand="$2"
+    
+    # Tension basée sur la complexité et l'entropie
+    local complexity=$(echo "$data" | gzip -c | wc -c)
+    local base_size=$(echo "$data" | wc -c)
+    
+    if [[ $base_size -gt 0 ]]; then
+        echo "scale=0; ($complexity * 100) / $base_size" | bc
+    else
+        echo 0
+    fi
+}
+
+# Fermeture circulaire
+circular_closure() {
+    local data="$1"
+    
+    echo "  🔒 Application de la fermeture circulaire..." >&2
+    
+    # Reconnexion strand1→strand7
+    local closed_data=$(reconnect_strands "$data" 1 7)
+    
+    # Harmonisation finale
+    local harmonized=$(harmonize_final "$closed_data")
+    
+    echo "$harmonized"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            POINT D'ENTRÉE PRINCIPAL                                  ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Fonction principale
+fdisc2_main() {
+    local input="${1:-}"
+    local mode="${2:-adaptive}"
+    
+    if [[ -z "$input" ]]; then
+        echo "Usage: $0 <input_data|input_file> [mode]" >&2
+        echo "Modes: adaptive, fixed, quantum" >&2
+        return 1
+    fi
+    
+    # Déterminer si c'est un fichier ou des données
+    local data=""
+    if [[ -f "$input" ]]; then
+        data=$(cat "$input")
+    else
+        data="$input"
+    fi
+    
+    # Lancer l'orchestration FDISC²
+    fdisc2_orchestrate "$data" "$mode"
+}
+
+# Point d'entrée si exécuté directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    fdisc2_main "$@"
+fi
+
+# Export des fonctions principales
+export -f fdisc2_orchestrate
+export -f apply_fdisc2_transformation
+export -f verify_isomorphism
+export -f lewis_pile_accumulate

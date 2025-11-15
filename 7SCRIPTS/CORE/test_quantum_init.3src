@@ -1,0 +1,30 @@
+#!/bin/bash -x
+# test_quantum_init.sh
+
+echo "🧪 Test d'initialisation quantique..."
+
+# Nettoyer l'environnement
+unset CONDUCTOR_BASE
+unset RDPATH
+
+# Source les fonctions
+source ./bootstrap.3src
+
+# Tester la validation
+validate_conductor_path
+echo "CONDUCTOR_BASE: $CONDUCTOR_BASE"
+echo "RDPATH: $RDPATH"
+
+# Tester l'initialisation
+init_quantum_field
+
+# Vérifier les fichiers créés
+echo -e "\n📄 Fichiers créés:"
+ls -la "$CONDUCTOR_BASE"/quantum_*.state 2>/dev/null | wc -l
+echo "fichiers d'état quantique"
+
+# Vérifier un fichier
+if [[ -f "$CONDUCTOR_BASE/quantum_000.state" ]]; then
+    echo -e "\n📊 Contenu de quantum_000.state:"
+    jq . "$CONDUCTOR_BASE/quantum_000.state"
+fi

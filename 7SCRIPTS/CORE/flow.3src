@@ -1,0 +1,522 @@
+#!/bin/bash
+# flow.3src - Intelligent interpreter for bash functions
+# Version: 0.1.0-alpha
+# Date: 2025-11-12
+# Architecture: 7 Strands × 8 Phases × ∞ Recursion × 28 Dimensions
+# Jurisdiction: flow interprets, never concatenates (trox concatenates, never interprets)
+
+# Source toolbox if available
+[[ -f "CORE/toolbox.sh" ]] && source CORE/toolbox.sh
+[[ -f "./toolbox.sh" ]] && source ./toolbox.sh
+
+# ============================================================================
+# HELP & VERSION
+# ============================================================================
+
+show_help() {
+    cat <<EOF
+NAME
+       flow - interpret and transform bash functions from trox output
+
+SYNOPSIS
+       trox FILE | flow [MODE] [OPTIONS]...
+
+DESCRIPTION
+       Intelligent interpreter for bash functions received from trox.
+       Filters, analyzes, and transforms function streams.
+
+       flow receives function bodies from trox and applies transformations.
+       It is the "grep for functions" while trox is the "cat for functions".
+
+FILTERING MODES
+       --function NAME
+              Filter and display only the specified function by name
+
+       --list
+              List all function names found in the stream
+
+       --head N
+              Select and display the first N functions
+
+       --tail N
+              Select and display the last N functions
+
+       --range N-M
+              Select and display functions from index N to M (1-based)
+
+ANALYSIS MODES (future)
+       --dimension D
+              Dimensional analysis (1=call order, 2=tokenize, 3=module)
+
+       --mirror
+              Request mirror tree from trox (ping-pong mode)
+
+       --recursive
+              Recursive analysis with depth detection
+
+OPTIONS
+       --help
+              Display this help and exit
+
+       --version
+              Output version information and exit
+
+EXAMPLES
+       # Filter specific function
+       trox script.3src | flow --function main
+
+       # List all function names
+       trox script.3src | flow --list
+
+       # First 3 functions
+       trox script.3src | flow --head 3
+
+       # Last function
+       trox script.3src | flow --tail 1
+
+       # Functions 2 to 4
+       trox script.3src | flow --range 2-4
+
+PHILOSOPHY
+       "La liberté de l'un s'arrête où commence celle de l'autre"
+
+       trox = concaténateur (comme cat pour les lignes)
+       flow = interpréteur (comme grep pour les lignes)
+       toolbox = outils (sed/awk/grep)
+
+AUTHOR
+       Written by Camille Roy.
+
+SEE ALSO
+       trox(1), carriage(1), toolbox.sh
+       Full documentation: CORE/trox_examples.md
+EOF
+}
+
+show_version() {
+    echo "flow 0.1.0-alpha"
+    echo "Copyright © 2025 3SRC Camille Roy"
+    echo "License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>."
+    echo "This is free software: you are free to change and redistribute it."
+    echo "There is NO WARRANTY, to the extent permitted by law."
+}
+
+# ============================================================================
+# FUNCTION STREAM PARSER
+# ============================================================================
+
+# Parse JSON stream from trox --export-json
+# Returns: Populates FLOW_FUNC_NAMES and FLOW_FUNC_BODIES arrays
+parse_json_stream() {
+    # Check if jq is available
+    if ! command -v jq &> /dev/null; then
+        echo "flow: JSON mode requires 'jq' to be installed" >&2
+        return 1
+    fi
+
+    # Read all JSON from stdin
+    local json_input
+    json_input=$(cat)
+
+    # Validate JSON
+    if ! echo "$json_input" | jq empty 2>/dev/null; then
+        echo "flow: invalid JSON input" >&2
+        return 1
+    fi
+
+    # Initialize arrays
+    declare -ga FLOW_FUNC_NAMES=()
+    declare -gA FLOW_FUNC_BODIES=()
+    declare -gA FLOW_FUNC_CALLS=()
+    declare -gA FLOW_FUNC_START_LINE=()
+
+    # Parse protocol version
+    local protocol_version
+    protocol_version=$(echo "$json_input" | jq -r '.protocol_version // "unknown"')
+
+    [[ "${FLOW_DEBUG:-0}" == "1" ]] && echo "=== FLOW DEBUG: Protocol version: $protocol_version ===" >&2
+
+    # Extract functions array
+    local func_count
+    func_count=$(echo "$json_input" | jq '.functions | length')
+
+    [[ "${FLOW_DEBUG:-0}" == "1" ]] && echo "=== FLOW DEBUG: Parsing $func_count functions from JSON ===" >&2
+
+    # Parse each function
+    for ((i=0; i<func_count; i++)); do
+        local func_name
+        local func_body
+        local func_calls
+        local func_start
+
+        func_name=$(echo "$json_input" | jq -r ".functions[$i].name")
+        func_body=$(echo "$json_input" | jq -r ".functions[$i].body")
+        func_start=$(echo "$json_input" | jq -r ".functions[$i].start_line // 0")
+
+        # Parse calls array
+        local calls_count
+        calls_count=$(echo "$json_input" | jq ".functions[$i].calls | length")
+        func_calls=""
+        for ((j=0; j<calls_count; j++)); do
+            local call_name
+            call_name=$(echo "$json_input" | jq -r ".functions[$i].calls[$j]")
+            func_calls+="$call_name "
+        done
+
+        # Store in arrays
+        FLOW_FUNC_NAMES+=("$func_name")
+        FLOW_FUNC_BODIES["$func_name"]="$func_body"
+        FLOW_FUNC_CALLS["$func_name"]="$func_calls"
+        FLOW_FUNC_START_LINE["$func_name"]="$func_start"
+
+        [[ "${FLOW_DEBUG:-0}" == "1" ]] && echo "  - $func_name (calls: $func_calls)" >&2
+    done
+}
+
+# Parse function stream from trox
+# Returns: Populates FLOW_FUNC_NAMES and FLOW_FUNC_BODIES arrays
+parse_function_stream() {
+    declare -ga FLOW_FUNC_NAMES=()
+    declare -gA FLOW_FUNC_BODIES=()
+
+    local current_func=""
+    local current_body=""
+    local func_index=0
+    local in_function=0
+
+    # Read from stdin (trox output)
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        # Detection heuristics:
+        # - Lines with low indentation might be start of new function context
+        # - Empty lines might separate functions
+        # - Function end markers (}; if using trox -E)
+
+        # Check for function end marker
+        if [[ "$line" =~ ^[[:space:]]*\}\;[[:space:]]*$ ]]; then
+            # End of current function
+            if [[ -n "$current_func" ]]; then
+                FLOW_FUNC_BODIES["$current_func"]="$current_body"
+                current_func=""
+                current_body=""
+                in_function=0
+            fi
+            continue
+        fi
+
+        # Heuristic: New function context detection
+        # If we encounter a line that looks like it might be the start of a new function
+        # (very low indentation, non-empty, not a continuation)
+        # For now, we'll use a simple approach: each non-empty line group is a "function"
+        # This is simplified - in reality, we need better markers from trox
+
+        # For Phase 1.2, we'll use a simplified approach:
+        # Functions are separated by double empty lines OR explicit }; markers
+        # This works well with trox default output
+
+        if [[ -z "$line" ]]; then
+            # Empty line - might be separator
+            if [[ -n "$current_body" ]]; then
+                current_body+=$'\n'
+            fi
+        else
+            # Non-empty line
+            if [[ $in_function -eq 0 ]]; then
+                # Start new function
+                ((func_index++))
+                current_func="func_$func_index"
+                FLOW_FUNC_NAMES+=("$current_func")
+                in_function=1
+            fi
+            current_body+="$line"$'\n'
+        fi
+    done
+
+    # Save last function if any
+    if [[ -n "$current_func" && -n "$current_body" ]]; then
+        FLOW_FUNC_BODIES["$current_func"]="$current_body"
+    fi
+}
+
+# Parse with explicit function names (detect from content or use generic names)
+parse_function_stream_with_names() {
+    declare -ga FLOW_FUNC_NAMES=()
+    declare -gA FLOW_FUNC_BODIES=()
+
+    local current_func=""
+    local current_body=""
+    local buffer=""
+    local func_index=0
+
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        # Detect function boundaries (}; marker from trox -E)
+        if [[ "$line" =~ ^[[:space:]]*\}\;[[:space:]]*$ ]]; then
+            # End of function
+            if [[ -n "$buffer" || -n "$current_func" ]]; then
+                # If no name detected, use generic name
+                if [[ -z "$current_func" ]]; then
+                    ((func_index++))
+                    current_func="func_$func_index"
+                fi
+
+                FLOW_FUNC_NAMES+=("$current_func")
+                FLOW_FUNC_BODIES["$current_func"]="$buffer"
+
+                current_func=""
+                buffer=""
+            fi
+            continue
+        fi
+
+        # Accumulate buffer (avoid leading newline)
+        if [[ -n "$buffer" ]]; then
+            buffer+=$'\n'"$line"
+        else
+            buffer="$line"
+        fi
+
+        # Try to detect function name from content
+        # Look for patterns like "function_name()" anywhere in the function
+        if [[ -z "$current_func" ]]; then
+            if [[ "$line" =~ ([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\( ]]; then
+                local potential_name="${BASH_REMATCH[1]}"
+                # Filter out built-ins
+                case "$potential_name" in
+                    echo|printf|read|test|cat|grep|sed|awk|local|declare|export)
+                        # Skip built-ins
+                        ;;
+                    *)
+                        current_func="$potential_name"
+                        ;;
+                esac
+            fi
+        fi
+    done
+
+    # Handle last function if no trailing };
+    if [[ -n "$buffer" ]]; then
+        if [[ -z "$current_func" ]]; then
+            ((func_index++))
+            current_func="func_$func_index"
+        fi
+        FLOW_FUNC_NAMES+=("$current_func")
+        FLOW_FUNC_BODIES["$current_func"]="$buffer"
+    fi
+}
+
+# ============================================================================
+# FILTERING MODES
+# ============================================================================
+
+# List all function names
+flow_list() {
+    local index=1
+    for func_name in "${FLOW_FUNC_NAMES[@]}"; do
+        printf "%d  %s\n" $index "$func_name"
+        ((index++))
+    done
+}
+
+# Filter by function name
+flow_filter_function() {
+    local target_name="$1"
+
+    [[ -z "$target_name" ]] && {
+        echo "flow: --function requires a function name" >&2
+        return 1
+    }
+
+    # Search for exact match
+    for func_name in "${FLOW_FUNC_NAMES[@]}"; do
+        if [[ "$func_name" == "$target_name" ]]; then
+            echo "${FLOW_FUNC_BODIES[$func_name]}"
+            return 0
+        fi
+    done
+
+    echo "flow: function '$target_name' not found" >&2
+    return 1
+}
+
+# Select first N functions
+flow_head() {
+    local n="$1"
+
+    [[ -z "$n" ]] && {
+        echo "flow: --head requires a number" >&2
+        return 1
+    }
+
+    [[ ! "$n" =~ ^[0-9]+$ ]] && {
+        echo "flow: --head argument must be a positive integer" >&2
+        return 1
+    }
+
+    local count=0
+    for func_name in "${FLOW_FUNC_NAMES[@]}"; do
+        [[ $count -ge $n ]] && break
+        echo "${FLOW_FUNC_BODIES[$func_name]}"
+        ((count++))
+    done
+}
+
+# Select last N functions
+flow_tail() {
+    local n="$1"
+
+    [[ -z "$n" ]] && {
+        echo "flow: --tail requires a number" >&2
+        return 1
+    }
+
+    [[ ! "$n" =~ ^[0-9]+$ ]] && {
+        echo "flow: --tail argument must be a positive integer" >&2
+        return 1
+    }
+
+    local total="${#FLOW_FUNC_NAMES[@]}"
+    local start=$((total - n))
+    [[ $start -lt 0 ]] && start=0
+
+    local index=0
+    for func_name in "${FLOW_FUNC_NAMES[@]}"; do
+        [[ $index -ge $start ]] && echo "${FLOW_FUNC_BODIES[$func_name]}"
+        ((index++))
+    done
+}
+
+# Select range of functions (1-based indexing)
+flow_range() {
+    local range_spec="$1"
+
+    [[ -z "$range_spec" ]] && {
+        echo "flow: --range requires a range specification (N-M)" >&2
+        return 1
+    }
+
+    [[ ! "$range_spec" =~ ^([0-9]+)-([0-9]+)$ ]] && {
+        echo "flow: --range format must be N-M (e.g., 2-5)" >&2
+        return 1
+    }
+
+    local start="${BASH_REMATCH[1]}"
+    local end="${BASH_REMATCH[2]}"
+
+    # Convert to 0-based
+    ((start--))
+    ((end--))
+
+    [[ $start -lt 0 ]] && start=0
+    [[ $end -ge ${#FLOW_FUNC_NAMES[@]} ]] && end=$((${#FLOW_FUNC_NAMES[@]} - 1))
+
+    [[ $start -gt $end ]] && {
+        echo "flow: invalid range (start > end)" >&2
+        return 1
+    }
+
+    local index=0
+    for func_name in "${FLOW_FUNC_NAMES[@]}"; do
+        if [[ $index -ge $start && $index -le $end ]]; then
+            echo "${FLOW_FUNC_BODIES[$func_name]}"
+        fi
+        ((index++))
+    done
+}
+
+# ============================================================================
+# MAIN ENTRY POINT
+# ============================================================================
+
+flow_main() {
+    local mode=""
+    local arg=""
+
+    # Parse arguments
+    if [[ $# -eq 0 ]]; then
+        show_help
+        return 0
+    fi
+
+    case "$1" in
+        --help)
+            show_help
+            return 0
+            ;;
+        --version)
+            show_version
+            return 0
+            ;;
+        --function)
+            mode="function"
+            arg="$2"
+            ;;
+        --list)
+            mode="list"
+            ;;
+        --head)
+            mode="head"
+            arg="$2"
+            ;;
+        --tail)
+            mode="tail"
+            arg="$2"
+            ;;
+        --range)
+            mode="range"
+            arg="$2"
+            ;;
+        *)
+            echo "flow: unknown mode '$1'" >&2
+            echo "Try 'flow --help' for more information." >&2
+            return 1
+            ;;
+    esac
+
+    # Parse function stream from stdin
+    # Auto-detect JSON vs text stream
+    # Buffer stdin to check first character
+    local stdin_buffer
+    stdin_buffer=$(cat)
+
+    if [[ "$stdin_buffer" =~ ^[[:space:]]*\{ ]]; then
+        # Looks like JSON - use JSON parser
+        [[ "${FLOW_DEBUG:-0}" == "1" ]] && echo "=== FLOW DEBUG: Detected JSON input ===" >&2
+        parse_json_stream <<< "$stdin_buffer"
+    else
+        # Text stream - use text parser
+        [[ "${FLOW_DEBUG:-0}" == "1" ]] && echo "=== FLOW DEBUG: Detected text input ===" >&2
+        parse_function_stream_with_names <<< "$stdin_buffer"
+    fi
+
+    [[ "${FLOW_DEBUG:-0}" == "1" ]] && {
+        echo "=== FLOW DEBUG: Parsed ${#FLOW_FUNC_NAMES[@]} functions ===" >&2
+        for fname in "${FLOW_FUNC_NAMES[@]}"; do
+            echo "  - $fname" >&2
+        done
+    }
+
+    # Execute mode
+    case "$mode" in
+        list)
+            flow_list
+            ;;
+        function)
+            flow_filter_function "$arg"
+            ;;
+        head)
+            flow_head "$arg"
+            ;;
+        tail)
+            flow_tail "$arg"
+            ;;
+        range)
+            flow_range "$arg"
+            ;;
+        *)
+            echo "flow: internal error - unknown mode" >&2
+            return 1
+            ;;
+    esac
+}
+
+# Run main function
+flow_main "$@"

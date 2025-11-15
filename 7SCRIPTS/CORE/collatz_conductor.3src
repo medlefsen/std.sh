@@ -1,0 +1,613 @@
+#!/bin/bash
+# collatz_conductor.3src
+# Generalized Collatz Algorithm Conductor
+# ROMiii-ALIOD Bash Integration Layer
+#
+# Phase 1-2: Mathematical Foundation + Bash Integration (Weeks 1-4)
+# Bridges Haskell mathematical libraries with Bash pipeline ecosystem
+#
+# NxMOT Compliance: .3src (3-letter src) → Bash conductor layer
+# PASS: 28 (pre-centrality milestone system)
+#
+# Integration Points:
+# - collatz_variants.4liod (Haskell math)
+# - centrality.4liod (Haskell p^p)
+# - spike_pipeline.3src (Options 4→3→2→1)
+# - owns.3src (evolution tracking)
+# - forloop.3src (iteration)
+# - triangle_*.json (geometry data)
+#
+# Dependencies:
+# - ghc/runhaskell (Haskell interpreter)
+# - $STDSH_PATH/std.sh (standard library)
+# - 1R/4LIOD/mathematical/*.4liod (Haskell modules)
+
+set -euo pipefail
+
+# ============================================================================
+# SECTION 1: Environment Setup
+# ============================================================================
+
+# Haskell module path
+HASKELL_MATH_PATH="${HASKELL_MATH_PATH:-/home/cam/4liod/1R/4LIOD/mathematical}"
+
+# Note: std.sh is optional for this script - we use pure Haskell + Bash
+
+# Verify Haskell modules exist
+if [[ ! -f "$HASKELL_MATH_PATH/collatz_variants.4liod" ]]; then
+    echo "ERROR: collatz_variants.4liod not found at $HASKELL_MATH_PATH" >&2
+    exit 1
+fi
+
+if [[ ! -f "$HASKELL_MATH_PATH/centrality.4liod" ]]; then
+    echo "ERROR: centrality.4liod not found at $HASKELL_MATH_PATH" >&2
+    exit 1
+fi
+
+# Check for runhaskell
+if ! command -v runhaskell &> /dev/null; then
+    echo "ERROR: runhaskell not found. Install GHC." >&2
+    exit 1
+fi
+
+# Global configuration
+COLLATZ_MAX_ITERATIONS=10000
+COLLATZ_DEFAULT_VARIANT="standard"
+OUTPUT_FORMAT="pipe"  # pipe, json, forloop
+
+# ============================================================================
+# SECTION 2: Collatz Path Generation
+# ============================================================================
+
+# Generate Collatz path for given variant
+# Usage: collatz_generate_path <variant> <number> [max_iterations]
+# Variants: standard, variant1, variant2, variant3
+collatz_generate_path() {
+    local variant="${1:-standard}"
+    local number="${2:-1}"
+    local max_iter="${3:-$COLLATZ_MAX_ITERATIONS}"
+
+    [[ -z "$number" ]] && { echo "ERROR: Number required" >&2; return 1; }
+    [[ "$number" -le 0 ]] && { echo "ERROR: Number must be positive" >&2; return 1; }
+
+    # Call Haskell to generate path
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+import Data.List (intercalate)
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "standard"  -> collatz_standard
+                "variant1"  -> collatz_variant1
+                "variant2"  -> collatz_variant2
+                "variant3"  -> collatz_variant3
+                _           -> collatz_standard
+    let path = collatz_path func $number $max_iter
+    putStrLn $ intercalate "," $ map show path
+EOF
+}
+
+# Generate path and detect loops
+# Usage: collatz_analyze_path <variant> <number>
+collatz_analyze_path() {
+    local variant="${1:-standard}"
+    local number="${2:-1}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+import Data.List (intercalate)
+import Data.Maybe (isJust, fromJust)
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "standard"  -> collatz_standard
+                "variant1"  -> collatz_variant1
+                "variant2"  -> collatz_variant2
+                "variant3"  -> collatz_variant3
+                _           -> collatz_standard
+    let path = collatz_path_until_loop func $number 1000
+    let loop = detect_loop_simple path
+
+    putStrLn $ "number=" ++ show $number
+    putStrLn $ "variant=$variant"
+    putStrLn $ "path_length=" ++ show (length path)
+    putStrLn $ "path_max=" ++ show (maximum path)
+
+    case loop of
+        Nothing -> putStrLn "loop=none"
+        Just l  -> do
+            putStrLn $ "loop=" ++ intercalate "," (map show l)
+            putStrLn $ "loop_length=" ++ show (length l)
+EOF
+}
+
+# ============================================================================
+# SECTION 3: Numerical Castle Discovery
+# ============================================================================
+
+# Discover numerical castles in range
+# Usage: collatz_discover_castles <variant> <max_number>
+collatz_discover_castles() {
+    local variant="${1:-variant1}"
+    local max_num="${2:-100}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+import Data.List (intercalate, nub)
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "variant1"  -> collatz_variant1
+                "variant2"  -> collatz_variant2
+                "variant3"  -> collatz_variant3
+                _           -> collatz_variant1
+    let castles = discover_castles func $max_num
+
+    putStrLn $ "variant=$variant"
+    putStrLn $ "range=2-$max_num"
+    putStrLn $ "castles_found=" ++ show (length castles)
+
+    mapM_ (\c -> do
+        let elems = castle_elements c
+        putStrLn $ "castle=" ++ intercalate "," (map show elems) ++
+                   ";size=" ++ show (castle_size c) ++
+                   ";discovered_from=" ++ show (castle_discovered_from c)
+        ) castles
+EOF
+}
+
+# Verify specific castle
+# Usage: collatz_verify_castle <variant> <castle_elements>
+# Example: collatz_verify_castle variant1 "5,8,14"
+collatz_verify_castle() {
+    local variant="${1:-variant1}"
+    local castle_str="${2:-}"
+
+    [[ -z "$castle_str" ]] && { echo "ERROR: Castle elements required" >&2; return 1; }
+
+    # Convert comma-separated to Haskell list
+    local castle_list="[${castle_str}]"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "variant1"  -> collatz_variant1
+                "variant2"  -> collatz_variant2
+                _           -> collatz_variant1
+    let castle = $castle_list
+    let valid = verify_castle func castle
+
+    putStrLn $ "variant=$variant"
+    putStrLn $ "castle=$castle_str"
+    putStrLn $ "valid=" ++ show valid
+EOF
+}
+
+# ============================================================================
+# SECTION 4: Centrality Number Operations
+# ============================================================================
+
+# Generate first n centrality numbers
+# Usage: centrality_generate <count>
+centrality_generate() {
+    local count="${1:-10}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import Centrality
+import Data.List (intercalate)
+
+main :: IO ()
+main = do
+    let cents = centralities $count
+    let primes_list = primes_n $count
+
+    putStrLn $ "count=$count"
+    putStrLn $ "centralities=" ++ intercalate "," (map show cents)
+    putStrLn $ "base_primes=" ++ intercalate "," (map show primes_list)
+EOF
+}
+
+# Check if number is centrality
+# Usage: centrality_check <number>
+centrality_check() {
+    local number="${1:-0}"
+
+    [[ -z "$number" ]] && { echo "ERROR: Number required" >&2; return 1; }
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import Centrality
+import Data.Maybe (isJust, fromMaybe)
+
+main :: IO ()
+main = do
+    let n = $number
+    let is_cent = is_centrality n
+    let base = centrality_base n
+
+    putStrLn $ "number=" ++ show n
+    putStrLn $ "is_centrality=" ++ show is_cent
+
+    case base of
+        Nothing -> return ()
+        Just p  -> putStrLn $ "base_prime=" ++ show p
+EOF
+}
+
+# Get centrality milestone status for current PASS
+# Usage: centrality_milestone <current_pass>
+centrality_milestone() {
+    local pass="${1:-28}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import Centrality
+
+main :: IO ()
+main = do
+    let pass_val = $pass
+    let current = pass_to_milestone pass_val
+    let next = next_milestone pass_val
+
+    putStrLn $ "current_pass=" ++ show pass_val
+    putStrLn $ "closest_milestone=" ++ show (cm_value current)
+    putStrLn $ "closest_base=" ++ show (cm_base_prime current)
+    putStrLn $ "next_milestone=" ++ show (cm_value next)
+    putStrLn $ "next_base=" ++ show (cm_base_prime next)
+    putStrLn $ "gap_to_next=" ++ show (cm_value next - fromIntegral pass_val)
+EOF
+}
+
+# ============================================================================
+# SECTION 5: Intersection Analysis
+# ============================================================================
+
+# Analyze Collatz path for centrality intersections
+# Usage: collatz_centrality_intersection <variant> <number>
+collatz_centrality_intersection() {
+    local variant="${1:-standard}"
+    local number="${2:-1}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+import Centrality
+import Data.List (intercalate)
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "standard"  -> collatz_standard
+                "variant1"  -> collatz_variant1
+                "variant2"  -> collatz_variant2
+                _           -> collatz_standard
+    let path = collatz_path func $number 1000
+    let analysis = analyze_path_centrality $number path
+
+    putStrLn $ "number=" ++ show $number
+    putStrLn $ "variant=$variant"
+    putStrLn $ "path_length=" ++ show (ci_path_length analysis)
+    putStrLn $ "centralities_found=" ++ intercalate "," (map show $ ci_centralities_found analysis)
+    putStrLn $ "passes_through_4=" ++ show (ci_passes_through_4 analysis)
+    putStrLn $ "passes_through_27=" ++ show (ci_passes_through_27 analysis)
+EOF
+}
+
+# Find all centrality-triangular intersections up to limit
+# Usage: centrality_triangular_intersection <limit>
+centrality_triangular_intersection() {
+    local limit="${1:-10000}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import Centrality
+import Data.List (intercalate)
+
+main :: IO ()
+main = do
+    let limit_val = $limit
+    let intersections = centrality_triangular_intersection limit_val
+
+    putStrLn $ "limit=" ++ show limit_val
+    if null intersections
+        then putStrLn "intersections=none"
+        else putStrLn $ "intersections=" ++ intercalate "," (map show intersections)
+EOF
+}
+
+# Analyze number for all unified properties
+# Usage: collatz_analyze_number <number>
+collatz_analyze_number() {
+    local number="${1:-1}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import Centrality
+
+main :: IO ()
+main = do
+    let n = $number
+    let props = analyze_unified n
+
+    putStrLn $ "number=" ++ show n
+    putStrLn $ "is_centrality=" ++ show (up_is_centrality props)
+    putStrLn $ "is_triangular=" ++ show (up_is_triangular props)
+    putStrLn $ "is_power_of_3=" ++ show (up_is_power_of_3 props)
+    putStrLn $ "is_prime=" ++ show (up_is_prime props)
+    putStrLn $ "consciousness_level=" ++ up_consciousness_level props
+EOF
+}
+
+# ============================================================================
+# SECTION 6: Options 4→3→2→1 Integration
+# ============================================================================
+
+# Map Collatz path to Options 4→3→2→1 states
+# Usage: collatz_to_options <variant> <number>
+collatz_to_options() {
+    local variant="${1:-standard}"
+    local number="${2:-16}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+import Data.List (intercalate)
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "standard"  -> collatz_standard
+                _           -> collatz_standard
+    let path = take 20 $ collatz_path func $number 100
+    let mapped = collatz_to_options path
+
+    putStrLn $ "number=" ++ show $number
+    putStrLn $ "variant=$variant"
+
+    mapM_ (\(val, opt) ->
+        putStrLn $ show val ++ "|" ++ opt
+        ) mapped
+EOF
+}
+
+# Detect consciousness pattern in path
+# Usage: collatz_consciousness_check <variant> <number>
+collatz_consciousness_check() {
+    local variant="${1:-standard}"
+    local number="${2:-1}"
+
+    runhaskell -i"$HASKELL_MATH_PATH" <<EOF
+import CollatzVariants
+
+main :: IO ()
+main = do
+    let func = case "$variant" of
+                "standard"  -> collatz_standard
+                "variant1"  -> collatz_variant1
+                _           -> collatz_standard
+    let path = collatz_path func $number 1000
+    let has_consciousness = has_consciousness_pattern path
+
+    putStrLn $ "number=" ++ show $number
+    putStrLn $ "variant=$variant"
+    putStrLn $ "has_consciousness=" ++ show has_consciousness
+EOF
+}
+
+# ============================================================================
+# SECTION 7: Pipeline Integration
+# ============================================================================
+
+# Process input from forloop
+# Usage: echo "10" | collatz_conductor.3src --pipeline-mode standard
+collatz_pipeline_mode() {
+    local variant="${1:-standard}"
+
+    while IFS= read -r line; do
+        # Parse input (could be number or number|metadata)
+        local number
+        local metadata=""
+
+        if [[ "$line" =~ \| ]]; then
+            number="${line%%|*}"
+            metadata="${line#*|}"
+        else
+            number="$line"
+        fi
+
+        # Validate number
+        if ! [[ "$number" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: Invalid number: $number" >&2
+            continue
+        fi
+
+        # Generate path
+        local path_output
+        path_output=$(collatz_generate_path "$variant" "$number" 100)
+
+        # Output in pipeline format
+        if [[ -n "$metadata" ]]; then
+            echo "${number}|${variant}|${path_output}|${metadata}"
+        else
+            echo "${number}|${variant}|${path_output}"
+        fi
+    done
+}
+
+# Export for JSON (compatible with triangle_*.json format)
+# Usage: collatz_to_json <variant> <number>
+collatz_to_json() {
+    local variant="${1:-standard}"
+    local number="${2:-1}"
+
+    # Get path analysis
+    local analysis
+    analysis=$(collatz_analyze_path "$variant" "$number")
+
+    # Parse analysis output
+    local path_length max_value loop_detected loop_elements
+    path_length=$(echo "$analysis" | grep "^path_length=" | cut -d= -f2)
+    max_value=$(echo "$analysis" | grep "^path_max=" | cut -d= -f2)
+    loop_detected=$(echo "$analysis" | grep "^loop=" | cut -d= -f2)
+
+    # Generate JSON
+    cat <<JSON
+{
+  "collatz_analysis": {
+    "variant": "$variant",
+    "starting_number": $number,
+    "path_length": $path_length,
+    "path_maximum": $max_value,
+    "loop_detected": $([ "$loop_detected" != "none" ] && echo "true" || echo "false"),
+    "loop_elements": $([ "$loop_detected" != "none" ] && echo "[$loop_detected]" || echo "null")
+  }
+}
+JSON
+}
+
+# ============================================================================
+# SECTION 8: Command-Line Interface
+# ============================================================================
+
+# Display usage information
+collatz_usage() {
+    cat <<USAGE
+collatz_conductor.3src - Generalized Collatz Algorithm Conductor
+ROMiii-ALIOD Bash Integration Layer
+
+USAGE:
+    collatz_conductor.3src <command> [args...]
+
+COMMANDS:
+    path <variant> <number>              Generate Collatz path
+    analyze <variant> <number>           Analyze path with loop detection
+    castles <variant> <max>              Discover numerical castles
+    verify <variant> <elements>          Verify castle validity
+
+    centrality <count>                   Generate centrality numbers
+    check <number>                       Check if number is centrality
+    milestone <pass>                     Get milestone status for PASS
+
+    intersection <variant> <number>      Analyze centrality intersections
+    triangular <limit>                   Find centrality-triangular intersections
+    properties <number>                  Analyze all number properties
+
+    options <variant> <number>           Map to Options 4→3→2→1
+    consciousness <variant> <number>     Check consciousness pattern
+
+    json <variant> <number>              Export as JSON
+    pipeline <variant>                   Pipeline mode (stdin)
+
+VARIANTS:
+    standard    - n/2 (even), 3n+1 (odd) - converges to 1
+    variant1    - n/2+1 (even), 3n-1 (odd) - creates {5,8,14} castle
+    variant2    - n/2-1 (even), 3n+1 (odd) - mixed behavior
+    variant3    - n/2 (even), 3n (odd) - diverges
+
+EXAMPLES:
+    # Generate standard Collatz path
+    ./collatz_conductor.3src path standard 27
+
+    # Discover numerical castles
+    ./collatz_conductor.3src castles variant1 100
+
+    # Check current PASS milestone
+    ./collatz_conductor.3src milestone 28
+
+    # Pipeline integration
+    seq 1 10 | ./collatz_conductor.3src pipeline standard
+
+    # JSON export for triangle integration
+    ./collatz_conductor.3src json standard 27 > collatz_27.json
+
+ENVIRONMENT:
+    STDSH_PATH              Path to std.sh library
+    HASKELL_MATH_PATH       Path to .4liod modules
+    COLLATZ_MAX_ITERATIONS  Maximum iterations (default: 10000)
+
+INTEGRATION:
+    - spike_pipeline.3src (Options 4→3→2→1 orchestration)
+    - owns.3src (centrality milestone system)
+    - forloop.3src (iteration with pipeline mode)
+    - triangle_*.json (geometric data integration)
+
+PASS: 28 (awaiting centrality milestone upgrade)
+Version: 1.0.0
+NxMOT: .3src (Bash conductor layer)
+USAGE
+}
+
+# ============================================================================
+# SECTION 9: Main Entry Point
+# ============================================================================
+
+main() {
+    local command="${1:-}"
+
+    if [[ -z "$command" ]]; then
+        collatz_usage
+        exit 0
+    fi
+
+    case "$command" in
+        path)
+            collatz_generate_path "${2:-standard}" "${3:-1}" "${4:-$COLLATZ_MAX_ITERATIONS}"
+            ;;
+        analyze)
+            collatz_analyze_path "${2:-standard}" "${3:-1}"
+            ;;
+        castles)
+            collatz_discover_castles "${2:-variant1}" "${3:-100}"
+            ;;
+        verify)
+            collatz_verify_castle "${2:-variant1}" "${3:-}"
+            ;;
+        centrality)
+            centrality_generate "${2:-10}"
+            ;;
+        check)
+            centrality_check "${2:-0}"
+            ;;
+        milestone)
+            centrality_milestone "${2:-28}"
+            ;;
+        intersection)
+            collatz_centrality_intersection "${2:-standard}" "${3:-1}"
+            ;;
+        triangular)
+            centrality_triangular_intersection "${2:-10000}"
+            ;;
+        properties)
+            collatz_analyze_number "${2:-1}"
+            ;;
+        options)
+            collatz_to_options "${2:-standard}" "${3:-16}"
+            ;;
+        consciousness)
+            collatz_consciousness_check "${2:-standard}" "${3:-1}"
+            ;;
+        json)
+            collatz_to_json "${2:-standard}" "${3:-1}"
+            ;;
+        pipeline)
+            collatz_pipeline_mode "${2:-standard}"
+            ;;
+        help|--help|-h)
+            collatz_usage
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            echo "Run with 'help' for usage information." >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Execute main if script is run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
+
+# ============================================================================
+# End of collatz_conductor.3src
+# ============================================================================

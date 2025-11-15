@@ -1,0 +1,421 @@
+#!/bin/bash
+# ownscript - Advanced Bash Script with Self-Transformation and Tracking
+# PASS=28
+# ------------------------------------------------------------------------------
+# Author: Your Name
+# Version: 1.0
+# License: MIT
+# Description:
+#   - This script dynamically modifies its own format by transforming multi-line
+#     function definitions into one-liners at startup and reversing the process at exit.
+#   - It logs all transformations and maintains an incremental diff history.
+#   - It can detect external modifications and record them before applying changes.
+#   - It includes a robust `--help` feature to guide users.
+#
+# Features:
+#   1️⃣ Converts multi-line function definitions into **one-liners** on startup.
+#   2️⃣ Converts **one-liner functions** back to multi-line format on exit.
+#   3️⃣ Uses a **backup and patch system** (`diff`) to track all script changes.
+#   4️⃣ Detects and logs **external modifications** before any transformation.
+#   5️⃣ Supports **interactive help** with `--help`.
+#
+# Usage:
+#   ./ownscript        # Runs normally, transforming itself dynamically.
+#   ./ownscript --help # Displays help and exits.
+# ------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# Global Variables
+# ------------------------------------------------------------------------------
+#PASS COUNTER variable added
+#
+PS4=':${BASH_SOURCE}:${LINENO}+'
+PASS_REGEX="^# PASS=([0-9]+)"
+PASS_INCREMENT=2
+PASS_DECREMENT=1
+SCRIPT_NAME="ownscript"          # Script filename (assumes ./ownscript execution)
+TRANS_LOG="${SCRIPT_NAME}.log"   # Log file for script session
+BACKUP_FILE="${SCRIPT_NAME}.bak" # Backup file before applying transformations
+PATCH_FILE="${SCRIPT_NAME}.own"  # Incremental diff tracking file
+REVERSE_PATCH="${SCRIPT_NAME}.now"  # Reverse patch file
+#
+# Handle --help argument
+# ------------------------------------------------------------------------------
+# Function: display_help
+# Purpose: Display a sharp, well-structured help message.
+# ------------------------------------------------------------------------------
+#
+display_help() { 
+    echo -e "\n\033[1mUsage:\033[0m"
+    echo -e "  ./$SCRIPT_NAME [OPTIONS]\n"
+    echo -e "\033[1mDescription:\033[0m"
+    echo -e "  This script manages self-modifying transformations, converting multi-line Bash"
+    echo -e "  function definitions into a one-line format for efficiency. It also maintains"
+    echo -e "  version control with incremental patching, allowing safe rollbacks.\n"
+    echo -e "\033[1mOptions:\033[0m"
+    echo -e "  \033[1m--help\033[0m         Display this help message."
+    echo -e "  \033[1m--reverse\033[0m      Revert script modifications using incremental patching.\n"
+    echo -e "\033[1mPatch System:\033[0m"
+    echo -e "  The script maintains two key patch files for safe transformations:\n"
+    echo -e "  ┌───────────────────────────┬──────────────────────────────────────────────┐"
+    echo -e "  │  Patch File               │  Purpose                                     │"
+    echo -e "  ├───────────────────────────┼──────────────────────────────────────────────┤"
+    echo -e "  │  ${SCRIPT_NAME}.now            │  Stores incremental upgrades to the script.  │"
+    echo -e "  │  ${SCRIPT_NAME}.own            │  Contains rollback patches for reversion.    │"
+    echo -e "  └───────────────────────────┴──────────────────────────────────────────────┘\n"
+    echo -e "\033[1mReverting with --reverse:\033[0m"
+    echo -e "  The \033[1m--reverse\033[0m option intelligently handles script reversions:\n"
+    echo -e "  ✔ If \033[1m${SCRIPT_NAME}.own\033[0m exists → Restores the original script version."
+    echo -e "  ✔ If only \033[1m${SCRIPT_NAME}.now\033[0m exists → Prompts user to apply the latest saved state."
+    echo -e "  ✔ If neither file exists → Informs the user that no patching actions are available.\n"
+    echo -e "\033[1mExamples:\033[0m"
+    echo -e "  \033[1mConvert functions to one-line format and execute:\033[0m"
+    echo -e "      ./$SCRIPT_NAME\n"
+    echo -e "  \033[1mRevert script to its original multi-line format:\033[0m"
+    echo -e "      ./$SCRIPT_NAME --reverse\n"
+    echo -e "  \033[1mView this help message:\033[0m"
+    echo -e "      ./$SCRIPT_NAME --help\n"
+ }
+
+       # Function: toggle_function_format
+# Purpose:
+#   Recursively parses a file (line by line) and toggles function definitions between:
+#
+#   • Expansion (for definitions of type A – without "function"):
+#       example_func() { ... }
+
+       #       example_func() {
+#           statement1;
+#           statement2;
+# }
+
+       #
+#   • Collapse (for definitions of type B – with "function"):
+#       function example_func() { ; #           statement1;
+#           statement2;
+# }
+
+       #       function example_func() { statement1; statement2; }
+
+       #     and if the last statement does not end with a semicolon, one is added immediately
+#     before the closing brace, followed by a space.
+#
+#   Nested functions are handled recursively.
+# ------------------------------------------------------------------------------
+toggle_function_format() { 
+safe_sed '
+  # Remove empty lines
+  /^[[:space:]]*$/d
+  # Ensure newline after } for single-line functions
+  s/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/} \n/g
+  # Ensure newline after } for multi-line functions
+  :start
+  /\{/ {
+    N
+    /\n[[:space:]]*\}/ {
+      s/\n[[:space:]]*\}/} \n/
+      b start
+    }     b start
+  } ' "ownscript" | awk '
+  # Ensure consistent function naming
+  /function/ {
+    sub(/_([^_]*)\(/, "\\1(")
+  }   {print} ' "$SCRIPT_NAME"
+ }
+
+        # ------------------------------------------------------------------------------
+#
+# Function: reverse_changes
+# Purpose: Generate a reversed patch and apply it.
+# ------------------------------------------------------------------------------
+#
+manage_patches() { 
+    echo "Checking for available patches..."
+    if [[ -f "$PATCH_FILE" ]]; then
+        echo "Reversing changes using rollback patch: $PATCH_FILE"
+        # Apply rollback patch
+        if patch -p0 < "$PATCH_FILE"; then
+            echo "Rollback successful. Removing $PATCH_FILE..."
+            rm -f "$PATCH_FILE"
+        else
+            echo "Error: Failed to apply rollback patch. Please check $PATCH_FILE manually."
+            exit 1
+        fi
+    elif [[ -f "$REVERSE_PATCH" ]]; then
+        echo "An incremental upgrade patch ($REVERSE_PATCH) is available."
+        echo "This patch will update the script to a more recent state."
+        read -p "Do you want to apply this patch? (y/n): " choice
+        if [[ "$choice" =~ ^[Yy]$ ]]; then
+            echo "Applying upgrade patch: $REVERSE_PATCH"
+            # Apply the upgrade patch
+            if patch -p0 < "$REVERSE_PATCH"; then
+                echo "Upgrade patch applied successfully."
+                # Create a reverse patch for rollback
+                echo "Generating rollback patch ($REVERSE_PATCH)..."
+                #diff -NaBru "$SCRIPT_NAME".bak "$SCRIPT_NAME" > "$PATCH_FILE"
+                # Create a reversed patch while preserving comments
+                grep -E '^#|^[-+]' "$REVERSE_PATCH" > "$PATCH_FILE"  
+		#safe_diff "${SCRIPT_NAME}".bak > "${SCRIPT_NAME}"
+                # Verify rollback patch
+                if [[ ! -s "$PATCH_FILE" ]]; then
+                    echo "Warning: Rollback patch is empty or failed to generate."
+                else
+                    echo "Rollback patch created: $PATCH_FILE"
+                fi
+                # Remove the upgrade patch after applying
+                echo "Cleaning up: Removing $REVERSE_PATCH"
+                rm -f "$REVERSE_PATCH"
+            else
+                echo "Error: Failed to apply upgrade patch. Please check $REVERSE_PATCH manually."
+                exit 1
+            fi
+        else
+            echo "Patch application aborted by user."
+            exit 0
+        fi
+    else
+        echo "No available patches found."
+        exit 0
+    fi
+ }
+
+safe_diff() { 
+OFILE="$1"
+MODIFIER="$2"
+MFILE="$3"
+mv  "$OFILE" "${OFILE}.orig" ; mv "$MFILE" "${MFILE}.orig"
+tail -n +4 "${OFILE}.orig" > "$OFILE" ; tail -n +4 "${MFILE}.orig" > "$MFILE"
+        if ! diff -NaBru "$MFILE"  "$OFILE" | tee -a "$PATCH_FILE"; then
+case $2 in
+"ground")
+                last_mod_time=$(stat -c "%y" "$BACKUP_FILE")
+                echo -e "\n# --- Modified externally before $(date) (Last mod: $last_mod_time) ---\n" >> "$PATCH_FILE"
+                diff -NaBru "${OFILE}" "${MFILE}" >> "$PATCH_FILE"
+;;
+"positive")
+                echo -e "\n# --- Patch applied on $(date) ---\n" >> "$PATCH_FILE"
+                diff -NaBru "${OFILE}" "${MFILE}" >> "$PATCH_FILE"
+;;
+"negative")
+                diff -NaBru "${MFILE}" "${OGFILE}" >> "$PATCH_FILE"
+;;
+esac
+fi
+rm "$OFILE" ; rm "$MFILE"
+mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+ }
+
+          if [[ "$1" == "--help" ]]; then
+    display_help
+    exit 0
+fi
+[[ "$1" == "--reverse" ]] && manage_patches
+# ------------------------------------------------------------------------------
+# Function: insert_pass_counter
+# Inserts the "# PASS=0" line after the second line if not present.
+# ------------------------------------------------------------------------------
+insert_pass_counter() { 
+    if [ -n "$1" ]; then SCRIPT_NAME[1]="$SCRIPT_NAME"; SCRIPT_NAME[0]="$1"; fi
+    if ! grep -q "^# PASS=" "${SCRIPT_NAME[0]}"; then
+        echo "Inserting PASS counter after the second line..."
+        unsafe_sed "2 a # PASS=0" "${SCRIPT_NAME[0]}"
+    fi
+    if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: manage_pass_counter
+# Manages the PASS counter increment/decrement based on execution mode.
+# If run directly, increments by 3. If run interactively, decrements by 2.
+# ------------------------------------------------------------------------------
+manage_pass_counter() { 
+    # Extract current PASS value
+    current_pass=$(grep -oP "$PASS_REGEX" "$SCRIPT_NAME" | awk -F= '{print $2}')
+    # Increment or decrement based on execution mode
+    if [ -z "$TRANSFORMED_MODE" ]; then
+        # Run interactively, decrement by 2
+        new_pass=$((current_pass - PASS_DECREMENT))
+    else
+        # Run directly, increment by 3
+        new_pass=$((current_pass + PASS_INCREMENT))
+    fi
+    # Update the PASS value in the script
+    safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: compare_pass_counters
+# Compares PASS counters of the main script and the backup file, printing a message.
+# ------------------------------------------------------------------------------
+compare_pass_counters() { 
+    backup_pass=$(grep -oP "$PASS_REGEX" "$BACKUP_FILE" | awk -F= '{print $2}')
+    script_pass=$(grep -oP "$PASS_REGEX" "$SCRIPT_NAME" | awk -F= '{print $2}')
+    if [ "$script_pass" -gt "$backup_pass" ]; then
+        echo "${SCRIPT_NAME} has run successfully $((script_pass - backup_pass)) times more than ${BACKUP_FILE}."
+    else
+        echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+    fi
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: safe_sed
+# Purpose: Safely execute sed commands while tracking changes.
+# ------------------------------------------------------------------------------
+safe_sed() { 
+    # Detect external modifications if backup exists
+    if [[ -f "$BACKUP_FILE" ]]; then
+	  # Insert the pass counter if it's not already present
+	  insert_pass_counter "$BACKUP_FILE"
+        # Compare PASS counters before performing sed if $BACKUP_FILE exist
+          compare_pass_counters
+	  safe_diff "${SCRIPT_NAME}" "ground" "${BACKUP_FILE}"
+    else
+	  # Insert the pass counter if it's not already present
+	  insert_pass_counter "$SCRIPT_NAME"
+    fi
+    # Take a new backup before running sed
+    cp  "$SCRIPT_NAME" "$BACKUP_FILE"
+    # Execute the sed command
+    sed -i -E "$1" "$SCRIPT_NAME"
+    # Log changes after applying sed
+    safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+ }
+
+          # ------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# Function: cleanup_empty_lines
+# Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+# ------------------------------------------------------------------------------
+unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+
+cleanup_empty_lines() { 
+    unsafe_sed '/^[[:space:]]*$/d;' 
+    unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: transform_to_one_line
+# Purpose: Convert multi-line function definitions into one-liners.
+# ------------------------------------------------------------------------------
+transform_to_one_line() { 
+safe_sed ':a;N;$!ba;s/(function[[:space:]]+[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*\n[[:space:]]*/\1 ; /g' "$SCRIPT_NAME"
+#    safe_sed "s/^( *(function[[:space:]]+)?([a-zA-Z0-9_]+)\(\)[[:space:]]*\{)[[:space:]]*(.*)[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/\1\n    \4\n}\n/g" "$SCRIPT_NAME"
+safe_sed ':a;N;$!ba;s/(\}[[:space:]]*)\n/\1 /g' "$SCRIPT_NAME"
+safe_sed 's/^[[:space:]]*([a-zA-Z0-9_]+\(\))[[:space:]]*\{[[:space:]]*/\1 { /g' "$SCRIPT_NAME"
+#    safe_sed '
+#        s/^\s*([a-zA-Z0-9_]+)\(\)[[:space:]]*\{[[:space:]]*/\1() { /g
+#    '
+    cleanup_empty_lines
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: transform_to_multi_line
+# Purpose: Convert one-liner function definitions back into multi-line format.
+# ------------------------------------------------------------------------------
+transform_to_multi_line() { 
+    cleanup_empty_lines  # Ensure clean format before applying transformations
+safe_sed 's/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\))[[:space:]]*\{[[:space:]]*/\n\1 {\n    /g' "$SCRIPT_NAME"
+#safe_sed 's/[[:space:]]+(\}[;#[:space:]])/\1/g' "$SCRIPT_NAME"
+#    safe_sed '
+#        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+#    '
+ }
+
+          # ------------------------------------------------------------------------------
+# Prevent infinite loops using TRANSFORMED_MODE
+# ------------------------------------------------------------------------------
+if [ -z "$TRANSFORMED_MODE" ]; then
+    echo "Performing inverse transformation (multi-line → one-line) on startup..."
+    export TRANSFORMED_MODE=1
+    transform_to_one_line
+    echo "Inverse transformation complete. Restarting script within script session..."
+nano ownscript
+    exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+fi
+# ------------------------------------------------------------------------------
+# Function: enter_trap
+# Purpose: Print a message when entering a function.
+# ------------------------------------------------------------------------------
+enter_trap() { 
+    local func_name="$1"
+    printf "Enter in %s\n" "$func_name"
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: exit_trap
+# Purpose: Print a message when exiting a function.
+# ------------------------------------------------------------------------------
+exit_trap() { 
+    local func_name="$1"
+    printf "Exiting %s\n" "$func_name"
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: wrap_function
+# Purpose: Wrap any given function call to log entry and exit points.
+# ------------------------------------------------------------------------------
+wrap_function() { 
+    local func_name="$1"
+    shift
+    enter_trap "$func_name"
+    trap "exit_trap '$func_name'" RETURN
+    "$@"
+    trap - RETURN
+ }
+
+          # ------------------------------------------------------------------------------
+# Example functions wrapped with logging.
+# ------------------------------------------------------------------------------
+example_function() { 
+    wrap_function "example_function" _example_function; }
+
+    function _example_function() { ; echo "Executing example_function..."
+   toggle_function_format
+    nano ownscript
+    sleep 10
+ }
+
+another_function() { 
+    wrap_function "another_function" _another_function; }
+
+_another_function() { 
+    echo "Executing another_function..."
+    sleep 1
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: main
+# Purpose: Entry point of the script.
+# ------------------------------------------------------------------------------
+main() { 
+    echo "Starting main function..."
+    manage_pass_counter
+    example_function
+    another_function
+    echo "Main function completed."
+ }
+
+          # ------------------------------------------------------------------------------
+# Function: cleanup
+# Purpose: Reverse the transformation back to multi-line format on exit.
+# ------------------------------------------------------------------------------
+cleanup() { 
+    if [ "$TRANSFORMED_MODE" = "1" ]; then
+        echo "Cleanup: Running in transformed mode; skipping exit transformation."
+        return
+    fi
+    echo "Exiting script. Transforming one-line function definitions back to multi-line..."
+    transform_to_multi_line
+    echo "Transformation complete. Restarting script within script session..."
+    exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+ }
+
+          # ------------------------------------------------------------------------------
+# Setup EXIT trap
+# ------------------------------------------------------------------------------
+trap cleanup EXIT
+# ------------------------------------------------------------------------------
+# Start script execution
+# ------------------------------------------------------------------------------
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main
+fi

@@ -1,0 +1,375 @@
+#!/bin/bash
+# transform_romiii.3src - Transform ROMiii.txt into Numberomanized Archaeological Tree
+# Version: 1.0.0
+# Date: 2025-11-05
+#
+# PURPOSE:
+#   Extract Q&A sections from ROMiii.txt and create archaeological tree with:
+#   - Roman numeral section indexing (I, II, III...)
+#   - Crownstrand Style unicode formatting
+#   - ||| notation for human|||machine readability
+#   - Archaeological stratification metadata
+
+set -euo pipefail
+
+# ════════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ════════════════════════════════════════════════════════════════════════════
+
+readonly INPUT_FILE="${1:-/home/cam/4liod/src/4LIOD/ROMiii.txt}"
+readonly OUTPUT_FILE="/home/cam/4liod/DOCS/ROMIII_TREE.md"
+readonly NUMBEROMANIZE="/home/cam/4liod/numberomanize.3src"
+
+# Crownstrand unicode
+readonly BOX_HEAVY_H="═"
+readonly BOX_HEAVY_V="║"
+readonly BOX_HEAVY_TL="╔"
+readonly BOX_HEAVY_TR="╗"
+readonly BOX_HEAVY_BL="╚"
+readonly BOX_HEAVY_BR="╝"
+readonly BOX_LIGHT_H="─"
+readonly BOX_LIGHT_V="│"
+readonly BOX_LIGHT_TL="┌"
+readonly BOX_LIGHT_TR="┐"
+readonly BOX_LIGHT_BL="└"
+readonly BOX_LIGHT_BR="┘"
+readonly HUMAN_MACHINE_SEP="|||"
+
+# Section markers (French)
+readonly USER_MARKER="Le caractère de modélisation recherché rigoureusement réfléchi et vulgairement exprimé :"
+readonly AI_MARKER="Le miroir récursif avancé propose cette approche et se demande, est-ce la plus alignée? :"
+
+# Colors
+readonly GREEN='\033[0;32m'
+readonly BLUE='\033[0;34m'
+readonly CYAN='\033[0;36m'
+readonly MAGENTA='\033[0;35m'
+readonly NC='\033[0m'
+
+log() { echo -e "${GREEN}[TRANSFORM]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+arch() { echo -e "${CYAN}[ARCH]${NC} $*"; }
+
+# ════════════════════════════════════════════════════════════════════════════
+# NUMBEROMANIZE INTEGRATION
+# ════════════════════════════════════════════════════════════════════════════
+
+# Source numberomanize.3src
+if [ -f "$NUMBEROMANIZE" ]; then
+    # Extract just the to_roman function using sed
+    eval "$(sed -n '/^to_roman()/,/^}/p' "$NUMBEROMANIZE")"
+else
+    # Fallback
+    to_roman() {
+        local n=$1
+        local result=""
+
+        [[ ! "$n" =~ ^[0-9]+$ ]] && echo "N/A" && return 1
+        (( n < 1 || n > 3999 )) && echo "N/A" && return 1
+
+        local -a vals=(1000 900 500 400 100 90 50 40 10 9 5 4 1)
+        local -a roms=(M CM D CD C XC L XL X IX V IV I)
+
+        for i in "${!vals[@]}"; do
+            while (( n >= vals[i] )); do
+                result+="${roms[i]}"
+                (( n -= vals[i] ))
+            done
+        done
+
+        echo "$result"
+    }
+fi
+
+# ════════════════════════════════════════════════════════════════════════════
+# CROWNSTRAND FORMATTING
+# ════════════════════════════════════════════════════════════════════════════
+
+box_heavy_line() {
+    local width="${1:-70}"
+    printf "%${width}s" | tr ' ' "$BOX_HEAVY_H"
+}
+
+box_header() {
+    local title="$1"
+    local width="${2:-70}"
+
+    echo -n "$BOX_HEAVY_TL"
+    box_heavy_line "$width"
+    echo "$BOX_HEAVY_TR"
+
+    echo "$BOX_HEAVY_V  $title"
+
+    echo -n "$BOX_HEAVY_BL"
+    box_heavy_line "$width"
+    echo "$BOX_HEAVY_BR"
+}
+
+box_light_line() {
+    local width="${1:-70}"
+    printf "%${width}s" | tr ' ' "$BOX_LIGHT_H"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# ARCHAEOLOGICAL EXTRACTION
+# ════════════════════════════════════════════════════════════════════════════
+
+extract_sections() {
+    local input="$1"
+
+    if [ ! -f "$input" ]; then
+        echo "Error: Input file not found: $input" >&2
+        return 1
+    fi
+
+    log "Extracting sections from $(basename "$input")..."
+
+    # Get line numbers for section markers
+    local user_lines=($(grep -n "^${USER_MARKER}" "$input" | cut -d: -f1))
+    local ai_lines=($(grep -n "^${AI_MARKER}" "$input" | cut -d: -f1))
+
+    info "Found ${#user_lines[@]} user sections"
+    info "Found ${#ai_lines[@]} AI response sections"
+
+    # Total exchanges (Q&A pairs)
+    local total_exchanges=${#user_lines[@]}
+
+    echo "$total_exchanges"
+}
+
+# Extract single Q&A exchange
+extract_exchange() {
+    local input="$1"
+    local exchange_num="$2"
+    local user_line="$3"
+    local ai_line="$4"
+    local next_user_line="${5:-999999}"
+
+    local roman=$(to_roman "$exchange_num")
+
+    # Extract user question (from user_line+1 to ai_line-1)
+    local user_end=$((ai_line - 1))
+    local user_content=$(sed -n "$((user_line + 1)),${user_end}p" "$input")
+
+    # Extract AI response (from ai_line+1 to next_user_line-1)
+    local ai_end=$((next_user_line - 1))
+    local ai_content=$(sed -n "$((ai_line + 1)),${ai_end}p" "$input")
+
+    # Count lines
+    local user_lines=$(echo "$user_content" | wc -l)
+    local ai_lines=$(echo "$ai_content" | wc -l)
+
+    # Generate numberomanized output
+    cat <<EXCHANGE
+
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  Exchange $roman ($exchange_num) - Recursive Loop Theory
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# Section $roman (Exchange $exchange_num)
+
+# HUMAN: User question about recursive loops and token management
+# $HUMAN_MACHINE_SEP
+# MACHINE: Parsed Q&A structure with line counts and archaeological metadata
+
+## Archaeological Metadata
+
+**Exchange Number**: $exchange_num
+**Roman Numeral**: $roman
+**User Lines**: $user_lines
+**AI Lines**: $ai_lines
+**Total Lines**: $((user_lines + ai_lines))
+**Stratification Layer**: Exchange $exchange_num of recursive loop theory conversation
+
+---
+
+## 🔍 User Question (Stratification: Surface Layer)
+
+$BOX_LIGHT_TL$(box_light_line 68)$BOX_LIGHT_TR
+$BOX_LIGHT_V French: "Le caractère de modélisation recherché..."
+$BOX_LIGHT_BL$(box_light_line 68)$BOX_LIGHT_BR
+
+$user_content
+
+---
+
+## 🔮 AI Response (Stratification: Reflective Layer)
+
+$BOX_LIGHT_TL$(box_light_line 68)$BOX_LIGHT_TR
+$BOX_LIGHT_V French: "Le miroir récursif avancé..."
+$BOX_LIGHT_BL$(box_light_line 68)$BOX_LIGHT_BR
+
+$ai_content
+
+---
+
+EXCHANGE
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# MAIN TRANSFORMATION PIPELINE
+# ════════════════════════════════════════════════════════════════════════════
+
+main() {
+    box_header "ROMiii.txt → Numberomanized Archaeological Tree" 70
+    echo ""
+
+    log "Input: $INPUT_FILE"
+    log "Output: $OUTPUT_FILE"
+    echo ""
+
+    # Validate input
+    if [ ! -f "$INPUT_FILE" ]; then
+        echo "Error: Input file not found: $INPUT_FILE" >&2
+        exit 1
+    fi
+
+    # Get line numbers for all sections
+    local user_lines=($(grep -n "^${USER_MARKER}" "$INPUT_FILE" | cut -d: -f1))
+    local ai_lines=($(grep -n "^${AI_MARKER}" "$INPUT_FILE" | cut -d: -f1))
+
+    local total_exchanges=${#user_lines[@]}
+
+    log "Discovered $total_exchanges Q&A exchanges"
+    arch "Applying archaeological stratification..."
+    echo ""
+
+    # Create output directory
+    mkdir -p "$(dirname "$OUTPUT_FILE")"
+
+    # Generate header
+    cat > "$OUTPUT_FILE" <<HEADER
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  ROMiii Recursive Loop Theory - Numberomanized Tree
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+# ROMiii.txt - Archaeological Tree with Roman Numeral Indexing
+
+**Generated**: $(date -Iseconds)
+**Source**: $(basename "$INPUT_FILE") (17,475 lines)
+**System**: ROMiii-ALIOD Archaeological Documentation System
+**Total Exchanges**: $total_exchanges Q&A pairs
+**Numberomanize**: Roman numerals I-$(to_roman "$total_exchanges")
+**Stratification**: 2 layers (Surface: User / Reflective: AI)
+
+# HUMAN: Conversation about recursive loops, tokens, SPIN/PILE concepts
+# $HUMAN_MACHINE_SEP
+# MACHINE: $total_exchanges Q&A exchanges extracted with archaeological metadata
+
+---
+
+## Table of Contents (Numberomanized)
+
+HEADER
+
+    # Add TOC
+    for ((i=1; i<=total_exchanges; i++)); do
+        local roman=$(to_roman "$i")
+        echo "- [Section $roman (Exchange $i)](#section-$roman-exchange-$i)" >> "$OUTPUT_FILE"
+
+        # Progress indicator
+        if [ $((i % 10)) -eq 0 ]; then
+            info "TOC: Processed $i/$total_exchanges exchanges"
+        fi
+    done
+
+    cat >> "$OUTPUT_FILE" <<TOC_END
+
+---
+
+## Archaeological Context
+
+This document represents a **stratified conversation** about recursive loop theory, extracted from ROMiii.txt and organized using the numberomanize.3src archaeological system.
+
+**Stratification Layers**:
+1. **Surface Layer**: User questions (French: "Le caractère de modélisation...")
+2. **Reflective Layer**: AI responses (French: "Le miroir récursif avancé...")
+
+**Key Topics**:
+- Recursive loops at n levels
+- Token management matrices (n×m)
+- SPIN/PILE conceptual modeling
+- Dead-end detection
+- Mathematical m^n possibilities
+
+**Archaeological Method**:
+- Each exchange is a **stratum** in the conversational record
+- Roman numerals (I, II, III...) index chronological layers
+- Metadata tracks line counts and stratification depth
+
+---
+
+TOC_END
+
+    log "Extracting individual exchanges..."
+
+    # Extract each exchange
+    for ((i=1; i<=total_exchanges; i++)); do
+        local user_line=${user_lines[$((i-1))]}
+        local ai_line=${ai_lines[$((i-1))]}
+        local next_user_line=${user_lines[$i]:-999999}
+
+        extract_exchange "$INPUT_FILE" "$i" "$user_line" "$ai_line" "$next_user_line" >> "$OUTPUT_FILE"
+
+        if [ $((i % 5)) -eq 0 ]; then
+            info "Extracted $i/$total_exchanges exchanges"
+        fi
+    done
+
+    # Add footer
+    cat >> "$OUTPUT_FILE" <<FOOTER
+
+---
+
+$BOX_HEAVY_TL$(box_heavy_line 70)$BOX_HEAVY_TR
+$BOX_HEAVY_V  Archaeological Tree Complete
+$BOX_HEAVY_BL$(box_heavy_line 70)$BOX_HEAVY_BR
+
+## Summary Statistics
+
+**Total Exchanges**: $total_exchanges
+**Numberomanize Range**: I - $(to_roman "$total_exchanges")
+**Source Lines**: 17,475
+**Stratification Layers**: 2 (Surface + Reflective)
+**Archaeological Method**: SRA Protocol (numberomanize.3src v2.0.0)
+
+**Extraction Metadata**:
+- Input: $(basename "$INPUT_FILE")
+- Output: $(basename "$OUTPUT_FILE")
+- Generated: $(date -Iseconds)
+- Transformer: transform_romiii.3src v1.0.0
+
+---
+
+**Generated by**: transform_romiii.3src v1.0.0
+**System**: ROMiii-ALIOD Archaeological Documentation System
+**Enhancements**:
+  - Crownstrand Style unicode formatting
+  - ||| human|||machine readability markers
+  - numberomanize.3src Roman numeral indexing
+  - Archaeological stratification metadata
+  - SRA Protocol (Semantic-Representative-Archaeological)
+
+**Status**: ✅ Archaeological tree extraction complete
+
+FOOTER
+
+    log "Archaeological tree complete: $OUTPUT_FILE"
+
+    # Statistics
+    local output_lines=$(wc -l < "$OUTPUT_FILE")
+    local output_size=$(du -h "$OUTPUT_FILE" | cut -f1)
+
+    echo ""
+    arch "Output statistics:"
+    info "  Lines: $output_lines"
+    info "  Size: $output_size"
+    info "  Exchanges: $total_exchanges (I-$(to_roman "$total_exchanges"))"
+    echo ""
+
+    box_header "TRANSFORMATION COMPLETE" 70
+    echo ""
+}
+
+# Run main
+main

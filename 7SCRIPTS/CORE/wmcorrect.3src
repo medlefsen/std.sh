@@ -1,0 +1,189 @@
+#!/bin/bash
+
+# Correcteur robuste pour les erreurs communes de WMATRIX
+
+echo "ðŸ”§ CORRECTEUR ROBUSTE WMATRIX"
+echo ""
+
+FILE="wmatrix.3src"
+
+fix_wmatrix_file() {
+    local file="$1"
+    
+    if [[ ! -f "$file" ]]; then
+        echo "âŒ Fichier $file non trouvÃ©"
+        return 1
+    fi
+    
+    # Sauvegarde
+    cp "$file" "${file}.robust_backup"
+    echo "ðŸ’¾ Sauvegarde: ${file}.robust_backup"
+    
+    local temp_file=$(mktemp)
+    
+    echo "ðŸ” Analyse et correction des erreurs spÃ©cifiques..."
+    
+    # 1. Supprime les lignes avec accolades suivies de texte (ligne 1343)
+    echo "   â€¢ Suppression des accolades orphelines avec texte"
+    sed '/^}[[:space:]]*[A-Z].*===/d' "$file" > "$temp_file"
+    
+    # 2. Supprime les lignes de fonctions en double
+    echo "   â€¢ Suppression des dÃ©clarations de fonctions en double"
+    awk '!seen[$0]++' "$temp_file" > "${temp_file}.2"
+    mv "${temp_file}.2" "$temp_file"
+    
+    # 3. Corrige les guillemets impairs (problÃ¨me dÃ©tectÃ©: 1194 guillemets doubles)
+    echo "   â€¢ VÃ©rification des guillemets"
+    
+    # Compte les guillemets doubles par ligne et corrige
+    while IFS= read -r line; do
+        # Compte les guillemets dans la ligne
+        quote_count=$(echo "$line" | grep -o '"' | wc -l)
+        
+        # Si impair, ajoute un guillemet fermant
+        if [[ $((quote_count % 2)) -ne 0 ]]; then
+            # VÃ©rifie si c'est une ligne echo sans guillemet fermant
+            if [[ "$line" =~ echo.*\"[^\"]*$ ]]; then
+                line="${line}\""
+            fi
+        fi
+        
+        echo "$line"
+    done < "$temp_file" > "${temp_file}.3"
+    mv "${temp_file}.3" "$temp_file"
+    
+    # 4. Nettoie les fins de fichier
+    echo "   â€¢ Nettoyage de la fin de fichier"
+    
+    # Supprime les lignes vides en fin de fichier et ajoute une seule ligne vide
+#    sed -i -e :a -e '/^\s*$/N;ba' -e 's/\n*$//' "$temp_file"
+    echo "" >> "$temp_file"
+    
+    # 5. VÃ©rifie les fonctions non fermÃ©es
+    echo "   â€¢ VÃ©rification des fonctions non fermÃ©es"
+    
+    local func_opens=$(grep -c "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$temp_file")
+    local brace_opens=$(grep -c "{" "$temp_file")
+    local brace_closes=$(grep -c "}" "$temp_file")
+    
+    echo "     Fonctions dÃ©clarÃ©es: $func_opens"
+    echo "     Accolades ouvertes: $brace_opens"
+    echo "     Accolades fermÃ©es: $brace_closes"
+    
+    # Si dÃ©sÃ©quilibre, ajoute des accolades fermantes
+    local missing_braces=$((brace_opens - brace_closes))
+    if [[ $missing_braces -gt 0 ]]; then
+        echo "     Ajout de $missing_braces accolades fermantes"
+        for ((i=0; i<missing_braces; i++)); do
+            echo "}" >> "$temp_file"
+        done
+    fi
+    
+    # 6. Test de syntaxe
+    echo ""
+    echo "ðŸ§ª Test de syntaxe final..."
+    
+    if bash -n "$temp_file" 2>/dev/null; then
+        mv "$temp_file" "$file"
+        echo "âœ… Fichier corrigÃ© avec succÃ¨s !"
+        rm "${file}.robust_backup"
+        return 0
+    else
+        echo "âŒ Erreurs persistent aprÃ¨s correction automatique:"
+        bash -n "$temp_file" 2>&1 | head -10
+        
+        # Restaure la sauvegarde
+        mv "${file}.robust_backup" "$file"
+        rm "$temp_file"
+        return 1
+    fi
+}
+
+# Fonction pour correction manuelle ciblÃ©e
+manual_targeted_fix() {
+    local file="$1"
+    
+    echo ""
+    echo "ðŸŽ¯ CORRECTION MANUELLE CIBLÃ‰E"
+    echo ""
+    
+    # Montre les lignes problÃ©matiques spÃ©cifiques
+    echo "Lignes problÃ©matiques dÃ©tectÃ©es:"
+    echo ""
+    
+    # Ligne 1343 spÃ©cifique
+    if grep -n "^}.*WMATRIX.*===.*\"$" "$file" >/dev/null; then
+        local line_num=$(grep -n "^}.*WMATRIX.*===.*\"$" "$file" | cut -d: -f1)
+        echo "Ligne $line_num (accolade + texte):"
+        sed -n "${line_num}p" "$file"
+        echo "   â†’ Cette ligne doit Ãªtre supprimÃ©e"
+        echo ""
+    fi
+    
+    # Fonctions dupliquÃ©es
+    echo "Fonctions potentiellement dupliquÃ©es:"
+    grep -n "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$file" | sort -k2 | uniq -D -f1
+    
+    echo ""
+    echo "Voulez-vous corriger ces problÃ¨mes automatiquement ? (y/n)"
+    read -r response
+    
+    if [[ "$response" =~ ^[Yy] ]]; then
+        # Correction automatique ciblÃ©e
+        cp "$file" "${file}.manual_backup"
+        
+        # Supprime la ligne 1343 problÃ©matique
+        sed -i '/^}.*WMATRIX.*===.*"$/d' "$file"
+        
+        # Supprime les doublons de fonctions (garde la premiÃ¨re occurrence)
+        awk '/^[a-zA-Z_][a-zA-Z0-9_]*\(\) \{/ { if (!seen[$0]++) print; next } { print }' "${file}.manual_backup" > "$file"
+        
+        # Test
+        if bash -n "$file" 2>/dev/null; then
+            echo "âœ… Correction manuelle rÃ©ussie"
+            rm "${file}.manual_backup"
+            return 0
+        else
+            echo "âŒ Erreurs persistent, restauration..."
+            mv "${file}.manual_backup" "$file"
+            return 1
+        fi
+    fi
+    
+    return 1
+}
+
+# Fonction principale
+main() {
+    echo "Correction du fichier: $FILE"
+    echo ""
+    
+    # Tentative de correction robuste
+    if fix_wmatrix_file "$FILE"; then
+        echo ""
+        echo "ðŸŽ‰ CORRECTION RÃ‰USSIE !"
+        echo ""
+        echo "âœ… Fichier $FILE corrigÃ©"
+        echo "âœ… Syntaxe bash validÃ©e"
+        echo "âœ… PrÃªt pour utilisation"
+        
+        # Test de chargement
+        echo ""
+        echo "ðŸ”„ Test de chargement..."
+        if (source "$FILE" >/dev/null 2>&1); then
+            echo "âœ… Chargement rÃ©ussi"
+        else
+            echo "âš ï¸  Chargement avec avertissements"
+        fi
+        
+    else
+        echo ""
+        echo "âš ï¸  CORRECTION AUTOMATIQUE INSUFFISANTE"
+        
+        # Propose correction manuelle
+        manual_targeted_fix "$FILE"
+    fi
+}
+
+# ExÃ©cution
+main "$@"

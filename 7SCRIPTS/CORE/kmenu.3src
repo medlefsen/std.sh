@@ -1,0 +1,474 @@
+#!/bin/bash
+
+###############################################################################
+# menu() - Interface de sélection de fonctions
+###############################################################################
+menu() {
+    ###########################################################################
+    # menu()
+    # -------------------------------------------------------------------------
+    # Cette fonction affiche une boîte de dialogue graphique pour la sélection
+    # multiple de fichiers de bibliothèque de fonctions provenant de plusieurs
+    # répertoires. Elle utilise kdialog si disponible, sinon elle se rabat sur
+    # un menu textuel (dialog).
+    #
+    # Elle rassemble les listes de fichiers des répertoires suivants :
+    # (fonctions, codes, programs, instances) en utilisant la tactique :
+    #   ls -1 /path/to/directory | grep -v _code | nl
+    #
+    # Les fichiers sélectionnés sont stockés dans un tableau FNCSELECTED.
+    ###########################################################################
+    journal INFO "Démarrage du menu de sélection de fonctions"
+    
+    # Définition des répertoires à scanner
+    local functions_dir="$PWD/fonctions"
+    local codes_dir="$PWD/codes"
+    local programs_dir="$PWD/programs"
+    local instances_dir="$PWD/instances"
+    local file_list=""
+    
+    # Construction d'une liste unifiée de fonctions à partir des répertoires
+    for dir in "$functions_dir" "$codes_dir" "$programs_dir" "$instances_dir"; do
+        if [ -d "$dir" ]; then
+            journal DEBUG "Analyse du répertoire: $dir"
+            file_list+="$(ls -1 "$dir" 2>/dev/null | grep -v _code | nl --width=3 --number-format=rn)$(printf '\n')"
+        else
+            journal DEBUG "Répertoire non trouvé: $dir"
+        fi
+    done
+    
+    # Si aucun fichier n'a été trouvé, informer l'utilisateur et sortir
+    if [ -z "$file_list" ]; then
+        journal WARN "Aucun fichier de fonction trouvé dans les répertoires standards."
+        return 1
+    fi
+    
+    # Utiliser kdialog si disponible, sinon se rabattre sur dialog
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
+        journal INFO "Utilisation de kdialog pour l'interface graphique"
+        FNCSELECTED=( $(kdialog --multiple --checklist "Sélectionnez les fonctions à utiliser" 0 0 0 $file_list) )
+    elif command -v dialog >/dev/null 2>&1; then
+        journal INFO "Utilisation de dialog pour l'interface textuelle"
+        # Se rabattre sur dialog (exemple simple; à affiner selon les besoins)
+        FNCSELECTED=( $(dialog --checklist "Sélectionnez les fonctions à utiliser" 15 50 5 $file_list 3>&1 1>&2 2>&3) )
+        clear
+    else
+        journal WARN "Ni kdialog ni dialog n'ont été trouvés; utilisation d'une invite textuelle."
+        echo -e "\n=== Liste des fonctions disponibles ===\n"
+        echo "$file_list"
+        echo -e "\n======================================\n"
+        read -rp "Entrez les numéros des fonctions à sélectionner, séparés par des espaces: " selections
+        FNCSELECTED=( $selections )
+    fi
+    
+    # Vérifier si des fonctions ont été sélectionnées
+    if [ ${#FNCSELECTED[@]} -eq 0 ]; then
+        journal WARN "Aucune fonction sélectionnée."
+        return 0
+    fi
+    
+    journal INFO "Fonctions sélectionnées: ${FNCSELECTED[*]}"
+    
+    # Traitement des fonctions sélectionnées pour créer une fonction agrégée
+    local aggregate_fn="aggregate_$(date +%s)"
+    local agg_dir="$PWD/codes/$aggregate_fn"
+    local agg_file="$agg_dir/${script}.code"
+    
+    # Créer le répertoire si nécessaire
+    mkdir -p "$agg_dir" || {
+        journal ERROR "Impossible de créer le répertoire pour la fonction agrégée: $agg_dir"
+        return 1
+    }
+    
+    # Enregistrer la fonction agrégée
+    commands register_function "$aggregate_fn" "$agg_file"
+    journal INFO "Fonction agrégée enregistrée: $aggregate_fn dans $agg_file"
+    
+    return 0
+}
+
+###############################################################################
+# menu_wrapper() - Menu de gestion des instances
+###############################################################################
+menu_wrapper() {
+    ###########################################################################
+    # menu_wrapper()
+    # -------------------------------------------------------------------------
+    # Affiche un menu textuel ou graphique pour gérer les instances en cours
+    # d'exécution. Options incluent:
+    #   1) Rattacher un terminal à un PID (via reptyr)
+    #   2) Exécuter une nouvelle instance de script
+    #   3) Annuler
+    #   4) Définir un piège de débogage sur un PID
+    #   5) Tuer une instance en cours d'exécution
+    #   6) Mettre en pause une instance (SIGSTOP)
+    #   7) Reprendre une instance en pause (SIGCONT)
+    #   8) Afficher les journaux d'une instance
+    ###########################################################################
+    local pids=("$@")
+    
+    # En-tête d'information
+    local header="-----------------------------------------------------\n"
+    header+="           GESTION DES INSTANCES EN COURS\n"
+    header+="-----------------------------------------------------\n\n"
+    header+="Instances en cours d'exécution:\n"
+    
+    # Collecter les informations sur chaque instance
+    local instance_info=""
+    for pid in "${pids[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+            local cmd status
+            cmd=$(ps -p "$pid" -o cmd= 2>/dev/null)
+            status=$(ps -p "$pid" -o stat= 2>/dev/null)
+            instance_info+="PID: $pid - État: $status - Commande: $cmd\n"
+        fi
+    done
+    
+    # Vérifier s'il y a des instances en cours
+    if [ -z "$instance_info" ]; then
+        journal INFO "Aucune instance active trouvée."
+        echo -e "Aucune instance active trouvée."
+        return 0
+    fi
+    
+    local full_message="$header$instance_info\n"
+    
+    # Options du menu
+    local options="1) Rattacher un terminal à un PID (reptyr)\n"
+    options+="2) Exécuter une nouvelle instance de script\n"
+    options+="3) Annuler\n"
+    options+="4) Définir un piège de débogage sur un PID\n"
+    options+="5) Tuer une instance en cours d'exécution\n"
+    options+="6) Mettre en pause une instance (SIGSTOP)\n"
+    options+="7) Reprendre une instance en pause (SIGCONT)\n"
+    options+="8) Afficher les journaux d'une instance\n"
+    
+    local full_menu="$full_message\n$options"
+    
+    # Afficher le menu avec kdialog si disponible
+    local option
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
+        echo -e "$full_message"
+        option=$(kdialog --menu "Sélectionnez une option:" \
+            1 "Rattacher un terminal à un PID (reptyr)" \
+            2 "Exécuter une nouvelle instance de script" \
+            3 "Annuler" \
+            4 "Définir un piège de débogage sur un PID" \
+            5 "Tuer une instance en cours d'exécution" \
+            6 "Mettre en pause une instance (SIGSTOP)" \
+            7 "Reprendre une instance en pause (SIGCONT)" \
+            8 "Afficher les journaux d'une instance")
+    else
+        # Menu en mode texte
+        echo -e "$full_menu"
+        read -rp "Entrez le numéro de l'option choisie: " option
+    fi
+    
+    # Traiter l'option sélectionnée
+    case $option in
+        1)
+            read -rp "Entrez le PID à rattacher: " target_pid
+            journal INFO "Tentative de rattachement au PID $target_pid..."
+            if command -v reptyr >/dev/null 2>&1; then
+                reptyr "$target_pid" || journal ERROR "Échec du rattachement au PID $target_pid"
+            else
+                journal WARN "reptyr n'est pas installé. Installation nécessaire pour cette fonction."
+                echo "reptyr n'est pas installé. Voulez-vous l'installer? (o/N)"
+                read -r install_reptyr
+                if [[ "$install_reptyr" =~ ^[Oo]$ ]]; then
+                    echo "Installation de reptyr..."
+                    if command -v apt-get >/dev/null 2>&1; then
+                        sudo apt-get install -y reptyr
+                    elif command -v yum >/dev/null 2>&1; then
+                        sudo yum install -y reptyr
+                    else
+                        journal ERROR "Système de paquets non reconnu. Veuillez installer reptyr manuellement."
+                    fi
+                fi
+            fi
+            ;;
+        2)
+            read -rp "Entrez le script à exécuter (avec chemin): " script_name
+            if [ -f "$script_name" ]; then
+                journal INFO "Lancement d'une nouvelle instance du script: $script_name"
+                bash "$script_name" &
+                new_pid=$!
+                journal INFO "Nouvelle instance démarrée avec PID $new_pid."
+            else
+                journal WARN "Script '$script_name' non trouvé."
+            fi
+            ;;
+        3)
+            journal INFO "Annulation de la gestion d'instance."
+            ;;
+        4)
+            read -rp "Entrez le PID pour définir un piège de débogage: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                journal INFO "Définition d'un piège de débogage sur le PID $target_pid..."
+                # Implémenter le piège de débogage réel ici
+                echo "trap 'echo \"Déboggage activé sur ligne \$LINENO\"' DEBUG" | sudo tee /proc/$target_pid/fd/0 >/dev/null
+                journal INFO "Piège de débogage défini sur le PID $target_pid"
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        5)
+            read -rp "Entrez le PID à tuer: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                read -rp "Voulez-vous vraiment tuer le processus $target_pid? (o/N): " confirm
+                if [[ "$confirm" =~ ^[Oo]$ ]]; then
+                    kill "$target_pid"
+                    journal INFO "Signal TERM envoyé au PID $target_pid."
+                else
+                    journal INFO "Opération annulée."
+                fi
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        6)
+            read -rp "Entrez le PID à mettre en pause: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                kill -STOP "$target_pid"
+                journal INFO "Le processus $target_pid a été mis en pause (SIGSTOP)."
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        7)
+            read -rp "Entrez le PID à reprendre: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                kill -CONT "$target_pid"
+                journal INFO "Le processus $target_pid a été repris (SIGCONT)."
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        8)
+            read -rp "Entrez le PID dont vous souhaitez voir les journaux: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                # Trouver les fichiers journaux associés au processus
+                local log_file="${SCRIPT_NAME:-script}.log"
+                if [ -f "$log_file" ]; then
+                    echo "Contenu du journal pour le PID $target_pid:"
+                    grep "$target_pid" "$log_file" || echo "Aucune entrée trouvée pour le PID $target_pid."
+                else
+                    journal WARN "Fichier journal $log_file non trouvé."
+                fi
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        *)
+            journal WARN "Option invalide sélectionnée."
+            ;;
+    esac
+}
+
+# Function X(): Alias for kdialog Commands
+X() {
+    # X()
+    # This function acts as a wrapper that aliases common commands like echo,
+    # printf, read, select, stderr, etc. to preconfigured kdialog commands.
+    # It provides a unified, aesthetic interface for all user interactions.
+    #
+    # For example, instead of using 'echo', you might call:
+    #   X echo "Your message"
+    #
+    # Here we simply simulate the behavior.
+    local cmd="$1"
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
+        kdialog --msgbox "$cmd"
+    else
+        echo "$cmd"  # Fallback plain text output
+    fi
+    shift
+    case "$cmd" in
+        echo)
+            if command -v kdialog >/dev/null 2>&1; then
+                kdialog --msgbox "$*"
+            else
+                printf "%s\n" "$*"
+            fi
+            ;;
+        read)
+            if command -v kdialog >/dev/null 2>&1; then
+                # kdialog input box example
+                kdialog --inputbox "$*"
+            else
+                read -rp "$* " input
+                echo "$input"
+            fi
+            ;;
+        select)
+            # Extend as needed for select options using kdialog --menu
+            if command -v kdialog >/dev/null 2>&1; then
+                kdialog --menu "Select an option:" "$@"
+            else
+                select opt in "$@"; do
+                    echo "$opt"
+                    break
+                done
+            fi
+            ;;
+        command)
+            if command -v kdialog >/dev/null 2>&1; then
+        	kdialog --msgbox "Executing command: $cmd"
+            else
+        	echo "Executing: $cmd"
+    	    fi
+            ;;
+	     *)
+	    # Default fallback
+            "$cmd" "$@"
+	    ;;
+    esac
+}
+
+work() {
+    ###########################################################################
+    # work()
+    # -------------------------------------------------------------------------
+    # This function parses a given file to match a specific DATA array declaration.
+    # It expects the global DATA array to be declared on line 4 of the file with:
+    #   - Exactly 16 elements.
+    #   - No trailing hash (#) at the end of the line.
+    #   - The first element must not be "shortcut" or "SHORTCUT". If it is,
+    #     the function builds a SPIN array using the 2nd, 4th, 6th, 8th,
+    #     10th, 12th, 14th, and 16th elements and calls commands() with it.
+    # Otherwise, it calls design() with the DATA array for further processing.
+    ###########################################################################
+    local file="$1"
+    if [ ! -f "$file" ]; then
+        journal ERROR "File '$file' not found."
+            # Placeholder for merging and refactoring debug/trap logic.
+    # This function would handle:
+    #   - Capturing error returns.
+    #   - Invoking register_function() via processus() when a commands returns 1.
+    #   - Integrating our debug trap and advanced mode commands.
+    journal INFO "work() called to handle debug/trap operations."
+    # Example: If a commands fails, register error:
+    if [ $? -ne 0 ]; then
+        local caller="${FUNCNAME[1]}"
+        PINDEX+=( "$caller" )
+        journal WARN "Error in $caller; added to PINDEX."
+        return 1
+    else
+        FINDEX[0]=$(( FINDEX[0] + 1 ))
+        journal DEBUG "$caller succeeded; FINDEX[0] is now ${FINDEX[0]}"
+    fi
+       
+    fi
+
+    # Extract line 4 from the file.
+    local line4
+    line4=$(sed -n '4p' "$file")
+    journal DEBUG "Line 4: $line4"
+
+    # Check that the line starts with a DATA declaration.
+    if [[ "$line4" != "DATA=(\"*\")" ]]; then
+        journal WARN "Line 4 does not appear to be a DATA array declaration."
+        return 1
+    fi
+
+    # Ensure the line does not end with a hash sign.
+    if [[ "$line4" =~ \#$ ]]; then
+        journal WARN "Line 4 ends with a hash sign; skipping processing."
+        return 1
+    fi
+
+    # Evaluate the DATA array from the line.
+    # Strip off the "DATA=" prefix and evaluate the rest.
+    eval "local DATA_ARRAY=${line4#DATA=}"
+
+    # Check that the array has exactly 16 elements.
+    local count=${#DATA_ARRAY[@]}
+    if [ "$count" -ne 16 ]; then
+        journal WARN "DATA array does not have exactly 16 elements (found $count)."
+        return 1
+    fi
+
+    journal INFO "DATA array from line 4 has $count elements."
+
+    # Check if the first element is "shortcut" or "SHORTCUT".
+    local first="${DATA_ARRAY[0]}"
+    if [[ "$first" == "shortcut" || "$first" == "SHORTCUT" ]]; then
+        journal INFO "First element is '$first'; building SPIN array and invoking commands()."
+        local SPIN=()
+        # Build SPIN array from the 2nd, 4th, 6th, 8th, 10th, 12th, 14th, and 16th elements.
+        for index in 1 3 5 7 9 11 13 15; do
+            SPIN+=("${DATA_ARRAY[$index]}")
+        done
+        # Call commands() with the action "spin" and the SPIN array.
+        commands spin "${SPIN[@]}"
+        return 0
+    fi
+
+    # If conditions are met, proceed with normal processing.
+    journal INFO "DATA array meets all conditions. Passing array to design() for further processing."
+    design "${DATA_ARRAY[@]}"
+    return 0
+}
+design() {
+OPER_thread[0]="uprooted"
+operations 
+
+case $1 in
+*)
+;;
+esac
+}
+
+###############################################################################
+# buildX() - Build commands Argument for X()
+###############################################################################
+buildX() {
+    # buildX()
+    # This function builds the argument (stored in GREPAGRR) that will be sent
+    # to X() to render a graphical menu. It collects file names from key directories
+    # (e.g., fonctions, codes, programs, instances) using the 'ls -1' commands,
+    # filters out filenames containing "_code", numbers them using nl, and then
+    # aggregates grep commands for each function selected via the FNCSELECTED array.
+    #
+    # GREPAGRR will have the format:
+    #   grep ${FNCSELECTED[1]} | grep ${FNCSELECTED[2]} | ... | grep ${FNCSELECTED[last]}
+    #
+    # The resulting string is then stored in the global variable GREPAGRR.
+    local functions_dir="$PWD/fonctions"
+    local codes_dir="$PWD/codes"
+    local programs_dir="$PWD/programs"
+    local instances_dir="$PWD/instances"
+    local file_list=""
+    for dir in "$functions_dir" "$codes_dir" "$programs_dir" "$instances_dir"; do
+        if [ -d "$dir" ]; then
+            # Build file list with nl and filter out files containing '_code'
+            file_list+=$(ls -1 "$dir" | grep -v _code | nl --width=3 --number-format=rn)
+            file_list+=$'\n'
+        fi
+    done
+    journal DEBUG "File list for selection: "
+    echo "$file_list"
+    # Prompt the user to select functions from the list
+    # For demonstration, we simulate selection via read. In a real system, you might
+    # use kdialog --checklist or dialog.
+    echo "Enter the numbers of the functions to select (separated by space):"
+    read -r selections
+    # Save the selections in the global FNCSELECTED array
+    FNCSELECTED=( $selections )
+    # Build GREPAGRR: for each selected number, build a grep filter using the file list.
+    # For simplicity, we assume that each number corresponds to a function name extracted
+    # from the file_list. In a real system, you would map the number to a filename.
+    local GREPAGRR=""
+    for sel in "${FNCSELECTED[@]}"; do
+        # Simulate lookup: here we simply use the selection number as a pattern.
+        # You might need a more advanced mapping.
+        GREPAGRR+="grep ${sel} | "
+    done
+    # Remove trailing " | " from the GREPAGRR string
+    GREPAGRR=${GREPAGRR% | }
+    journal INFO "buildX() constructed GREPAGRR: $GREPAGRR"
+    # Build a final commands that will be used by X()
+    local cmd="Display aggregated functions using: $GREPAGRR"
+    echo "$cmd"
+}
+

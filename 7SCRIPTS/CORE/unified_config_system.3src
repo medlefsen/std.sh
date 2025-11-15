@@ -1,0 +1,294 @@
+#!/bin/bash
+# unified_config_system.3src - Configuration centralisée des chemins (STRUCTURE CORRIGÉE)
+
+. ./bridge.3src 
+
+# Protection contre les redéfinitions
+if [[ -n "$CONDUCTOR_CONFIG_LOADED" ]]; then
+    return 0
+fi
+export CONDUCTOR_CONFIG_LOADED=true
+
+# =============================================
+# 🏗️ TOUTES LES FONCTIONS D'ABORD
+# =============================================
+
+# Fonction de détection du contexte
+detect_execution_context() {
+    if [[ -f "/.dockerenv" ]]; then
+        echo "docker"
+    elif [[ -f "/var/www/*/chroot.marker" ]]; then
+        echo "chroot"
+    elif [[ "$PWD" =~ ^/var/www ]]; then
+        echo "webroot"
+    else
+        echo "local"
+    fi
+}
+
+# 1. Charger la configuration pyramidale (.config.*)
+load_pyramid_config() {
+    local config_file=$(find . -name ".config.*" -type f | head -1)
+    if [[ -f "$config_file" ]]; then
+        echo "  📋 Chargement configuration pyramidale: $config_file"
+        source "$config_file"
+        
+        # Extraire les variables clés
+        export PYRAMID_BNAME="$BNAME"
+        export PYRAMID_DOMAIN="$DOMAIN"
+        export PYRAMID_SOCLE="$SOCLE"
+        export PYRAMID_TRUST_MAP="$TRUST_MAP"
+    fi
+}
+
+# 2. Harmoniser avec conductor_config
+harmonize_with_conductor() {
+    # Déterminer le contexte unifié
+    local pyramid_context="${PYRAMID_DOMAIN:-localhost}"
+    local conductor_context=$(detect_execution_context)
+    
+    # Fusion des contextes
+    if [[ "$pyramid_context" == "localhost" && "$conductor_context" == "local" ]]; then
+        export UNIFIED_CONTEXT="local-pyramid"
+        export CONDUCTOR_BASE="${RDPATH:-$PWD}/conductor/${PYRAMID_BNAME}"
+    elif [[ "$conductor_context" == "docker" || "$conductor_context" == "chroot" ]]; then
+        export UNIFIED_CONTEXT="isolated-pyramid"
+        export CONDUCTOR_BASE="/conductor/${PYRAMID_BNAME}"
+    else
+        export UNIFIED_CONTEXT="hybrid-pyramid"
+        export CONDUCTOR_BASE="${PWD}/conductor/${PYRAMID_BNAME}"
+    fi
+    
+    echo "  🔗 Contexte unifié: $UNIFIED_CONTEXT"
+    echo "  📁 Base unifiée: $CONDUCTOR_BASE"
+}
+
+# 3. Créer la structure QTSCDI (FONCTION COMPLÈTE)
+create_qtscdi_structure() {
+    # =============================================
+    # 🛡️ VÉRIFICATIONS PRÉLIMINAIRES
+    # =============================================
+    
+    # Vérifier et définir CONDUCTOR_BASE si nécessaire
+    if [[ -z "$CONDUCTOR_BASE" ]]; then
+        CONDUCTOR_BASE="$(pwd)"
+        echo "⚠️ CONDUCTOR_BASE non défini, utilisation: $CONDUCTOR_BASE"
+    fi
+    
+    # Vérifier les permissions d'écriture
+    if [[ ! -w "$CONDUCTOR_BASE" ]]; then
+        echo "❌ Permissions insuffisantes pour écrire dans: $CONDUCTOR_BASE"
+        return 1
+    fi
+    
+    # =============================================
+    # 🏗️ CRÉATION DE LA STRUCTURE QTSCDI
+    # =============================================
+    
+    echo "🧬 Création structure QTSCDI dans: $CONDUCTOR_BASE"
+    
+    mkdir -p "$CONDUCTOR_BASE"/{qtscdi/core,qtscdi/spiral,qtscdi/cone,eon-lzc/externalization,eon-lzc/intussusception,pyramid/levels,pyramid/apex}
+    
+    # =============================================
+    # 🔧 DÉFINITION DES VARIABLES PAR DÉFAUT
+    # =============================================
+    
+    # Définir les valeurs par défaut si les variables sont vides
+    local pyramid_bname="${PYRAMID_BNAME:-$(basename "$CONDUCTOR_BASE")}"
+    local pyramid_socle="${PYRAMID_SOCLE:-foundation}"
+    local pyramid_trust="${PYRAMID_TRUST_MAP:-${TRUST_MAP:-default_trust}}"
+    
+    echo "📋 Variables utilisées:"
+    echo "   Base: $pyramid_bname"
+    echo "   Socle: $pyramid_socle"
+    echo "   Trust: $pyramid_trust"
+    
+    # =============================================
+    # 📝 CRÉATION DU FICHIER DE CONFIGURATION
+    # =============================================
+    
+    # Utiliser un here document avec variables protégées
+    cat > "$CONDUCTOR_BASE/qtscdi.config" <<EOF
+{
+    "core": "ALIOD",
+    "type": "QTSCDI", 
+    "spiral": "double-inverse",
+    "cone": "bi-directional",
+    "pyramid": {
+        "base": "${pyramid_bname}",
+        "socle": "${pyramid_socle}",
+        "trust": "${pyramid_trust}"
+    },
+    "attributes": {
+        "force": 1.0,
+        "dexterite": 1.0,
+        "constitution": 1.0,
+        "intelligence": 1.0,
+        "sagesse": 1.0,
+        "charisme": 1.0
+    },
+    "eon-lzc": {
+        "mode": "intussusception",
+        "collision": 0
+    },
+    "metadata": {
+        "created": "$(date -Iseconds)",
+        "conductor_base": "${CONDUCTOR_BASE}",
+        "version": "1.0"
+    }
+}
+
+EOF
+
+    # =============================================
+    # ✅ VÉRIFICATION DU RÉSULTAT
+    # =============================================
+    
+    if [[ -f "$CONDUCTOR_BASE/qtscdi.config" ]]; then
+        echo "✅ Configuration QTSCDI créée avec succès"
+        
+        # Vérifier la validité JSON (si jq est disponible)
+        if command -v jq >/dev/null 2>&1; then
+            if jq empty "$CONDUCTOR_BASE/qtscdi.config" 2>/dev/null; then
+                echo "✅ JSON valide"
+            else
+                echo "❌ JSON invalide détecté"
+                return 1
+            fi
+        fi
+        
+        echo "📁 Fichier créé: $CONDUCTOR_BASE/qtscdi.config"
+        return 0
+    else
+        echo "❌ Échec création configuration"
+        return 1
+    fi
+}
+
+# =============================================
+# 🔧 FONCTION UTILITAIRE DE DÉBOGAGE
+# =============================================
+
+debug_qtscdi_vars() {
+    echo "🔍 Variables d'environnement QTSCDI:"
+    echo "   CONDUCTOR_BASE: '${CONDUCTOR_BASE:-[NON DÉFINI]}'"
+    echo "   PYRAMID_BNAME: '${PYRAMID_BNAME:-[NON DÉFINI]}'"
+    echo "   PYRAMID_SOCLE: '${PYRAMID_SOCLE:-[NON DÉFINI]}'"
+    echo "   PYRAMID_TRUST_MAP: '${PYRAMID_TRUST_MAP:-[NON DÉFINI]}'"
+    echo "   TRUST_MAP: '${TRUST_MAP:-[NON DÉFINI]}'"
+    echo "   PWD: '$PWD'"
+    echo "   USER: '${USER:-[NON DÉFINI]}'"
+}
+
+# =============================================
+# 🛠️ FONCTION DE RÉPARATION D'URGENCE
+# =============================================
+
+repair_qtscdi_config() {
+    echo "🔧 Réparation de la configuration QTSCDI..."
+    
+    # Nettoyer les anciens fichiers corrompus
+    [[ -f "/qtscdi.config" ]] && {
+        echo "⚠️ Suppression du fichier corrompu /qtscdi.config"
+        sudo rm -f "/qtscdi.config" 2>/dev/null || echo "❌ Impossible de supprimer /qtscdi.config"
+    }
+    
+    # Redéfinir CONDUCTOR_BASE si nécessaire
+    if [[ -z "$CONDUCTOR_BASE" ]] || [[ "$CONDUCTOR_BASE" = "/" ]]; then
+        export CONDUCTOR_BASE="$(pwd)"
+        echo "🔄 CONDUCTOR_BASE redéfini: $CONDUCTOR_BASE"
+    fi
+    
+    # Recréer la structure
+    create_qtscdi_structure
+}
+
+# FONCTION PRINCIPALE qui utilise les sous-fonctions
+integrate_config_systems() {
+    echo "🔧 Intégration des systèmes de configuration..."
+    
+    # Exécution des sous-fonctions
+    load_pyramid_config
+    harmonize_with_conductor
+    create_qtscdi_structure
+}
+
+# Configuration des chemins selon le contexte
+setup_conductor_paths() {
+    local context=$(detect_execution_context)
+    
+    echo "🔧 Configuration des chemins (contexte: $context)"
+    
+    case "$context" in
+        "docker"|"chroot")
+            export CONDUCTOR_BASE="/conductor"
+            export RDPATH="/"
+            ;;
+        "webroot")
+            export CONDUCTOR_BASE="/var/www/conductor"
+            export RDPATH="/var/www"
+            ;;
+        "local"|*)
+            export RDPATH="${RDPATH:-$PWD}"
+            export CONDUCTOR_BASE="${CONDUCTOR_BASE:-$RDPATH/conductor}"
+            ;;
+    esac
+    
+    # Normaliser les chemins
+    export CONDUCTOR_BASE=$(echo "$CONDUCTOR_BASE" | sed 's|//|/|g' | sed 's|/$||')
+    export RDPATH=$(echo "$RDPATH" | sed 's|//|/|g' | sed 's|/$||')
+    
+    mkdir -p "$CONDUCTOR_BASE"/{quantum,bridges,connections,nexus,cache,logs,strands}
+    
+    echo "  📁 RDPATH: $RDPATH"
+    echo "  📁 CONDUCTOR_BASE: $CONDUCTOR_BASE"
+    
+    export CONDUCTOR_CONTEXT="$context"
+}
+
+# Validation des chemins
+validate_paths() {
+    local errors=0
+    
+    if [[ ! -d "$RDPATH" ]]; then
+        echo "❌ RDPATH n'existe pas: $RDPATH"
+        ((errors++))
+    fi
+    
+    if [[ ! -d "$CONDUCTOR_BASE" ]]; then
+        echo "⚠️ CONDUCTOR_BASE n'existe pas, création..."
+        mkdir -p "$CONDUCTOR_BASE" || ((errors++))
+    fi
+    
+    if [[ ! -w "$CONDUCTOR_BASE" ]]; then
+        echo "❌ Pas de permission d'écriture sur CONDUCTOR_BASE"
+        ((errors++))
+    fi
+    
+    return $errors
+}
+
+# Fonction principale d'initialisation
+init_conductor_config() {
+    setup_conductor_paths
+    
+    if ! validate_paths; then
+        echo "❌ Erreur de configuration des chemins"
+        return 1
+    fi
+    
+    echo "✅ Configuration des chemins réussie"
+    export CONDUCTOR_CONFIG_INITIALIZED=true
+    return 0
+}
+
+# =============================================
+# 🚀 AUTO-INITIALISATION À LA FIN SEULEMENT !
+# =============================================
+
+# Auto-initialisation si exécuté directement (DÉPLACÉ À LA FIN)
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "✅ Initialisation amorcé"
+    init_conductor_config
+    integrate_config_systems  # Maintenant toutes les fonctions sont définies !
+fi

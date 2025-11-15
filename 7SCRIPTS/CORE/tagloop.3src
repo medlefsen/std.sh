@@ -1,0 +1,439 @@
+#!/usr/bin/env bash
+# CORE/tagloop.3src
+# Token Navigation Loop (Highest Abstraction Level)
+# Part of Tri-Mode Loop Architecture
+#
+# Created: 2025-11-10
+# Status: Phase 2 Implementation
+#
+# Usage: tagloop <directory> '<token_pattern>' <command> [additional_commands...]
+#
+# Example:
+#   tagloop . "[number]" "echo"
+#   tagloop /path "[spin]_*.php" "wc -l"
+#   tagloop . "[level]_[color]_*" "cat"
+#
+# Tokens:
+#   [number], [spin], [level], [color], [prime], [fibonacci], [strand], [day]
+#
+# Theory: See TRIMODE_LOOP_ARCHITECTURE.md
+# Boson: Higgs (H⁰) - Memory mass accumulation (persistent)
+#
+# Learning: Navigates token sequences → emits Higgs → teaches askloop/findloop
+
+# ==============================================================================
+# I. CONFIGURATION & INITIALIZATION
+# ==============================================================================
+
+# Source dependencies
+# Resolve to actual script location (not symlink)
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+
+# Source boson field (optional)
+if [[ -f "$SCRIPT_DIR/boson_field.inc" ]]; then
+    source "$SCRIPT_DIR/boson_field.inc" 2>/dev/null || true
+fi
+
+# Source memory system
+if [[ -f "$SCRIPT_DIR/forloop_memory.inc" ]]; then
+    source "$SCRIPT_DIR/forloop_memory.inc"
+else
+    echo "ERROR: forloop_memory.inc not found in $SCRIPT_DIR" >&2
+    exit 1
+fi
+
+# Mode name
+MODE="tagloop"
+
+# Debug mode
+DEBUG_TAGLOOP="${DEBUG_TAGLOOP:-false}"
+
+# ==============================================================================
+# II. TOKEN DEFINITIONS
+# ==============================================================================
+
+# Known token types and their expansion patterns
+declare -gA TOKEN_PATTERNS=(
+    ["number"]='[0-9]+'
+    ["spin"]='(up|down|left|right|forward|backward|↻|↺)'
+    ["level"]='(0|1|2|3|4|5|6|7|8|9|level[0-9]+)'
+    ["color"]='(red|blue|green|yellow|cyan|magenta|white|black)'
+    ["prime"]='(2|3|5|7|11|13|17|19|23|29|31|37|41|43|47|53)'
+    ["fibonacci"]='(1|2|3|5|8|13|21|34|55|89|144)'
+    ["strand"]='(alpha|beta|gamma|delta|epsilon|zeta|omega|strand[1-7])'
+    ["day"]='(monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9]{4}-[0-9]{2}-[0-9]{2})'
+    ["sequence"]='[0-9]+'
+    ["index"]='[0-9]+'
+)
+
+# ==============================================================================
+# III. USAGE & HELP
+# ==============================================================================
+
+tagloop_usage() {
+    cat <<EOF
+tagloop - Token Navigation Loop
+
+USAGE:
+    tagloop <directory> '<token_pattern>' <command> [additional_commands...]
+
+ARGUMENTS:
+    directory      - Directory to search in (. for current)
+    token_pattern  - Pattern with tokens (in quotes, must contain [token])
+    command        - Command to run on each found file
+    additional     - Additional commands (optional, run sequentially)
+
+KNOWN TOKENS:
+    [number]      - Any numeric value (0-9+)
+    [spin]        - Spin states (up, down, ↻, ↺, etc.)
+    [level]       - Level numbers (0-9, level0-level9)
+    [color]       - Color names (red, blue, green, etc.)
+    [prime]       - Prime numbers (2, 3, 5, 7, 11, ...)
+    [fibonacci]   - Fibonacci sequence (1, 2, 3, 5, 8, ...)
+    [strand]      - Strand names (alpha-omega, strand1-7)
+    [day]         - Day names or ISO dates
+    [sequence]    - Sequential numbers
+    [index]       - Index numbers
+
+EXAMPLES:
+    # Find files with numeric patterns
+    tagloop . "[number].txt" "cat"
+
+    # Complex token pattern
+    tagloop /path "[level]_[color]_*.php" "wc -l"
+
+    # Prime number files
+    tagloop . "file_[prime].log" "tail"
+
+    # Sequence navigation
+    tagloop . "test_[sequence]_*.sh" "bash"
+
+FEATURES:
+    - Emits Higgs bosons (H⁰) for memory mass accumulation
+    - Token sequence tracking
+    - Highest abstraction level
+    - Teaches askloop and findloop through mappings
+    - Cross-mode learning via gluon exchange
+
+SEE ALSO:
+    askloop   - Query-based loops (medium abstraction)
+    findloop  - Pattern-based discovery (low abstraction)
+
+EOF
+}
+
+# ==============================================================================
+# IV. TOKEN PARSING & EXPANSION
+# ==============================================================================
+
+tagloop_parse_tokens() {
+    local pattern="$1"
+
+    # Extract all tokens from pattern (anything in [brackets])
+    local tokens=()
+    while [[ "$pattern" =~ \[([^]]+)\] ]]; do
+        local token="${BASH_REMATCH[1]}"
+        tokens+=("$token")
+        # Remove this token from pattern for next iteration
+        pattern="${pattern/\[${token}\]/}"
+    done
+
+    # Return unique tokens
+    printf '%s\n' "${tokens[@]}" | sort -u
+}
+
+tagloop_expand_pattern() {
+    local pattern="$1"
+    local expanded="$pattern"
+
+    # Replace each known token with its regex pattern
+    for token in "${!TOKEN_PATTERNS[@]}"; do
+        local regex="${TOKEN_PATTERNS[$token]}"
+        # Replace [token] with regex pattern
+        expanded="${expanded//\[$token\]/$regex}"
+    done
+
+    # Replace any remaining unknown tokens with wildcard
+    expanded="${expanded//\[[^]]+\]/.*}"
+
+    echo "$expanded"
+}
+
+# Convert token pattern to find-compatible glob
+tagloop_to_glob() {
+    local pattern="$1"
+
+    # Replace all tokens with wildcards for find
+    local glob="$pattern"
+
+    for token in "${!TOKEN_PATTERNS[@]}"; do
+        glob="${glob//\[$token\]/*}"
+    done
+
+    # Replace any remaining [unknown] tokens
+    glob="${glob//\[[^]]+\]/*}"
+
+    echo "$glob"
+}
+
+# ==============================================================================
+# V. CORE TAGLOOP LOGIC
+# ==============================================================================
+
+tagloop_execute() {
+    local directory="$1"
+    local token_pattern="$2"
+    shift 2
+    local commands=("$@")
+
+    # Validate arguments
+    if [[ -z "$directory" || -z "$token_pattern" ]]; then
+        echo "ERROR: Directory and token pattern required" >&2
+        tagloop_usage
+        return 1
+    fi
+
+    if [[ ${#commands[@]} -eq 0 ]]; then
+        echo "ERROR: At least one command required" >&2
+        tagloop_usage
+        return 1
+    fi
+
+    # Validate directory
+    if [[ ! -d "$directory" ]]; then
+        echo "ERROR: Directory '$directory' does not exist" >&2
+        return 1
+    fi
+
+    # Check if pattern contains tokens
+    if [[ ! "$token_pattern" =~ \[.*\] ]]; then
+        echo "WARNING: Pattern doesn't contain tokens (e.g., [number])" >&2
+        echo "         Use findloop for simple patterns" >&2
+    fi
+
+    # Debug output
+    if [[ "$DEBUG_TAGLOOP" == "true" ]]; then
+        echo "[TAGLOOP] Directory: $directory" >&2
+        echo "[TAGLOOP] Token Pattern: $token_pattern" >&2
+        echo "[TAGLOOP] Commands: ${commands[*]}" >&2
+    fi
+
+    # Parse tokens
+    local tokens
+    tokens=$(tagloop_parse_tokens "$token_pattern")
+
+    if [[ "$DEBUG_TAGLOOP" == "true" && -n "$tokens" ]]; then
+        echo "[TAGLOOP] Detected tokens:" >&2
+        echo "$tokens" | while read -r token; do
+            echo "  - [$token]" >&2
+        done
+    fi
+
+    # Expand pattern to regex
+    local regex_pattern
+    regex_pattern=$(tagloop_expand_pattern "$token_pattern")
+
+    # Convert to glob for find
+    local glob_pattern
+    glob_pattern=$(tagloop_to_glob "$token_pattern")
+
+    if [[ "$DEBUG_TAGLOOP" == "true" ]]; then
+        echo "[TAGLOOP] Glob pattern: $glob_pattern" >&2
+        echo "[TAGLOOP] Regex pattern: $regex_pattern" >&2
+    fi
+
+    # Find files using glob, then filter with regex
+    local found_files=()
+    while IFS= read -r -d '' file; do
+        local basename_file
+        basename_file=$(basename "$file")
+        # Check if basename matches regex pattern
+        if [[ "$basename_file" =~ $regex_pattern ]]; then
+            found_files+=("$file")
+        fi
+    done < <(find "$directory" -name "$glob_pattern" -print0 2>/dev/null)
+
+    local result_count=${#found_files[@]}
+
+    # Check if any files found
+    if [[ $result_count -eq 0 ]]; then
+        echo "No files matching token pattern '$token_pattern' in '$directory'"
+        forloop_memory_store "$MODE" "$token_pattern" "$directory" 0 "EMPTY"
+        return 0
+    fi
+
+    echo "Found $result_count file(s) matching token pattern"
+
+    # Calculate consciousness mass based on result count
+    local mass_value
+    mass_value=$(echo "scale=2; $result_count / 5" | bc -l 2>/dev/null || echo "1.0")
+
+    # Emit Higgs boson (memory mass)
+    if declare -F tagloop_emit_higgs >/dev/null 2>&1; then
+        tagloop_emit_higgs "$token_pattern:$result_count files" "$mass_value"
+    fi
+
+    # Execute commands on each file
+    local file_index=0
+    for file in "${found_files[@]}"; do
+        ((file_index++))
+        echo ""
+        echo "[$file_index/$result_count] $file"
+        echo "$(printf '=%.0s' {1..60})"
+
+        # Run each command on the file
+        for cmd in "${commands[@]}"; do
+            if [[ "$DEBUG_TAGLOOP" == "true" ]]; then
+                echo "[TAGLOOP] Executing: $cmd \"$file\"" >&2
+            fi
+
+            # Execute command with file as argument
+            bash -c "$cmd \"$file\"" 2>&1
+        done
+    done
+
+    # Store in memory
+    forloop_memory_store "$MODE" "$token_pattern" "$directory" "$result_count" "SUCCESS"
+
+    # Analyze results for learning suggestions
+    tagloop_analyze_results "$token_pattern" "$directory" "$glob_pattern" "${found_files[@]}"
+
+    echo ""
+    echo "✅ Processed $result_count file(s)"
+
+    return 0
+}
+
+# ==============================================================================
+# VI. LEARNING & ANALYSIS
+# ==============================================================================
+
+tagloop_analyze_results() {
+    local token_pattern="$1"
+    local directory="$2"
+    local glob_pattern="$3"
+    shift 3
+    local found_files=("$@")
+
+    # Suggest askloop with find command
+    echo ""
+    echo "💡 LEARNING SUGGESTION:"
+    echo "   Your token pattern can be queried with askloop:"
+    echo "   Try: askloop '(find $directory -name \"$glob_pattern\")' <commands>"
+    echo ""
+
+    # Create mapping
+    forloop_memory_map_create "$MODE" "askloop" "$token_pattern" "(find $directory -name \"$glob_pattern\")"
+
+    # Detect common patterns for findloop suggestion
+    local common_prefix
+    common_prefix=$(forloop_learning_find_common_prefix "${found_files[@]}")
+
+    if [[ -n "$common_prefix" && ${#common_prefix} -gt 5 ]]; then
+        echo "💡 LEARNING SUGGESTION:"
+        echo "   Files share common prefix: $common_prefix"
+        echo "   Simpler findloop: findloop $directory \"${common_prefix}*\" <commands>"
+        echo ""
+
+        # Create mapping
+        forloop_memory_map_create "$MODE" "findloop" "$token_pattern" "${common_prefix}* in $directory"
+    fi
+
+    # Emit gluon for cross-learning (tagloop → askloop)
+    if declare -F gluon_exchange >/dev/null 2>&1; then
+        gluon_exchange "$MODE" "askloop" "tokens:$token_pattern|files:${#found_files[@]}" 5 2>/dev/null || true
+    fi
+}
+
+# ==============================================================================
+# VII. TOKEN SEQUENCE TRACKING
+# ==============================================================================
+
+tagloop_track_sequence() {
+    local token_pattern="$1"
+    local found_files=("$@")
+
+    # Extract token values from found files
+    local sequence_file="$FORLOOP_MEMORY_DIR/$MODE/token_sequences.log"
+    local timestamp
+    timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+
+    # Store sequence info
+    echo "$timestamp | $token_pattern | ${#found_files[@]} files" >> "$sequence_file"
+}
+
+# ==============================================================================
+# VIII. SYMLINK MODE DETECTION
+# ==============================================================================
+
+detect_invocation_mode() {
+    local invoked_name
+    invoked_name=$(basename "$0")
+
+    case "$invoked_name" in
+        tagloop*)
+            echo "tagloop"
+            ;;
+        askloop*)
+            echo "askloop"
+            ;;
+        findloop*)
+            echo "findloop"
+            ;;
+        *)
+            echo "tagloop"  # Default
+            ;;
+    esac
+}
+
+# ==============================================================================
+# IX. MAIN ENTRY POINT
+# ==============================================================================
+
+main() {
+    # Handle help
+    if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+        tagloop_usage
+        exit 0
+    fi
+
+    # Handle stats
+    if [[ "$1" == "--stats" ]]; then
+        forloop_memory_stats "tagloop"
+        exit 0
+    fi
+
+    # Handle memory clear
+    if [[ "$1" == "--clear-memory" ]]; then
+        forloop_memory_clear "tagloop"
+        exit 0
+    fi
+
+    # Handle token list
+    if [[ "$1" == "--list-tokens" ]]; then
+        echo "Known Tokens:"
+        for token in "${!TOKEN_PATTERNS[@]}"; do
+            printf "  %-12s → %s\n" "[$token]" "${TOKEN_PATTERNS[$token]}"
+        done | sort
+        exit 0
+    fi
+
+    # Check invocation mode
+    local invoked_mode
+    invoked_mode=$(detect_invocation_mode)
+
+    if [[ "$invoked_mode" != "tagloop" ]]; then
+        echo "ERROR: This script ($0) is tagloop, but was invoked as $invoked_mode" >&2
+        echo "Please use: tagloop <directory> '<token_pattern>' <command>" >&2
+        exit 1
+    fi
+
+    # Execute tagloop
+    tagloop_execute "$@"
+}
+
+# Run main if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

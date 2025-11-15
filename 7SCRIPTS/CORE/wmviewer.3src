@@ -1,0 +1,561 @@
+#!/bin/bash
+# wmviewer.3src - Viewer mode for WMatrix Crownstrand system
+# Version: 2.0.0
+# Description: Mode viewer pour suivre l'affichage d'autres consoles Matrix
+# Dependencies: wmcore.3src, wmprompt.3src
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         PROTECTION ET INITIALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source wmviewer.3src"
+    exit 1
+fi
+
+# Source les dépendances
+for dep in wmcore.3src wmprompt.3src; do
+    if [[ -f "$dep" ]]; then
+        source "$dep"
+    else
+        echo "ERROR: $dep required but not found" >&2
+        return 1
+    fi
+done
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         VARIABLES DU MODE VIEWER
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Configuration viewer
+declare -g WMATRIX_VIEWER_ACTIVE=false
+declare -g WMATRIX_VIEWER_TARGET_ID=""
+declare -g WMATRIX_VIEWER_TARGET_PID=""
+declare -g WMATRIX_VIEWER_MODE="live"  # live, replay, sync
+declare -g WMATRIX_VIEWER_BUFFER_SIZE=1000
+declare -g WMATRIX_VIEWER_REFRESH_RATE=0.1
+
+# Fichiers de communication
+declare -g WMATRIX_VIEWER_PIPE=""
+declare -g WMATRIX_VIEWER_BUFFER=""
+declare -g WMATRIX_VIEWER_SYNC_FILE=""
+
+# Statistiques
+declare -g WMATRIX_VIEWER_FRAMES_RECEIVED=0
+declare -g WMATRIX_VIEWER_FRAMES_DISPLAYED=0
+declare -g WMATRIX_VIEWER_START_TIME=0
+declare -g WMATRIX_VIEWER_BYTES_RECEIVED=0
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      DÉMARRAGE DU MODE VIEWER
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Démarrer le mode viewer
+wmatrix_viewer_start() {
+    local target_console="${1:-}"
+    
+    # Vérifier si déjà actif
+    if [[ "$WMATRIX_VIEWER_ACTIVE" == "true" ]]; then
+        wmatrix_prompt_warning "Mode viewer déjà actif"
+        return 1
+    fi
+    
+    # Obtenir les consoles disponibles
+    local active_consoles=$(_wmatrix_get_active_consoles)
+    
+    if [[ -z "$active_consoles" ]]; then
+        wmatrix_prompt_error "Aucune console Matrix active à observer"
+        return 1
+    fi
+    
+    # Sélectionner la console cible
+    if [[ -z "$target_console" ]]; then
+        target_console=$(_wmatrix_viewer_select_console "$active_consoles")
+        [[ -z "$target_console" ]] && return 1
+    fi
+    
+    # Extraire les informations de la console cible
+    local console_info=$(echo "$active_consoles" | grep "^$target_console|")
+    IFS='|' read -r console_id pid tty pwd hash ts strand_info <<< "$console_info"
+    
+    WMATRIX_VIEWER_TARGET_ID="$console_id"
+    WMATRIX_VIEWER_TARGET_PID="$pid"
+    
+    _wmatrix_log "INFO" "Starting viewer mode for console: $console_id (PID: $pid)"
+    
+    # Initialiser la connexion
+    if _wmatrix_viewer_init_connection; then
+        WMATRIX_VIEWER_ACTIVE=true
+        WMATRIX_VIEWER_START_TIME=$(date +%s)
+        
+        # Afficher l'interface viewer
+        _wmatrix_viewer_display_interface
+        
+        # Démarrer la boucle de visualisation
+        _wmatrix_viewer_main_loop
+    else
+        wmatrix_prompt_error "Impossible d'établir la connexion avec la console cible"
+        return 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      SÉLECTION DE CONSOLE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Sélectionner une console à observer
+_wmatrix_viewer_select_console() {
+    local active_consoles="$1"
+    local console_count=$(echo "$active_consoles" | wc -l)
+    
+    echo "═══════════════════════════════════════════════════════════════════════" >&2
+    echo "              Sélection de Console pour Mode Viewer                     " >&2
+    echo "═══════════════════════════════════════════════════════════════════════" >&2
+    echo "" >&2
+    
+    # Afficher les consoles disponibles
+    local index=1
+    declare -a console_ids=()
+    
+    echo "$active_consoles" | while IFS='|' read -r console_id pid tty pwd hash ts strand_info; do
+        local display_tty=$(basename "$tty" 2>/dev/null || echo "N/A")
+        local display_pwd=$(basename "$pwd")
+        
+        console_ids+=("$console_id")
+        
+        echo "  $index. Console: $console_id" >&2
+        echo "     PID: $pid | TTY: $display_tty | DIR: $display_pwd" >&2
+        
+        if [[ -n "$strand_info" ]]; then
+            echo "     Strands: $strand_info" >&2
+        fi
+        
+        echo "" >&2
+        ((index++))
+    done
+    
+    # Demander la sélection
+    local selection
+    read -p "Sélectionner la console à observer (1-$console_count) [1]: " selection >&2
+    selection=${selection:-1}
+    
+    # Valider la sélection
+    if [[ "$selection" =~ ^[0-9]+$ ]] && [[ $selection -ge 1 ]] && [[ $selection -le $console_count ]]; then
+        echo "$active_consoles" | sed -n "${selection}p" | cut -d'|' -f1
+    else
+        echo ""
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      CONNEXION ET COMMUNICATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Initialiser la connexion avec la console cible
+_wmatrix_viewer_init_connection() {
+    # Créer les fichiers de communication
+    WMATRIX_VIEWER_PIPE="$WMATRIX_CONSOLE_DIR/${WMATRIX_VIEWER_TARGET_ID}.pipe"
+    WMATRIX_VIEWER_BUFFER="$WMATRIX_CONSOLE_DIR/${WMATRIX_VIEWER_TARGET_ID}.buffer"
+    WMATRIX_VIEWER_SYNC_FILE="$WMATRIX_CONSOLE_DIR/${WMATRIX_VIEWER_TARGET_ID}.sync"
+    
+    # Créer le pipe nommé si nécessaire
+    if [[ ! -p "$WMATRIX_VIEWER_PIPE" ]]; then
+        mkfifo "$WMATRIX_VIEWER_PIPE" 2>/dev/null || {
+            _wmatrix_log "ERROR" "Failed to create viewer pipe"
+            return 1
+        }
+    fi
+    
+    # Initialiser le buffer
+    > "$WMATRIX_VIEWER_BUFFER"
+    
+    # Signaler à la console cible qu'un viewer est connecté
+    echo "VIEWER_CONNECT|$$|$(date +%s)" > "$WMATRIX_VIEWER_SYNC_FILE"
+    
+    _wmatrix_log "INFO" "Viewer connection initialized"
+    return 0
+}
+
+# Fermer la connexion
+_wmatrix_viewer_close_connection() {
+    # Signaler la déconnexion
+    if [[ -f "$WMATRIX_VIEWER_SYNC_FILE" ]]; then
+        echo "VIEWER_DISCONNECT|$$|$(date +%s)" >> "$WMATRIX_VIEWER_SYNC_FILE"
+    fi
+    
+    # Nettoyer les fichiers
+    rm -f "$WMATRIX_VIEWER_PIPE" "$WMATRIX_VIEWER_BUFFER" 2>/dev/null
+    
+    _wmatrix_log "INFO" "Viewer connection closed"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      INTERFACE D'AFFICHAGE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Afficher l'interface viewer
+_wmatrix_viewer_display_interface() {
+    clear
+    
+    # En-tête
+    echo -e "${CYAN}╔══════════════════════════════════════════════════════════════════════╗"
+    echo -e "║                    ${WHITE}WMatrix Viewer Mode${CYAN}                               ║"
+    echo -e "╠══════════════════════════════════════════════════════════════════════╣"
+    echo -e "║  ${GREEN}Console:${WHITE} $WMATRIX_VIEWER_TARGET_ID${CYAN}                    ║"
+    echo -e "║  ${GREEN}PID:${WHITE} $WMATRIX_VIEWER_TARGET_PID${CYAN}                                          ║"
+    echo -e "║  ${GREEN}Mode:${WHITE} ${WMATRIX_VIEWER_MODE^^}${CYAN}                                                 ║"
+    echo -e "╠══════════════════════════════════════════════════════════════════════╣"
+    echo -e "║  ${YELLOW}Commandes:${CYAN}                                                          ║"
+    echo -e "║    ${WHITE}[q]${CYAN} Quitter  ${WHITE}[p]${CYAN} Pause  ${WHITE}[r]${CYAN} Resume  ${WHITE}[s]${CYAN} Stats  ${WHITE}[c]${CYAN} Clear      ║"
+    echo -e "╚══════════════════════════════════════════════════════════════════════╝${RESET}"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      BOUCLE PRINCIPALE DE VISUALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Boucle principale du viewer
+_wmatrix_viewer_main_loop() {
+    local paused=false
+    local quit=false
+    local last_update=0
+    
+    # Configuration du terminal
+    stty -echo -icanon time 0 min 0 2>/dev/null
+    tput civis  # Cacher le curseur
+    
+    # Trap pour restaurer le terminal
+    trap '_wmatrix_viewer_cleanup' EXIT INT TERM
+    
+    _wmatrix_log "INFO" "Viewer main loop started"
+    
+    while [[ "$quit" == "false" ]]; do
+        # Lire les commandes utilisateur (non-bloquant)
+        local cmd
+        read -n1 cmd 2>/dev/null
+        
+        case "$cmd" in
+            q|Q)
+                quit=true
+                ;;
+            p|P)
+                paused=true
+                _wmatrix_viewer_show_status "PAUSED"
+                ;;
+            r|R)
+                paused=false
+                _wmatrix_viewer_show_status "RESUMED"
+                ;;
+            s|S)
+                _wmatrix_viewer_show_statistics
+                ;;
+            c|C)
+                clear
+                _wmatrix_viewer_display_interface
+                ;;
+        esac
+        
+        # Si pas en pause, lire et afficher les données
+        if [[ "$paused" == "false" ]]; then
+            # Lire depuis le buffer ou le pipe
+            if [[ -s "$WMATRIX_VIEWER_BUFFER" ]]; then
+                _wmatrix_viewer_process_buffer
+            fi
+            
+            # Lire les nouvelles données (non-bloquant avec timeout)
+            if read -t 0.01 line < "$WMATRIX_VIEWER_PIPE" 2>/dev/null; then
+                _wmatrix_viewer_process_frame "$line"
+            fi
+        fi
+        
+        # Vérifier si la console cible est toujours active
+        if ! _wmatrix_process_exists "$WMATRIX_VIEWER_TARGET_PID"; then
+            _wmatrix_viewer_show_status "TARGET CONSOLE TERMINATED"
+            sleep 2
+            quit=true
+        fi
+        
+        # Petit délai pour éviter la surcharge CPU
+        sleep "$WMATRIX_VIEWER_REFRESH_RATE"
+    done
+    
+    _wmatrix_log "INFO" "Viewer main loop ended"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      TRAITEMENT DES DONNÉES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Traiter une frame reçue
+_wmatrix_viewer_process_frame() {
+    local frame_data="$1"
+    
+    # Parser la frame (format: timestamp|type|data)
+    IFS='|' read -r timestamp type data <<< "$frame_data"
+    
+    case "$type" in
+        MATRIX)
+            # Données Matrix à afficher
+            echo -e "$data"
+            ((WMATRIX_VIEWER_FRAMES_DISPLAYED++))
+            ;;
+        STRAND)
+            # Information sur les strands
+            _wmatrix_viewer_show_strand_info "$data"
+            ;;
+        STATUS)
+            # Changement de statut
+            _wmatrix_viewer_show_status "$data"
+            ;;
+        CODE)
+            # Code injecté
+            _wmatrix_viewer_show_code "$data"
+            ;;
+        *)
+            # Type inconnu, afficher tel quel
+            echo "$frame_data"
+            ;;
+    esac
+    
+    ((WMATRIX_VIEWER_FRAMES_RECEIVED++))
+    WMATRIX_VIEWER_BYTES_RECEIVED=$((WMATRIX_VIEWER_BYTES_RECEIVED + ${#frame_data}))
+}
+
+# Traiter le buffer
+_wmatrix_viewer_process_buffer() {
+    local lines_to_process=10  # Traiter par batch
+    local count=0
+    
+    while IFS= read -r line && [[ $count -lt $lines_to_process ]]; do
+        _wmatrix_viewer_process_frame "$line"
+        ((count++))
+    done < "$WMATRIX_VIEWER_BUFFER"
+    
+    # Nettoyer les lignes traitées du buffer
+    if [[ $count -gt 0 ]]; then
+        local temp_buffer=$(mktemp)
+        tail -n +$((count + 1)) "$WMATRIX_VIEWER_BUFFER" > "$temp_buffer"
+        mv "$temp_buffer" "$WMATRIX_VIEWER_BUFFER"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      AFFICHAGE DES INFORMATIONS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Afficher le statut
+_wmatrix_viewer_show_status() {
+    local status="$1"
+    local timestamp=$(date '+%H:%M:%S')
+    
+    # Sauvegarder la position du curseur
+    tput sc
+    
+    # Aller à la ligne de statut (ligne 8)
+    tput cup 7 0
+    echo -e "${YELLOW}[${timestamp}] Status: ${WHITE}${status}${RESET}                    "
+    
+    # Restaurer la position du curseur
+    tput rc
+}
+
+# Afficher les statistiques
+_wmatrix_viewer_show_statistics() {
+    local runtime=$(($(date +%s) - WMATRIX_VIEWER_START_TIME))
+    local fps=0
+    
+    if [[ $runtime -gt 0 ]]; then
+        fps=$((WMATRIX_VIEWER_FRAMES_DISPLAYED / runtime))
+    fi
+    
+    local bytes_formatted=$(_wmatrix_format_size $WMATRIX_VIEWER_BYTES_RECEIVED)
+    local runtime_formatted=$(_wmatrix_format_duration $runtime)
+    
+    # Créer une fenêtre de statistiques
+    tput sc
+    tput cup 10 5
+    
+    echo -e "${CYAN}┌─────────────────────────────────────────────┐${RESET}"
+    echo -e "${CYAN}│         ${WHITE}Statistiques Viewer${CYAN}                │${RESET}"
+    echo -e "${CYAN}├─────────────────────────────────────────────┤${RESET}"
+    echo -e "${CYAN}│ ${GREEN}Runtime:${WHITE} $runtime_formatted                           ${CYAN}│${RESET}"
+    echo -e "${CYAN}│ ${GREEN}Frames reçues:${WHITE} $WMATRIX_VIEWER_FRAMES_RECEIVED              ${CYAN}│${RESET}"
+    echo -e "${CYAN}│ ${GREEN}Frames affichées:${WHITE} $WMATRIX_VIEWER_FRAMES_DISPLAYED          ${CYAN}│${RESET}"
+    echo -e "${CYAN}│ ${GREEN}FPS moyen:${WHITE} $fps                             ${CYAN}│${RESET}"
+    echo -e "${CYAN}│ ${GREEN}Données reçues:${WHITE} $bytes_formatted                    ${CYAN}│${RESET}"
+    echo -e "${CYAN}│                                             │${RESET}"
+    echo -e "${CYAN}│         ${YELLOW}Appuyez sur une touche${CYAN}              │${RESET}"
+    echo -e "${CYAN}└─────────────────────────────────────────────┘${RESET}"
+    
+    # Attendre une touche
+    read -n1 -s
+    
+    # Effacer la fenêtre de stats
+    for i in {0..10}; do
+        tput cup $((10 + i)) 5
+        echo "                                                  "
+    done
+    
+    tput rc
+}
+
+# Afficher les informations des strands
+_wmatrix_viewer_show_strand_info() {
+    local strand_data="$1"
+    
+    # Parser les données des strands
+    IFS=';' read -ra strands <<< "$strand_data"
+    
+    tput sc
+    tput cup 20 0
+    
+    echo -e "${CYAN}Strands Status:${RESET}"
+    for strand_info in "${strands[@]}"; do
+        IFS=':' read -r strand_num strand_status <<< "$strand_info"
+        local color="${GREEN}"
+        
+        case "$strand_status" in
+            active) color="${GREEN}" ;;
+            processing) color="${YELLOW}" ;;
+            error) color="${RED}" ;;
+            dormant) color="${WHITE}" ;;
+        esac
+        
+        echo -e "  Strand $strand_num: ${color}${strand_status}${RESET}"
+    done
+    
+    tput rc
+}
+
+# Afficher le code injecté
+_wmatrix_viewer_show_code() {
+    local code="$1"
+    local preview="${code:0:50}"
+    
+    [[ ${#code} -gt 50 ]] && preview="${preview}..."
+    
+    tput sc
+    tput cup 25 0
+    echo -e "${GREEN}Code:${WHITE} $preview${RESET}"
+    tput rc
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      MODES DE VISUALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Mode replay - rejouer une session enregistrée
+wmatrix_viewer_replay() {
+    local session_file="$1"
+    
+    if [[ ! -f "$session_file" ]]; then
+        wmatrix_prompt_error "Fichier de session non trouvé: $session_file"
+        return 1
+    fi
+    
+    WMATRIX_VIEWER_MODE="replay"
+    _wmatrix_log "INFO" "Starting replay mode with file: $session_file"
+    
+    # Afficher l'interface
+    _wmatrix_viewer_display_interface
+    
+    # Rejouer la session
+    while IFS= read -r line; do
+        _wmatrix_viewer_process_frame "$line"
+        sleep "$WMATRIX_VIEWER_REFRESH_RATE"
+    done < "$session_file"
+    
+    echo ""
+    echo "Fin de la session replay"
+}
+
+# Mode sync - synchronisation avec plusieurs consoles
+wmatrix_viewer_sync() {
+    local console_list="$@"
+    
+    WMATRIX_VIEWER_MODE="sync"
+    _wmatrix_log "INFO" "Starting sync mode with consoles: $console_list"
+    
+    # TODO: Implémenter la synchronisation multi-consoles
+    wmatrix_prompt_warning "Mode sync en cours de développement"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      ENREGISTREMENT DE SESSION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Enregistrer une session viewer
+_wmatrix_viewer_record_session() {
+    local session_name="${1:-session_$(date +%Y%m%d_%H%M%S)}"
+    local session_file="$WMATRIX_LOG_DIR/${session_name}.viewer"
+    
+    _wmatrix_log "INFO" "Recording viewer session to: $session_file"
+    
+    # Rediriger toutes les frames vers le fichier de session
+    while read -r line; do
+        echo "$line" | tee -a "$session_file"
+        _wmatrix_viewer_process_frame "$line"
+    done < "$WMATRIX_VIEWER_PIPE"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      NETTOYAGE ET SORTIE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Nettoyer et restaurer le terminal
+_wmatrix_viewer_cleanup() {
+    # Restaurer le terminal
+    stty echo icanon 2>/dev/null
+    tput cnorm  # Montrer le curseur
+    
+    # Fermer la connexion
+    _wmatrix_viewer_close_connection
+    
+    # Réinitialiser les variables
+    WMATRIX_VIEWER_ACTIVE=false
+    WMATRIX_VIEWER_TARGET_ID=""
+    WMATRIX_VIEWER_TARGET_PID=""
+    
+    _wmatrix_log "INFO" "Viewer cleanup completed"
+}
+
+# Arrêter le mode viewer
+wmatrix_viewer_stop() {
+    if [[ "$WMATRIX_VIEWER_ACTIVE" != "true" ]]; then
+        wmatrix_prompt_warning "Mode viewer non actif"
+        return 1
+    fi
+    
+    _wmatrix_viewer_cleanup
+    
+    # Afficher les statistiques finales
+    local runtime=$(($(date +%s) - WMATRIX_VIEWER_START_TIME))
+    
+    echo ""
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo "                    Session Viewer Terminée                            "
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo "  Durée: $(_wmatrix_format_duration $runtime)"
+    echo "  Frames reçues: $WMATRIX_VIEWER_FRAMES_RECEIVED"
+    echo "  Frames affichées: $WMATRIX_VIEWER_FRAMES_DISPLAYED"
+    echo "  Données: $(_wmatrix_format_size $WMATRIX_VIEWER_BYTES_RECEIVED)"
+    echo "═══════════════════════════════════════════════════════════════════════"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      EXPORT DES FONCTIONS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Export des fonctions publiques
+export -f wmatrix_viewer_start
+export -f wmatrix_viewer_stop
+export -f wmatrix_viewer_replay
+export -f wmatrix_viewer_sync
+
+# Message de chargement
+if [[ -t 1 ]]; then
+    echo "✅ wmviewer.3src loaded (Multi-Console Viewer System)"
+fi

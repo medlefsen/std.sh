@@ -1,0 +1,545 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# symlation_semantic_validator.3src - Validate semantic preservation in symlation outputs
+# ======================================================================================
+# Tests that TRANSORGARACTERIZATION preserves semantic equivalence across NxMOT levels
+# Formula: f{N*mot ← symlation} must maintain intention while transforming complexity
+
+set -euo pipefail
+
+# ╔═══════════════════════════════════════════════════════════════════════════════╗
+# ║  Configuration                                                                ║
+# ╚═══════════════════════════════════════════════════════════════════════════════╝
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly DOCS_DIR="${BASE_DIR}/DOCS"
+readonly VALIDATOR="${SCRIPT_DIR}/dual_notation_validator.3src"
+readonly RESULTS_DIR="${BASE_DIR}/.symlation_validation_results"
+
+# Color codes
+readonly RED='\033[0;31m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[0;33m'
+readonly BLUE='\033[0;34m'
+readonly MAGENTA='\033[0;35m'
+readonly CYAN='\033[0;36m'
+readonly RESET='\033[0m'
+
+# NxMOT complexity mapping (inverse relationship: higher N = lower complexity)
+declare -A COMPLEXITY_MAP=(
+    [3]="HIGH"
+    [4]="MEDIUM"
+    [6]="LOW"
+    [7]="ULTRA-LOW"
+    [8]="ULTRA-LOW"
+    [9]="ULTRA-LOW"
+    [10]="ULTRA-LOW"
+    [11]="META"
+)
+
+# ╔═══════════════════════════════════════════════════════════════════════════════╗
+# ║  Utility Functions                                                            ║
+# ╚═══════════════════════════════════════════════════════════════════════════════╝
+
+log_info() {
+    echo -e "${BLUE}[INFO]${RESET} $*" >&2
+}
+
+log_success() {
+    echo -e "${GREEN}[PASS]${RESET} $*" >&2
+}
+
+log_warning() {
+    echo -e "${YELLOW}[WARN]${RESET} $*" >&2
+}
+
+log_error() {
+    echo -e "${RED}[FAIL]${RESET} $*" >&2
+}
+
+log_section() {
+    echo "" >&2
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${RESET}" >&2
+    echo -e "${CYAN}$*${RESET}" >&2
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${RESET}" >&2
+    echo "" >&2
+}
+
+extract_nxmot() {
+    local filename="$1"
+    local ext="${filename##*.}"
+
+    case "$ext" in
+        3src) echo 3 ;;
+        4liod) echo 4 ;;
+        6answer) echo 6 ;;
+        7symlate) echo 7 ;;
+        8template) echo 8 ;;
+        9manifest) echo 9 ;;
+        10interface) echo 10 ;;
+        11ultrathink) echo 11 ;;
+        *) echo "UNKNOWN" ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════════╗
+# ║  Validation Functions                                                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════════╝
+
+validate_single_file() {
+    local file="$1"
+    local basename=$(basename "$file")
+    local n=$(extract_nxmot "$basename")
+
+    log_info "Validating: $basename (N=$n)"
+
+    # Run dual_notation_validator
+    local validation_output
+    if validation_output=$("$VALIDATOR" validate "$file" 2>&1); then
+        local status="PASS"
+
+        # Check the final validation line for FAIL status
+        # Look for "File validation: FAIL" specifically (not just any FAIL in warnings)
+        if echo "$validation_output" | grep -qE "File validation:.*FAIL"; then
+            status="FAIL"
+        fi
+
+        # Sanitize validation output for TSV (remove tabs and newlines)
+        local details=$(echo "$validation_output" | tr '\n\t' ' ' | sed 's/  */ /g')
+
+        echo "$status|$basename|$n|$details"
+        return 0
+    else
+        echo "FAIL|$basename|$n|Validator execution failed"
+        return 1
+    fi
+}
+
+validate_all_files() {
+    log_section "Phase 1: Individual File Validation"
+
+    # Discover all symlation files with ||| notation
+    local files=()
+    while IFS= read -r file; do
+        files+=("$file")
+    done < <(find "$DOCS_DIR" -type f \( -name "*.6answer" -o -name "*.7symlate" -o -name "*.8template" -o -name "*.9manifest" -o -name "*.10interface" -o -name "*.11ultrathink" \) -exec grep -l "Human|||Machine" {} \; 2>/dev/null | sort)
+
+    log_info "Found ${#files[@]} files with Human|||Machine notation"
+    echo "" >&2
+
+    # Create results directory
+    mkdir -p "$RESULTS_DIR"
+    local results_file="${RESULTS_DIR}/validation_$(date +%Y%m%d_%H%M%S).tsv"
+    echo -e "STATUS\tFILE\tN\tDETAILS" > "$results_file"
+
+    # Validate each file
+    local total=0
+    local passed=0
+    local failed=0
+
+    for file in "${files[@]}"; do
+        total=$((total + 1))
+
+        local result
+        if result=$(validate_single_file "$file"); then
+            IFS='|' read -r status basename n details <<< "$result"
+
+            if [[ "$status" == "PASS" ]]; then
+                passed=$((passed + 1))
+                log_success "$basename (N=$n)"
+            else
+                failed=$((failed + 1))
+                log_error "$basename (N=$n)"
+                echo "$details" | grep -E "(FAIL|WARN)" >&2 || true
+            fi
+
+            echo -e "${status}\t${basename}\t${n}\t${details}" >> "$results_file"
+        else
+            failed=$((failed + 1))
+            log_error "$(basename "$file") - validation error"
+        fi
+        echo "" >&2
+    done
+
+    # Summary
+    log_section "Phase 1 Summary"
+    echo "Total files validated: $total" >&2
+    echo -e "${GREEN}Passed: $passed${RESET}" >&2
+    echo -e "${RED}Failed: $failed${RESET}" >&2
+    echo "" >&2
+
+    if [[ $failed -eq 0 ]]; then
+        log_success "All files passed semantic validation ✓"
+    else
+        log_warning "$failed files had validation issues"
+    fi
+
+    echo "" >&2
+    log_info "Results saved to: $results_file"
+
+    # Return validation results for next phase
+    echo "$results_file"
+}
+
+check_transorgaracterization() {
+    log_section "Phase 2: TRANSORGARACTERIZATION Analysis"
+
+    log_info "Checking semantic equivalence across NxMOT levels"
+    echo "" >&2
+
+    # Group files by semantic families
+    declare -A file_families
+
+    # Define semantic families (files that share intention across N levels)
+    file_families["nxmot"]="nxmot_faq.6answer nxmot_complexity_lattice.7symlate nxmot_file_template.8template nxmot_ecosystem.9manifest nxmot_reflection.11ultrathink"
+    file_families["bristlecone"]="bristlecone_faq.6answer collision_resolution_visual.7symlate bristlecone_forest_manifest.9manifest bristlecone_api.10interface bristlecone_awareness.11ultrathink"
+    file_families["symlation"]="context_generation.8template symlation_protocol.10interface"
+
+    # Check each family
+    local families_checked=0
+    local families_valid=0
+
+    for family in "${!file_families[@]}"; do
+        families_checked=$((families_checked + 1))
+
+        log_info "Checking family: $family"
+
+        local files_in_family=(${file_families[$family]})
+        local family_valid=true
+        local n_values=()
+
+        for filename in "${files_in_family[@]}"; do
+            local filepath="${DOCS_DIR}/${filename}"
+            if [[ -f "$filepath" ]]; then
+                local n=$(extract_nxmot "$filename")
+                n_values+=("$n")
+
+                # Check if file passed validation
+                if [[ -f "${RESULTS_DIR}"/*.tsv ]]; then
+                    local latest_results=$(ls -t "${RESULTS_DIR}"/*.tsv | head -1)
+                    if grep -q "^FAIL.*$filename" "$latest_results" 2>/dev/null; then
+                        family_valid=false
+                        log_warning "  $filename (N=$n) - failed individual validation"
+                    else
+                        log_success "  $filename (N=$n) - valid"
+                    fi
+                fi
+            else
+                log_warning "  $filename - NOT FOUND"
+                family_valid=false
+            fi
+        done
+
+        # Check complexity inversion: higher N should = lower complexity
+        if [[ ${#n_values[@]} -gt 1 ]]; then
+            local complexity_valid=true
+            for i in "${!n_values[@]}"; do
+                if [[ $i -gt 0 ]]; then
+                    local prev_n=${n_values[$((i-1))]}
+                    local curr_n=${n_values[$i]}
+
+                    if [[ $curr_n -le $prev_n ]]; then
+                        log_warning "  Complexity inversion issue: N=$prev_n → N=$curr_n (not increasing)"
+                        complexity_valid=false
+                    fi
+                fi
+            done
+
+            if [[ "$complexity_valid" == "true" ]]; then
+                log_success "  Complexity inversion valid (N increases → complexity decreases)"
+            fi
+        fi
+
+        if [[ "$family_valid" == "true" ]]; then
+            families_valid=$((families_valid + 1))
+            log_success "Family '$family' maintains semantic equivalence ✓"
+        else
+            log_error "Family '$family' has semantic issues"
+        fi
+
+        echo "" >&2
+    done
+
+    # Summary
+    log_section "Phase 2 Summary"
+    echo "Total semantic families checked: $families_checked" >&2
+    echo -e "${GREEN}Valid families: $families_valid${RESET}" >&2
+    echo -e "${RED}Invalid families: $((families_checked - families_valid))${RESET}" >&2
+    echo "" >&2
+
+    if [[ $families_valid -eq $families_checked ]]; then
+        log_success "All semantic families maintain TRANSORGARACTERIZATION ✓"
+    else
+        log_warning "Some families have semantic drift"
+    fi
+}
+
+generate_report() {
+    local results_file="$1"
+
+    log_section "Phase 3: Report Generation"
+
+    local report_file="${RESULTS_DIR}/symlation_validation_report_$(date +%Y%m%d_%H%M%S).md"
+
+    cat > "$report_file" << 'EOF'
+# Symlation Semantic Validation Report
+
+## Overview
+
+This report validates that symlation outputs preserve semantic equivalence across NxMOT levels according to the TRANSORGARACTERIZATION principle:
+
+**Formula**: `f{N*mot ← symlation}` must maintain intention while transforming complexity
+
+**Key Principle**: Higher N → Lower complexity (inverse relationship)
+
+---
+
+## Validation Methodology
+
+### Phase 1: Individual File Validation
+- Test each file with `dual_notation_validator.3src`
+- Check Human|||Machine semantic correspondence
+- Verify JSON structure in machine sections
+
+### Phase 2: TRANSORGARACTERIZATION Analysis
+- Group files into semantic families
+- Verify semantic equivalence across N levels
+- Validate complexity inversion (N↑ → complexity↓)
+
+### Phase 3: Report Generation
+- Aggregate results
+- Identify patterns and issues
+- Recommend corrections
+
+---
+
+## Results
+
+EOF
+
+    # Append phase 1 results
+    echo "### Phase 1: Individual File Validation" >> "$report_file"
+    echo "" >> "$report_file"
+
+    local total_files=$(tail -n +2 "$results_file" | wc -l | tr -d ' \n\r')
+    local passed_files=$(grep -c "^PASS" "$results_file" 2>/dev/null | tr -d ' \n\r' || echo "0")
+    local failed_files=$(grep -c "^FAIL" "$results_file" 2>/dev/null | tr -d ' \n\r' || echo "0")
+
+    echo "**Total Files Validated**: $total_files" >> "$report_file"
+    echo "**Passed**: $passed_files" >> "$report_file"
+    echo "**Failed**: $failed_files" >> "$report_file"
+    echo "" >> "$report_file"
+
+    # Detailed results table
+    echo "| Status | File | N | Details |" >> "$report_file"
+    echo "|--------|------|---|---------|" >> "$report_file"
+
+    while IFS=$'\t' read -r status file n details; do
+        if [[ "$status" != "STATUS" ]]; then
+            local status_icon
+            if [[ "$status" == "PASS" ]]; then
+                status_icon="✅"
+            else
+                status_icon="❌"
+            fi
+
+            echo "| $status_icon $status | \`$file\` | $n | ${details:0:50}... |" >> "$report_file"
+        fi
+    done < "$results_file"
+
+    echo "" >> "$report_file"
+    echo "---" >> "$report_file"
+    echo "" >> "$report_file"
+
+    # Append complexity analysis
+    echo "### NxMOT Complexity Distribution" >> "$report_file"
+    echo "" >> "$report_file"
+    echo "| N | Extension | Complexity | File Count |" >> "$report_file"
+    echo "|---|-----------|------------|------------|" >> "$report_file"
+
+    for n in 3 4 6 7 8 9 10 11; do
+        local complexity="${COMPLEXITY_MAP[$n]}"
+        local count=$(grep -c "	$n	" "$results_file" 2>/dev/null | tr -d ' \n\r' || echo "0")
+
+        local ext_name
+        case $n in
+            3) ext_name=".3src" ;;
+            4) ext_name=".4liod" ;;
+            6) ext_name=".6answer" ;;
+            7) ext_name=".7symlate" ;;
+            8) ext_name=".8template" ;;
+            9) ext_name=".9manifest" ;;
+            10) ext_name=".10interface" ;;
+            11) ext_name=".11ultrathink" ;;
+        esac
+
+        echo "| $n | $ext_name | $complexity | $count |" >> "$report_file"
+    done
+
+    echo "" >> "$report_file"
+    echo "---" >> "$report_file"
+    echo "" >> "$report_file"
+
+    # Final assessment
+    echo "## Final Assessment" >> "$report_file"
+    echo "" >> "$report_file"
+
+    if [[ $failed_files -eq 0 ]]; then
+        echo "✅ **ALL FILES PASSED SEMANTIC VALIDATION**" >> "$report_file"
+        echo "" >> "$report_file"
+        echo "All symlation outputs maintain semantic equivalence according to the TRANSORGARACTERIZATION principle. The formula \`f{N*mot ← symlation}\` successfully preserves intention across NxMOT levels while transforming complexity." >> "$report_file"
+    else
+        echo "⚠️ **VALIDATION ISSUES DETECTED**" >> "$report_file"
+        echo "" >> "$report_file"
+        echo "$failed_files file(s) failed semantic validation. Review the detailed results above for specific issues." >> "$report_file"
+    fi
+
+    echo "" >> "$report_file"
+    echo "---" >> "$report_file"
+    echo "" >> "$report_file"
+    echo "**Report Generated**: $(date '+%Y-%m-%d %H:%M:%S')" >> "$report_file"
+    echo "**Validation Tool**: symlation_semantic_validator.3src" >> "$report_file"
+    echo "**Results File**: $(basename "$results_file")" >> "$report_file"
+
+    log_success "Report generated: $report_file"
+    echo "" >&2
+    log_info "To view the report:"
+    echo "  cat $report_file" >&2
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════════╗
+# ║  Main Execution                                                               ║
+# ╚═══════════════════════════════════════════════════════════════════════════════╝
+
+main() {
+    echo "" >&2
+    echo "╔═══════════════════════════════════════════════════════════════════════════╗" >&2
+    echo "║  Symlation Semantic Validator                                             ║" >&2
+    echo "║  TRANSORGARACTERIZATION Validation System                                 ║" >&2
+    echo "╚═══════════════════════════════════════════════════════════════════════════╝" >&2
+    echo "" >&2
+
+    # Check prerequisites
+    if [[ ! -f "$VALIDATOR" ]]; then
+        log_error "dual_notation_validator.3src not found at: $VALIDATOR"
+        exit 1
+    fi
+
+    if [[ ! -x "$VALIDATOR" ]]; then
+        log_warning "Making validator executable..."
+        chmod +x "$VALIDATOR"
+    fi
+
+    # Run validation phases
+    local results_file
+    results_file=$(validate_all_files)
+
+    check_transorgaracterization
+
+    generate_report "$results_file"
+
+    echo "" >&2
+    log_section "Validation Complete"
+    log_success "Symlation semantic validation finished successfully"
+    echo "" >&2
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CLI Interface
+# ═══════════════════════════════════════════════════════════════════════════════
+
+case "${1:-validate}" in
+    validate)
+        main
+        ;;
+
+    report)
+        # Show latest report
+        if [[ -d "$RESULTS_DIR" ]]; then
+            local latest_report=$(ls -t "$RESULTS_DIR"/symlation_validation_report_*.md 2>/dev/null | head -1)
+            if [[ -f "$latest_report" ]]; then
+                cat "$latest_report"
+            else
+                log_error "No validation reports found"
+                exit 1
+            fi
+        else
+            log_error "Results directory not found"
+            exit 1
+        fi
+        ;;
+
+    results)
+        # Show latest raw results
+        if [[ -d "$RESULTS_DIR" ]]; then
+            local latest_results=$(ls -t "$RESULTS_DIR"/validation_*.tsv 2>/dev/null | head -1)
+            if [[ -f "$latest_results" ]]; then
+                column -t -s $'\t' "$latest_results"
+            else
+                log_error "No validation results found"
+                exit 1
+            fi
+        else
+            log_error "Results directory not found"
+            exit 1
+        fi
+        ;;
+
+    help|--help|-h)
+        cat << 'HELP'
+Symlation Semantic Validator - Validate TRANSORGARACTERIZATION preservation
+
+USAGE:
+    symlation_semantic_validator.3src [COMMAND]
+
+COMMANDS:
+    validate    Run full validation suite (default)
+    report      Show latest validation report
+    results     Show latest raw results (TSV format)
+    help        Show this help message
+
+DESCRIPTION:
+    Validates that symlation outputs preserve semantic equivalence across
+    NxMOT levels according to the TRANSORGARACTERIZATION principle.
+
+    Formula: f{N*mot ← symlation} must maintain intention while transforming
+    complexity (higher N = lower complexity).
+
+PHASES:
+    1. Individual File Validation
+       - Test each file with dual_notation_validator.3src
+       - Verify Human|||Machine semantic correspondence
+
+    2. TRANSORGARACTERIZATION Analysis
+       - Group files into semantic families
+       - Verify semantic equivalence across N levels
+
+    3. Report Generation
+       - Aggregate results
+       - Generate comprehensive markdown report
+
+OUTPUT:
+    Results saved to: .symlation_validation_results/
+    - validation_TIMESTAMP.tsv    (raw results)
+    - symlation_validation_report_TIMESTAMP.md (formatted report)
+
+EXAMPLES:
+    # Run full validation
+    ./symlation_semantic_validator.3src validate
+
+    # View latest report
+    ./symlation_semantic_validator.3src report
+
+    # View raw results
+    ./symlation_semantic_validator.3src results
+
+HELP
+        ;;
+
+    *)
+        log_error "Unknown command: $1"
+        echo "Run 'symlation_semantic_validator.3src help' for usage information"
+        exit 1
+        ;;
+esac

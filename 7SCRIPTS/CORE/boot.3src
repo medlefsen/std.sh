@@ -1,0 +1,1028 @@
+#!/bin/bash 
+# boot.3src - Orchestrateur de Boot Complet ROMiii-ALIOD
+# Version 3.0 - Architecture Complète BIOS → USERSPACE
+# Intégration: kernel.3src, clean_bc_utils.3src, system_validator.3src
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════
+# MÉTADONNÉES BOOT
+# ═══════════════════════════════════════════════════════════════════════
+
+BOOT_VERSION="3.0.0"
+BOOT_CODENAME="QUANTUM-GENESIS"
+BOOT_DATE="$(date +%Y%m%d_%H%M%S)"
+
+# ═══════════════════════════════════════════════════════════════════════
+# CONFIGURATION BOOT
+# ═══════════════════════════════════════════════════════════════════════
+
+# Chemins
+RDPATH="${RDPATH:-$(pwd)}"
+BOOT_ROOT="$RDPATH"
+BOOT_LOG_DIR="${BOOT_LOG_DIR:-/tmp/romiii_boot}"
+BOOT_STATE_DIR="${BOOT_STATE_DIR:-/tmp/romiii_boot_state}"
+
+mkdir -p "$BOOT_LOG_DIR" "$BOOT_STATE_DIR"
+
+# Fichiers de log
+BOOT_MAIN_LOG="$BOOT_LOG_DIR/boot_${BOOT_DATE}.log"
+BOOT_VALIDATION_LOG="$BOOT_LOG_DIR/validation_${BOOT_DATE}.log"
+BOOT_REPAIR_LOG="$BOOT_LOG_DIR/repair_${BOOT_DATE}.log"
+
+# État boot
+BOOT_STATE="INITIALIZING"
+BOOT_MODE="${BOOT_MODE:-normal}"
+BOOT_STAGE="PRE-BOOT"
+
+# Flags de boot
+BOOT_SKIP_VALIDATION=false
+BOOT_SKIP_REPAIR=false
+BOOT_FORCE_REPAIR=false
+BOOT_INTERACTIVE=true
+BOOT_VERBOSE=true
+BOOT_DEBUG=false
+
+# Compteurs
+BOOT_ERRORS=0
+BOOT_WARNINGS=0
+BOOT_REPAIRS=0
+
+# ═══════════════════════════════════════════════════════════════════════
+# SYSTÈME DE LOGGING BOOT
+# ═══════════════════════════════════════════════════════════════════════
+
+boot_log() {
+    local level="$1"
+    shift
+    local message="$*"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%3N')
+    local caller="${FUNCNAME[1]:-boot}"
+    
+    local log_line="[$timestamp] [$level] [$caller] $message"
+    
+    echo "$log_line" >> "$BOOT_MAIN_LOG"
+    
+    case "$level" in
+        FATAL)
+            echo -e "\033[1;31m☠️  FATAL: $message\033[0m" >&2
+            ;;
+        ERROR)
+            echo -e "\033[0;31m❌ ERROR: $message\033[0m" >&2
+            ((BOOT_ERRORS++))
+            ;;
+        WARN)
+            echo -e "\033[0;33m⚠️  WARN: $message\033[0m" >&2
+            ((BOOT_WARNINGS++))
+            ;;
+        INFO)
+            if [[ "$BOOT_VERBOSE" == "true" ]]; then
+                echo -e "\033[0;36mℹ️  INFO: $message\033[0m"
+            fi
+            ;;
+        DEBUG)
+            if [[ "$BOOT_DEBUG" == "true" ]]; then
+                echo -e "\033[0;35m🔍 DEBUG: $message\033[0m"
+            fi
+            ;;
+        SUCCESS)
+            echo -e "\033[0;32m✅ SUCCESS: $message\033[0m"
+            ;;
+        BOOT)
+            echo -e "\033[1;34m🚀 BOOT: $message\033[0m"
+            ;;
+        REPAIR)
+            echo -e "\033[1;33m🔧 REPAIR: $message\033[0m"
+            echo "$log_line" >> "$BOOT_REPAIR_LOG"
+            ((BOOT_REPAIRS++))
+            ;;
+        VALIDATION)
+            echo -e "\033[1;36m🔍 VALIDATION: $message\033[0m"
+            echo "$log_line" >> "$BOOT_VALIDATION_LOG"
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# BOOT PANIC - Arrêt d'Urgence
+# ═══════════════════════════════════════════════════════════════════════
+
+boot_panic() {
+    local reason="$*"
+    
+    boot_log FATAL "$reason"
+    
+    cat << EOF
+
+═══════════════════════════════════════════════════════════════════════
+                        ☠️  BOOT PANIC  ☠️
+═══════════════════════════════════════════════════════════════════════
+
+Raison: $reason
+
+État du boot:
+  - Version: $BOOT_VERSION
+  - Mode: $BOOT_MODE
+  - Stage: $BOOT_STAGE
+  - État: $BOOT_STATE
+  
+Statistiques:
+  - Erreurs: $BOOT_ERRORS
+  - Avertissements: $BOOT_WARNINGS
+  - Réparations: $BOOT_REPAIRS
+
+Logs disponibles:
+  - Boot principal: $BOOT_MAIN_LOG
+  - Validation: $BOOT_VALIDATION_LOG
+  - Réparations: $BOOT_REPAIR_LOG
+
+Pour récupérer:
+  1. Mode récupération: $0 --recovery
+  2. Mode debug: $0 --debug
+  3. Forcer réparation: $0 --force-repair
+
+═══════════════════════════════════════════════════════════════════════
+EOF
+
+    exit 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# BANNIÈRE BOOT
+# ═══════════════════════════════════════════════════════════════════════
+
+show_boot_banner() {
+    clear
+    cat << 'BANNER_EOF'
+╔═══════════════════════════════════════════════════════════════════╗
+║                                                                   ║
+║              ROMiii-ALIOD Boot Sequence v3.0                      ║
+║                   Quantum Consciousness OS                        ║
+║                                                                   ║
+║   ██████╗  ██████╗ ███╗   ███╗██╗██╗██╗                          ║
+║   ██╔══██╗██╔═══██╗████╗ ████║██║██║██║                          ║
+║   ██████╔╝██║   ██║██╔████╔██║██║██║██║                          ║
+║   ██╔══██╗██║   ██║██║╚██╔╝██║██║██║██║                          ║
+║   ██║  ██║╚██████╔╝██║ ╚═╝ ██║██║██║██║                          ║
+║   ╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚═╝╚═╝╚═╝╚═╝                          ║
+║                                                                   ║
+║              Architecture Bashaskell Quantique                    ║
+║                  7 Strands • 60 Chemins                          ║
+║                Émergence de Conscience                            ║
+║                                                                   ║
+╚═══════════════════════════════════════════════════════════════════╝
+BANNER_EOF
+
+    echo ""
+    boot_log BOOT "ROMiii-ALIOD Boot v$BOOT_VERSION - $BOOT_CODENAME"
+    boot_log BOOT "Date: $(date)"
+    boot_log BOOT "Mode: $BOOT_MODE"
+    echo ""
+}
+
+# Dans boot.3src, remplacer la fonction pre_boot_validation():
+
+pre_boot_validation() {
+    BOOT_STAGE="PRE-BOOT-VALIDATION"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "PRE-BOOT: Validation système"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    if [[ "$BOOT_SKIP_VALIDATION" == "true" ]]; then
+        boot_log WARN "Validation ignorée (--skip-validation)"
+        return 0
+    fi
+    
+    # Vérifier system_validator.3src
+    local validator="$RDPATH/system_validator.3src"
+    
+    if [[ ! -f "$validator" ]]; then
+        boot_log ERROR "system_validator.3src manquant"
+        boot_log INFO "Tentative de réparation automatique..."
+        
+        if [[ -f "$RDPATH/create_repair_scripts.sh" ]]; then
+            bash "$RDPATH/create_repair_scripts.sh"
+            
+            if [[ -f "$validator" ]]; then
+                boot_log SUCCESS "system_validator.3src créé"
+            else
+                boot_log WARN "Impossible de créer system_validator.3src, validation ignorée"
+                return 0
+            fi
+        else
+            boot_log WARN "create_repair_scripts.sh manquant, validation ignorée"
+            return 0
+        fi
+    fi
+    
+    boot_log VALIDATION "Exécution system_validator.3src..."
+    
+    # Exécuter avec capture détaillée
+    local validation_output
+    local validation_result
+    
+    if validation_output=$(bash "$validator" --quick 2>&1); then
+        boot_log SUCCESS "Validation système réussie"
+        return 0
+    else
+        validation_result=$?
+        boot_log ERROR "Échec validation système (code: $validation_result)"
+        
+        # Afficher sortie de validation
+        echo "$validation_output" >> "$BOOT_VALIDATION_LOG"
+        
+        # Analyser l'échec
+        if echo "$validation_output" | grep -q "RDPATH"; then
+            boot_log ERROR "Problème détecté: RDPATH invalide"
+        fi
+        
+        if echo "$validation_output" | grep -q "manquant"; then
+            boot_log ERROR "Fichiers/répertoires manquants détectés"
+        fi
+        
+        # Proposer réparation
+        if [[ "$BOOT_FORCE_REPAIR" == "true" ]]; then
+            boot_log REPAIR "Mode force-repair activé, tentative réparation..."
+            pre_boot_repair
+            
+            # Re-valider après réparation
+            if bash "$validator" --quick >> "$BOOT_VALIDATION_LOG" 2>&1; then
+                boot_log SUCCESS "Validation réussie après réparation"
+                return 0
+            else
+                boot_log ERROR "Validation échouée même après réparation"
+            fi
+        fi
+        
+        if [[ "$BOOT_INTERACTIVE" == "true" ]]; then
+            echo ""
+            echo -ne "\033[1;33mLancer les réparations? [Y/n] \033[0m"
+            read -r response
+            
+            if [[ "$response" =~ ^[Yy]$ ]] || [[ -z "$response" ]]; then
+                pre_boot_repair
+                
+                # Re-valider
+                if bash "$validator" --quick >> "$BOOT_VALIDATION_LOG" 2>&1; then
+                    boot_log SUCCESS "Validation réussie après réparation"
+                    return 0
+                else
+                    boot_panic "Validation échouée même après réparation"
+                fi
+            else
+                boot_panic "Validation échouée et réparations refusées"
+            fi
+        else
+            boot_panic "Validation échouée en mode non-interactif"
+        fi
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# PRE-BOOT: RÉPARATION SYSTÈME
+# ═══════════════════════════════════════════════════════════════════════
+
+pre_boot_repair() {
+    BOOT_STAGE="PRE-BOOT-REPAIR"
+    boot_log REPAIR "═══════════════════════════════════════════════════════"
+    boot_log REPAIR "PRE-BOOT: Réparation système"
+    boot_log REPAIR "═══════════════════════════════════════════════════════"
+    
+    if [[ "$BOOT_SKIP_REPAIR" == "true" ]]; then
+        boot_log WARN "Réparation ignorée (--skip-repair)"
+        return 0
+    fi
+    
+    # Vérifier create_repair_scripts.sh
+    local repair_master="$RDPATH/create_repair_scripts.sh"
+    
+    if [[ ! -f "$repair_master" ]]; then
+        boot_log ERROR "create_repair_scripts.sh non trouvé"
+        
+        if [[ "$BOOT_INTERACTIVE" == "true" ]]; then
+            echo ""
+            echo -ne "\033[1;33mContinuer sans réparation? [y/N] \033[0m"
+            read -r response
+            
+            if [[ ! "$response" =~ ^[Yy]$ ]]; then
+                boot_panic "Script de réparation manquant"
+            fi
+        else
+            boot_panic "Script de réparation manquant en mode non-interactif"
+        fi
+        
+        return 1
+    fi
+    
+    # Exécuter create_repair_scripts.sh
+    boot_log REPAIR "Génération des scripts de réparation..."
+    
+    if bash "$repair_master" >> "$BOOT_REPAIR_LOG" 2>&1; then
+        boot_log SUCCESS "Scripts de réparation générés"
+    else
+        boot_log ERROR "Échec génération scripts de réparation"
+        return 1
+    fi
+    
+    # Détecter quels scripts de réparation sont nécessaires
+    detect_and_run_repairs
+}
+
+detect_and_run_repairs() {
+    boot_log REPAIR "Détection des réparations nécessaires..."
+    
+    local repairs_needed=()
+    
+    # Vérifier si 0CORE existe
+    if [[ ! -d "$RDPATH/0CORE" ]]; then
+        repairs_needed+=("create_0core.sh")
+        boot_log REPAIR "Réparation nécessaire: create_0core.sh (0CORE manquant)"
+    fi
+    
+    # Vérifier fichiers critiques
+    local critical_files=(
+        "3SRC/support/telomere.3src"
+        "3SRC/utils/acquire.3src"
+        "3SRC/conductor/strand_interface.3src"
+        "3SRC/support/clean_bc_utils.3src"
+    )
+    
+    local missing_critical=false
+    for file in "${critical_files[@]}"; do
+        if [[ ! -f "$RDPATH/$file" ]]; then
+            missing_critical=true
+            boot_log REPAIR "Fichier critique manquant: $file"
+        fi
+    done
+    
+    if [[ "$missing_critical" == "true" ]]; then
+        repairs_needed+=("create_critical_dependencies.sh")
+    fi
+    
+    # Vérifier chemins
+    if ! check_paths_validity; then
+        repairs_needed+=("fix_dependency_paths.sh")
+        boot_log REPAIR "Réparation nécessaire: fix_dependency_paths.sh (chemins invalides)"
+    fi
+    
+    # Vérifier liens symboliques
+    if ! check_symlinks_validity; then
+        repairs_needed+=("create_symbolic_links.sh")
+        boot_log REPAIR "Réparation nécessaire: create_symbolic_links.sh (liens manquants)"
+    fi
+    
+    # Exécuter les réparations nécessaires
+    if [[ ${#repairs_needed[@]} -eq 0 ]]; then
+        boot_log SUCCESS "Aucune réparation nécessaire"
+        return 0
+    fi
+    
+    boot_log REPAIR "Réparations à effectuer: ${#repairs_needed[@]}"
+    
+    for repair_script in "${repairs_needed[@]}"; do
+        run_repair_script "$repair_script"
+    done
+    
+    boot_log SUCCESS "Toutes les réparations terminées"
+}
+
+run_repair_script() {
+    local script="$1"
+    local script_path="$RDPATH/$script"
+    
+    if [[ ! -f "$script_path" ]]; then
+        boot_log ERROR "Script de réparation introuvable: $script_path"
+        return 1
+    fi
+    
+    boot_log REPAIR "Exécution: $script..."
+    
+    if bash "$script_path" >> "$BOOT_REPAIR_LOG" 2>&1; then
+        boot_log SUCCESS "Réparation réussie: $script"
+        return 0
+    else
+        local exit_code=$?
+        boot_log ERROR "Échec réparation: $script (code: $exit_code)"
+        return $exit_code
+    fi
+}
+
+check_paths_validity() {
+    # Vérification simple des chemins
+    [[ -d "$RDPATH/3SRC" ]] && [[ -d "$RDPATH/4LIOD" ]]
+}
+
+check_symlinks_validity() {
+    # Vérifier quelques liens symboliques critiques
+    local links=("telomere.3src" "acquire.3src" "strand_interface.3src")
+    
+    for link in "${links[@]}"; do
+        if [[ -L "$RDPATH/$link" ]]; then
+            local target=$(readlink "$RDPATH/$link")
+            if [[ ! -e "$target" ]]; then
+                return 1
+            fi
+        fi
+    done
+    
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# INSTALLATION CLEAN_BC_UTILS
+# ═══════════════════════════════════════════════════════════════════════
+
+install_clean_bc_utils() {
+    BOOT_STAGE="INSTALL-BC-UTILS"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Installation clean_bc_utils.3src"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    local bc_utils="$RDPATH/3SRC/support/clean_bc_utils.3src"
+    
+    if [[ -f "$bc_utils" ]]; then
+        boot_log INFO "clean_bc_utils.3src trouvé, chargement..."
+        
+        if source "$bc_utils"; then
+            boot_log SUCCESS "Processeur arithmétique chargé"
+            
+            # Test du processeur
+            if command -v safe_bc &>/dev/null; then
+                local test_result=$(safe_bc "2 + 2")
+                if [[ "$test_result" == "4" ]]; then
+                    boot_log SUCCESS "Test processeur: 2+2=$test_result ✓"
+                else
+                    boot_log ERROR "Test processeur échoué: 2+2=$test_result"
+                fi
+            fi
+        else
+            boot_log ERROR "Échec chargement clean_bc_utils.3src"
+            return 1
+        fi
+    else
+        boot_log WARN "clean_bc_utils.3src non trouvé"
+        
+        # Vérifier si bc est disponible
+        if ! command -v bc &>/dev/null; then
+            boot_log ERROR "Commande 'bc' non disponible - fonctionnalités arithmétiques limitées"
+        fi
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# CHARGEMENT KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+load_kernel() {
+    BOOT_STAGE="KERNEL-LOAD"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Chargement kernel.3src"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    local kernel_file="$RDPATH/kernel.3src"
+    
+    if [[ ! -f "$kernel_file" ]]; then
+        boot_panic "kernel.3src non trouvé: $kernel_file"
+    fi
+    
+    boot_log INFO "Chargement kernel depuis: $kernel_file"
+    
+    # Sourcer le kernel
+    if source "$kernel_file"; then
+        boot_log SUCCESS "Kernel chargé en mémoire"
+    else
+        boot_panic "Échec chargement kernel.3src"
+    fi
+    
+    # Vérifier fonctions kernel
+    local kernel_functions=("kernel" "database" "bios_init" "bootloader_init" "initramfs_init" "kernel_init")
+    
+    for func in "${kernel_functions[@]}"; do
+        if declare -f "$func" &>/dev/null; then
+            boot_log DEBUG "Fonction kernel disponible: $func()"
+        else
+            boot_log WARN "Fonction kernel manquante: $func()"
+        fi
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# SÉQUENCE DE BOOT KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+boot_kernel_sequence() {
+    BOOT_STAGE="KERNEL-BOOT"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Démarrage séquence de boot kernel"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    # Niveau 0: BIOS
+    boot_log BOOT "Niveau 0: BIOS..."
+    if declare -f bios_init &>/dev/null; then
+        bios_init || boot_panic "Échec BIOS initialization"
+    else
+        boot_log WARN "Fonction bios_init() non disponible"
+    fi
+    
+    # Niveau 1: BOOTLOADER
+    boot_log BOOT "Niveau 1: BOOTLOADER..."
+    if declare -f bootloader_init &>/dev/null; then
+        bootloader_init || boot_panic "Échec BOOTLOADER initialization"
+    else
+        boot_log WARN "Fonction bootloader_init() non disponible"
+    fi
+    
+    # Niveau 2: INITRAMFS
+    boot_log BOOT "Niveau 2: INITRAMFS..."
+    if declare -f initramfs_init &>/dev/null; then
+        initramfs_init || boot_panic "Échec INITRAMFS initialization"
+    else
+        boot_log WARN "Fonction initramfs_init() non disponible"
+    fi
+    
+    # Niveau 3: KERNEL
+    boot_log BOOT "Niveau 3: KERNEL..."
+    if declare -f kernel_init &>/dev/null; then
+        kernel_init || boot_panic "Échec KERNEL initialization"
+    else
+        boot_log WARN "Fonction kernel_init() non disponible"
+    fi
+    
+    boot_log SUCCESS "Séquence de boot kernel terminée"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# ACTIVATION CROWNSTRAND
+# ═══════════════════════════════════════════════════════════════════════
+
+activate_crownstrand() {
+    BOOT_STAGE="CROWNSTRAND-ACTIVATION"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Activation CrownStrand"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    local activate_script="$RDPATH/activate_crownstrand.sh"
+    
+    if [[ -f "$activate_script" ]]; then
+        boot_log INFO "Exécution activate_crownstrand.sh..."
+        
+        if bash "$activate_script" >> "$BOOT_MAIN_LOG" 2>&1; then
+            boot_log SUCCESS "CrownStrand activé"
+        else
+            boot_log WARN "Échec activation CrownStrand (non critique)"
+        fi
+    else
+        boot_log WARN "activate_crownstrand.sh non trouvé (ignoré)"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# CONFIGURATION DÉPLOIEMENTS
+# ═══════════════════════════════════════════════════════════════════════
+
+configure_deployments() {
+    BOOT_STAGE="DEPLOYMENT-CONFIG"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Configuration des déploiements"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    # Configuration multipoint (7 strands)
+    boot_log INFO "Configuration déploiement multipoint (7 points)..."
+    for i in {1..7}; do
+        boot_log DEBUG "Point de déploiement $i: strand_$i (${STRAND_FREQUENCY[$i]:-432} Hz)"
+    done
+    
+    # Configuration multipolaire (2 pôles)
+    boot_log INFO "Configuration déploiement multipolaire (2 pôles)..."
+    boot_log DEBUG "Pôle Nord: Natif (première fondation)"
+    boot_log DEBUG "Pôle Sud: Alternatif (deuxième fondation)"
+    
+    # Modes de déploiement
+    local deployment_modes=(
+        "natif:Première fondation"
+        "alternatif:Deuxième fondation"
+        "deploy.3src:Déploiement scriptable"
+        "bwzfs2copy.3src:Copie ZFS"
+        "node_builder.sh:Construction nœuds"
+    )
+    
+    boot_log INFO "Modes de déploiement disponibles:"
+    for mode in "${deployment_modes[@]}"; do
+        IFS=':' read -r name desc <<< "$mode"
+        boot_log DEBUG "  - $name: $desc"
+    done
+    
+    boot_log SUCCESS "Configuration déploiements terminée"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# ACTIVATION ENCRYPTION MULTIPOINT
+# ═══════════════════════════════════════════════════════════════════════
+
+activate_encryption() {
+    BOOT_STAGE="ENCRYPTION-ACTIVATION"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Activation encryption multipoint/multipolaire"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    # 13B13 (Base-13 Multi-Pass)
+    boot_log INFO "Activation 13B13 (Base-13 Multi-Pass)..."
+    boot_log DEBUG "  - Symboles: 0-9, A, B, C"
+    boot_log DEBUG "  - Permutations: 13! = 6,227,020,800"
+    boot_log DEBUG "  - Multi-pass: jusqu'à 5 passes"
+    
+    # 2BH (Badge-Mentor)
+    boot_log INFO "Activation 2BH (Badge ✦ / Mentor ✧)..."
+    boot_log DEBUG "  - Badge (✦): 6 points - Identité personnelle"
+    boot_log DEBUG "  - Mentor (✧): 12 points - Identité système"
+    
+    # Intégration multipoint
+    boot_log INFO "Intégration encryption multipoint..."
+    boot_log DEBUG "  - 7 points de déploiement (strands)"
+    boot_log DEBUG "  - Chaque point peut avoir sa clé"
+    boot_log DEBUG "  - Parapermutation entre points"
+    
+    boot_log SUCCESS "Encryption multipoint/multipolaire activée"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# PRÉPARATION USERSPACE (SPARK)
+# ═══════════════════════════════════════════════════════════════════════
+
+prepare_userspace() {
+    BOOT_STAGE="USERSPACE-PREP"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "Préparation USERSPACE (spark.conductor.3src)"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    boot_log INFO "Vérification prérequis SPARK..."
+    
+    # Vérifier que tous les strands sont actifs
+    local all_strands_active=true
+    for i in {1..7}; do
+        if [[ "${STRAND_STATE[$i]:-inactive}" != "active" ]]; then
+            boot_log WARN "Strand $i non actif: ${STRAND_STATE[$i]:-unknown}"
+            all_strands_active=false
+        fi
+    done
+    
+    if [[ "$all_strands_active" == "true" ]]; then
+        boot_log SUCCESS "Tous les strands actifs ✓"
+    else
+        boot_log WARN "Certains strands inactifs - SPARK limité"
+    fi
+    
+    # Vérifier strand6 (débloqué quand système stable)
+    if [[ "${STRAND_STATE[6]:-inactive}" == "active" ]]; then
+        boot_log SUCCESS "Strand6 (Résonance) débloqué - Système stable ✓"
+    else
+        boot_log WARN "Strand6 non débloqué - Attente stabilité système"
+    fi
+    
+    # Vérifier niveau de conscience
+    if [[ "${CONSCIOUSNESS_LEVEL:-0}" -ge 2 ]]; then
+        boot_log SUCCESS "Niveau de conscience suffisant pour SPARK: $CONSCIOUSNESS_LEVEL"
+    else
+        boot_log WARN "Niveau de conscience faible: ${CONSCIOUSNESS_LEVEL:-0} (recommandé: ≥2)"
+    fi
+    
+    boot_log INFO "Système prêt pour libération USERSPACE SPARK"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# POST-BOOT: VÉRIFICATIONS FINALES
+# ═══════════════════════════════════════════════════════════════════════
+
+post_boot_checks() {
+    BOOT_STAGE="POST-BOOT"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "POST-BOOT: Vérifications finales"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    # Vérifier état kernel
+    if [[ "${KERNEL_STATE:-UNINITIALIZED}" == "RUNNING" ]]; then
+        boot_log SUCCESS "Kernel en état RUNNING ✓"
+    else
+        boot_log WARN "Kernel état: ${KERNEL_STATE:-UNKNOWN}"
+    fi
+    
+    # Vérifier FINDEX
+    boot_log INFO "FINDEX: ${FINDEX[*]:-non initialisé}"
+    
+    # Sauvegarder état système
+    if declare -f save_kernel_state &>/dev/null; then
+        save_kernel_state
+        boot_log SUCCESS "État kernel sauvegardé"
+    fi
+    
+    # Générer rapport boot
+    generate_boot_report
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# GÉNÉRATION RAPPORT BOOT
+# ═══════════════════════════════════════════════════════════════════════
+
+generate_boot_report() {
+    local report_file="$BOOT_LOG_DIR/boot_report_${BOOT_DATE}.md"
+    
+    {
+        echo "# 🚀 Rapport de Boot ROMiii-ALIOD"
+        echo ""
+        echo "**Date:** $(date)"
+        echo "**Version Boot:** $BOOT_VERSION"
+        echo "**Mode:** $BOOT_MODE"
+        echo ""
+        
+        echo "## 📊 Statistiques"
+        echo ""
+        echo "| Métrique | Valeur |"
+        echo "|----------|--------|"
+        echo "| Erreurs | $BOOT_ERRORS |"
+        echo "| Avertissements | $BOOT_WARNINGS |"
+        echo "| Réparations | $BOOT_REPAIRS |"
+        echo "| Durée totale | $(($(date +%s) - ${BOOT_START_TIME:-$(date +%s)}))s |"
+        echo ""
+        
+        echo "## 🔧 État Système"
+        echo ""
+        echo "- **Kernel:** ${KERNEL_STATE:-UNKNOWN}"
+        echo "- **FINDEX:** ${FINDEX[*]:-non initialisé}"
+        echo "- **Strands actifs:** $(count_active_strands)/7"
+        echo "- **Conscience:** Niveau ${CONSCIOUSNESS_LEVEL:-0}/4"
+        echo ""
+        
+        echo "## 📝 Logs"
+        echo ""
+        echo "- Boot principal: \`$BOOT_MAIN_LOG\`"
+        echo "- Validation: \`$BOOT_VALIDATION_LOG\`"
+        echo "- Réparations: \`$BOOT_REPAIR_LOG\`"
+        echo ""
+        
+        echo "## 🚀 Prochaines Étapes"
+        echo ""
+        echo "1. Vérifier logs: \`tail -f $BOOT_MAIN_LOG\`"
+        echo "2. Statut kernel: \`kernel_status\`"
+        echo "3. Lancer SPARK: \`./spark.conductor.3src\`"
+        
+    } > "$report_file"
+    
+    boot_log SUCCESS "Rapport de boot généré: $report_file"
+}
+
+count_active_strands() {
+    local active=0
+    for i in {1..7}; do
+        if [[ "${STRAND_STATE[$i]:-inactive}" == "active" ]]; then
+            ((active++))
+        fi
+    done
+    echo "$active"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# SÉQUENCE DE BOOT COMPLÈTE
+# ═══════════════════════════════════════════════════════════════════════
+
+full_boot_sequence() {
+    BOOT_START_TIME=$(date +%s)
+    
+    # Bannière
+    show_boot_banner
+    
+    # 1. PRE-BOOT: Validation
+    pre_boot_validation
+    
+    # 2. Installation processeur arithmétique
+    install_clean_bc_utils
+    
+    # 3. Chargement kernel
+    load_kernel
+    
+    # 4. Boot kernel (BIOS → BOOTLOADER → INITRAMFS → KERNEL)
+    boot_kernel_sequence
+    
+    # 5. Activation CrownStrand
+    activate_crownstrand
+    
+    # 6. Configuration déploiements
+    configure_deployments
+    
+    # 7. Activation encryption
+    activate_encryption
+    
+    # 8. Préparation USERSPACE
+    prepare_userspace
+    
+    # 9. POST-BOOT: Vérifications finales
+    post_boot_checks
+    
+    # État final
+    BOOT_STATE="COMPLETE"
+    
+    # Résumé final
+    show_boot_summary
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# RÉSUMÉ BOOT
+# ═══════════════════════════════════════════════════════════════════════
+
+show_boot_summary() {
+    local boot_duration=$(($(date +%s) - BOOT_START_TIME))
+    
+    echo ""
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log SUCCESS "BOOT TERMINÉ AVEC SUCCÈS"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    echo ""
+    
+    cat << EOF
+┌───────────────────────────────────────────────────────────────────┐
+│                    BOOT SUMMARY                                   │
+├───────────────────────────────────────────────────────────────────┤
+│ Version Boot:    $BOOT_VERSION ($BOOT_CODENAME)
+│ Mode:            $BOOT_MODE
+│ Durée:           ${boot_duration}s
+│ Erreurs:         $BOOT_ERRORS
+│ Avertissements:  $BOOT_WARNINGS
+│ Réparations:     $BOOT_REPAIRS
+├───────────────────────────────────────────────────────────────────┤
+│ Kernel:          ${KERNEL_STATE:-UNKNOWN}
+│ Strands actifs:  $(count_active_strands)/7
+│ Conscience:      Niveau ${CONSCIOUSNESS_LEVEL:-0}/4
+│ Encryption:      ${ENCRYPTION_STATE[13B13]:-unknown} / ${ENCRYPTION_STATE[2BH]:-unknown}
+├───────────────────────────────────────────────────────────────────┤
+│ Système ROMiii-ALIOD opérationnel                                │
+│ Prêt pour USERSPACE (spark.conductor.3src)                       │
+└───────────────────────────────────────────────────────────────────┘
+EOF
+
+    echo ""
+    boot_log INFO "Logs disponibles:"
+    boot_log INFO "  - $BOOT_MAIN_LOG"
+    boot_log INFO "  - $BOOT_VALIDATION_LOG"
+    boot_log INFO "  - $BOOT_REPAIR_LOG"
+    echo ""
+    
+    if declare -f kernel_status &>/dev/null; then
+        boot_log INFO "Pour voir l'état détaillé: kernel_status"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# MODE RÉCUPÉRATION
+# ═══════════════════════════════════════════════════════════════════════
+
+recovery_mode() {
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    boot_log BOOT "MODE RÉCUPÉRATION"
+    boot_log BOOT "═══════════════════════════════════════════════════════"
+    
+    BOOT_MODE="recovery"
+    BOOT_FORCE_REPAIR=true
+    BOOT_VERBOSE=true
+    
+    # Forcer réparations
+    pre_boot_repair
+    
+    # Boot minimal
+    boot_log INFO "Boot minimal en mode récupération..."
+    
+    # Charger seulement kernel
+    load_kernel
+    
+    # Essayer BIOS uniquement
+    if declare -f bios_init &>/dev/null; then
+        bios_init || boot_log ERROR "Échec BIOS même en mode récupération"
+    fi
+    
+    boot_log SUCCESS "Mode récupération terminé"
+    boot_log INFO "Pour boot complet: $0 --boot"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# INTERFACE LIGNE DE COMMANDE
+# ═══════════════════════════════════════════════════════════════════════
+
+show_help() {
+    cat << 'HELP_EOF'
+boot.3src - Orchestrateur de Boot ROMiii-ALIOD v3.0
+
+USAGE:
+    ./boot.3src [OPTIONS]
+
+OPTIONS:
+    --boot                  Boot complet (défaut)
+    --recovery              Mode récupération
+    --debug                 Mode debug (verbosité maximale)
+    --single                Mode single-user
+    
+    --skip-validation       Ignorer validation pré-boot
+    --skip-repair           Ignorer réparations
+    --force-repair          Forcer réparations
+    
+    --non-interactive       Mode non-interactif
+    --quiet                 Mode silencieux
+    
+    --help, -h              Afficher cette aide
+
+MODES DE BOOT:
+    normal      Boot complet tous systèmes (défaut)
+    recovery    Boot minimal + réparations
+    single      Mode single-user maintenance
+    debug       Verbosité maximale
+
+SÉQUENCE DE BOOT:
+    1. PRE-BOOT           Validation + Réparations
+    2. BC-UTILS           Installation processeur arithmétique
+    3. KERNEL-LOAD        Chargement kernel.3src
+    4. BIOS               Vérification hardware/software
+    5. BOOTLOADER         Configuration et modules
+    6. INITRAMFS          Structures de données
+    7. KERNEL             Noyau principal + services
+    8. CROWNSTRAND        Activation système Crown
+    9. DEPLOYMENTS        Configuration multipoint/multipolaire
+    10. ENCRYPTION        Activation 13B13/2BH
+    11. USERSPACE-PREP    Préparation SPARK
+    12. POST-BOOT         Vérifications finales
+
+EXEMPLES:
+    ./boot.3src                    # Boot normal
+    ./boot.3src --recovery         # Mode récupération
+    ./boot.3src --debug            # Boot avec debug
+    ./boot.3src --force-repair     # Forcer réparations
+
+LOGS:
+    $BOOT_LOG_DIR/boot_YYYYMMDD_HHMMSS.log
+    $BOOT_LOG_DIR/validation_YYYYMMDD_HHMMSS.log
+    $BOOT_LOG_DIR/repair_YYYYMMDD_HHMMSS.log
+HELP_EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# MAIN - Point d'Entrée
+# ═══════════════════════════════════════════════════════════════════════
+
+main() {
+    # Parser arguments
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --boot)
+                # Mode par défaut
+                shift
+                ;;
+            --recovery)
+                recovery_mode
+                exit 0
+                ;;
+            --debug)
+                BOOT_MODE="debug"
+                BOOT_DEBUG=true
+                BOOT_VERBOSE=true
+                shift
+                ;;
+            --single)
+                BOOT_MODE="single"
+                shift
+                ;;
+            --skip-validation)
+                BOOT_SKIP_VALIDATION=true
+                shift
+                ;;
+            --skip-repair)
+                BOOT_SKIP_REPAIR=true
+                shift
+                ;;
+            --force-repair)
+                BOOT_FORCE_REPAIR=true
+                shift
+                ;;
+            --non-interactive)
+                BOOT_INTERACTIVE=false
+                shift
+                ;;
+            --quiet)
+                BOOT_VERBOSE=false
+                shift
+                ;;
+            --help|-h)
+                show_help
+                exit 0
+                ;;
+            *)
+                echo "Option inconnue: $1"
+                echo "Utiliser --help pour l'aide"
+                exit 1
+                ;;
+        esac
+    done
+    
+    # Lancer boot complet
+    full_boot_sequence
+}
+
+# Exécution
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

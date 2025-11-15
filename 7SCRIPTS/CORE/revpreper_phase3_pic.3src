@@ -1,0 +1,386 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_phase3_pic.3src - REVPREPER Phase III: PIC Classification
+# Purpose: Classify scripts as con/int/pre (contemporary/intermediate/precursor)
+# Version: 1.0.0
+# Date: 2025-11-02
+# SRA: Phase III - PIC Classification
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly PIC_DIR="$BASE_DIR/PIC"
+
+# Input files
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order.json"
+
+# Output files
+readonly PIC_CLASSIFICATION="$EXCAVATION_DIR/pic_classification.json"
+readonly PIC_RECOMMENDATIONS="$EXCAVATION_DIR/pic_migration_recommendations.json"
+
+# Colors
+readonly Color_Off='\033[0m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Cyan='\033[0;36m'
+readonly BGreen='\033[1;32m'
+readonly BBlue='\033[1;34m'
+readonly BCyan='\033[1;36m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HELPER FUNCTIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+log_phase() {
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Phase III.$1 - $2${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+}
+
+log_step() {
+    echo -e "${Cyan}📋 $1 - $2${Color_Off}"
+}
+
+log_success() {
+    echo -e "${BGreen}✓ $1${Color_Off}"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PIC CLASSIFICATION LOGIC
+# ═══════════════════════════════════════════════════════════════════════════
+
+classify_script() {
+    local script="$1"
+    local classification="con"  # Default to contemporary
+    local confidence="high"
+    local reason=""
+
+    # Check if script exists in PIC directory
+    if [[ -f "$PIC_DIR/con/${script%.3src}.con-v1.3src" ]] || \
+       [[ -f "$PIC_DIR/con/${script%.4liod}.con-v1.4liod" ]] || \
+       [[ -f "$PIC_DIR/con/${script%.sh}.con-v1.sh" ]]; then
+        classification="con"
+        reason="Existing PIC/con version found"
+        confidence="verified"
+
+    elif [[ -f "$PIC_DIR/int/${script%.3src}.int-v1.3src" ]] || \
+         [[ -f "$PIC_DIR/int/${script%.4liod}.int-v1.4liod" ]]; then
+        classification="int"
+        reason="Existing PIC/int version found"
+        confidence="verified"
+
+    elif [[ -f "$PIC_DIR/pre/${script%.3src}.pre-v1.3src" ]] || \
+         [[ -f "$PIC_DIR/pre/${script%.4liod}.pre-v1.4liod" ]]; then
+        classification="pre"
+        reason="Existing PIC/pre version found"
+        confidence="verified"
+
+    # Check if script exists in CORE (contemporary)
+    elif [[ -f "$BASE_DIR/CORE/$script" ]]; then
+        classification="con"
+        reason="Active in CORE directory"
+        confidence="high"
+
+    # Check if script exists in 1R/3SRC or 1R/4LIOD (contemporary)
+    elif [[ -f "$BASE_DIR/1R/3SRC/$script" ]] || [[ -f "$BASE_DIR/1R/4LIOD/$script" ]]; then
+        classification="con"
+        reason="Active in 1R foundation"
+        confidence="high"
+
+    # Check if script exists in arc/spark (contemporary)
+    elif [[ -f "$BASE_DIR/arc/spark/$script" ]]; then
+        classification="con"
+        reason="Active in arc/spark infrastructure"
+        confidence="high"
+
+    # Check naming patterns for lifecycle hints
+    elif [[ "$script" == *"deprecated"* ]] || [[ "$script" == *"old_"* ]]; then
+        classification="pre"
+        reason="Deprecated naming pattern"
+        confidence="medium"
+
+    elif [[ "$script" == *"_v2"* ]] || [[ "$script" == *"_enhanced"* ]]; then
+        classification="con"
+        reason="Enhanced/v2 naming suggests contemporary"
+        confidence="medium"
+
+    elif [[ "$script" == *"experimental"* ]] || [[ "$script" == *"test"* ]]; then
+        classification="int"
+        reason="Experimental/test status"
+        confidence="medium"
+
+    # Default: contemporary (emphasis on con > int > pre)
+    else
+        classification="con"
+        reason="Default contemporary classification (no counter-evidence)"
+        confidence="low"
+    fi
+
+    echo "$classification|$confidence|$reason"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE III.A - EXTRACT UNIQUE SCRIPTS FROM CASCADING ORDER
+# ═══════════════════════════════════════════════════════════════════════════
+
+extract_scripts() {
+    log_phase "A" "Extract Unique Scripts"
+
+    log_step "III.A.1" "Extracting script list from cascading order..."
+
+    local unique_scripts=$(jq -r '[.order[] | select(.type == "script") | .item] | unique | .[]' "$CASCADING_ORDER")
+    local count=$(echo "$unique_scripts" | wc -l)
+
+    log_success "Extracted $count unique scripts"
+    echo ""
+
+    echo "$unique_scripts"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE III.B - CLASSIFY EACH SCRIPT
+# ═══════════════════════════════════════════════════════════════════════════
+
+classify_all_scripts() {
+    log_phase "B" "PIC Classification"
+
+    log_step "III.B.1" "Classifying scripts as con/int/pre..."
+
+    local scripts="$1"
+    local classifications='[]'
+
+    local con_count=0
+    local int_count=0
+    local pre_count=0
+
+    local idx=0
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+        ((idx++))
+
+        # Progress indicator
+        if ((idx % 20 == 0)); then
+            echo -n "  Progress: $idx scripts classified"$'\r'
+        fi
+
+        # Classify script
+        local result=$(classify_script "$script")
+        IFS='|' read -r classification confidence reason <<< "$result"
+
+        # Count classifications
+        case "$classification" in
+            con) ((con_count++)) ;;
+            int) ((int_count++)) ;;
+            pre) ((pre_count++)) ;;
+        esac
+
+        # Build JSON entry
+        local entry=$(jq -n \
+            --arg script "$script" \
+            --arg class "$classification" \
+            --arg conf "$confidence" \
+            --arg reason "$reason" \
+            '{
+                script: $script,
+                pic_status: $class,
+                confidence: $conf,
+                reason: $reason,
+                requires_versioning: (if $conf == "verified" then false else true end),
+                current_location: "unknown",
+                recommended_action: (
+                    if $class == "con" and $conf != "verified" then "create_pic_con_version"
+                    elif $class == "int" and $conf != "verified" then "create_pic_int_version"
+                    elif $class == "pre" and $conf != "verified" then "archive_to_pic_pre"
+                    else "already_versioned"
+                    end
+                )
+            }')
+
+        classifications=$(echo "$classifications" | jq --argjson entry "$entry" '. += [$entry]')
+
+    done <<< "$scripts"
+
+    echo ""  # Clear progress line
+
+    log_success "Classification complete"
+    echo "  Contemporary (con): $con_count"
+    echo "  Intermediate (int): $int_count"
+    echo "  Precursor (pre): $pre_count"
+    echo ""
+
+    echo "$classifications"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE III.C - GENERATE PIC MIGRATION RECOMMENDATIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+generate_recommendations() {
+    log_phase "C" "Migration Recommendations"
+
+    log_step "III.C.1" "Analyzing scripts requiring PIC versioning..."
+
+    local classifications="$1"
+
+    # Extract scripts needing action
+    local needs_con=$(echo "$classifications" | jq '[.[] | select(.pic_status == "con" and .requires_versioning == true)]')
+    local needs_int=$(echo "$classifications" | jq '[.[] | select(.pic_status == "int" and .requires_versioning == true)]')
+    local needs_pre=$(echo "$classifications" | jq '[.[] | select(.pic_status == "pre" and .requires_versioning == true)]')
+
+    local con_todo=$(echo "$needs_con" | jq 'length')
+    local int_todo=$(echo "$needs_int" | jq 'length')
+    local pre_todo=$(echo "$needs_pre" | jq 'length')
+
+    log_success "Analysis complete"
+    echo "  Need con versioning: $con_todo scripts"
+    echo "  Need int versioning: $int_todo scripts"
+    echo "  Need pre archival: $pre_todo scripts"
+    echo ""
+
+    # Build recommendations JSON
+    jq -n \
+        --argjson needs_con "$needs_con" \
+        --argjson needs_int "$needs_int" \
+        --argjson needs_pre "$needs_pre" \
+        --argjson con_count "$con_todo" \
+        --argjson int_count "$int_todo" \
+        --argjson pre_count "$pre_todo" \
+        '{
+            generation_date: (now | todate),
+            sra_step: "III.C - Migration Recommendations",
+            total_requiring_action: ($con_count + $int_count + $pre_count),
+            priorities: {
+                high_priority_con: $con_count,
+                medium_priority_int: $int_count,
+                low_priority_pre: $pre_count
+            },
+            recommendations: {
+                create_con_versions: $needs_con,
+                create_int_versions: $needs_int,
+                archive_to_pre: $needs_pre
+            },
+            workflow_steps: [
+                "1. Review high-priority contemporary scripts (con)",
+                "2. Create PIC/con versions using: cp CORE/script.3src PIC/con/script.con-v1.3src",
+                "3. Update script headers with PIC metadata",
+                "4. Test con versions for functionality",
+                "5. Repeat for intermediate (int) scripts",
+                "6. Archive precursor (pre) scripts with documentation"
+            ]
+        }'
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE III - COMPLETE WORKFLOW
+# ═══════════════════════════════════════════════════════════════════════════
+
+run_phase_iii() {
+    echo ""
+    echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+    echo -e "${BGreen}║  REVPREPER Phase III - PIC Classification                                ║${Color_Off}"
+    echo -e "${BGreen}║  SRA Step: III - PIC Status Assignment                                   ║${Color_Off}"
+    echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+    echo ""
+
+    # Check Phase II output exists
+    if [[ ! -f "$CASCADING_ORDER" ]]; then
+        echo "❌ Error: Phase II incomplete - cascading order not found"
+        exit 1
+    fi
+
+    # Create excavation directory
+    mkdir -p "$EXCAVATION_DIR"
+
+    # Run Phase III steps
+    local scripts=$(extract_scripts)
+    local classifications=$(classify_all_scripts "$scripts")
+    local recommendations=$(generate_recommendations "$classifications")
+
+    # Save outputs
+    log_step "III.D" "Saving outputs..."
+
+    # Save classification results
+    local final_classification=$(jq -n \
+        --argjson classifications "$classifications" \
+        '{
+            generation_date: (now | todate),
+            sra_step: "III - PIC Classification",
+            total_scripts: ($classifications | length),
+            statistics: {
+                contemporary: ($classifications | map(select(.pic_status == "con")) | length),
+                intermediate: ($classifications | map(select(.pic_status == "int")) | length),
+                precursor: ($classifications | map(select(.pic_status == "pre")) | length),
+                verified: ($classifications | map(select(.confidence == "verified")) | length),
+                high_confidence: ($classifications | map(select(.confidence == "high")) | length),
+                medium_confidence: ($classifications | map(select(.confidence == "medium")) | length),
+                low_confidence: ($classifications | map(select(.confidence == "low")) | length)
+            },
+            classifications: $classifications
+        }')
+
+    echo "$final_classification" > "$PIC_CLASSIFICATION"
+    echo "$recommendations" > "$PIC_RECOMMENDATIONS"
+
+    log_success "Saved: $PIC_CLASSIFICATION"
+    log_success "Saved: $PIC_RECOMMENDATIONS"
+    echo ""
+
+    # Display summary
+    echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+    echo -e "${BGreen}║  Phase III Complete                                                       ║${Color_Off}"
+    echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+    echo ""
+
+    local total=$(jq '.total_scripts' "$PIC_CLASSIFICATION")
+    local con=$(jq '.statistics.contemporary' "$PIC_CLASSIFICATION")
+    local int=$(jq '.statistics.intermediate' "$PIC_CLASSIFICATION")
+    local pre=$(jq '.statistics.precursor' "$PIC_CLASSIFICATION")
+
+    echo "  Total scripts classified: $total"
+    echo "  Contemporary (con): $con"
+    echo "  Intermediate (int): $int"
+    echo "  Precursor (pre): $pre"
+    echo ""
+    echo "  Classification file: $PIC_CLASSIFICATION"
+    echo "  Recommendations: $PIC_RECOMMENDATIONS"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-run}"
+
+    case "$command" in
+        extract)
+            extract_scripts
+            ;;
+        classify)
+            local scripts=$(extract_scripts)
+            classify_all_scripts "$scripts"
+            ;;
+        recommend)
+            local scripts=$(extract_scripts)
+            local classifications=$(classify_all_scripts "$scripts")
+            generate_recommendations "$classifications"
+            ;;
+        run|full-phase-iii)
+            run_phase_iii
+            ;;
+        *)
+            echo "Usage: $0 {extract|classify|recommend|run|full-phase-iii}"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

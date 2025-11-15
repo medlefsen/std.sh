@@ -1,0 +1,3964 @@
+#!/bin/bash
+# crowns.3src - Advanced Bash Script with Self-Transformation and Tracking
+# PASS=28
+# ------------------------------------------------------------------------------
+# Author: Your Name
+# Version: 1.0
+# License: MIT
+# Description:
+#   - This script dynamically modifies its own format by transforming multi-line
+#     function definitions into one-liners at startup and reversing the process at exit.
+#   - It logs all transformations and maintains an incremental diff history.
+#   - It can detect external modifications and record them before applying changes.
+#   - It includes a robust --help feature to guide users.
+#
+# Features:
+#   1ï¸âƒ£ Converts multi-line function definitions into **one-liners** on startup.
+#   2ï¸âƒ£ Converts **one-liner functions** back to multi-line format on exit.
+#   3ï¸âƒ£ Uses a **backup and patch system** (diff) to track all script changes.
+#   4ï¸âƒ£ Detects and logs **external modifications** before any transformation.
+#   5ï¸âƒ£ Supports **interactive help** with --help.
+#
+# Usage:
+#   ./crowns.3src        # Runs normally, transforming itself dynamically.
+#   ./crowns.3src --help # Displays help and exits.
+# ------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# Global Variables
+# ------------------------------------------------------------------------------
+#PASS COUNTER variable added
+#
+# Source du bootstrap adaptatif
+# Chargement des bibliothÃ¨ques communes avec vÃ©rification et fallback
+SCRIPT_DIR="$(dirname "$0")"
+PS4=':${BASH_SOURCE}:${LINENO}+'
+PASS_REGEX="^# PASS=([0-9]+)"
+PASS_INCREMENT=2
+PASS_DECREMENT=1
+SCRIPT_NAME="ownscript"          # Script filename (assumes ./ownscript execution)
+TRANS_LOG="${SCRIPT_NAME}.log"   # Log file for script session
+BACKUP_FILE="${SCRIPT_NAME}.bak" # Backup file before applying transformations
+PATCH_FILE="${SCRIPT_NAME}.own"  # Incremental diff tracking file
+REVERSE_PATCH="${SCRIPT_NAME}.now"  # Reverse patch file
+if [ -z "$RDPATH" ];then
+RDPATH="$SCRIPT_DIR"
+source "$RDPATH"/geometric_algorithmic_functor.3src
+fi
+
+. ./own.3src
+
+# === ROUTING SYSTEM INTEGRATION ===
+# Patch pour intÃ©grer le routage dans crowns.3src
+
+# Ajouter aprÃ¨s programming_mapping :
+
+# AmÃ©liorer detect_and_process_command avec le routeur
+detect_and_process_command() {
+    local cmd="$1"
+    shift
+    
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        # Utiliser le routeur intelligent
+        route_command "$cmd" "$@"
+    else
+        # Logique originale simplifiÃ©e
+        case "$cmd" in
+            get|put|lcd|cd|ls|chmod)
+                process_sftp_command "$cmd" "$@"
+                ;;
+            ssh*|scp*)
+                process_ssh_command "$cmd" "$@"
+                ;;
+            *)
+                process_local_command "$cmd" "$@"
+                ;;
+        esac
+    fi
+}
+
+# Ajouter des helpers pour les nouveaux processeurs :
+
+process_remote_command() {
+    local cmd="$1"
+    shift
+    
+    echo "ðŸŒ Processing Remote: $cmd"
+    
+    # DÃ©terminer automatiquement le meilleur protocole
+    if [[ "$cmd" =~ ^(get|put|lcd|cd|ls) ]]; then
+        process_sftp_command "$cmd" "$@"
+    else
+        process_ssh_command "$cmd" "$@"
+    fi
+}
+
+process_batch_commands() {
+    local batch="$1"
+    shift
+    
+    echo "ðŸ“¦ Processing Batch"
+    
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        process_batch_intelligent "$batch" "$@"
+    else
+        # Traitement simple ligne par ligne
+        while IFS= read -r line; do
+            [[ -n "$line" ]] && detect_and_process_command "$line"
+        done <<< "$batch"
+    fi
+}
+
+process_docker_command() {
+    local cmd="$1"
+    shift
+    
+    echo "ðŸ³ Processing Docker: $cmd"
+    
+    # VÃ©rifier si Docker est disponible localement ou Ã  distance
+    if command -v docker &>/dev/null; then
+        eval "docker $cmd" "$@"
+    elif [[ -n "$SERVER" ]]; then
+        ssh "$SERVER" "docker $cmd" "$@"
+    else
+        echo "âŒ Docker non disponible"
+        return 1
+    fi
+}
+
+process_chroot_command() {
+    local cmd="$1"
+    shift
+    
+    echo "ðŸ“¦ Processing Chroot: $cmd"
+    
+    # NÃ©cessite des privilÃ¨ges Ã©levÃ©s
+    if [[ $EUID -eq 0 ]]; then
+        chroot "$cmd" "$@"
+    else
+        sudo chroot "$cmd" "$@"
+    fi
+}
+
+# Tracker les changements pour crowns.3src
+owns_track_changes() {
+    local before="$1"
+    local after="$2"
+    local command="$3"
+    
+    if [[ "$before" != "$after" ]]; then
+        echo "ðŸ”„ Changement dÃ©tectÃ© aprÃ¨s: $command"
+        
+        # Enregistrer dans crowns.3src
+        local change_entry="[$(date +%s)] $command # Before: $before, After: $after"
+        echo "$change_entry" >> "${SCRIPT_NAME}.changes"
+        
+        # Si le changement est significatif, propager
+        if owns_should_propagate "$change_entry"; then
+            echo "   ðŸ“¡ Propagation automatique activÃ©e"
+            auto_propagate "$change_entry"
+        fi
+    fi
+}
+
+# DÃ©terminer si un changement doit Ãªtre propagÃ©
+owns_should_propagate() {
+    local change="$1"
+    
+    # CritÃ¨res de propagation
+    if [[ "$change" =~ (strand|quantum|conductor) ]]; then
+        return 0  # Propager
+    elif [[ "$change" =~ (cache|temp|log) ]]; then
+        return 1  # Ne pas propager
+    else
+        # Analyser la criticitÃ©
+        local critical_patterns="(config|system|core|bootstrap)"
+        [[ "$change" =~ $critical_patterns ]] && return 0
+        return 1
+    fi
+}
+# === END ROUTING INTEGRATION ===
+
+# Source du systÃ¨me pyramidal
+if [ -f "$(dirname "$0")/pyramid_config.3src" ]; then
+  source "$(dirname "$0")/pyramid_config.3src"
+  PYRAMID_CONTEXT="crowns.3src"
+  BOOTSTRAP_MODE="surjectif_intussusception"
+  BOOTSTRAP_CONTEXT="crowns.3src"
+elif [ -f "$(dirname "$0")/common_functions.lib" ]; then
+  source "$(dirname "$0")/common_functions.lib"
+  PYRAMID_CONTEXT="crowns.3src"
+  BOOTSTRAP_MODE="surjectif_intussusception"
+  BOOTSTRAP_CONTEXT="crowns.3src"
+fi
+
+
+# 1. Charger les fonctions communes (prioritaire car indÃ©pendant)
+if [ -f "$SCRIPT_DIR/common_functions.lib" ]; then
+  source "$SCRIPT_DIR/common_functions.lib"
+  COMMON_LOADED=true
+else
+  # Fallback minimal pour journal() si la bibliothÃ¨que n'est pas trouvÃ©e
+  journal() {
+    local level="$1"
+    shift
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $*"
+  }
+  journal WARN "common_functions.lib non trouvÃ©, utilisation de fonction minimale"
+fi
+
+# Au dÃ©but du fichier, aprÃ¨s les variables globales
+source "$(dirname "$0")/unified_transform_engine.3src"
+source "$(dirname "$0")/recursive_line_parser.3src"
+
+# Activer l'intÃ©gration
+export OWNS_INTEGRATION=1
+source "$(dirname "$0")/cleqc_mstrap.3src"
+
+# La fonction transform_to_one_line sera automatiquement remplacÃ©e
+# par transform_to_one_line_pnp grÃ¢ce au hook d'intÃ©gration
+
+# 2. Tenter de charger le bootstrap adaptatif (optionnel)
+if [ -f "$SCRIPT_DIR/adaptive_bootstrap.3src" ] && [ "$COMMON_LOADED" = true ]; then
+  # Seules les fonctions non critiques dÃ©pendent du bootstrap
+  source "$SCRIPT_DIR/adaptive_bootstrap.3src"
+  
+  # Ã‰viter d'appeler bootstrap_adaptive directement ici
+  # Ã€ la place, on peut dÃ©finir une variable d'intention
+  BOOTSTRAP_MODE="surjectif_intussusception"
+  BOOTSTRAP_CONTEXT="owns"  # ou "cleqc" selon le script
+  
+  journal INFO "Bootstrap adaptatif chargÃ© en mode $BOOTSTRAP_MODE"
+fi
+# Source le foncteur gÃ©omÃ©trique-algorithmique
+#
+# Handle --help argument
+# ------------------------------------------------------------------------------
+# Function: display_help
+# Purpose: Display a sharp, well-structured help message.
+# ------------------------------------------------------------------------------
+#
+
+datefile() {
+#version de cleqc.sh
+        for datefile in $DATEFILE ; do
+        echo '# '`cat $sourcedir/codes/lastrun`'' >> "$datefile"
+        done
+}
+
+# ============================================================================
+# HOOK POUR INTÃ‰GRATION DANS crowns.3src
+# ============================================================================
+
+# Remplacer la fonction originale transform_to_one_line
+if declare -f transform_to_one_line >/dev/null; then
+    # Sauvegarder l'ancienne version
+    eval "transform_to_one_line_original() { $(declare -f transform_to_one_line | tail -n +2) }"
+    
+    # Remplacer par la nouvelle version
+    transform_to_one_line() {
+        transform_to_one_line_pnp "$@"
+    }
+fi
+
+# programming_mapping devrait Ãªtre le dispatcher de haut niveau
+programming_mapping() {
+    local command_type="$1"
+    local command="$2"
+    shift 2
+    
+    case "$command_type" in
+        "sftp")
+            process_sftp_command "$command" "$@"
+            ;;
+        "ssh")
+            process_ssh_command "$command" "$@"
+            ;;
+        "local")
+            process_local_command "$command" "$@"
+            ;;
+        "remote")
+            # DÃ©termine automatiquement le meilleur protocole
+            process_remote_command "$command" "$@"
+            ;;
+        "batch")
+            process_batch_commands "$command" "$@"
+            ;;
+        *)
+            # Analyse intelligente pour dÃ©terminer le type
+            detect_and_process_command "$command" "$@"
+            ;;
+    esac
+}
+
+# process_sftp_command devient un cas particulier
+process_sftp_command() {
+    local command="$1"
+    shift
+    
+    # Logique spÃ©cifique SFTP
+    echo "Processing SFTP: $command"
+    
+    # Utilise divert.3src pour l'exÃ©cution rÃ©elle
+    divert_execute_sftp "$command" "$@"
+}
+
+# Nouvelles implÃ©mentations pour autres cas
+process_ssh_command() {
+    local command="$1"
+    shift
+    
+    echo "Processing SSH: $command"
+    # SSH direct sans SFTP
+    ssh "$SERVER" "$command" "$@"
+}
+
+process_local_command() {
+    local command="$1"
+    shift
+    
+    echo "Processing Local: $command"
+    # ExÃ©cution locale avec contexte crowns.3src
+    eval "$command" "$@"
+}
+# crowns.3src devrait dÃ©finir l'interface abstraite
+declare -A COMMAND_PROCESSORS=(
+    ["sftp"]="process_sftp_command"
+    ["ssh"]="process_ssh_command"
+    ["local"]="process_local_command"
+    ["docker"]="process_docker_command"
+    ["chroot"]="process_chroot_command"
+)
+
+# Fonction de routage intelligent
+route_command() {
+    local raw_command="$1"
+    
+    # Analyse de la commande pour dÃ©terminer le type
+    local command_analysis=$(analyze_command_structure "$raw_command")
+    local detected_type=$(echo "$command_analysis" | jq -r '.type')
+    local confidence=$(echo "$command_analysis" | jq -r '.confidence')
+    
+    if [[ "$confidence" -lt "0.7" ]]; then
+        # Demande confirmation si pas sÃ»r
+        echo "Type dÃ©tectÃ©: $detected_type (confiance: $confidence)"
+        read -p "Confirmer le type [sftp/ssh/local/autre]: " user_type
+        [[ -n "$user_type" ]] && detected_type="$user_type"
+    fi
+    
+    # ExÃ©cution via le bon processeur
+    local processor="${COMMAND_PROCESSORS[$detected_type]}"
+    if [[ -n "$processor" ]]; then
+        "$processor" "$raw_command"
+    else
+        echo "Type de commande non supportÃ©: $detected_type"
+        return 1
+    fi
+}
+
+# Analyseur de structure de commande
+analyze_command_structure() {
+    local cmd="$1"
+    
+    # Patterns de dÃ©tection
+    local sftp_pattern='(get|put|lcd|cd|ls|chmod)'
+    local ssh_pattern='(ssh|scp)'
+    local local_pattern='^(/|\.|\||<|>)'
+    
+    local type="unknown"
+    local confidence=0.0
+    
+    if [[ "$cmd" =~ $sftp_pattern ]]; then
+        type="sftp"
+        confidence=0.9
+    elif [[ "$cmd" =~ $ssh_pattern ]]; then
+        type="ssh"
+        confidence=0.85
+    elif [[ "$cmd" =~ $local_pattern ]]; then
+        type="local"
+        confidence=0.8
+    fi
+    
+    # Sortie JSON
+    echo "{\"type\":\"$type\",\"confidence\":$confidence}"
+}
+
+# IntÃ©gration avec crowns.3src pour dÃ©tection changements
+owns_propagation_hook() {
+    local diff_file="$1"
+
+    # Si crowns.3src dÃ©tecte un changement significatif
+    if owns_should_propagate "$diff_file"; then
+        auto_propagate "$diff_file"
+    fi
+}
+
+
+display_help() { 
+    echo -e "\n\033[1mUsage:\033[0m"
+    echo -e "  ./$SCRIPT_NAME [OPTIONS]\n"
+    echo -e "\033[1mDescription:\033[0m"
+    echo -e "  This script manages self-modifying transformations, converting multi-line Bash"
+    echo -e "  function definitions into a one-line format for efficiency. It also maintains"
+    echo -e "  version control with incremental patching, allowing safe rollbacks.\n"
+    echo -e "\033[1mOptions:\033[0m"
+    echo -e "  \033[1m--help\033[0m         Display this help message."
+    echo -e "  \033[1m--reverse\033[0m      Revert script modifications using incremental patching.\n"
+    echo -e "\033[1mPatch System:\033[0m"
+    echo -e "  The script maintains two key patch files for safe transformations:\n"
+    echo -e "  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”"
+    echo -e "  â”‚  Patch File               â”‚  Purpose                                     â”‚"
+    echo -e "  â”œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¤"
+    echo -e "  â”‚  ${SCRIPT_NAME}.now            â”‚  Stores incremental upgrades to the script.  â”‚"
+    echo -e "  â”‚  ${SCRIPT_NAME}.own            â”‚  Contains rollback patches for reversion.    â”‚"
+    echo -e "  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜\n"
+    echo -e "\033[1mReverting with --reverse:\033[0m"
+    echo -e "  The \033[1m--reverse\033[0m option intelligently handles script reversions:\n"
+    echo -e "  âœ” If \033[1m${SCRIPT_NAME}.own\033[0m exists â†’ Restores the original script version."
+    echo -e "  âœ” If only \033[1m${SCRIPT_NAME}.now\033[0m exists â†’ Prompts user to apply the latest saved state."
+    echo -e "  âœ” If neither file exists â†’ Informs the user that no patching actions are available.\n"
+    echo -e "\033[1mExamples:\033[0m"
+    echo -e "  \033[1mConvert functions to one-line format and execute:\033[0m"
+    echo -e "      ./$SCRIPT_NAME\n"
+    echo -e "  \033[1mRevert script to its original multi-line format:\033[0m"
+    echo -e "      ./$SCRIPT_NAME --reverse\n"
+    echo -e "  \033[1mView this help message:\033[0m"
+    echo -e "      ./$SCRIPT_NAME --help\n"
+ }
+
+    # Function: toggle_function_format
+# Purpose:
+#   Recursively parses a file (line by line) and toggles function definitions between:
+#
+#   â€¢ Expansion (for definitions of type A â€“ without "function"):
+#       example_func() { ... }
+
+    #       example_func() {
+#           statement1;
+#           statement2;
+# }
+
+    #
+#   â€¢ Collapse (for definitions of type B â€“ with "function"):
+#       function example_func() { ; #           statement1;
+#           statement2;
+# }
+
+    #       function example_func() { statement1; statement2; }
+
+    #     and if the last statement does not end with a semicolon, one is added immediately
+#     before the closing brace, followed by a space.
+#
+#   Nested functions are handled recursively.
+# ------------------------------------------------------------------------------
+# Extension de crowns.3src pour tracker les transformations du Furrow
+
+# Hook dans manage_pass_counter pour tracker les transitions
+_owns_track_furrow_transition() {
+    local from_state="$1"
+    local to_state="$2"
+    local timestamp=$(date +%s)
+    
+    # Enregistrement de la transition
+    echo "FURROW_TRANSITION|$from_state|$to_state|$timestamp" >> "$SCRIPT_NAME.furrow_log"
+    
+    # Mise Ã  jour du PASS counter selon le type de transition
+    if [[ "$from_state" == "dormant" && "$to_state" == "active" ]]; then
+        # Activation majeure - incrÃ©ment important
+        new_pass=$((current_pass + 8))  # 8 tÃ©traÃ¨dres
+    elif [[ "$to_state" == "permuting" ]]; then
+        # Mode permutation - incrÃ©ment modÃ©rÃ©
+        new_pass=$((current_pass + 4))  # 4 zones
+    else
+        # Transition normale
+        new_pass=$((current_pass + 1))
+    fi
+    
+    # Mise Ã  jour dans le script
+    safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+}
+
+# Synchronisation de l'Ã©tat entre owns et wmatrix
+owns_sync_with_wmatrix() {
+    if [[ -n "$WMATRIX_FURROW_STATE" ]]; then
+        echo "ðŸ”— Synchronisation owns <-> wmatrix"
+        
+        # Capture de l'Ã©tat actuel
+        local current_alignment="$WMATRIX_TETRAHEDRAL_ALIGNMENT"
+        local current_zone="${WMATRIX_FURROW_MEMORY[active_zone]}"
+        
+        # Enregistrement dans owns
+        echo "WMATRIX_STATE|$WMATRIX_FURROW_STATE|$current_alignment|$current_zone" >> "$PATCH_FILE"
+        
+        # DÃ©clenchement d'une transformation si alignement parfait
+        if [[ $current_alignment -eq 0 || $current_alignment -eq 360 ]]; then
+            echo "âœ¨ Alignement parfait dÃ©tectÃ© ! Transformation automatique..."
+            transform_to_one_line
+        fi
+    fi
+}
+
+
+# ============================================================================
+# REMPLACEMENT DES FONCTIONS PROBLÃ‰MATIQUES
+# ============================================================================
+
+# Version amÃ©liorÃ©e de transform_to_one_line avec support PNP
+transform_to_one_line_pnp() {
+    echo "ðŸ”„ Transformation PNP vers format one-line"
+    
+    # Phase 1: Tokenisation des commentaires importants
+    tokenize_important_comments
+    
+    # Phase 2: Protection des blocs inline
+    protect_inline_blocks
+    
+    # Phase 3: Transformation des dÃ©finitions de fonctions
+    safe_sed ':a;N;$!ba;s/(function[[:space:]]+[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*\n[[:space:]]*/\1 ; /g' "$SCRIPT_NAME"
+    
+    # Phase 4: Traitement intelligent des accolades fermantes
+    # Ne joindre que les accolades qui terminent une dÃ©finition de fonction
+    safe_sed ':a;N;$!ba;s/^[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*)?$[[:space:]]*\n([[:space:]]*[a-zA-Z0-9_]+\(\)|function)/} \n\2/g' "$SCRIPT_NAME"
+    
+    # Phase 5: Restauration des protections
+    restore_protected_elements
+    
+    cleanup_empty_lines
+}
+
+# ============================================================================
+# TOKENISATION DES COMMENTAIRES
+# ============================================================================
+
+tokenize_important_comments() {
+    echo "ðŸ’­ Tokenisation des commentaires importants"
+    
+    local temp_file="${SCRIPT_NAME}.pnp_temp"
+    local line_number=0
+    
+    > "$temp_file"
+    
+    while IFS= read -r line; do
+        ((line_number++))
+        
+        # DÃ©tection des commentaires importants
+        if [[ "$line" =~ ^[[:space:]]*#[[:space:]]*Todo:|^[[:space:]]*#[[:space:]]*FIXME:|^[[:space:]]*#[[:space:]]*NOTE: ]]; then
+            # Commentaire important - tokeniser
+            local token=$(process_comment_to_pnp "$line" "$line_number")
+            echo "$token" >> "$temp_file"
+        elif [[ "$line" =~ ^[[:space:]]*\}[[:space:]]*#.*Todo: ]]; then
+            # Cas spÃ©cial : accolade fermante avec commentaire Todo
+            local base_line="${line%%#*}"
+            local comment="#${line#*#}"
+            local token=$(process_comment_to_pnp "$comment" "$line_number")
+            echo "${base_line}${token}" >> "$temp_file"
+        else
+            echo "$line" >> "$temp_file"
+        fi
+    done < "$SCRIPT_NAME"
+    
+    mv "$temp_file" "$SCRIPT_NAME"
+}
+
+# ============================================================================
+# PROTECTION DES BLOCS INLINE
+# ============================================================================
+
+protect_inline_blocks() {
+    echo "ðŸ›¡ï¸ Protection des blocs inline"
+    
+    # Marquer les blocs { } qui ne sont pas des dÃ©finitions de fonctions
+    # pour Ã©viter qu'ils soient joints incorrectement
+    
+    # Pattern : ligne ne commenÃ§ant pas par une fonction mais contenant { ... }
+    safe_sed 's/\([^[:space:]]\)\s*{\s*\([^}]*\)\s*}/\1<<<INLINE_START>>>\2<<<INLINE_END>>>/g' "$SCRIPT_NAME"
+    
+    # Cas spÃ©cial : || { ... } et && { ... }
+    safe_sed 's/||\s*{\s*\([^}]*\)\s*}/|| <<<INLINE_START>>>\1<<<INLINE_END>>>/g' "$SCRIPT_NAME"
+    safe_sed 's/&&\s*{\s*\([^}]*\)\s*}/\&\& <<<INLINE_START>>>\1<<<INLINE_END>>>/g' "$SCRIPT_NAME"
+}
+
+restore_protected_elements() {
+    echo "â™»ï¸ Restauration des Ã©lÃ©ments protÃ©gÃ©s"
+    
+    # Restaurer les blocs inline
+    safe_sed 's/<<<INLINE_START>>>/{ /g' "$SCRIPT_NAME"
+    safe_sed 's/<<<INLINE_END>>>/ }/g' "$SCRIPT_NAME"
+    
+    # Restaurer les tokens PNP si nÃ©cessaire
+    restore_pnp_tokens_if_needed
+}
+
+# ============================================================================
+# GESTION DES TOKENS PNP EN BALLOTTAGE
+# ============================================================================
+
+restore_pnp_tokens_if_needed() {
+    local restore_mode="${1:-keep}"  # keep, expand, or resolve
+    
+    case "$restore_mode" in
+        "keep")
+            # Garder les tokens tels quels
+            return 0
+            ;;
+        "expand")
+            # Expansion partielle des tokens
+            expand_pnp_tokens
+            ;;
+        "resolve")
+            # RÃ©solution complÃ¨te avec le paradoxe fondateur
+            resolve_all_pnp_tokens
+            ;;
+    esac
+}
+
+expand_pnp_tokens() {
+    echo "ðŸ” Expansion des tokens PNP"
+    
+    # Parcourir le fichier et remplacer certains tokens par leur valeur
+    while IFS= read -r line; do
+        if [[ "$line" =~ \[PNP:([^\]]+)\] ]]; then
+            local pnp_id="${BASH_REMATCH[1]}"
+            
+            # VÃ©rifier si ce token peut Ãªtre rÃ©solu maintenant
+            if token_can_be_resolved "$pnp_id"; then
+                local original_content=$(retrieve_pnp_content "$pnp_id")
+                line="${line//\[PNP:$pnp_id\]/$original_content}"
+            fi
+        fi
+        echo "$line"
+    done < "$SCRIPT_NAME" > "${SCRIPT_NAME}.expanded"
+    
+    mv "${SCRIPT_NAME}.expanded" "$SCRIPT_NAME"
+}
+
+# ============================================================================
+# INTÃ‰GRATION AVEC LE PARADOXE FONDATEUR
+# ============================================================================
+
+token_can_be_resolved() {
+    local pnp_id="$1"
+    
+    # VÃ©rifier si le token a atteint une position stable
+    if [[ -n "${BALLOTTAGE_STATES[$pnp_id]}" ]]; then
+        # Token encore en ballottage
+        local positions="${BALLOTTAGE_STATES[$pnp_id]}"
+        local stability=$(check_position_stability "$positions")
+        
+        if [[ "$stability" == "stable" ]]; then
+            # Le paradoxe a Ã©tÃ© rÃ©solu pour ce token
+            return 0
+        fi
+    fi
+    
+    return 1
+}
+
+check_position_stability() {
+    local positions="$1"
+    
+    # Analyser les positions complexes pour dÃ©tecter la convergence
+    local position_array=($positions)
+    local variance=0
+    
+    for pos in "${position_array[@]}"; do
+        # Extraire partie rÃ©elle et imaginaire
+        if [[ "$pos" =~ ([0-9]+)\+([0-9.]+)i ]]; then
+            local real="${BASH_REMATCH[1]}"
+            local imag="${BASH_REMATCH[2]}"
+            
+            # Calculer la variance (simplifiÃ©e)
+            variance=$(echo "scale=3; $variance + ($imag * $imag)" | bc -l)
+        fi
+    done
+    
+    # Si la variance est faible, la position est stable
+    if (( $(echo "$variance < 0.1" | bc -l) )); then
+        echo "stable"
+    else
+        echo "unstable"
+    fi
+}
+
+
+# ============================================================================
+# EXEMPLE D'UTILISATION COMPLÃˆTE
+# ============================================================================
+
+demonstrate_pnp_transformation() {
+    echo "ðŸ“‹ DÃ©monstration de la transformation PNP"
+    
+    # CrÃ©er un fichier de test
+    cat > test_owns.sh << 'EOF'
+#!/bin/bash
+# Test script pour transformation
+
+calculate() {
+    [ $? -eq 0 ] || { journal ERROR "Invalid bc expression."; return 1; }
+    journal INFO "bc result: $bc_result"
+} #Todo: handle fonction rÃ©servÃ© dans une fonction (lock) et fermer database on the fly avec sed et $scriptfile
+
+init() {
+    local var="test"
+    echo "Initializing..."
+}
+EOF
+    
+    # Appliquer la transformation
+    SCRIPT_NAME="test_owns.sh"
+    echo "Avant transformation :"
+    cat "$SCRIPT_NAME"
+    
+    transform_to_one_line_pnp
+    
+    echo -e "\nAprÃ¨s transformation :"
+    cat "$SCRIPT_NAME"
+    
+    # Afficher les tokens PNP crÃ©Ã©s
+    echo -e "\nTokens PNP en ballottage :"
+    for pnp_id in "${!BALLOTTAGE_STATES[@]}"; do
+        echo "  $pnp_id â†’ ${BALLOTTAGE_STATES[$pnp_id]}"
+    done
+}
+
+toggle_function_format() { 
+safe_sed '
+  # Remove empty lines
+  /^[[:space:]]*$/d
+  # Ensure newline after } for single-line functions
+  s/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/} \n/g
+  # Ensure newline after } for multi-line functions
+  :start
+  /\{/ {
+    N
+    /\n[[:space:]]*\}/ {
+      s/\n[[:space:]]*\}/} \n/
+      b start
+    }     b start
+  } ' "ownscript" | awk '
+  # Ensure consistent function naming
+  /function/ {
+    sub(/_([^_]*)\(/, "\\1(")
+  }   {print} ' "$SCRIPT_NAME"
+ }
+
+     # ------------------------------------------------------------------------------
+#
+# Function: reverse_changes
+# Purpose: Generate a reversed patch and apply it.
+# ------------------------------------------------------------------------------
+#
+manage_patches() { 
+    echo "Checking for available patches..."
+    if [[ -f "$PATCH_FILE" ]]; then
+        echo "Reversing changes using rollback patch: $PATCH_FILE"
+        # Apply rollback patch
+        if patch -p0 < "$PATCH_FILE"; then
+            echo "Rollback successful. Removing $PATCH_FILE..."
+            rm -f "$PATCH_FILE"
+        else
+            echo "Error: Failed to apply rollback patch. Please check $PATCH_FILE manually."
+            exit 1
+        fi
+    elif [[ -f "$REVERSE_PATCH" ]]; then
+        echo "An incremental upgrade patch ($REVERSE_PATCH) is available."
+        echo "This patch will update the script to a more recent state."
+        read -p "Do you want to apply this patch? (y/n): " choice
+        if [[ "$choice" =~ ^[Yy]$ ]]; then
+            echo "Applying upgrade patch: $REVERSE_PATCH"
+            # Apply the upgrade patch
+            if patch -p0 < "$REVERSE_PATCH"; then
+                echo "Upgrade patch applied successfully."
+                # Create a reverse patch for rollback
+                echo "Generating rollback patch ($REVERSE_PATCH)..."
+                #diff -NaBru "$SCRIPT_NAME".bak "$SCRIPT_NAME" > "$PATCH_FILE"
+                # Create a reversed patch while preserving comments
+                grep -E '^#|^[-+]' "$REVERSE_PATCH" > "$PATCH_FILE"  
+		#safe_diff "${SCRIPT_NAME}".bak > "${SCRIPT_NAME}"
+                # Verify rollback patch
+                if [[ ! -s "$PATCH_FILE" ]]; then
+                    echo "Warning: Rollback patch is empty or failed to generate."
+                else
+                    echo "Rollback patch created: $PATCH_FILE"
+                fi
+                # Remove the upgrade patch after applying
+                echo "Cleaning up: Removing $REVERSE_PATCH"
+                rm -f "$REVERSE_PATCH"
+            else
+                echo "Error: Failed to apply upgrade patch. Please check $REVERSE_PATCH manually."
+                exit 1
+            fi
+        else
+            echo "Patch application aborted by user."
+            exit 0
+        fi
+    else
+        echo "No available patches found."
+        exit 0
+    fi
+ }
+
+safe_diff() { 
+OFILE="$1"
+MODIFIER="$2"
+MFILE="$3"
+mv  "$OFILE" "${OFILE}.orig" ; mv "$MFILE" "${MFILE}.orig"
+tail -n +4 "${OFILE}.orig" > "$OFILE" ; tail -n +4 "${MFILE}.orig" > "$MFILE"
+        if ! diff -NaBru "$MFILE"  "$OFILE" | tee -a "$PATCH_FILE"; then
+case $2 in
+"ground")
+                last_mod_time=$(stat -c "%y" "$BACKUP_FILE")
+                echo -e "\n# --- Modified externally before $(date) (Last mod: $last_mod_time) ---\n" >> "$PATCH_FILE"
+                diff -NaBru "${OFILE}" "${MFILE}" >> "$PATCH_FILE"
+;;
+"positive")
+                echo -e "\n# --- Patch applied on $(date) ---\n" >> "$PATCH_FILE"
+                diff -NaBru "${OFILE}" "${MFILE}" >> "$PATCH_FILE"
+;;
+"negative")
+                diff -NaBru "${MFILE}" "${OGFILE}" >> "$PATCH_FILE"
+;;
+esac
+fi
+rm "$OFILE" ; rm "$MFILE"
+mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+ }
+
+       if [[ "$1" == "--help" ]]; then
+    display_help
+    exit 0
+fi
+[[ "$1" == "--reverse" ]] && manage_patches
+# ------------------------------------------------------------------------------
+# Function: insert_pass_counter
+# Inserts the "# PASS=0" line after the second line if not present.
+# ------------------------------------------------------------------------------
+insert_pass_counter() { 
+    if [ -n "$1" ]; then SCRIPT_NAME[1]="$SCRIPT_NAME"; SCRIPT_NAME[0]="$1"; fi
+    if ! grep -q "^# PASS=" "${SCRIPT_NAME[0]}"; then
+        echo "Inserting PASS counter after the second line..."
+        unsafe_sed "2 a # PASS=0" "${SCRIPT_NAME[0]}"
+    fi
+    if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: manage_pass_counter
+# Manages the PASS counter increment/decrement based on execution mode.
+# If run directly, increments by 3. If run interactively, decrements by 2.
+# ------------------------------------------------------------------------------
+manage_pass_counter() { 
+    # Extract current PASS value
+    current_pass=$(grep -oP "$PASS_REGEX" "$SCRIPT_NAME" | awk -F= '{print $2}')
+    # Increment or decrement based on execution mode
+    if [ -z "$TRANSFORMED_MODE" ]; then
+        # Run interactively, decrement by 2
+        new_pass=$((current_pass - PASS_DECREMENT))
+    else
+        # Run directly, increment by 3
+        new_pass=$((current_pass + PASS_INCREMENT))
+    fi
+    # Update the PASS value in the script
+    safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: compare_pass_counters
+# Compares PASS counters of the main script and the backup file, printing a message.
+# ------------------------------------------------------------------------------
+compare_pass_counters() { 
+    backup_pass=$(grep -oP "$PASS_REGEX" "$BACKUP_FILE" | awk -F= '{print $2}')
+    script_pass=$(grep -oP "$PASS_REGEX" "$SCRIPT_NAME" | awk -F= '{print $2}')
+    if [ "$script_pass" -gt "$backup_pass" ]; then
+        echo "${SCRIPT_NAME} has run successfully $((script_pass - backup_pass)) times more than ${BACKUP_FILE}."
+    else
+        echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+    fi
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: safe_sed
+# Purpose: Safely execute sed commands while tracking changes.
+# ------------------------------------------------------------------------------
+safe_sed() { 
+    # Detect external modifications if backup exists
+    if [[ -f "$BACKUP_FILE" ]]; then
+	  # Insert the pass counter if it's not already present
+	  insert_pass_counter "$BACKUP_FILE"
+        # Compare PASS counters before performing sed if $BACKUP_FILE exist
+          compare_pass_counters
+	  safe_diff "${SCRIPT_NAME}" "ground" "${BACKUP_FILE}"
+    else
+	  # Insert the pass counter if it's not already present
+	  insert_pass_counter "$SCRIPT_NAME"
+    fi
+    # Take a new backup before running sed
+    cp  "$SCRIPT_NAME" "$BACKUP_FILE"
+    # Execute the sed command
+    sed -i -E "$1" "$SCRIPT_NAME"
+    # Log changes after applying sed
+    safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+ }
+
+       # ------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# Function: cleanup_empty_lines
+# Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+# ------------------------------------------------------------------------------
+unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+
+cleanup_empty_lines() { 
+    unsafe_sed '/^[[:space:]]*$/d;' 
+    unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+ }
+
+# Version corrigÃ©e de transform_to_one_line
+transform_to_one_line() {
+    # D'abord, transformer les dÃ©clarations de fonctions multi-lignes
+    safe_sed ':a;N;$!ba;s/(function[[:space:]]+[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*\n[[:space:]]*/\1 ; /g' "$SCRIPT_NAME"
+    
+    # Pour les accolades fermantes, Ãªtre plus sÃ©lectif
+    # Ne joindre que si c'est la fin d'une dÃ©finition de fonction
+    # (accolade en dÃ©but de ligne suivie Ã©ventuellement d'espaces/commentaires)
+    safe_sed ':a;N;$!ba;s/^[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$[[:space:]]*\n/ } /g' "$SCRIPT_NAME"
+    
+    # Pour les dÃ©clarations de fonctions simples (sans 'function')
+    safe_sed 's/^[[:space:]]*([a-zA-Z0-9_]+\(\))[[:space:]]*\{[[:space:]]*/\1 { /g' "$SCRIPT_NAME"
+    
+    cleanup_empty_lines
+}
+
+# Alternative plus robuste qui prÃ©serve les blocs { ... } inline
+transform_to_one_line_safe() {
+    # Marquer temporairement les blocs inline pour les protÃ©ger
+    safe_sed 's/\([^[:space:]]\){/\1<<<INLINE_OPEN>>>/g' "$SCRIPT_NAME"
+    safe_sed 's/}\([^[:space:]]\)/<<<INLINE_CLOSE>>>\1/g' "$SCRIPT_NAME"
+    
+    # Transformer les dÃ©finitions de fonctions
+    safe_sed ':a;N;$!ba;s/(function[[:space:]]+[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*\n[[:space:]]*/\1 ; /g' "$SCRIPT_NAME"
+    
+    # Ne joindre que les accolades de fin de fonction (seules sur leur ligne)
+    safe_sed ':a;N;$!ba;s/^[[:space:]]*\}[[:space:]]*$[[:space:]]*\n/ } /g' "$SCRIPT_NAME"
+    
+    # Pour les dÃ©clarations simples
+    safe_sed 's/^[[:space:]]*([a-zA-Z0-9_]+\(\))[[:space:]]*\{[[:space:]]*/\1 { /g' "$SCRIPT_NAME"
+    
+    # Restaurer les marqueurs
+    safe_sed 's/<<<INLINE_OPEN>>>/\{/g' "$SCRIPT_NAME"
+    safe_sed 's/<<<INLINE_CLOSE>>>/\}/g' "$SCRIPT_NAME"
+    
+    cleanup_empty_lines
+}
+       # ------------------------------------------------------------------------------
+# Prevent infinite loops using TRANSFORMED_MODE
+# ------------------------------------------------------------------------------
+if [ -z "$TRANSFORMED_MODE" ]; then
+    echo "Performing inverse transformation (multi-line â†’ one-line) on startup..."
+    export TRANSFORMED_MODE=1
+    transform_to_one_line
+    echo "Inverse transformation complete. Restarting script within script session..."
+nano ownscript
+    exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+fi
+# ------------------------------------------------------------------------------
+# Function: enter_trap
+# Purpose: Print a message when entering a function.
+# ------------------------------------------------------------------------------
+enter_trap() { 
+    local func_name="$1"
+    printf "Enter in %s\n" "$func_name"
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: exit_trap
+# Purpose: Print a message when exiting a function.
+# ------------------------------------------------------------------------------
+exit_trap() { 
+    local func_name="$1"
+    printf "Exiting %s\n" "$func_name"
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: wrap_function
+# Purpose: Wrap any given function call to log entry and exit points.
+# ------------------------------------------------------------------------------
+wrap_function() { 
+    local func_name="$1"
+    shift
+    enter_trap "$func_name"
+    trap "exit_trap '$func_name'" RETURN
+    "$@"
+    trap - RETURN
+ }
+
+       # ------------------------------------------------------------------------------
+# Example functions wrapped with logging.
+# ------------------------------------------------------------------------------
+example_function() { 
+    wrap_function "example_function" _example_function; }
+
+function _example_function() { echo "Executing example_function..."
+   toggle_function_format
+    nano ownscript
+    sleep 10
+ }
+
+another_function() { 
+    wrap_function "another_function" _another_function; }
+
+_another_function() { 
+    echo "Executing another_function..."
+    sleep 1
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: main
+# Purpose: Entry point of the script.
+# ------------------------------------------------------------------------------
+main() { 
+    echo "Starting main function..."
+    manage_pass_counter
+    example_function
+    another_function
+    echo "Main function completed."
+ }
+
+       # ------------------------------------------------------------------------------
+# Function: cleanup
+# Purpose: Reverse the transformation back to multi-line format on exit.
+# ------------------------------------------------------------------------------
+cleanup() { 
+    if [ "$TRANSFORMED_MODE" = "1" ]; then
+        echo "Cleanup: Running in transformed mode; skipping exit transformation."
+        return
+    fi
+    echo "Exiting script. Transforming one-line function definitions back to multi-line..."
+    transform_to_multi_line
+    echo "Transformation complete. Restarting script within script session..."
+    exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+ }
+
+       # ------------------------------------------------------------------------------
+# Setup EXIT trap
+# ------------------------------------------------------------------------------
+trap cleanup EXIT
+# ------------------------------------------------------------------------------
+# Start script execution
+# ------------------------------------------------------------------------------
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main
+#!/bin/bash -x
+PS4=':${BASH_SOURCE}:${LINENO}+'
+# Enhanced CLEQC Script with Improved State Management
+# This script implements a complex state machine for managing operations
+# and transitions between different states using operator mappings.
+
+##############################################
+# Global Variables
+##############################################
+# Global FINDEX array (first element reserved for success count).
+# Current state: set to "back" or "forth" depending on context.
+# Browser command (if not defined, fallback to xdg-open)
+# Global PINDEX for error functions.
+# Dummy script name (set early, for logging and registration)
+# Global FNCSELECTED array (will be populated via buildX())
+
+# **3SRC DATA and PILE System**
+#
+# The system is built upon three foundational axes:
+#
+# - **DATA**: An array of 21 elements containing state information, operators, and conceptual references
+# - **PILE**: An empilement (stacking) of DATA arrays, where count is a factor of DATA[@]
+# - **INDECISE**: The collection of operators used within the system
+# - **STATE**: Conditional variables represented as ["=>" (FORTH)], ["<=" (BACK)] and ["<=>" (INDECISE)]
+#
+# **Algorithm**
+#
+# This program make use of DATA and PILE system, a framework for managing program and project workflows.
+# The system uses a tensor-matrix approach with two determinant SPIN components organized in layers (BACK and FORTH)
+# to organize decentralized code in Program and program into Project.
+#
+# **Core Concepts**
+#
+# The system is built upon the following foundational concepts:
+#
+# - **DATA**: An array of 21 elements containing state information, operators, and conceptual references
+# - **PILE**: An empilement (stacking) of DATA arrays, where count is a factor of DATA[@]
+# - **INDECISE**: The collection of operators used within the system
+# - **STATE**: Conditional variables represented as ["=>" (FORTH)], ["<=" (BACK)] and ["<=>" (INDECISE)]
+#
+# **Operators**
+#
+# Before a workflow operation is executed, its input and output may be redirected using special notation interpreted by the kernel.
+# Redirection allows operations' handles to be duplicated, opened, closed, made to refer to different programs,
+# and can change the programs the command processes from and writes to.
+# Redirection may also be used to modify handles in the current execution environment.
+# The following operators may precede or appear anywhere within a simple command or may follow a command.
+# Operations are processed in the order they appear, from left to right.
+#
+# ### Operator Overview
+#
+# ```
+# INDECISE="> < >> &> &>> <<- <<< <&> >& <> <|"
+# ```
+#
+# DATA array structure:
+# ```
+# DATA=("pile" ">" "PILE" "<" "STATE" ">>" "shortcut" "&>"  "SHORTCUT" "&>>" "ground" "<<-" "GROUND" "<<<" "negative" "<&>" "NEGATIVE" ">&<" "positive" "<>" "POSITIVE" "<|")
+# ```
+
+# inittab () - Inittab Wrapper
+# Example: Call instances() from inittab () or as part of the kernel workflow
+# Example usage:
+# Uncomment the following line to test the inittab () and instances() functionality.
+# inittab "./calc_example.sh"
+# Global FINDEX array (first element reserved for success count).
+FINDEX=( 2 61 19 23 "tracked_file1" "tracked_file2" )
+# Current state: set to "back" or "forth" depending on context.
+CURRENT_STATE="forth"
+# Browser command (if not defined, fallback to xdg-open)
+BROWSER=${BROWSER:-xdg-open}
+# Global PINDEX for error functions.
+PINDEX=()
+# Dummy script name (set early, for logging and registration)
+SCRIPT_NAME="$(basename "$0")"
+# Global FNCSELECTED array (will be populated via buildX())
+FNCSELECTED=()
+
+inittab() {
+# Launches a script (formely for calculationin) in the background, registers its instance,
+# and then checks for multiple instances. If more than one exists, calls
+# menu_wrapper(); if only one, calls buildX() and then X() for dynamic menu.
+    
+journal INFO "Starting initializing sequence"
+#Actual version looking the tree structure for verification, 
+#eventually should be a verification based on check on the pile DATA initializing the database
+#Error model : [ condition ] || true or commands || last false show journal { journal ERROR "Cannot not run commands + show journal; return 1; }
+
+[ "$scriptfile" = "$0" ] || source <(sed -n '/inittab() \{/,/boot() \{/p' $scriptfile) ; database ; [ -n $DATA ] || machine ; { journal INFO "Machine Initializing in $scriptfile"; [ -n "$FINDEX" ] || { journal MATH "No Mathematical Solution"; exit 1; };return 0;  }
+
+journal INFO "Starting Mathematics Machine in $scriptfile"
+
+
+    local calc_script="$1"
+    local math_dir="$PWD/math"
+    if [ -z "$calc_script" ]; then
+        journal WARN "No calculation script provided to inittab."
+        return 1
+    fi
+    if [ ! -f "$calc_script" ]; then
+        journal ERROR "Calculation script '$calc_script' not found."
+        return 1
+    fi
+    journal INFO "inittab launching calculation script: $calc_script"
+    bash "$calc_script" > "$math_dir/$(basename "$calc_script").log" 2>&1 &
+    local script_pid=$!
+    journal INFO "Calculation script started with PID: $script_pid"
+    sleep 1  # Brief pause before tracking instances.
+    # Check if there are multiple instances
+    instances "$(basename "$calc_script")"
+    if [ "$INSTANCES_COUNT" -gt 1 ]; then
+        menu_wrapper "${INSTANCES_PIDS[@]}"
+    else
+        local cmd
+        cmd=$(buildX)
+        X "$cmd"
+    fi
+    init_functions $script
+    return 0
+}
+
+processus() {
+    # Capture the exit code of the last commands
+        # Increment the success counter (FINDEX[0])
+        # Add the caller (if available) to PINDEX for error tracking
+    local rc=$?
+    if [ $rc -eq 0 ]; then
+        # Increment the success counter (FINDEX[0])
+        FINDEX[0]=$(( FINDEX[0] + 1 ))
+        journal DEBUG "command succeeded; FINDEX[0] incremented to ${FINDEX[0]}"
+    else
+        # Add the caller (if available) to PINDEX for error tracking
+        local caller="${FUNCNAME[1]}"
+        PINDEX+=( "$caller" )
+        journal WARN "Command failed in function '$caller'; added to PINDEX"
+    fi
+}
+###############################
+# Instance Management Functions
+###############################
+instances() {
+    ###########################################################################
+    # instances()
+    # -------------------------------------------------------------------------
+    # This function gathers all running instances of the target script (by name)
+    # and passes the PID list to menu_wrapper() for user actions.
+    ###########################################################################
+
+    local target_script="${1:-$(basename "$0")}"
+    # Gather PIDs of processes running the target script.
+    local pids
+    pids=$(pidof sh "$target_script")
+    local P_array=( $pids )
+    # Return the array of PIDs and the count via global variables
+    local total=${#P_array[@]}
+    INSTANCES_COUNT=$(( total - 1 ))
+    INSTANCES_PIDS=( "${P_array[@]}" )
+    journal INFO "instances() found $INSTANCES_COUNT instance(s) of $target_script running."    
+    # Count instances (subtract 1 if needed, e.g., excluding parent).
+    journal INFO "Instance PIDs: ${P_array[*]}"
+    menu_wrapper "${P_array[@]}"
+}
+
+decision() {
+    # Store the original arguments for later use
+    local BACK="$1"
+    local FORTH="$2"
+    shift 2
+    
+    # Calculate total number of remaining arguments
+    local total_args=$#
+    local EXTRA_CONTENT=""
+    
+    # Determine if there's an EXTRA_CONTENT (when count is odd)
+    if (( total_args % 2 == 1 )); then
+        # Get the last argument as EXTRA_CONTENT
+        EXTRA_CONTENT="${!total_args}"
+        # Adjust total_args to exclude EXTRA_CONTENT
+        (( total_args-- ))
+    fi
+    
+    # Calculate number of conditions/spins
+    local count_each=$((total_args / 2))
+    
+    # Store all conditions
+    local conditions=()
+    for (( i=1; i<=count_each; i++ )); do
+        conditions+=("$1")
+        shift
+    done
+    
+    # Store all SPIN values
+    local spins=()
+    for (( i=1; i<=count_each; i++ )); do
+        # We need to preserve the content exactly as provided
+        # Escape single quotes to prevent evaluation during storage
+        local spin_value="$1"
+        spins+=("$spin_value")
+        shift
+    done
+    
+    # Safely execute BACK content with proper quoting
+    eval "$BACK"
+    
+    # Build the case statement with proper quoting and nesting protection
+    local case_statement="case \"\$cmd\" in"
+    
+    # Add conditions and corresponding spins to the case statement
+    for i in "${!conditions[@]}"; do
+        # Protect against premature expansion by escaping critical characters
+        local spin_content="${spins[$i]}"
+        
+        # Add properly formatted case section
+        case_statement+="
+        ${conditions[$i]})
+            ${spin_content}
+            ;;"
+    done
+    
+    # Close the case statement
+    case_statement+="
+    esac"
+    
+    # Evaluate the constructed case statement, using a subshell to isolate variables
+    (
+        # This helps prevent variable collisions in recursive calls
+        eval "$case_statement"
+    )
+    
+    # Safely execute FORTH content
+    eval "$FORTH"
+    
+    # Add extra content with proper protection for variables
+    if [ -n "$EXTRA_CONTENT" ]; then
+        # Use printf to maintain literal formatting of the content
+        # and prevent premature expansion of variables
+        eval "$(printf "%s" "$EXTRA_CONTENT")"
+    fi
+}
+# Function X(): Alias for kdialog Commands
+X() {
+    # X()
+    # This function acts as a wrapper that aliases common commands like echo,
+    # printf, read, select, stderr, etc. to preconfigured kdialog commands.
+    # It provides a unified, aesthetic interface for all user interactions.
+    #
+    # For example, instead of using 'echo', you might call:
+    #   X echo "Your message"
+    #
+    # Here we simply simulate the behavior.
+    local cmd="$1"
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
+        kdialog --msgbox "$cmd"
+    else
+        echo "$cmd"  # Fallback plain text output
+    fi
+    shift
+    case "$cmd" in
+        echo)
+            if command -v kdialog >/dev/null 2>&1; then
+                kdialog --msgbox "$*"
+            else
+                printf "%s\n" "$*"
+            fi
+            ;;
+        read)
+            if command -v kdialog >/dev/null 2>&1; then
+                # kdialog input box example
+                kdialog --inputbox "$*"
+            else
+                read -rp "$* " input
+                echo "$input"
+            fi
+            ;;
+        select)
+            # Extend as needed for select options using kdialog --menu
+            if command -v kdialog >/dev/null 2>&1; then
+                kdialog --menu "Select an option:" "$@"
+            else
+                select opt in "$@"; do
+                    echo "$opt"
+                    break
+                done
+            fi
+            ;;
+        command)
+            if command -v kdialog >/dev/null 2>&1; then
+        	kdialog --msgbox "Executing command: $cmd"
+            else
+        	echo "Executing: $cmd"
+    	    fi
+            ;;
+	     *)
+	    # Default fallback
+            "$cmd" "$@"
+	    ;;
+    esac
+}
+
+work() {
+    ###########################################################################
+    # work()
+    # -------------------------------------------------------------------------
+    # This function parses a given file to match a specific DATA array declaration.
+    # It expects the global DATA array to be declared on line 4 of the file with:
+    #   - Exactly 16 elements.
+    #   - No trailing hash (#) at the end of the line.
+    #   - The first element must not be "shortcut" or "SHORTCUT". If it is,
+    #     the function builds a SPIN array using the 2nd, 4th, 6th, 8th,
+    #     10th, 12th, 14th, and 16th elements and calls commands() with it.
+    # Otherwise, it calls design() with the DATA array for further processing.
+    ###########################################################################
+    local file="$1"
+    if [ ! -f "$file" ]; then
+        journal ERROR "File '$file' not found."
+            # Placeholder for merging and refactoring debug/trap logic.
+    # This function would handle:
+    #   - Capturing error returns.
+    #   - Invoking register_function() via processus() when a commands returns 1.
+    #   - Integrating our debug trap and advanced mode commands.
+    journal INFO "work() called to handle debug/trap operations."
+    # Example: If a commands fails, register error:
+    if [ $? -ne 0 ]; then
+        local caller="${FUNCNAME[1]}"
+        PINDEX+=( "$caller" )
+        journal WARN "Error in $caller; added to PINDEX."
+        return 1
+    else
+        FINDEX[0]=$(( FINDEX[0] + 1 ))
+        journal DEBUG "$caller succeeded; FINDEX[0] is now ${FINDEX[0]}"
+    fi
+       
+    fi
+
+    # Extract line 4 from the file.
+    local line4
+    line4=$(sed -n '4p' "$file")
+    journal DEBUG "Line 4: $line4"
+
+    # Check that the line starts with a DATA declaration.
+    if [[ "$line4" != "DATA=(\"*\")" ]]; then
+        journal WARN "Line 4 does not appear to be a DATA array declaration."
+        return 1
+    fi
+
+    # Ensure the line does not end with a hash sign.
+    if [[ "$line4" =~ \#$ ]]; then
+        journal WARN "Line 4 ends with a hash sign; skipping processing."
+        return 1
+    fi
+
+    # Evaluate the DATA array from the line.
+    # Strip off the "DATA=" prefix and evaluate the rest.
+    eval "local DATA_ARRAY=${line4#DATA=}"
+
+    # Check that the array has exactly 16 elements.
+    local count=${#DATA_ARRAY[@]}
+    if [ "$count" -ne 16 ]; then
+        journal WARN "DATA array does not have exactly 16 elements (found $count)."
+        return 1
+    fi
+
+    journal INFO "DATA array from line 4 has $count elements."
+
+    # Check if the first element is "shortcut" or "SHORTCUT".
+    local first="${DATA_ARRAY[0]}"
+    if [[ "$first" == "shortcut" || "$first" == "SHORTCUT" ]]; then
+        journal INFO "First element is '$first'; building SPIN array and invoking commands()."
+        local SPIN=()
+        # Build SPIN array from the 2nd, 4th, 6th, 8th, 10th, 12th, 14th, and 16th elements.
+        for index in 1 3 5 7 9 11 13 15; do
+            SPIN+=("${DATA_ARRAY[$index]}")
+        done
+        # Call commands() with the action "spin" and the SPIN array.
+        commands spin "${SPIN[@]}"
+        return 0
+    fi
+
+    # If conditions are met, proceed with normal processing.
+    journal INFO "DATA array meets all conditions. Passing array to design() for further processing."
+    design "${DATA_ARRAY[@]}"
+    return 0
+}
+design() {
+OPER_thread[0]="uprooted"
+operations 
+
+case $1 in
+*)
+;;
+esac
+}
+
+###############################################################################
+# buildX() - Build commands Argument for X()
+###############################################################################
+buildX() {
+    # buildX()
+    # This function builds the argument (stored in GREPAGRR) that will be sent
+    # to X() to render a graphical menu. It collects file names from key directories
+    # (e.g., fonctions, codes, programs, instances) using the 'ls -1' commands,
+    # filters out filenames containing "_code", numbers them using nl, and then
+    # aggregates grep commands for each function selected via the FNCSELECTED array.
+    #
+    # GREPAGRR will have the format:
+    #   grep ${FNCSELECTED[1]} | grep ${FNCSELECTED[2]} | ... | grep ${FNCSELECTED[last]}
+    #
+    # The resulting string is then stored in the global variable GREPAGRR.
+    local functions_dir="$PWD/fonctions"
+    local codes_dir="$PWD/codes"
+    local programs_dir="$PWD/programs"
+    local instances_dir="$PWD/instances"
+    local file_list=""
+    for dir in "$functions_dir" "$codes_dir" "$programs_dir" "$instances_dir"; do
+        if [ -d "$dir" ]; then
+            # Build file list with nl and filter out files containing '_code'
+            file_list+=$(ls -1 "$dir" | grep -v _code | nl --width=3 --number-format=rn)
+            file_list+=$'\n'
+        fi
+    done
+    journal DEBUG "File list for selection: "
+    echo "$file_list"
+    # Prompt the user to select functions from the list
+    # For demonstration, we simulate selection via read. In a real system, you might
+    # use kdialog --checklist or dialog.
+    echo "Enter the numbers of the functions to select (separated by space):"
+    read -r selections
+    # Save the selections in the global FNCSELECTED array
+    FNCSELECTED=( $selections )
+    # Build GREPAGRR: for each selected number, build a grep filter using the file list.
+    # For simplicity, we assume that each number corresponds to a function name extracted
+    # from the file_list. In a real system, you would map the number to a filename.
+    local GREPAGRR=""
+    for sel in "${FNCSELECTED[@]}"; do
+        # Simulate lookup: here we simply use the selection number as a pattern.
+        # You might need a more advanced mapping.
+        GREPAGRR+="grep ${sel} | "
+    done
+    # Remove trailing " | " from the GREPAGRR string
+    GREPAGRR=${GREPAGRR% | }
+    journal INFO "buildX() constructed GREPAGRR: $GREPAGRR"
+    # Build a final commands that will be used by X()
+    local cmd="Display aggregated functions using: $GREPAGRR"
+    echo "$cmd"
+}
+
+operations() {
+    ###########################################################################
+    # operations()
+    # -------------------------------------------------------------------------
+    # This enhanced function implements the complex state management system.
+    # It processes the DATA array, finds matching operators, extracts prime
+    # number pairs, and manages state transitions. It now includes:
+    # - Processing 7 operators in the pile
+    # - Extracting prime number pairs near operators
+    # - Managing all 8 states with capital/lowercase differentiation
+    # - Shifting elements in the DATA array as requested
+    # - Integration with kernel() for STRAP/FINDEX calculations
+    ###########################################################################
+    
+    # Process the main operation based on OPER_thread
+    case $OPER_thread in
+        embed)
+            # Original embed operation logic with proper encapsulation
+            PS3='Fonction par dÃ©faut: ?'
+            select NEWINSTALL in Oui Non
+            do
+                if [ "$NEWINSTALL" = "Oui" ]; then
+                    cp $MSTRAPSOURCE $MSTRAPSOURCE.save
+                    #rm $MSTRAPSOURCE
+                    break
+                elif [ "$NEWINSTALL" = "Non" ]; then
+                    break
+                else
+                    echo 'Choix invalide'
+                fi
+            done
+            ;;
+            
+        uprooted)
+            # Process the DATA array to find operator positions and extract state information
+            journal INFO "Processing PILE array: $PILE[$pile_number]"
+            
+            #Select the right pile in PILE array
+            DATA=($PILE[$pile_number])
+            # Parse the DATA array into elements
+            IFS=' ' read -r -a DATA_ARRAY <<< "$DATA"
+            
+            # Find and process each operator in the DATA array
+            for ((i=0; i<${#DATA_ARRAY[@]}; i++)); do
+                local element="${DATA_ARRAY[$i]}"
+                
+                # Check if this element is an operator
+                if [[ "$element" == "=>" || "$element" == "+>" || "$element" == "<=" || 
+                      "$element" == "->" || "$element" == "<+" || "$element" == "=-" || 
+                      "$element" == "<-" || "$element" == "+-" ]]; then
+                    
+                    # Find which operation this operator belongs to
+                    local operation_name="${OPERATOR_MAP[$element]}"
+                    if [[ -n "$operation_name" ]]; then
+                        journal DEBUG "Found operator $element at position $i (operation: $operation_name)"
+                        
+                        # Find the nearest prime numbers for this operation
+                        local prime_pair=$(find_nearest_primes "$operation_name" "$i")
+                        journal DEBUG "Prime pair for $operation_name: $prime_pair"
+                        
+                        # Extract the previous and next state around this operator
+                        local prev_state=""
+                        local next_state=""
+                        if [[ $i -gt 0 ]]; then
+                            prev_state="${DATA_ARRAY[$i-1]}"
+                        fi
+                        if [[ $i -lt $((${#DATA_ARRAY[@]}-1)) ]]; then
+                            next_state="${DATA_ARRAY[$i+1]}"
+                        fi
+                        
+                        journal DEBUG "State transition: $prev_state $element $next_state"
+                        
+                        # Check if this is a valid state transition
+                        local transition_key="$prev_state,$element"
+                        if [[ -n "${STATE_TRANSITIONS[$transition_key]}" ]]; then
+                            local expected_next="${STATE_TRANSITIONS[$transition_key]}"
+                            if [[ "$expected_next" == "$next_state" ]]; then
+                                journal INFO "Valid state transition: $prev_state $element $next_state"
+                                
+                                # Process state transition
+                                CURRENT_STATE="$next_state"
+                                STATE_TRANSITION_COUNT=$((STATE_TRANSITION_COUNT + 1))
+                                
+                                # Update FINDEX based on prime numbers
+                                local prime1 prime2
+                                read -r prime1 prime2 <<< "$prime_pair"
+                                
+                                # Store the prime values in FINDEX
+                                # We use the first four FINDEX slots for our special values
+                                FINDEX[0]=$prime1  # PRIME
+                                FINDEX[1]=$prime2  # STRAP
+                                
+                                # Call kernel with the state information
+                                local kernel_response=$(kernel "${FINDEX[@]:0:4}" "$operation_name")
+                                
+                                # Process kernel response
+                                if [[ "$kernel_response" =~ STRAP=([0-9]+) ]]; then
+                                    local new_strap="${BASH_REMATCH[1]}"
+                                    FINDEX[1]=$new_strap  # Update STRAP
+                                    journal INFO "Kernel updated STRAP to $new_strap"
+                                fi
+                            else
+                                journal WARN "Invalid next state. Expected: $expected_next, Got: $next_state"
+                            fi
+                        else
+                            journal WARN "Unknown transition: $transition_key"
+                        fi
+                    else
+                        journal WARN "Unknown operator: $element"
+                    fi
+                fi
+            done
+            ;;
+            
+        rotate)
+            # Rotate the DATA array by specified positions
+            local rotation_amount=${1:-1}
+            rotate_data_array "$rotation_amount" $pile_number
+            journal INFO "DATA position $(( pile_number * rotation_amount )) have been shifted"
+            ;;
+            
+        analyze)
+            # Analyze the current state and report status
+            local status_info=$(status)
+            journal INFO "Current state analysis: $status_info"
+            
+            # Extract lock information from status
+            if [[ "$status_info" =~ STATUS=([0-9]+): ]]; then
+                local lock_status="${BASH_REMATCH[1]}"
+                if [[ $lock_status -gt 0 ]]; then
+                    journal WARN "System may be in a locked state (code: $lock_status)"
+                    
+                    # Call kernel with lock information
+                    FINDEX[2]=$lock_status  # USTRAP
+                    FINDEX[3]=$STATE_TRANSITION_COUNT  # DSTRAP
+                    kernel "${FINDEX[@]:0:4}" "lock"
+                fi
+            fi
+            ;;
+            
+        calculate)
+            # Calculate the total number of state combinations available
+            calculate_state_combinations
+            journal INFO "State combination calculation complete"
+            ;;
+            
+        *)
+            journal WARN "Unknown OPER_thread: $OPER_thread"
+            ;;
+    esac
+    
+    # Process commands by checking the pile first, then updating FINDEX
+    if [[ $# -gt 0 ]]; then
+        check_pile "$@"
+        processus  # Update FINDEX after processing commands
+    fi
+}
+
+# -------------------------
+# machine() - State Management System
+# -------------------------
+machine() {
+    ###########################################################################
+    # machine()
+    # -------------------------------------------------------------------------
+    # This function initializes the state management system with operator
+    # definitions, state mappings, and transition rules. It defines 9 operation
+    # types with their corresponding symbols, codes, names, and function mappings.
+    # The system tracks states with CAPITAL letters for FORTH operations and
+    # lowercase for BACK operations.
+    ###########################################################################
+    
+    # Reset the current thread and state
+    OPER_thread="embed"
+    CURRENT_STATE="initial"
+    
+    # Initialize state transition counter
+    STATE_TRANSITION_COUNT=0
+    
+    # State rotation tracking
+    STATE_ROTATION_INDEX=0
+    
+    # Initializes the operations menu
+    declare -a OPER_menu=( "embed" "place" "init" "signe" "select" "look" "garde" "abuse" "versa" )
+    
+    # Define the operations with their symbols, codes, names, and function mappings
+    declare -a OPER_embed=( "embed" "=> >=" "1 2" "Fonctionne Programme" "functions machine" "$embed" )
+    declare -a OPER_place=( "place" "=+ +=" "23 19" "DÃ©place Ajoute" "deplace ajout" "$place" )
+    declare -a OPER_init=( "init" "-> >-" "7 11" "Inscrit Souscrit" "inscrit souscrit" "$init" )
+    declare -a OPER_signe=( "signe" "+> >+" "13 17" "Assigne Consigne" "assigne consigne" "$signe" )
+    declare -a OPER_select=( "select" "<= =<" "29 31" "SÃ©lectionne DÃ©sÃ©lectionne" "select deselect" "$select" )
+    declare -a OPER_look=( "look" "=- -=" "5 3" "Ignore ConsidÃ©re" "ignore considere" "$look" )
+    declare -a OPER_garde=( "garde" "<+ +<" "51 47" "Enregistre Sauvegarde" "enregistre sauve" "$garde" )
+    declare -a OPER_abuse=( "abuse" "<- -<" "39 37" "Efface Archive" "enleve conserve" "$abuse")
+    declare -a OPER_versa=( "versa" "+- -+" "43 41" "Renverse Inverse" "renverse inverse" "$versa" )
+
+# ============================================================================
+# INTÃ‰GRATION ISD - NOYAU COMPLEXE FRACTAL
+# ============================================================================
+
+# Source du systÃ¨me ISD si disponible
+if [[ -f "isd_core.3src" ]]; then
+    source isd_core.3src
+    ISD_KERNEL_ENABLED=true
+    echo "[CROWNS-ISD] Noyau ISD activÃ©"
+else
+    ISD_KERNEL_ENABLED=false
+fi
+
+# Dimensions primaires du noyau CROWNS
+declare -gA CROWNS_PRIME_OPERATIONS=(
+    [2]="embed"      # Binaire: Fonctionne/Programme
+    [3]="place"      # Ternaire: DÃ©place/Ajoute/Neutre
+    [5]="init"       # Quinaire: Inscrit/Souscrit + 3 Ã©tats
+    [7]="signe"      # SeptÃ©naire: Assigne/Consigne + 5 modes
+    [11]="select"    # 11-aire: SÃ©lectionne/DÃ©sÃ©lectionne + 9 variantes
+    [13]="look"      # 13-aire: Ignore/ConsidÃ¨re + 11 perspectives
+    [17]="garde"     # 17-aire: Enregistre/Sauvegarde + 15 niveaux
+    [19]="abuse"     # 19-aire: Efface/Archive + 17 profondeurs
+    [23]="versa"     # 23-aire: Renverse/Inverse + 21 rotations
+)
+
+# Ã‰tat quantique du noyau
+declare -gA CROWNS_QUANTUM_STATE
+declare -gA CROWNS_CONSCIOUSNESS_MAP
+
+    
+    # Define state array with 8 states plus pile (9 total: 3x3 matrix)
+    # Format: [name, type, symbol, capital_form, lowercase_form, direction]
+    declare -a STATE_DEFINITIONS=(
+        "pile" "neutral" "=" "PILE" "pile" "neutral"
+        "positive" "active" "+" "POSITIVE" "positive" "forth"
+        "ground" "neutral" "00" "GROUND" "ground" "neutral"
+        "shortcut" "active" "++" "SHORTCUT" "shortcut" "forth"
+        "negative" "inverse" "--" "NEGATIVE" "negative" "back"
+        "GROUND" "neutral" "00" "GROUND" "ground" "forth"
+        "SHORTCUT" "active" "++" "SHORTCUT" "shortcut" "forth"
+        "NEGATIVE" "inverse" "--" "NEGATIVE" "negative" "forth"
+    )
+    
+    # Create state transition matrix 
+    # This defines which states can transition to which other states
+    declare -A STATE_TRANSITIONS
+    STATE_TRANSITIONS["pile,=>"]="positive"
+    STATE_TRANSITIONS["positive,+>"]="ground"
+    STATE_TRANSITIONS["ground,<="]="GROUND"
+    STATE_TRANSITIONS["GROUND,->"]="shortcut"
+    STATE_TRANSITIONS["shortcut,<+"]="SHORTCUT"
+    STATE_TRANSITIONS["SHORTCUT,=-"]="negative"
+    STATE_TRANSITIONS["negative,<-"]="NEGATIVE"
+    STATE_TRANSITIONS["NEGATIVE,+-"]="pile"
+    
+    # Initialize operator matching map (operator symbol to operation name)
+    declare -A OPERATOR_MAP
+    OPERATOR_MAP["=>"]="embed"
+    OPERATOR_MAP["=+"]="place"
+    OPERATOR_MAP["->"]="init"
+    OPERATOR_MAP["+>"]="signe"
+    OPERATOR_MAP["<="]="select"
+    OPERATOR_MAP["=-"]="look"
+    OPERATOR_MAP["<+"]="garde"
+    OPERATOR_MAP["<-"]="abuse"
+    OPERATOR_MAP["+-"]="versa"
+    
+    # Initialize the reverse operator map (for backward transitions)
+    declare -A REVERSE_OPERATOR_MAP
+    REVERSE_OPERATOR_MAP[">="]="embed"
+    REVERSE_OPERATOR_MAP["+="]="place"
+    REVERSE_OPERATOR_MAP[">-"]="init"
+    REVERSE_OPERATOR_MAP[">+"]="signe"
+    REVERSE_OPERATOR_MAP["=<"]="select"
+    REVERSE_OPERATOR_MAP["-="]="look"
+    REVERSE_OPERATOR_MAP["+<"]="garde"
+    REVERSE_OPERATOR_MAP["-<"]="abuse"
+    REVERSE_OPERATOR_MAP["-+"]="versa"
+    
+    # Initialize DATA array with proper state sequence
+    DATA="pile => positive +> ground <= GROUND -> shortcut <+ SHORTCUT =- negative <- NEGATIVE +-"
+    
+    # Split DATA into an array for easier processing
+    IFS=' ' read -r -a DATA_ARRAY <<< "$DATA"
+    
+    journal INFO "Machine state system initialized with ${#OPER_menu[@]} operations and ${#STATE_DEFINITIONS[@]} states"
+    journal DEBUG "Initial DATA array: $DATA"
+}
+
+# -------------------------
+# calculate_state_combinations() - Calculate Available State Combinations
+# -------------------------
+calculate_state_combinations() {
+    ###########################################################################
+    # calculate_state_combinations()
+    # -------------------------------------------------------------------------
+    # This function calculates the total number of possible state combinations
+    # based on the number of operations and states defined in the machine.
+    # The formula accounts for the directional nature of operations and the
+    # distinction between capital and lowercase states.
+    ###########################################################################
+    
+    # Count the number of operations and states
+    local num_operations=${#OPER_menu[@]}
+    local num_states=8  # The 8 defined states (excluding pile which is a special case)
+    
+    # Calculate potential combinations
+    # For each OPER_ variable, we can have transitions between any of the 8 states
+    # Each operation has a forward and reverse direction (=> and >=)
+    # The capital/lowercase distinction doubles the effective state space
+    local potential_combinations=$((num_operations * num_states * 2))
+    
+    # Account for valid state transitions only (not all combinations are valid)
+    # We have defined 8 valid transitions in STATE_TRANSITIONS
+    local valid_transitions=8
+    
+    # Calculate effective state space
+    local effective_states=$((valid_transitions * 2))  # x2 for capital/lowercase
+    
+    # Calculate total available states for each new OPER_ added
+    local states_per_new_oper=$((effective_states * 2))  # x2 for forward/reverse directions
+    
+    echo "For each new OPER_ definition, there are approximately $states_per_new_oper additional state combinations."
+    echo "Current system has $num_operations operations with $effective_states effective states."
+    echo "Total theoretical state combinations: $potential_combinations"
+    
+    return $states_per_new_oper
+}
+
+# -------------------------
+# rotate_data_array() - Shift Elements in DATA Array
+# -------------------------
+rotate_data_array() {
+    ###########################################################################
+    # rotate_data_array()
+    # -------------------------------------------------------------------------
+    # This function rotates the elements in the DATA_ARRAY by the specified
+    # number of positions. Positive values rotate right, negative values rotate left.
+    # If no argument is provided, it defaults to 1 position right.
+    #
+    # Usage: rotate_data_array [rotation_count] [number of pile]
+    ###########################################################################
+    
+    local rotation_count=${1:-1}
+    local array_length=${#DATA_ARRAY[$(( $2 * ${#DATA[@]} ))]}
+    
+    # Ensure rotation_count is within array bounds
+    rotation_count=$((rotation_count % array_length))
+    
+    # Handle negative rotation (left shift)
+    if [[ $rotation_count -lt 0 ]]; then
+        rotation_count=$((array_length + rotation_count))
+    fi
+    
+    # Perform the rotation
+    if [[ $rotation_count -gt 0 ]]; then
+        # Create a temporary array
+        local temp_array=("${DATA_ARRAY[@]}")
+        
+        # Perform the rotation
+        for ((i=0; i<array_length; i++)); do
+            local new_pos=$(( (i + rotation_count) % array_length ))
+            DATA_ARRAY[$new_pos]="${temp_array[$i]}"
+        done
+        
+        # Convert first element of the array back to the string DATA
+        DATA="${DATA_ARRAY[0]}"
+        
+        journal INFO "DATA array rotated by $rotation_count positions: $DATA"
+        
+        # Update the state rotation index
+        STATE_ROTATION_INDEX=$((STATE_ROTATION_INDEX + rotation_count))
+        STATE_ROTATION_INDEX=$((STATE_ROTATION_INDEX % array_length))
+    fi
+}
+
+# -------------------------
+# find_operator_position() - Find Operator in DATA Array
+# -------------------------
+find_operator_position() {
+    ###########################################################################
+    # find_operator_position()
+    # -------------------------------------------------------------------------
+    # This function finds the position of a specific operator in the DATA_ARRAY.
+    # It returns the position or -1 if not found.
+    #
+    # Usage: find_operator_position "operator_symbol"
+    # Returns: Position index or -1
+    ###########################################################################
+    
+    local operator="$1"
+    local array_length=${#DATA_ARRAY[@]}
+    
+    for ((i=0; i<array_length; i++)); do
+        if [[ "${DATA_ARRAY[$i]}" == "$operator" ]]; then
+            return $i
+        fi
+    done
+    
+    return -1
+}
+
+# -------------------------
+# find_nearest_primes() - Find Nearest Prime Numbers
+# -------------------------
+find_nearest_primes() {
+    ###########################################################################
+    # find_nearest_primes()
+    # -------------------------------------------------------------------------
+    # This function finds the nearest prime numbers to a given position in an
+    # operation array. It returns the pair of prime numbers as space-separated
+    # string.
+    #
+    # Usage: find_nearest_primes "operation_name" "position"
+    # Returns: "prime1 prime2" (via echo)
+    ###########################################################################
+    
+    local operation_name="$1"
+    local position="$2"
+    
+    # Reference the correct operation array based on name
+    local prime_position=2  # Index where prime numbers are stored in OPER_ arrays
+    local primes=""
+    
+    # This is a simplified approach - in reality we'd need indirect reference
+    # to the array variable, which is complex in bash
+    case "$operation_name" in
+        "embed") primes="${OPER_embed[$prime_position]}" ;;
+        "place") primes="${OPER_place[$prime_position]}" ;;
+        "init") primes="${OPER_init[$prime_position]}" ;;
+        "signe") primes="${OPER_signe[$prime_position]}" ;;
+        "select") primes="${OPER_select[$prime_position]}" ;;
+        "look") primes="${OPER_look[$prime_position]}" ;;
+        "garde") primes="${OPER_garde[$prime_position]}" ;;
+        "abuse") primes="${OPER_abuse[$prime_position]}" ;;
+        "versa") primes="${OPER_versa[$prime_position]}" ;;
+        *) primes="" ;;
+    esac
+    
+    echo "$primes"
+}
+
+# -------------------------
+# is_prime() - Check if Number is Prime
+# -------------------------
+is_prime() {
+    ###########################################################################
+    # is_prime()
+    # -------------------------------------------------------------------------
+    # This function checks if a given number is prime.
+    # It optimizes by checking divisibility only up to the square root.
+    #
+    # Usage: is_prime number
+    # Returns: 0 (true) if prime, 1 (false) otherwise
+    ###########################################################################
+    
+    local num=$1
+    
+    # Handle special cases
+    if [[ $num -lt 2 ]]; then
+        return 1
+    fi
+    if [[ $num -eq 2 ]] || [[ $num -eq 3 ]]; then
+        return 0
+    fi
+    if [[ $((num % 2)) -eq 0 ]] || [[ $((num % 3)) -eq 0 ]]; then
+        return 1
+    fi
+    
+    # Check divisibility using 6k +/- 1 optimization
+    local limit=$(bc <<< "sqrt($num)")
+    for ((i=5; i<=limit; i+=6)); do
+        if [[ $((num % i)) -eq 0 ]] || [[ $((num % (i+2))) -eq 0 ]]; then
+            return 1
+        fi
+    done
+    
+    return 0
+}
+
+# -------------------------
+# factorize() - Factorize a Number
+# -------------------------
+factorize() {
+    ###########################################################################
+    # factorize()
+    # -------------------------------------------------------------------------
+    # This function factorizes a number into its prime components.
+    # It returns the factors as a space-separated string.
+    #
+    # Usage: factorize number
+    # Returns: "factor1 factor2 ..." (via echo)
+    ###########################################################################
+    
+    local num=$1
+    local factors=""
+    
+    # Handle special case
+    if [[ $num -lt 2 ]]; then
+        echo "$num"
+        return
+    fi
+    
+    # Find factors of 2
+    while [[ $((num % 2)) -eq 0 ]]; do
+        factors="$factors 2"
+        num=$((num / 2))
+    done
+    
+    # Find other factors
+    for ((i=3; i*i<=num; i+=2)); do
+        while [[ $((num % i)) -eq 0 ]]; do
+            factors="$factors $i"
+            num=$((num / i))
+        done
+    done
+    
+    # If num is a prime number greater than 2
+    if [[ $num -gt 2 ]]; then
+        factors="$factors $num"
+    fi
+    
+    echo "$factors"
+}
+
+# -------------------------
+# database() - Enhanced Database Function
+# -------------------------
+database() {
+    ###########################################################################
+    # improved_database()
+    # -------------------------------------------------------------------------
+    # This function modernizes the database handling with improved FINDEX
+    # calculation. It now uses the STRAP value for multiplication if STRAP
+    # is prime, or factorizes FINDEX if needed.
+    ###########################################################################
+#DATA="$checkfile => Paquets +> Selection <= install -> Extras <+ deinstall =- Exclus <- purge -"
+#DATA="pile =>  positive +> ground <= [GROUND] -> shortcut <+ [SHORTCUT] =- negative <- [NEGATIVE] "
+#insert pile
+#DATA="|positive||negative||shortcut||ground| "   
+    local old_findex=$FINDEX
+    
+    # Extract STRAP value
+    local strap=${FINDEX[1]}
+    
+    # Check if STRAP is prime
+    if is_prime $strap; then
+        # If STRAP is prime, multiply FINDEX by STRAP
+        FINDEX=$(( $FINDEX * $strap ))
+        journal INFO "FINDEX updated: $old_findex * $strap = $FINDEX (STRAP is prime)"
+    else
+        # Otherwise just increment FINDEX
+        FINDEX=$(($FINDEX * $FINDEX))
+        journal INFO "FINDEX incremented: $old_findex -> $FINDEX (STRAP is not prime)"
+        
+    fi
+    
+    return $FINDEX
+}
+
+# -------------------------
+# status() - State Status Reporting
+# -------------------------
+status() {
+    ###########################################################################
+    # status()
+    # -------------------------------------------------------------------------
+    # This function reports on the current state of the system, informing
+    # the kernel about any locks or special conditions. It analyzes the
+    # current state transitions and determines if the system is in a
+    # forth, back, or locked state.
+    ###########################################################################
+    
+    local current_state="$CURRENT_STATE"
+    local lock_status=0
+    
+    # Determine direction of current state
+    local direction=""
+    for ((i=0; i<${#STATE_DEFINITIONS[@]}; i+=6)); do
+        if [[ "${STATE_DEFINITIONS[i]}" == "$current_state" ]]; then
+            direction="${STATE_DEFINITIONS[i+5]}"
+            break
+        fi
+    done
+    
+    # Check for lock conditions
+    if [[ "$direction" == "neutral" ]]; then
+        # Neutral states can potentially cause locks
+        lock_status=1
+    elif [[ "$STATE_TRANSITION_COUNT" -gt 100 ]]; then
+        # Too many transitions might indicate a cycling problem
+        lock_status=2
+    fi
+    
+    # Calculate state health metrics
+    local health_metric=0
+    if [[ "$direction" == "forth" ]]; then
+        health_metric=1
+    elif [[ "$direction" == "back" ]]; then
+        health_metric=-1
+    fi
+    
+    # Adjust based on transition count
+    health_metric=$(( health_metric * (100 - STATE_TRANSITION_COUNT) / 100 ))
+    
+    # Return status information to kernel
+    echo "STATUS=$lock_status:$current_state:$direction:$health_metric"
+}
+
+# -------------------------
+# Enhanced operations() - Complex State Management
+# -------------------------
+
+# -------------------------
+# Enhanced kernel() - Central Decision Module
+# -------------------------
+kernel() {
+    ###########################################################################
+    # Enhanced kernel()
+    # -------------------------------------------------------------------------
+    # This function now implements complex decision logic based on the
+    # reserved FINDEX values (GINDEX) and supports prime factorization.
+    # It compares STRAP to PSTRAP and factorizes FINDEX[0] when appropriate.
+    ###########################################################################
+    
+    local gindex_values=("$@")
+    local script="${gindex_values[-1]}"
+    unset 'gindex_values[${#gindex_values[@]}-1]'
+    
+    journal INFO "kernel() received GINDEX: ${gindex_values[*]} and script: $script"
+    
+    # Extract key values
+    local prime="${gindex_values[0]}"
+    local strap="${gindex_values[1]}"
+    local ustrap="${gindex_values[2]}"
+    local dstrap="${gindex_values[3]}"
+    
+    # Store previous STRAP for comparison (if not already set)
+    PSTRAP=${PSTRAP:-$strap}
+    
+    # Calculate new STRAP value based on comparison
+    local new_strap
+    
+    if [[ $strap -lt $PSTRAP ]]; then
+        # STRAP is less than PSTRAP, factorize FINDEX[0]
+        journal INFO "STRAP ($strap) < PSTRAP ($PSTRAP), factorizing PRIME ($prime)"
+        
+        # Get prime factors
+        local factors=$(factorize "$prime")
+        
+        # Use the first factor for new STRAP
+        local first_factor=$(echo "$factors" | awk '{print $1}')
+        if [[ -n "$first_factor" ]]; then
+            new_strap=$first_factor
+            journal INFO "Factorized PRIME: $factors, using $first_factor as new STRAP"
+        else
+            # If factorization fails, increment by 1
+            new_strap=$((strap + 1))
+            journal WARN "Factorization failed, incrementing STRAP by 1"
+        fi
+    else
+        # STRAP is greater than or equal to PSTRAP, new_strap will be a program definition
+            new_strap=$(echo "(${gindex_values[1]} * $PSTRAP)" | bc)
+       
+    fi
+    
+    # Check if the new STRAP is prime
+    if is_prime $new_strap; then
+        journal INFO "New STRAP $new_strap is prime"
+    else
+        journal INFO "New STRAP $new_strap is not prime"
+    fi
+    
+    # Store current STRAP as PSTRAP for next comparison
+    PSTRAP=$strap
+    
+    # Return safeguard request (using stdout as return channel)
+    journal INFO "STRAP=$new_strap"
+    new_index=$(tensor_index)
+    if [ -n "$new_index" ] ;then
+
+    kernel_response=$(kernel "$new_index" "forth" "$CURRENT_STATE")
+    else
+    kernel_response=$(kernel "$new_index" "back" "$CURRENT_STATE")
+    fi
+}
+# -------------------------
+# Updated math() Function
+# -------------------------
+math() {
+    ###########################################################################
+    # math()
+    # -------------------------------------------------------------------------
+    # This function now runs in a sandbox environment for mathematical
+    # calculations. It:
+    #   - Ensures $PWD/math exists.
+    #   - Extracts reserved FINDEX values into GINDEX and BINDEX.
+    #   - Prompts the user for a bc expression and evaluates it.
+    #   - Instead of running the calculation script directly,
+    #     it calls inittab () to launch it.
+    #   - Registers the calculation as a function.
+    #   - Registers the running script and GINDEX with kernel(), which returns
+    #     a new safeguard STRAP value.
+    ###########################################################################
+    # Ensure math sandbox directory exists
+    MATH_DIR="$PWD/math"
+    [ -d "$MATH_DIR" ] || mkdir -p "$MATH_DIR" || { journal ERROR "Cannot create $MATH_DIR"; return 1; }
+    journal INFO "Sandbox directory confirmed: $MATH_DIR"
+
+    # Extract reserved FINDEX values (first four)
+    PRIME="${FINDEX[0]}"
+    STRAP="${FINDEX[1]}"
+    USTRAP="${FINDEX[2]}"
+    DSTRAP="${FINDEX[3]}"
+
+    # Build arrays: GINDEX (reserved) and BINDEX (remaining)
+    GINDEX=( "$PRIME" "$STRAP" "$USTRAP" "$DSTRAP" )
+    BINDEX=( "${FINDEX[@]:4}" )
+
+    journal DEBUG "Reserved: PRIME=$PRIME, STRAP=$STRAP, USTRAP=$USTRAP, DSTRAP=$DSTRAP"
+    journal DEBUG "BINDEX: ${BINDEX[*]}"
+ 
+    # Prompt for bc expression
+    echo "Enter a bc expression (e.g., 'scale=2; 5/2'):"
+    read -r bc_expression
+    if [ -z "$bc_expression" ]; then
+        journal WARN "No bc expression entered. Exiting math()."
+        return 1
+    fi
+    bc_result=$(echo "$bc_expression" | bc 2>/dev/null)
+    [ $? -eq 0 ] || { journal ERROR "Invalid bc expression."; return 1; }
+    journal INFO "bc result: $bc_result"
+    # --- Step 3: Call inittab () to run Calculation Script ---
+    # Instead of launching the script directly here, we call inittab ().
+    # If a calculation script is provided as argument, call inittab ().
+    if [ -n "$1" ]; then
+        calc_pid=$(inittab "$1")
+        journal INFO "Calculation script launched with PID: $calc_pid"
+    else
+        journal INFO "No calculation script provided; skipping inittab call."
+    fi
+    # Monitor file creation and cleanup can remain as before...
+    before_files=$(ls "$MATH_DIR")
+    sleep 2
+    after_files=$(ls "$MATH_DIR")
+    new_files=$(comm -13 <(echo "$before_files" | sort) <(echo "$after_files" | sort))
+    if [ -n "$new_files" ]; then
+        journal INFO "New files in $MATH_DIR: $new_files"
+        for nf in $new_files; do
+            BINDEX+=( "$nf" )
+        done
+    else
+        # Offer expanded calculation options
+    echo "Select calculation type:"
+    echo "1) BC Expression"
+    echo "2) Prime Check"
+    echo "3) Factorize Number"
+    echo "4) GCD/LCM Calculation"
+    echo "5) Store Calculation"
+    read -r calc_type
+
+    local bc_result=""
+    local calculation_description=""
+
+    case $calc_type in
+        1)
+            # Standard bc expression
+            echo "Enter a bc expression (e.g., 'scale=2; 5/2'):"
+            read -r bc_expression
+            if [ -z "$bc_expression" ]; then
+                journal WARN "No bc expression entered. Exiting math()."
+                return 1
+            fi
+
+            bc_result=$(echo "$bc_expression" | bc 2>/dev/null)
+            [ $? -eq 0 ] || { journal ERROR "Invalid bc expression."; return 1; }
+            calculation_description="BC expression: $bc_expression = $bc_result"
+            ;;
+        2)
+            # Prime number check
+            echo "Enter a number to check if it's prime:"
+            read -r number_to_check
+            if [[ ! "$number_to_check" =~ ^[0-9]+$ ]]; then
+                journal ERROR "Invalid number format."
+                return 1
+            fi
+
+            if is_prime "$number_to_check"; then
+                bc_result="1"  # true
+                calculation_description="Prime check: $number_to_check is prime"
+            else
+                bc_result="0"  # false
+                calculation_description="Prime check: $number_to_check is not prime"
+            fi
+            ;;
+        3)
+            # Factorize number
+            echo "Enter a number to factorize:"
+            read -r number_to_factorize
+            if [[ ! "$number_to_factorize" =~ ^[0-9]+$ ]]; then
+                journal ERROR "Invalid number format."
+                return 1
+            fi
+
+            bc_result=$(factorize "$number_to_factorize")
+            calculation_description="Factorization of $number_to_factorize: $bc_result"
+            ;;
+        4)
+            # GCD/LCM calculation
+              # Prompt for bc expression
+    echo "Enter a bc expression (e.g., 'scale=2; 5/2'):"
+    read -r bc_expression
+    if [ -z "$bc_expression" ]; then
+        journal WARN "No bc expression entered. Exiting math()."
+        return 1
+    fi
+    bc_result=$(echo "$bc_expression" | bc 2>/dev/null)
+    [ $? -eq 0 ] || { journal ERROR "Invalid bc expression."; return 1; }
+    journal INFO "bc result: $bc_result"
+            ;;
+        5)  
+            #Store a formula
+            read -i "" -p "Actual code:" 
+            echo
+            ;;
+       esac
+    journal INFO "math() execution complete."
+
+        journal DEBUG "No new files detected."
+    fi
+    # Cleanup: Remove files in BINDEX
+    if [ ${#BINDEX[@]} -gt 0 ]; then
+        journal INFO "Cleaning up BINDEX files."
+        for file in "${BINDEX[@]}"; do
+            fullpath="$MATH_DIR/$file"
+            [ -f "$fullpath" ] && rm "$fullpath" && journal DEBUG "Removed: $fullpath"
+        done
+    fi
+    # Register calculation as a function
+    unique_fn_name="calc_$(date +%s)_$bc_result"
+    code_file="$PWD/codes/$unique_fn_name/${script}.code"
+    commands register_function "$unique_fn_name" "$code_file"
+    journal INFO "Registered function: $unique_fn_name"
+    # --- Kernel Integration ---
+    # Pass GINDEX and the running script identifier to kernel().
+    kernel_response=$(kernel "${GINDEX[@]}" "$script")
+    new_strap=$(echo "$kernel_response" | sed -n 's/^STRAP=//p')
+    if [ -n "$new_strap" ]; then
+        journal INFO "kernel() returned new STRAP: $new_strap"
+        STRAP="$new_strap"
+    else
+        journal WARN "kernel() did not update STRAP; using original STRAP: $STRAP"
+    fi
+    # Optional additional bc calculation
+    journal INFO "Enter another bc expression (or press Enter to skip):"
+    read -r bc_expression2
+    [ -n "$bc_expression2" ] && additional_result=$(echo "$bc_expression2" | bc 2>/dev/null) &&
+        journal INFO "Additional bc result: $additional_result"
+    journal INFO "math() execution complete."
+}
+index_function() {
+  # -------------------------------------------------------------------------
+  # index_function()
+  # This function indexes and registers function calls within the script.
+  # Its primary tasks include:
+  #  - Displaying the current line (FNCLINE) for debugging.
+  #  - Determining the function target (FNCTARGET) based on OUTFUNCTION/INFUNCTION arrays.
+  #  - Determining the current function state (FNCSTATUS) as OPEN, CLOSE, COMMENT, or MODULE.
+  #  - Creating/updating files to store function definitions and code snippets.
+  #  - Handling duplicate filenames by incrementing a counter (CODENBR).
+  #
+  # Variables:
+  #  - FNCLINE: Current line of code being processed.
+  #  - OUTFUNCTION, INFUNCTION: Arrays to decide if the function is OUT, IN or MODULE.
+  #  - FNCTARGET: Target type derived from the above arrays.
+  #  - FNCEND, FNCBRACE, COMMENTLINE: Indicators of the current function's state.
+  #  - INDEXFILE, LIBRARYFILE: Arrays storing file paths for function code.
+  #  - sourcedir, script: Base directory and script name used to build file paths.
+  #  - CODENBR: Counter to ensure unique filenames for repeated functions.
+  #  - DATEFILE: Holds the current index file reference for date logging.
+  # -------------------------------------------------------------------------
+  journal DEBUG ''$FNCLINE''  # Output the current function line for traceability
+  # Determine the function target:
+  # If OUTFUNCTION array is not empty, set target to OUT.
+  # Else if INFUNCTION array is not empty, set target to IN.
+  # Otherwise, default to MODULE.
+  if [ ! -z "`echo ${OUTFUNCTION[@]}`" ]; then
+    # OUTFUNCTION array is not empty: function is an external call.
+    FNCTARGET=OUT
+  elif [ ! -z "`echo ${INFUNCTION[@]}`" ]; then
+    # INFUNCTION array is not empty: function is an internal call.
+    FNCTARGET=IN
+  else
+    # Neither array is set, so default to MODULE.
+    FNCTARGET=MODULE
+  fi
+  # Determine the function status (OPEN, CLOSE, COMMENT, MODULE)
+  # FNCEND indicates closing, FNCBRACE indicates opening,
+  # COMMENTLINE indicates a comment line, otherwise it's treated as MODULE.
+  if [ ! -z "$FNCEND" ]; then
+    # FNCEND is set, meaning we are at the end of a function block.
+    FNCSTATUS=CLOSE
+    #FNCEND=""  # Optional: reset FNCEND if needed
+  elif [ ! -z "$FNCBRACE" ]; then
+  # FNCBRACE is set, indicating the start (opening) of a function block.
+    FNCSTATUS=OPEN
+  elif [ ! -z "$COMMENTLINE" ]; then
+  # COMMENTLINE is set, so the current line is a comment.
+    FNCSTATUS=COMMENT
+  else
+  # Default case if no specific indicator is set.
+    FNCSTATUS=MODULE
+  fi
+  # Process based on the determined FNCSTATUS:
+  case $FNCSTATUS in
+  OPEN)
+    # -------------------------
+    # Status OPEN: A new function block is starting.
+    # Process the last element in the INFUNCTION array.
+    # Build file paths for LIBRARYFILE and INDEXFILE.
+    # If an INDEXFILE already exists, increment CODENBR to ensure uniqueness.
+    # Write the function header into the appropriate files.
+    # Create a code snippet file that sources the actual code.
+    # Log the file reference using datefile.
+    # -------------------------
+  for indexfile in ${INFUNCTION[${#INFUNCTION[@]}-1]} ; do
+      # Build the library file path for this function.
+      LIBRARYFILE[${#LIBRARYFILE[@]}]=''$sourcedir'/fonctions/'$indexfile''
+      # Build the initial index file path using the script name.
+      INDEXFILE[${#INDEXFILE[@]}]=''$sourcedir'/codes/'$indexfile''$CODENBR'_'$script''
+      # Check if the current index file already exists.
+      if [ -f "${INDEXFILE[${#INDEXFILE[@]}-1]}" ]; then
+        CODENBR=0  # Initialize the duplicate counter.
+        # Loop to find a unique filename by incrementing CODENBR.
+        while [ -f "${INDEXFILE[${#INDEXFILE[@]}-1]}" ]; do
+          CODENBR=$(($CODENBR+1))  # Increment the counter.
+          # Remove the last filename and replace it with an updated one.
+          unset INDEXFILE[${#INDEXFILE[@]}-1]
+          INDEXFILE[${#INDEXFILE[@]}]=''$sourcedir'/codes/'$indexfile''$CODENBR'_'$script''
+          # Safeguard: if CODENBR reaches 1, reset to a default file path.
+          if [ "$CODENBR" -eq "100" ]; then
+            INDEXFILE=''$sourcedir'/fonctions/'$indexfile''
+          fi
+        done
+      fi
+      # If the library file exists, append the function header into the index file.
+      if [ -f "${LIBRARYFILE[${#LIBRARYFILE[@]}-1]}" ]; then
+        # Append a header in the format "function_name() {"
+        echo ''$indexfile'() {' >> ''${INDEXFILE[${#INDEXFILE[@]}-1]}''
+      fi
+      # Also, if a module file exists, append the function header there.
+      if [ -f $sourcedir/$MODULEFILE ]; then
+        echo ''$indexfile'() {' >> "$sourcedir/$MODULEFILE"
+      fi
+      # Create a separate code snippet file that calls the actual function code.
+      echo "$indexfile""$CODENBR""() { . "\"../codes/$indexfile""$CODENBR"_"$script\"" ; }" > ''$sourcedir'/fonctions/'$indexfile'_code'
+      # Set DATEFILE to the latest index file for logging purposes.
+      DATEFILE=${INDEXFILE[${#INDEXFILE[@]}-1]}
+      # Call the datefile function to log the timestamp.
+      datefile
+               # When a new function block starts, register the function.
+            for current_fn in "${INFUNCTION[@]: -1}"; do
+                # Here, decide the directory name: if $FNCNEED is set and not equal to "$current_fn",
+                # use that; otherwise, default to $current_fn.
+                local reg_dir
+                if [ -n "$FNCNEED" ] && [ "$FNCNEED" != "$current_fn" ]; then
+                    reg_dir="$FNCNEED"
+                else
+                    reg_dir="$current_fn"
+                fi
+                # Call our dedicated register_function() helper:
+                register_function "$current_fn" "$reg_dir"
+      processus  # Update FINDEX when a function block opens
+    done
+    done
+    ;;
+  CLOSE)
+    # -------------------------
+    # Status CLOSE: The function block is ending.
+    # Remove the last entries from INDEXFILE and LIBRARYFILE to close the block.
+    # -------------------------
+    unset INFUNCTION[${#INFUNCTION[@]}-1]
+    unset INDEXFILE[${#INDEXFILE[@]}-1]
+    unset LIBRARYFILE[${#LIBRARYFILE[@]}-1]
+    #FNCEND=""  # Optionally reset FNCEND
+    processus  # Update FINDEX when a function block closes
+    ;;
+  COMMENT)
+# -------------------------
+    # COMMENT status: The current line is a comment.
+    # No file operations or indexing are performed.
+    # -------------------------
+    ;;
+  MODULE)
+    # -------------------------
+    # MODULE status: The current block is treated as a module.
+    # Further differentiate based on FNCTARGET:
+    #  - IN: Append FNCLINE to each file in INDEXFILE and LIBRARYFILE.
+    #  - OUT: No action is defined in this branch.
+    #  - MODULE: Append FNCLINE to each function file found in INFUNCTION.
+    # -------------------------
+    case $FNCTARGET in
+      IN)
+        echo "fichier index"
+        # Loop through each index file and append the current line.
+        for indexfile in ${INDEXFILE[@]} ; do
+          echo ''$FNCLINE'' >> "$indexfile"
+        done
+        # Loop through each library file and do the same.
+        for libraryfile in ${LIBRARYFILE[@]} ; do
+          echo ''$FNCLINE'' >> "$libraryfile"
+        done
+        ;;
+      OUT)
+        # No specific action defined for FNCTARGET=OUT in MODULE status.
+        ;;
+      MODULE)
+        # For MODULE target, append the current line to files named after functions in INFUNCTION.
+        for indexfile in ${INFUNCTION[@]} ; do
+          echo ''$FNCLINE'' >> "$sourcedir/$indexfile"
+        done
+        # For MODULE status, simply append the current line to the module file.
+            for fn in "${INFUNCTION[@]}"; do
+                echo "$FNCLINE" >> "$sourcedir/$fn"
+            done
+          processus  # Update FINDEX when a function block closes
+        ;;
+    esac
+    ;;
+  esac
+}  # End of index_function()
+
+# inittab - Inittab Wrapper
+# Example: Call instances() from inittab () or as part of the kernel workflow
+inittab() {
+    # Launches a calculation script in the background, registers its instance,
+    # and then checks for multiple instances. If more than one exists, calls
+    # menu_wrapper(); if only one, calls buildX() and then X() for dynamic menu.
+    local calc_script="$1"
+    local math_dir="$PWD/math"
+    if [ -z "$calc_script" ]; then
+        journal WARN "No calculation script provided to inittab."
+        return 1
+    fi
+    if [ ! -f "$calc_script" ]; then
+        journal ERROR "Calculation script '$calc_script' not found."
+        return 1
+    fi
+    journal INFO "inittab launching calculation script: $calc_script"
+    bash "$calc_script" > "$math_dir/$(basename "$calc_script").log" 2>&1 &
+    local script_pid=$!
+    journal INFO "Calculation script started with PID: $script_pid"
+    sleep 1  # Brief pause before tracking instances.
+    # Check if there are multiple instances
+    instances "$(basename "$calc_script")"
+    if [ "$INSTANCES_COUNT" -gt 1 ]; then
+        menu_wrapper "${INSTANCES_PIDS[@]}"
+    else
+        local cmd
+        cmd=$(buildX)
+        X "$cmd"
+    fi
+    return 0
+}
+
+codes() {
+    # Loop through each function in FNCACCESS and determine its library status.
+    local fncaccess fncoutfile fncprogfile
+    NEWFNC=""      # Functions not found in the library
+    FNCOUTFILES="" # Functions found in the library (unique list)
+    FNCPROG=""     # List of program codes (up to 99 variants) for each function
+    FNCEMBED=""    # List of functions for which no code directory exists
+    for fncaccess in $FNCACCESS; do
+        local found=false
+        # Loop through the files in the functions directory
+        for filepath in "$sourcedir/fonctions/"*; do
+            # Get only the file/directory name
+            local filename
+            filename=$(basename "$filepath")
+            if [ "$fncaccess" = "$filename" ]; then
+                found=true
+                # Avoid duplicate entries in FNCOUTFILES
+                if [[ ! " $FNCOUTFILES " =~ " $filename " ]]; then
+                    FNCOUTFILES="$FNCOUTFILES $filename"
+                fi
+                # Check if there is a directory for multiple code variants
+                local codes_dir="$sourcedir/codes/$filename/$script"
+                if [ -d "$codes_dir" ]; then
+                    # Process each file in the code directory
+                    for fncprogfile in "$codes_dir"/*; do
+                        local progfile
+                        progfile=$(basename "$fncprogfile")
+                        # Optionally strip .code from the filename (if present)
+                        progfile="${progfile%%.code*}"
+                        if [ "$progfile" = "$filename" ]; then
+                            FNCPROG="$FNCPROG $progfile"
+                        fi
+                    done
+                else
+                    # If no codes directory exists, add to FNCEMBED
+                    FNCEMBED="$FNCEMBED $filename"
+                fi
+            fi
+        done
+        # If function not found in the library, add it to NEWFNC
+        if [ "$found" = false ]; then
+            NEWFNC="$NEWFNC $fncaccess"
+        fi
+    done
+    journal DEBUG "FNCOUTFILES: $FNCOUTFILES"
+    journal DEBUG "FNCPROG: $FNCPROG"
+    journal DEBUG "FNCEMBED: $FNCEMBED"
+    journal DEBUG "NEWFNC: $NEWFNC"
+}
+init_functions() {
+    # Setup operational arrays (example)
+    OPER_inittab=( "INIT" "4" "Initie" "inittab" "$inittab" )
+    OPER_database=( "DATA" "6" "Traite" "database" "$database" )
+    # Clear function-related variables
+    FNCNEED=""
+    INFILES=""
+    FNCSCRIPTNEED=""
+    FNCINFILES=""
+    UNFOUNDFILES=""
+    MISSINGFNC=""
+    NEWFNC=""  # NEWFNC may be set later by codes()
+    # Log the start time of initialization
+    date > "$sourcedir/codes/lastrun"
+    journal INFO "Initialization started at $(date)"
+    # Process input arguments (usage: init_functions script1 script2 ... script_to_run)
+    while [ $# -gt 0 ]; do
+        INFILES="$INFILES $1"
+        # If only one argument remains, assume it's the main script to run.
+        if [ $# -eq 1 ]; then
+            script="$1"
+        fi
+        shift
+    done
+    # Also include the current script ($0) in the list of input files.
+    INFILES="$INFILES $0"
+    # If the script name is still empty, derive it from $0.
+    if [ -z "$script" ]; then
+        script=$(echo "$0" | sed 's/\\///g' | sed 's/^\\.//' | sed 's/\\//_/g')
+    fi
+    journal DEBUG "INFILES: $INFILES"
+    journal DEBUG "Script to run: $script"
+    # Determine all intrinsic function declarations from each infile.
+    for infile in $INFILES; do
+        if [ -f "$infile" ]; then
+            while IFS= read -r line; do
+                # Extract function names from lines that declare a function.
+                # This assumes a declaration like "function funcName()" or "funcName()".
+                INTRINSEQ=$(echo "$line" | sed 's/function //' | awk '{print $1}' | grep '()' | sed 's/()//')
+                if [ -n "$INTRINSEQ" ]; then
+                    FNCINFILES="$FNCINFILES $INTRINSEQ"
+                    # If the file is the main script, add to FNCSCRIPTNEED.
+                    if [ "$infile" = "$script" ]; then
+                        FNCSCRIPTNEED="$FNCSCRIPTNEED $INTRINSEQ"
+                    fi
+                fi
+            done < "$infile"
+        else
+            UNFOUNDFILES="$UNFOUNDFILES $infile"
+            journal WARN "File not found: $infile"
+        fi
+    done
+    journal DEBUG "Intrinsic functions found: $FNCINFILES"
+    journal DEBUG "Script-specific functions: $FNCSCRIPTNEED"
+    # Build FNCACCESS from NEWFNC (newly discovered functions) and FNCINFILES.
+    FNCACCESS="$NEWFNC $FNCINFILES"
+    journal DEBUG "FNCACCESS: $FNCACCESS"
+    # Invoke the new codes() function to examine the functions library.
+    codes
+    # Determine, for each function needed by the script, whether it is available or missing.
+    FNCFILE=""
+    FNCDEP=""
+    for fncin in $FNCSCRIPTNEED; do
+        MISSFNC=1
+        # Check if the function is present in FNCACCESS.
+        for fncaccess in $FNCACCESS; do
+            if [ "$fncin" = "$fncaccess" ]; then
+                # Add the function to FNCFILE (ensuring no duplicates).
+                FNCFILE="$FNCFILE $fncaccess"
+                MISSFNC=""
+                break
+            fi
+        done
+        # If still marked as missing, try to see if it appears in FNCOUTFILES (from codes()). 
+        if [ -n "$MISSFNC" ]; then
+            for fncout in $FNCOUTFILES; do
+                if [ "$fncout" = "$fncin" ]; then
+                    FNCDEP="$FNCDEP $fncout"
+                    MISSFNC=""
+                    break
+                fi
+            done
+        fi
+        # If still missing after both checks, record it.
+        if [ -n "$MISSFNC" ]; then
+            MISSINGFNC="$MISSINGFNC $fncin"
+            journal WARN "Missing function: $fncin"
+        fi
+    done
+    journal DEBUG "FNCFILE: $FNCFILE"
+    journal DEBUG "FNCDEP: $FNCDEP"
+    journal DEBUG "MISSINGFNC: $MISSINGFNC"
+    # For each function found in FNCFILE that is also in NEWFNC,
+    # load its module using the new modules() function.
+    for fncfile in $FNCFILE; do
+        for newfnc in $NEWFNC; do
+            if [ "$newfnc" = "$fncfile" ]; then
+                journal INFO "Loading new function module: $newfnc"
+                modules "$newfnc"
+                processus  # Update FINDEX after each module registration
+            fi
+        done
+    done
+    journal INFO "Function initialization complete."
+}
+modules() {
+    # Reset the function open file registry
+    FNCOPENFILE=""
+    # Initialize local variables for argument processing
+    local FNCASK=""
+    local MODE=""
+    # Process all arguments to build the list of functions to ask for
+    # and determine the operating mode.
+    while [ $# -gt 0 ]; do
+        # If only one argument remains OR FNCSCRIPTNEED is not set,
+        # we assume we've collected all needed functions.
+        if [ $# -eq 1 ] || [ -z "$FNCSCRIPTNEED" ]; then
+            FNCASK="$FNCASK $1"
+            MODE="grap"
+        else
+            # If more than one argument remains and FNCSCRIPTNEED is set,
+            # use FNCSCRIPTNEED as the function list.
+            FNCASK="$FNCASK $1"
+            journal INFO "Mode grappe activated; switching to init mode."
+            MODE="init"
+            break
+        fi
+        shift
+    done
+    # If FNCASK remains empty, default to using all passed arguments as needed functions.
+    if [ -z "$FNCASK" ]; then
+        FNCNEED="$*"
+    else
+        FNCNEED="$FNCASK"
+    fi
+    journal DEBUG "Module: Function list determined: $FNCNEED"
+    # Process the functions by calling the function parser.
+    # (The 'functions' routine should process FNCNEED accordingly.)
+    functions $FNCNEED
+    # -------------------------------------------------------------------------  
+    # Now, use the new codes() function to check the function library.
+    # This will populate global variables such as NEWFNC and FNCOUTFILES.
+    # -------------------------------------------------------------------------
+    codes
+    # For each new function detected (i.e. not already in the library),
+    # register its code using our command facility.
+    local fnc
+    for fnc in $NEWFNC; do
+        # Define a standard location for the new function code file.
+        local code_file="${sourcedir}/codes/${fnc}/${script}.code"
+        journal INFO "Registering a function"
+        commands register_function "$fnc" "$code_file"
+        processus  # Update FINDEX after each function registration
+    done
+}
+functions_compare() {
+  # Improved functions_compare()
+  # - Processes a source file to detect function declarations and dependencies
+  # - Processes each function dependencies to search for other dependency
+  # - Not already improved for performance, readability, and error handling
+  # Ensure the source file exists before proceeding
+  unset "FNCSCOPE[${#FNCSCOPE[@]}]"
+  if [ -z "$fncfile" ] || [ ! -f "$fncfile" ] || [ -z "$2" ]; then
+    journal ERROR "Source file not provided or does not exist."
+    return 1
+  else
+
+  if [ -n "$FNCNEED" ] && [ -n "$2" ]; then
+  search_function $2 #returning the file containing the function
+  fncfile_src="$KERNEL"
+  FNCFOUND="$FNCNEED"
+ 
+  while [ -n "$FNCFOUND" ] && [ -n "$2" ] read line; do
+ FNCSCOPE=("${FNCFOUND[${#FNCFOUND[@]}]}" "$2")
+    
+    while [ -n "$FNCSCOPE" ] read -r line; do
+    KERNEL=${FNCSCOPE[${#FNCSCOPE[@]}]}
+    search_function $KERNEL #returning the file containing the function in scope
+    fncfile="$KERNEL"
+     # functions compare relaunch with updated FNCFOUND FNCDEP
+     if [ -n "$KERNEL" ]; then
+     FNCSCOPE+=("$KERNEL")
+         functions_compare 
+    
+     fi
+    fncfile="$fncfile_src"
+     done
+      journal WARN "Function calls founds: $FNCSCOPE"
+  done
+  journal INFO "Functions availables: $FNCFOUND"
+  fi 
+  fi
+  # Clear previous function state
+  declare -a INFUNCTION
+  FNCOPENFILE=""
+  # Read the source file line by line
+  while IFS= read -r line; do
+    FNCLINE="$line"
+    COMMENTLINE=""
+    # Check if the line is a comment
+    if [[ $line =~ ^[[:space:]]*# ]]; then
+      COMMENTLINE="$line"
+      continue
+    fi
+    # Detect function end (line containing only '}' with optional trailing comment)
+    if [[ $line =~ ^[[:space:]]*}\s*(;?\s*#.*)?$ ]]; then
+      echo "End of function detected"
+      unset "INFUNCTION[${#INFUNCTION[@]}-1]"
+      continue
+    fi
+    # Detect function declaration
+    if [[ $line =~ ^[[:space:]]*(function[[:space:]]+)?([a-zA-Z0-9_]+)[[:space:]]*\(\) ]]; then
+      FNCBRACE="${BASH_REMATCH[2]}"
+      INFUNCTION+=("$FNCBRACE")
+      FNCOPENFILE+=" $FNCBRACE"
+      FNCDEP[$FNCBRACE]=1
+      unset FNCNEED[$FNCBRACE]
+      continue
+    fi
+    # Scan for dependencies in the current line
+    for fncdepend in "${!FNCNEED[@]}" "${!FNCDEP[@]}"; do
+      if [[ $line == *"$fncdepend"* ]]; then
+        FNCFOUND+=" $fncdepend"
+      fi
+    done
+    # Process found dependencies
+    if [[ -n $FNCFOUND ]]; then
+      echo "Dependencies found: $FNCFOUND"
+      for fnc in $FNCFOUND; do
+        if [[ -z ${FNCDEP[$fnc]} ]]; then
+          FNCDEP[$fnc]=1
+        fi
+      done
+    KERNEL=${FNCSCOPE[${#FNCSCOPE[@]}]}
+      search_function $KERNEL #returning the file containing the function in scope
+    fncfile="$KERNEL"
+     # functions compare relaunch with updated FNCFOUND FNCDEP
+     if [ -n "$KERNEL" ]; then
+     FNCSCOPE+=("$KERNEL")
+     journal INFO "Inner function calls founds: $FNCFOUND"
+      functions_compare "$FNCFOUND"
+      fi
+       journal INFO "Inner function calls founds: $FNCFOUND"
+    fi
+
+  done < "$fncfile"
+ 
+
+ 
+}
+tensor_index() {
+    ###########################################################################
+    # tensor_index()
+    # -------------------------------------------------------------------------
+    # This function creates a directory tree under "$PWD/number/tensor" based on
+    # a unique tensor number (formerly prime number). It:
+    #   1. Ensures that the base directory exists.
+    #   2. Reads or initializes the current tensor from a marker file.
+    #   3. Creates (if needed) a directory named after the current tensor.
+    #   4. Creates a new file inside that directory:
+    #        - If no file exists, creates one with the name equal to the tensor.
+    #        - Otherwise, finds the highest file name and creates a file with the
+    #          value: (highest + current tensor).
+    #   5. If the new file's numeric value reaches or exceeds THRESHOLD (set to
+    #      10 Ã— current tensor), computes the next tensor (using is_prime()) and
+    #      updates the marker file.
+    #   6. Multiplies the new fileâ€™s value by a factor selected from FINDEX based
+    #      on CURRENT_STATE:
+    #         - "back" uses FINDEX[0]
+    #         - "forth" uses FINDEX[1]
+    #         - Otherwise, uses FINDEX[2]
+    #   7. Returns the computed unique tensor index.
+    ###########################################################################
+    
+    local BASE_DIR="$PWD/number/tensor"
+    if [ ! -d "$BASE_DIR" ]; then
+        mkdir -p "$BASE_DIR" || { journal ERROR "Failed to create base directory: $BASE_DIR"; return 1; }
+        journal INFO "Created base directory: $BASE_DIR"
+    fi
+
+    local marker_file="$BASE_DIR/current_tensor.txt"
+    if [ ! -f "$marker_file" ]; then
+        echo "2" > "$marker_file"   # Initialize starting at 2 (first prime)
+        TENSOR=2
+        journal INFO "No current tensor found; initializing to 2."
+    else
+        TENSOR=$(cat "$marker_file")
+    fi
+
+    local CURRENT_DIR="$BASE_DIR/$TENSOR"
+    if [ ! -d "$CURRENT_DIR" ]; then
+        mkdir -p "$CURRENT_DIR" || { journal ERROR "Failed to create tensor directory: $CURRENT_DIR"; return 1; }
+        journal INFO "Created tensor directory: $CURRENT_DIR"
+    fi
+
+    local NEW_VALUE
+    local file_count
+#Need to implement the glob tensor forloop.3src mechanism to dub.3src the surface accordingly to di.3src resonnance
+    file_count=$(find "$CURRENT_DIR" -type f | wc -l)
+    if [ "$file_count" -eq 0 ]; then
+        # Create the first file named as the tensor value.
+        touch "$CURRENT_DIR/$TENSOR" || { journal ERROR "Failed to create file: $CURRENT_DIR/$TENSOR"; return 1; }
+        journal INFO "Created initial tensor file: $CURRENT_DIR/$TENSOR"
+        NEW_VALUE=$TENSOR
+    else
+        # Get the highest numeric file name in the directory.
+        local HIGHEST
+        HIGHEST=$(ls "$CURRENT_DIR" | sort -n | tail -n 1)
+        # Next file value is highest + current tensor.
+        local NEXT_FILE=$(( HIGHEST + TENSOR ))
+        touch "$CURRENT_DIR/$NEXT_FILE" || { journal ERROR "Failed to create file: $CURRENT_DIR/$NEXT_FILE"; return 1; }
+        journal INFO "Created tensor file: $CURRENT_DIR/$NEXT_FILE"
+        NEW_VALUE=$NEXT_FILE
+    fi
+
+    # Define a threshold: when NEW_VALUE reaches or exceeds 10Ã—TENSOR,
+    # compute the next tensor value.
+    local THRESHOLD=$(( TENSOR * 10 ))
+    if [ "$NEW_VALUE" -ge "$THRESHOLD" ]; then
+        local NEXT_TENSOR=$(( TENSOR + 1 ))
+        # Find the next prime number (tensor) by testing with is_prime().
+        while ! is_prime "$NEXT_TENSOR"; do
+            NEXT_TENSOR=$(( NEXT_TENSOR + 1 ))
+        done
+        echo "$NEXT_TENSOR" > "$marker_file"
+        journal INFO "Threshold reached ($NEW_VALUE â‰¥ $THRESHOLD). Updated tensor from $TENSOR to $NEXT_TENSOR."
+        TENSOR=$NEXT_TENSOR
+    fi
+
+    # Determine the multiplier factor from FINDEX based on CURRENT_STATE.
+    local factor
+    case "$CURRENT_STATE" in
+        back)
+            factor=${FINDEX[0]}
+            ;;
+        forth)
+            factor=${FINDEX[1]}
+            ;;
+        *)
+            factor=${FINDEX[2]}
+            ;;
+    esac
+
+    local final_index=$(( NEW_VALUE * factor ))
+    journal INFO "Final tensor index calculated: $NEW_VALUE x $factor = $final_index"
+    
+    echo "$final_index"
+}
+
+functions() {
+  # functions()
+  # This function scans the source file (fncfile) for function declarations,
+  # calls, and dependencies. It processes each line to:
+  #   - Identify comments and ignore them.
+  #   - Detect the start of new function definitions.
+  #   - Search for references to needed functions (dependencies).
+  #   - Update global arrays such as FNCNEED, FNCDEP, INFUNCTION, and FNCOPENFILE.
+  #   - Call index_function() to register or update the function's index.
+  #
+  # Global Variables Used:
+  #   - fncfile    : The source file containing function definitions.
+  #   - FNCLINE    : Holds the current line being processed.
+  #   - FNCFOUND   : Temporarily holds the names of functions found on the line.
+  #   - COMMENTLINE: Flags the line if it is a comment.
+  #   - FNCEND     : Contains the closing brace if the line indicates the end of a function.
+  #   - FNCBRACE   : Extracts the function name if the line declares a new function.
+  #   - FNCNEED    : List of functions that are needed.
+  #   - FNCDEP     : List of functions that are dependencies.
+  #   - INFUNCTION : Array holding functions that are currently active/being defined.
+  #   - FNCOPENFILE: Aggregated string of function names that have been opened.
+  #   - OUTFUNCTION: Used to indicate external or already-processed functions.
+  #   - INDOING    : A flag to check if a function has already been processed.
+  # -------------------------------------------------------------------------
+  # -------------------------------------------------------------------------
+  # Step 1: Skip all initial parameters passed to the function.
+  # This loop shifts off all parameters until none remain.
+  # -------------------------------------------------------------------------
+  while [ -n "$1" ]; do
+    shift
+  done
+  # -------------------------------------------------------------------------
+  # Step 2: Read the source file line by line.
+  # This loop processes each line from the file stored in the variable 'fncfile'.
+  # -------------------------------------------------------------------------
+  while read line ; do
+    # Initialize temporary variables for the current line.
+    FNCFOUND=""          # Will accumulate function names found in the line.
+    COMMENTLINE=""       # Will flag if the current line is a comment.
+    FNCLINE=$line        # Store the current line in FNCLINE.
+    # Use the 'set' commands to split the line into positional parameters.
+    set -- $line
+    # Check if the line is a comment: if the first character is '#' then mark it.
+    [ "${1:0:1}" = "#" ] && COMMENTLINE=$FNCLINE
+    # Determine if the line indicates the end of a function block.
+    # Extract the first field and search for a closing curly brace "}".
+FNCEND=$(echo "$FNCLINE" | grep -E '^\s*}\s*(;?\s*(#.*)?)?$')
+    # Determine if the line contains a new function declaration.
+    # Remove the word "function", extract the first token, look for a pattern ending with "()",
+    # then strip the parentheses to extract the function name.
+FNCBRACE=$(echo "$FNCLINE" | grep -oE '^[[:space:]]*(function[[:space:]]+)?([a-zA-Z0-9_]+)[[:space:]]*\(\)' | sed -E 's/^[[:space:]]*(function[[:space:]]+)?([a-zA-Z0-9_]+)[[:space:]]*\(\)/\2/')
+#    FNCBRACE="`echo ''$FNCLINE'' | sed 's/function //' | awk '{print $1}' | grep "()" | sed 's/()//'`"
+    # Step 3: Process the line if it is not part of an external function or a comment.
+    # The condition checks if OUTFUNCTION is empty or the line is not a comment.
+    if [ -z "$OUTFUNCTION" ] | [ -z "$COMMENTLINE" ]; then
+      # Step 3.1: Scan for function dependencies within the current line.
+      # Loop through each function name in the combined lists of FNCNEED and FNCDEP.
+      for fncdepend in $FNCNEED $FNCDEP ; do
+        # Search for the occurrence of the dependency name within the current line.
+        FNCTRACE="`echo ''$FNCLINE'' | grep "$fncdepend"`"
+        if [ ! -z "$FNCTRACE" ]; then
+          # If a trace is found, add the dependency to FNCFOUND.
+          FNCFOUND="$FNCFOUND $fncdepend "
+        fi
+      done
+      # Step 3.2: Handle the case where one or more function dependencies are found.
+      if [ ! -z "$FNCFOUND" ]; then
+        echo "Fonction nÃ©cessaire"  # Debug message indicating a needed function was detected.
+        if [ ! -z "$FNCBRACE" ]; then
+          # If a new function declaration is detected:
+          # - Add the function name (FNCBRACE) to the INFUNCTION array.
+          INFUNCTION[${#INFUNCTION[@]}]="$FNCBRACE"
+          # - Append the function name to FNCOPENFILE to record that it has been opened.
+          FNCOPENFILE="$FNCOPENFILE ${FNCBRACE} "
+          # - Also, add it to FNCDEP since it becomes a dependency once found.
+          FNCDEP="$FNCDEP ${FNCBRACE} "
+          # - Remove this function name from FNCNEED to avoid duplicate processing.
+          FNCNEED="`echo ''$FNCNEED'' | sed 's/ '"${FNCBRACE}"' / /g'`"
+          # Optionally, index_function() could be called here to register the new function.
+          # (The call is commented out in this block.)
+        fi
+      else
+        # Step 3.3: Handle the case where no dependency is found.
+        # If the line signals the end of a function block, then finalize the function.
+        if [ ! -z "$FNCEND" ]; then
+          echo "$FNCEND"         # Output the detected closing marker.
+          # Remove the last function from the INFUNCTION array to close the current context.
+          unset INFUNCTION[${#INFUNCTION[@]}-1]
+          echo "fin de la fonction"  # Debug message indicating the end of a function.
+        fi
+      fi
+    # Step 4: Process the line if INFUNCTION is not empty.
+    # This branch deals with lines that are part of an already active function.
+    elif [ ! -z "`echo ${INFUNCTION[@]}`" ]; then
+      # For each function found in FNCFOUND, check if it has already been processed.
+      for fncfound in $FNCFOUND ; do
+        INDOING=0  # Initialize flag to indicate if this function has already been encountered.
+        # Loop over each function in the INFUNCTION array.
+        for infunction in $( echo ${INFUNCTION[@]} ) ; do
+          if [ "$infunction" = "$fncfound" ]; then
+            # If the function is already present in INFUNCTION, mark it as processed.
+            INDOING=1
+          fi
+        done
+        # If the function was already processed, remove it from FNCFOUND.
+        if [ ! -z "$INDOING" ]; then
+          FNCFOUND="`echo ''$FNCFOUND'' | sed 's/ '"$fncfound"' / /g'`"
+        else
+          # Otherwise, check if the function is already in the dependency list.
+          for fncdep in $FNCDEP ; do
+            if [ "$fncdep" = "$fncfound" ]; then
+              INDEP=1  # Mark that the dependency is already present.
+              break
+            fi
+            if [ -z "$INDEP" ]; then
+              # If not already listed, remove any previous occurrence and then add it to FNCDEP.
+              FNCDEP="`echo ''$FNCDEP'' | sed 's/ '"$fncfound"' / /g'`"
+              FNCDEP="$FNCDEP $fncfound "
+            fi
+          done
+        fi
+      done
+    # Step 5: If OUTFUNCTION is not empty.
+    # This branch indicates that the current line is part of an external function context.
+    elif [ ! -z "$OUTFUNCTION" ]; then
+      echo "outfonction"
+    # Step 6: Fallback case: likely in a module context.
+    # This branch performs a simple check and outputs "en fonction" if applicable.
+    else
+      if [ "$FNCTRACE" = "$infunction" ]; then
+        echo "en fonction"
+      fi
+    fi
+    # Step 7: After processing the current line, update the function indexing.
+    # This call ensures that any changes in function state are registered.
+    index_function
+  # End of while loop: read from the source file containing functions.
+  done < "$fncfile"
+}  # End of functions()
+# commands Facility & Registration
+# Function Tracking and File Handling
+commands() {
+    local action="$1"
+    shift
+    case "$action" in
+        register_function)
+            local function_name="$2"
+            local function_file="$3"
+            echo "$function_name" >> "$function_file"
+            journal INFO "Registered function $function_name in $function_file"
+            ;;
+        authorizing_function)
+            local function_name="$2"
+            local function_file="$MODULEFILE"
+            echo "$function_name""()" "{" >> "$function_file"
+            journal INFO "Authorizing function $function_name in $function_file"
+            ;;
+        track_function_calls)
+            local script="$2"
+            grep -oP '^[a-zA-Z_][a-zA-Z0-9_]*\(\)' "$script" | sed 's/()//' | sort -u
+            ;;
+        *)
+            journal ERROR "Unknown command action: $action"
+            return 1
+            ;;
+    esac
+}
+register_function() {
+    ###########################################################################
+    # register_function()
+    # -------------------------------------------------------------------------
+    # Registers a new function.
+    # Parameters:
+    #   $1 - Function name (FNCFOUND)
+    #   $2 - Desired directory name for registration (either from FNCNEED or default)
+    #
+    # Steps:
+    #   1. Create (if not existing) the directory under $sourcedir/codes/ using $2.
+    #   2. Call tensor_index() to compute a unique tensor index.
+    #   3. Call kernel() with that index, action "register_function", and CURRENT_STATE.
+    #      Kernel returns a filename in the variable KERNEL.
+    #   4. If the directory already exists, call authorizing_function() to add the
+    #      function name to $FNCAVAILABLE.
+    #   5. Call search_function() with $KERNEL to allow user to choose:
+    #         a. List files and select one for editing with nano.
+    #         b. List files and select one, saving the path to MODULEFILE.
+    #         c. Remove a file from the list.
+    #         d. Overwrite the function $FNCFOUND in the library.
+    #   6. Finally, append the function registration record to the registry.
+    ###########################################################################
+    local function_name="$1"
+    local target_dir="$2"
+    
+    local full_dir="$sourcedir/codes/$target_dir"
+    if [ ! -d "$full_dir" ]; then
+        mkdir -p "$full_dir" || { journal ERROR "Failed to create directory $full_dir"; return 1; }
+        journal INFO "Registration directory created : $full_dir"
+    else
+        # If the directory exists, call authorizing_function() to update FNCAVAILABLE.
+        authorizing_function "$function_name" "$full_dir"
+    fi
+
+    # Compute a unique index using tensor_index() (our new indexing function)
+    local new_index
+    new_index=$(tensor_index)
+    if [ -z "$new_index" ]; then
+        journal ERROR "tensor_index() failed for $function_name"
+        return 1
+    fi
+    journal INFO "Unique tensor index for $function_name: $new_index"
+
+    # Call kernel() to validate and update FINDEX. Pass new_index, action, and CURRENT_STATE.
+    local kernel_response
+    kernel_response=$(kernel "$new_index" "register_function" "$CURRENT_STATE")
+    
+    # Assume kernel() returns a line like "KERNEL=filename"
+    local KERNEL
+    KERNEL=$(echo "$kernel_response" | sed -n 's/^KERNEL=//p')
+    if [ -z "$KERNEL" ]; then
+        journal WARN "Kernel did not return a KERNEL filename; using default naming."
+        KERNEL="${target_dir}_${new_index}.code"
+    fi
+    
+    # Write the function name into the last file in the directory.
+    local reg_file="$full_dir/$KERNEL"
+    if [ ! -f "$reg_file" ]; then
+        touch "$reg_file" || { journal ERROR "Failed to create file $reg_file"; return 1; }
+        journal INFO "Created registration file: $reg_file"
+    fi
+    echo "$function_name" >> "$reg_file"
+    journal INFO "Function $function_name registered in file $reg_file"
+    
+    # Call search_function() to let the user choose further actions.
+    search_function "$KERNEL" "$full_dir"
+    
+    # Finally, append the registration record to the registry.
+    echo "$function_name -> $reg_file (Index: $new_index)" >> "${SCRIPT_NAME}.registry"
+}
+
+authorizing_function() {
+    ###########################################################################
+    # authorizing_function()
+    # -------------------------------------------------------------------------
+    # If the target registration directory already exists, this function
+    # adds the new function name to a global variable FNCAVAILABLE.
+    # Parameters:
+    #   $1 - Function name to add.
+    #   $2 - Registration directory.
+    ###########################################################################
+    local fn_name="$1"
+    local reg_dir="$2"
+    FNCAVAILABLE="$FNCAVAILABLE $fn_name"
+    SCOPE="$FNCSCOPE"
+    NEED="$FNCNEED"
+    FNCNEED="$FNCAVAILABLE"
+    functions_compare fn_name
+    FNCNEED=$NEED
+    FNCSCOPE=$SCOPE
+    journal INFO "Authorized function $fn_name added to FNCAVAILABLE for directory $reg_dir"
+}
+
+search_function() {
+    ###########################################################################
+    # search_function()
+    # -------------------------------------------------------------------------
+    # This function is called with a kernel filename (from kernel() output)
+    # and a registration directory. It presents the user with a menu (via
+    # kdialog, dialog, or text) allowing them to:
+    #   1) List files in the directory (using ls -1 | nl) and choose one for editing with nano.
+    #   2) Choose a file to set MODULEFILE.
+    #   3) Remove a file from the list.
+    #   4) Use the embedded function to overwrite the function in the library.
+    # Returns 0 if the embedded function is used.
+    ###########################################################################
+    local kernel_file="$1"
+    local reg_dir="$2"
+    
+    # Build file list from the registration directory.
+    local file_list
+    file_list=$(ls -1 "$reg_dir" | nl --width=3 --number-format=rn)
+    journal INFO "search_function() listing files in $reg_dir:"
+    echo "$file_list"
+    
+    # For demonstration, we simulate a text-based menu.
+    echo "Select an option:"
+    echo "1) Edit a file with nano"
+    echo "2) Choose a file to set MODULEFILE"
+    echo "3) Remove a file"
+    echo "4) Overwrite $FNCFOUND in library"
+    read -rp "Enter option [1-4]: " choice
+    case "$choice" in
+        1)
+            read -rp "Enter file number to edit: " fnum
+            local selected_file
+            selected_file=$(ls -1 "$reg_dir" | sed -n "${fnum}p")
+            nano "$reg_dir/$selected_file"
+            ;;
+        2)
+            read -rp "Enter file number to set as MODULEFILE: " fnum
+            MODULEFILE=$(ls -1 "$reg_dir" | sed -n "${fnum}p")
+            journal INFO "MODULEFILE set to: $MODULEFILE"
+            ;;
+        3)
+            read -rp "Enter file number to remove: " fnum
+            local remove_file
+            remove_file=$(ls -1 "$reg_dir" | sed -n "${fnum}p")
+            rm -f "$reg_dir/$remove_file" && journal INFO "Removed file: $remove_file"
+            ;;
+        4)
+            journal DEBUG "Overwriting function $FNCFOUND in the library."
+            # Implementation: Overwrite the function (details depend on your system).
+            return 0
+            ;;
+        *)
+            journal WARN "Invalid selection in search_function()."
+            ;;
+    esac
+}
+
+for scriptfile in $0 $*; do #Preparing base functions
+boot() {
+echo "Searching for a journal"
+tag="3src"
+target="$scriptfile"
+[ -d "${target}.$tag" ] || { mkdir -p "${target}.$tag" ;cd ${target}.$tag ; cp ../${target} . ; echo "Preparing to boot" ; source <(sed -n '/init() \{/,/inittab() $CR\}/p' ${target}.$tag) ; journal BOOT "$target is bootable, we found a journal" ; init ;[ "$sourcedir" = "$PWD" ] || { journal ERROR "Boot failed in $target"; rm ${target}.$tag ; cd .. ; rmdir ${target}.$tag; [ -d "${target}.$tag" ] || { journal ERROR "Cannot create a structure for $target"; return 1; }; exit 1; } ; journal INFO "$target is started"; return 0; }
+[ -f "${target}.$tag" ] || { journal ERROR "init version in $target is incorrect or structure already exist"; return 1; }
+return 0
+}
+boot
+#First Comment of protected code
+#PremiÃ¨re fonction de database, la liste des fonctions devront Ãªtre refÃ©rencÃ©es avec la factorisation des nouvelles fonctions parentes dÃ©tÃ©ctÃ©es pour rÃ©server les descripteurs courants disponibles avec tensor_index et is_prime pour les nouvelles fonctions
+check_pile() { 
+pile=$1
+shift
+if [ "$1" = "=>" ]; then
+shift
+# Initialize the DATA array with a default state sequence.
+DATA=("pile" "=>" "positive" "+>" "ground" "<=" "GROUND" "->" "shortcut" "<+" "SHORTCUT" "=-" "negative" "<-" "NEGATIVE" "+-")
+# TINDEX is set to 1 (could be used as a counter or flag).
+TINDEX=1
+# Later in your code, if you want to append an element (e.g. $i) to DATA:
+for i in "${SOME_LIST[@]}"; do
+    DATA+=("$i")
+done
+# To see the final DATA array:
+echo "Final DATA array: ${DATA[*]}"
+while IFS= read -r line; do
+if [ -n ${target}.$tag ]; then
+PILE=$(cat ${target}.$tag)
+TINDEX=$(($INDEX*1))
+else
+TINDEX=0
+fi
+done
+fi
+}
+
+multiple_check() {
+check_target
+}
+check_target() {
+shift;
+ grow_command $1;
+if [ ! -z `grow_operation` ]; then
+ grow_operation
+fi
+}
+grow_command() {
+COMMANDS="$COMMANDS $1"
+}
+term_command() {
+if [ "$1" = "-" ]; then
+COMMANDS="$COMMANDS $1"
+TERMCOMMAND=1
+COMMANDS[${#COMMANDS[@]}]="$1"
+shift
+check_pile
+else
+#break
+exit #
+exit
+fi
+}
+check_operation() {
+term_command $1
+if [ -z "$TERMCOMMAND" ]; then
+case $1 in
+"=>")
+shift; check_function
+;;
+"=+")
+;;
+"=-")
+;;
+"->")
+;;
+"<-")
+;;
+"+-")
+;;
+"-+")
+;;
+"+>")
+esac
+else
+DMZCOMMANDS[${#DMZCOMMANDS[@]}]="$COMMAND"
+fi
+}
+grow_operation() {
+check_operation
+OPERATION="$OPERATION $1"; shift
+}
+#DATA="$checkfile => Paquets +> Selection <= install -> Extras <+ deinstall =- Exclus <- purge -"
+#DATA="pile =>  positive +> ground <= [GROUND] -> shortcut <+ [SHORTCUT] =- negative <- [NEGATIVE] "
+#insert pile
+#DATA="|positive||negative||shortcut||ground| "
+TINDEX=1
+if [ -z "$INDEX" ]; then
+INDEX=1
+fi
+set -- $FUNCTIONS
+while [ -n "$1" ] ;do
+check_pile
+done
+#Projet en cours initialisÃ©
+if [ ! -z "$TINDEX" ]; then
+declare -a OPERATION
+declare -a COMMANDS
+declare -a DMZCOMMANDS
+while [ -z "$TERMCOMMAND" ]; do
+COMMANDS="$pile $1"
+positive="$1";
+multiple_check $1; 
+ground="$1"; grow_command $ground
+multiple_check $1
+GROUND="$1"; grow_command $GROUND
+check_target $1
+shortcut="$1"; grow_command $shortcut
+multiple_check $1
+SHORTCUT="$1"; grow_command $SHORTCUT
+check_target $1
+negative="$1"; grow_command $negative
+multiple_check $1
+NEGATIVE="$1"; grow_command $NEGATIVE
+check_target $1
+echo $COMMANDS
+commands $COMMANDS
+if [ "$1" = "-" ]; then
+#tÃ¢che complÃ©tÃ© sortie rapide
+journal INFO "Commande complÃ©tÃ©e avec succÃ¨s"
+fi
+done
+fi
+while [ -n "$1" ]; do
+for i in $DATA ; do
+INDEX="$INDEX $i"
+shift
+DATA="$DATA $i"
+shift
+done
+done
+while read line ; do
+echo ''$line''|awk 'print $1' >> $positive
+if [ ! -z "`echo $line|awk '{print $2}'|grep "$GROUND"`" ]; then
+echo ''$line''|awk 'print $1' >> $ground
+elif [ ! -z "`echo $line|awk '{print $2}'|grep "$SHORTCUT"`" ]; then
+echo ''$line''|awk 'print $1' >> $shortcut
+elif [ ! -z "`echo $line|awk '{print $2}'|grep "$NEGATIVE"`" ]; then
+echo ''$line''|awk 'print $1' >> $negative
+fi
+done < "$pile"
+while read line ; do
+checkline=$line
+while read line ; do
+targetline=$line
+target="`echo $targetline|awk '{print $1}'`" 
+check="`echo $checkline|grep "$target"|awk '{print $2}'`" 
+if [ ! -z "$check" ]; then
+set -- $TABLEDATA
+for i in $TABLEDATA ; do
+PKGFILE=$i
+shift
+shift
+while read line ; do
+removed="`echo $removed|sed 's/'" $checkpack "'/ /g'|sed 's/ \ / /g'`"
+if [Â ! -z "$removed" ]; then
+targetfile=$PKGFILE
+target="target $1"
+echo ''$line'				'$1'' > "$targetfile" # ????
+break
+else
+echo "fais parti de remove"
+fi
+done < "$sourcedir/$PKGFILE"
+done
+if [ ! -z "$targetfile" ]; then
+echo "Ne fais pas parti de remove"
+else
+removed="$removedpack $checkpack"
+fi
+fi
+done < "$sourcedir/Paquets"
+done < "$sourcedir/$checkfile"
+done # remplacement de la fonction par for
+#} #Todo: handle fonction rÃ©servÃ© dans une fonction (lock) et fermer database on the fly avec sed et $scriptfile
+#--- kernel initialization
+database
+# Main Execution: Kernel Wrapper Invocation
+# The kernel() function is our central entry point.
+kernel "${FINDEX[0]}" "${FINDEX[1]}" "${FINDEX[2]}" "${FINDEX[3]}" "$scriptfile"
+# End of High-Level Kernel Module
+#FINDEX[@]:0:4} could be the program to be created with this tools OR the first function (or the last) of the program when initialized. 
+#of the FINDEX array (the sources of indexes)
+local kernel_response=$(kernel "${FINDEX[@]:0:4}" "$operation_name")
+journal INFO "Welcome to the unstoppable 3src Kernel"
+#--- End of kernel initialization
+init() {
+local tabledir=cleqc
+local machine=owns.3src
+local workdir=servos
+local sourcedir=''`pwd`''
+local script="`echo $0|sed 's/\///'|sed 's/.//'|sed 's/\//_/g'`"
+source $sourcedir/$machine
+init
+inittab
+}
+
+# ============================================================================
+# ROUTEUR INTELLIGENT AVEC GÃ‰OMÃ‰TRIE TÃ‰TRAÃ‰DRIQUE
+# ============================================================================
+
+# RedÃ©finition de route_command avec support ISD
+if declare -f route_command >/dev/null; then
+    eval "route_command_original() { $(declare -f route_command | tail -n +2) }"
+fi
+
+route_command() {
+    local cmd="$1"
+    shift
+    
+    if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+        # Analyse tÃ©traÃ©drique de la commande
+        local tetra_context=$(crowns_analyze_tetrahedral_context "$cmd")
+        local operation_prime=$(crowns_map_to_prime_dimension "$cmd")
+        
+        echo "[ROUTE-ISD] Commande: $cmd â†’ TÃ©traÃ¨dre: $tetra_context â†’ Prime: $operation_prime"
+        
+        # Enregistrement dans l'espace de conscience
+        crowns_register_consciousness "$cmd" "$tetra_context" "$operation_prime"
+        
+        # Routage intelligent basÃ© sur la gÃ©omÃ©trie
+        crowns_route_by_geometry "$cmd" "$tetra_context" "$@"
+    else
+        # Routage standard
+        route_command_original "$cmd" "$@"
+    fi
+}
+
+# Analyse du contexte tÃ©traÃ©drique d'une commande
+crowns_analyze_tetrahedral_context() {
+    local cmd="$1"
+    
+    # Calcul du hash de la commande
+    local cmd_hash=$(echo -n "$cmd" | sha256sum | cut -c1-3)
+    local hash_value=$((0x$cmd_hash))
+    
+    # Mapping aux 8 tÃ©traÃ¨dres
+    local tetra_id=$((hash_value % 8 + 1))
+    
+    # RÃ©cupÃ©ration de la configuration du tÃ©traÃ¨dre
+    if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+        echo "${ISD_TETRAHEDRA[$tetra_id]}"
+    else
+        echo "tetra_$tetra_id"
+    fi
+}
+
+# Mapping d'une commande Ã  une dimension primaire
+crowns_map_to_prime_dimension() {
+    local cmd="$1"
+    
+    # Recherche dans les opÃ©rations CROWNS
+    for oper in "${!OPER_menu[@]}"; do
+        local operation="${OPER_menu[$oper]}"
+        if [[ "$cmd" =~ $operation ]]; then
+            # RÃ©cupÃ©ration du nombre premier associÃ©
+            for prime in "${!CROWNS_PRIME_OPERATIONS[@]}"; do
+                if [[ "${CROWNS_PRIME_OPERATIONS[$prime]}" == "$operation" ]]; then
+                    echo "$prime"
+                    return 0
+                fi
+            done
+        fi
+    done
+    
+    # Par dÃ©faut, dimension 2 (binaire)
+    echo "2"
+}
+
+# ============================================================================
+# GESTION DE LA CONSCIENCE DU NOYAU
+# ============================================================================
+
+crowns_register_consciousness() {
+    local cmd="$1"
+    local tetra="$2"
+    local prime="$3"
+    
+    # Calcul du poids de conscience
+    local consciousness=$(crowns_calculate_consciousness "$cmd" "$tetra" "$prime")
+    
+    # Enregistrement avec position complexe
+    local timestamp=$(date +%s%N)
+    local real_pos=$((timestamp % prime))
+    local imag_pos=$(echo "scale=3; $consciousness / $prime" | bc -l)
+    local complex_pos="${real_pos}+${imag_pos}i"
+    
+    # Stockage dans la carte de conscience
+    CROWNS_CONSCIOUSNESS_MAP["$cmd:$timestamp"]="$complex_pos"
+    
+    # Si ISD disponible, synchroniser avec le systÃ¨me global
+    if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+        ISD_COMPLEX_POSITIONS["crowns:$cmd"]="$complex_pos"
+    fi
+}
+
+crowns_calculate_consciousness() {
+    local cmd="$1"
+    local tetra="$2"
+    local prime="$3"
+    
+    # Facteurs de conscience du noyau
+    local complexity=${#cmd}
+    local tetra_factor=$(echo "$tetra" | grep -o '[0-9]' | head -1 || echo 1)
+    local prime_factor=$prime
+    
+    # Formule de conscience fractale
+    local consciousness=$(echo "scale=6; \
+        (($complexity * $tetra_factor) / ($prime_factor * 10)) * \
+        s($complexity / 10) + c($tetra_factor / 8)" | bc -l)
+    
+    # Normalisation entre 0 et 1
+    if (( $(echo "$consciousness > 1" | bc -l) )); then
+        consciousness=1
+    elif (( $(echo "$consciousness < 0" | bc -l) )); then
+        consciousness=0
+    fi
+    
+    echo "$consciousness"
+}
+
+# ============================================================================
+# ROUTAGE PAR GÃ‰OMÃ‰TRIE TÃ‰TRAÃ‰DRIQUE
+# ============================================================================
+
+crowns_route_by_geometry() {
+    local cmd="$1"
+    local tetra_context="$2"
+    shift 2
+    
+    # Extraction des coordonnÃ©es du tÃ©traÃ¨dre
+    local corner=$(echo "$tetra_context" | cut -d: -f1)
+    local base=$(echo "$tetra_context" | cut -d: -f2)
+    
+    # DÃ©termination du processeur selon la position
+    local processor=""
+    case "$corner" in
+        "000") processor="process_local_command" ;;      # Origine - Local
+        "001") processor="process_remote_command" ;;     # Z - Remote
+        "010") processor="process_batch_commands" ;;     # Y - Batch
+        "011") processor="process_docker_command" ;;     # YZ - Docker
+        "100") processor="process_chroot_command" ;;     # X - Chroot
+        "101") processor="process_sftp_command" ;;       # XZ - SFTP
+        "110") processor="process_ssh_command" ;;        # XY - SSH
+        "111") processor="process_quantum_command" ;;    # XYZ - Quantum
+    esac
+    
+    # ExÃ©cution avec tracking de conscience
+    echo "[EXEC-ISD] Processeur: $processor"
+    
+    if declare -f "$processor" >/dev/null; then
+        # Capture de l'Ã©tat avant exÃ©cution
+        local pre_state=$(crowns_capture_state)
+        
+        # ExÃ©cution
+        "$processor" "$cmd" "$@"
+        local result=$?
+        
+        # Capture de l'Ã©tat aprÃ¨s exÃ©cution
+        local post_state=$(crowns_capture_state)
+        
+        # Enregistrement du changement
+        crowns_record_state_transition "$pre_state" "$post_state" "$cmd"
+        
+        return $result
+    else
+        # Fallback au routage original
+        route_command_original "$cmd" "$@"
+    fi
+}
+
+# ============================================================================
+# GESTION DES Ã‰TATS QUANTIQUES
+# ============================================================================
+
+crowns_capture_state() {
+    # Capture de l'Ã©tat actuel du systÃ¨me
+    local state_hash=$(
+        echo "PASS=$current_pass"
+        echo "STATE=$CURRENT_STATE"
+        echo "THREAD=$OPER_thread"
+        echo "TRANSITIONS=$STATE_TRANSITION_COUNT"
+        echo "ROTATION=$STATE_ROTATION_INDEX"
+    ) | sha256sum | cut -c1-16
+    
+    echo "$state_hash"
+}
+
+crowns_record_state_transition() {
+    local pre="$1"
+    local post="$2"
+    local cmd="$3"
+    
+    if [[ "$pre" != "$post" ]]; then
+        # Transition dÃ©tectÃ©e
+        ((STATE_TRANSITION_COUNT++))
+        
+        # Enregistrement quantique
+        CROWNS_QUANTUM_STATE["transition_$STATE_TRANSITION_COUNT"]="$preâ†’$post:$cmd"
+        
+        # Notification aux systÃ¨mes dÃ©pendants
+        crowns_notify_change "state_transition" "$preâ†’$post" "$cmd"
+        
+        # Mise Ã  jour du PASS avec incrÃ©ment tÃ©traÃ©drique
+        update_pass_tetrahedral "$cmd"
+    fi
+}
+
+update_pass_tetrahedral() {
+    local cmd="$1"
+    
+    # IncrÃ©ment basÃ© sur la dimension primaire de la commande
+    local prime=$(crowns_map_to_prime_dimension "$cmd")
+    local current_pass="${current_pass:-0}"
+    local new_pass=$((current_pass + prime))
+    
+    # Mise Ã  jour dans le script
+    if [[ -n "$SCRIPT_NAME" ]]; then
+        safe_sed "s/# PASS=$current_pass/# PASS=$new_pass/" "$SCRIPT_NAME"
+    fi
+    
+    current_pass=$new_pass
+    echo "[PASS-ISD] Mise Ã  jour: $current_pass (+$prime)"
+}
+
+# ============================================================================
+# PROCESSEUR QUANTUM (NOUVEAU)
+# ============================================================================
+
+process_quantum_command() {
+    local cmd="$1"
+    shift
+    
+    echo "âš›ï¸ Processing Quantum: $cmd"
+    
+    if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+        # Traitement quantique avec superposition d'Ã©tats
+        local superposed_states=()
+        
+        # ExÃ©cution dans chaque dimension primaire
+        for prime in "${!CROWNS_PRIME_OPERATIONS[@]}"; do
+            local operation="${CROWNS_PRIME_OPERATIONS[$prime]}"
+            local state=$(simulate_quantum_execution "$cmd" "$operation" "$prime")
+            superposed_states+=("$prime:$state")
+        done
+        
+        # Effondrement de la fonction d'onde
+        local collapsed_state=$(collapse_quantum_states "${superposed_states[@]}")
+        echo "Ã‰tat effondrÃ©: $collapsed_state"
+        
+        # ExÃ©cution finale basÃ©e sur l'Ã©tat effondrÃ©
+        execute_collapsed_state "$collapsed_state" "$cmd" "$@"
+    else
+        echo "âš ï¸ Mode quantique non disponible (ISD requis)"
+        return 1
+    fi
+}
+
+simulate_quantum_execution() {
+    local cmd="$1"
+    local operation="$2"
+    local prime="$3"
+    
+    # Simulation d'exÃ©cution dans une dimension
+    local probability=$(echo "scale=3; 1 / $prime" | bc -l)
+    local amplitude=$(echo "scale=3; sqrt($probability)" | bc -l)
+    
+    echo "${operation}:${amplitude}"
+}
+
+collapse_quantum_states() {
+    local states=("$@")
+    local max_amplitude=0
+    local collapsed_state=""
+    
+    # Trouve l'Ã©tat avec l'amplitude maximale
+    for state in "${states[@]}"; do
+        local amplitude=$(echo "$state" | cut -d: -f3)
+        if (( $(echo "$amplitude > $max_amplitude" | bc -l) )); then
+            max_amplitude=$amplitude
+            collapsed_state="$state"
+        fi
+    done
+    
+    echo "$collapsed_state"
+}
+
+# ============================================================================
+# NOTIFICATION AUX SYSTÃˆMES DÃ‰PENDANTS
+# ============================================================================
+
+crowns_notify_change() {
+    local change_type="$1"
+    local details="$2"
+    local context="$3"
+    
+    echo "[NOTIFY] Type: $change_type, DÃ©tails: $details"
+    
+    # Notification Ã  owns si disponible
+    if declare -f owns_change_detected >/dev/null; then
+        owns_change_detected "$change_type" "$details"
+    fi
+    
+    # Notification Ã  rown si disponible
+    if declare -f _rown_process_notification >/dev/null; then
+        _rown_process_notification "crowns" "$change_type" "$details"
+    fi
+    
+    # Enregistrement dans le journal ISD si disponible
+    if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+        local timestamp=$(date +%s)
+        ISD_TOKEN_REGISTRY["NOTIF:$timestamp"]="$change_type:$details:$context"
+    fi
+}
+
+# ============================================================================
+# INTERFACE DE COMMANDE Ã‰TENDUE
+# ============================================================================
+
+# Extension de la fonction kernel si elle existe
+if declare -f kernel >/dev/null; then
+    eval "kernel_original() { $(declare -f kernel | tail -n +2) }"
+    
+    kernel() {
+        if [[ "$1" == "isd" ]] || [[ "$1" == "--isd" ]]; then
+            shift
+            crowns_isd_command "$@"
+        else
+            kernel_original "$@"
+        fi
+    }
+fi
+
+crowns_isd_command() {
+    local subcommand="$1"
+    shift
+    
+    case "$subcommand" in
+        "status")
+            echo "ðŸ‘‘ Ã‰tat ISD du Noyau CROWNS:"
+            echo "ISD Kernel activÃ©: $ISD_KERNEL_ENABLED"
+            echo "Transitions d'Ã©tat: $STATE_TRANSITION_COUNT"
+            echo "Ã‰tats quantiques: ${#CROWNS_QUANTUM_STATE[@]}"
+            echo "Points de conscience: ${#CROWNS_CONSCIOUSNESS_MAP[@]}"
+            
+            if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+                echo -e "\nDimensions primaires actives:"
+                for prime in "${!CROWNS_PRIME_OPERATIONS[@]}"; do
+                    echo "  $prime â†’ ${CROWNS_PRIME_OPERATIONS[$prime]}"
+                done
+            fi
+            ;;
+        "consciousness")
+            echo "ðŸ§  Carte de Conscience CROWNS:"
+            for key in "${!CROWNS_CONSCIOUSNESS_MAP[@]}"; do
+                echo "  $key â†’ ${CROWNS_CONSCIOUSNESS_MAP[$key]}"
+            done | tail -20  # Limiter l'affichage
+            ;;
+        "quantum")
+            echo "âš›ï¸ Ã‰tats Quantiques:"
+            for key in "${!CROWNS_QUANTUM_STATE[@]}"; do
+                echo "  $key â†’ ${CROWNS_QUANTUM_STATE[$key]}"
+            done
+            ;;
+        "prime")
+            # Afficher le mapping prime-opÃ©ration
+            echo "ðŸ”¢ Mapping Dimensions Primaires:"
+            for i in "${!OPER_menu[@]}"; do
+                local op="${OPER_menu[$i]}"
+                local prime=$(crowns_map_to_prime_dimension "$op")
+                echo "  $op â†’ Prime $prime"
+            done
+            ;;
+        "test")
+            # Test de routage gÃ©omÃ©trique
+            local test_cmd="${1:-ls}"
+            echo "ðŸ§ª Test de routage pour: $test_cmd"
+            local tetra=$(crowns_analyze_tetrahedral_context "$test_cmd")
+            local prime=$(crowns_map_to_prime_dimension "$test_cmd")
+            echo "  TÃ©traÃ¨dre: $tetra"
+            echo "  Dimension primaire: $prime"
+            echo "  Conscience: $(crowns_calculate_consciousness "$test_cmd" "$tetra" "$prime")"
+            ;;
+        *)
+            echo "Usage: kernel isd {status|consciousness|quantum|prime|test [cmd]}"
+            ;;
+    esac
+}
+
+# ============================================================================
+# OPTIMISATION DE LA GÃ‰OMÃ‰TRIE FRACTALE
+# ============================================================================
+
+crowns_optimize_fractal_geometry() {
+    echo "[FRACTAL] Optimisation de la gÃ©omÃ©trie du noyau..."
+    
+    # Analyse de la distribution des commandes dans l'espace tÃ©traÃ©drique
+    local distribution=()
+    for i in {1..8}; do
+        distribution[$i]=0
+    done
+    
+    # Comptage des commandes par tÃ©traÃ¨dre
+    for key in "${!CROWNS_CONSCIOUSNESS_MAP[@]}"; do
+        local cmd=$(echo "$key" | cut -d: -f1)
+        local tetra=$(crowns_analyze_tetrahedral_context "$cmd")
+        local tetra_id=$(echo "$tetra" | grep -o '[0-9]' | head -1 || echo 1)
+        ((distribution[$tetra_id]++))
+    done
+    
+    # Affichage de la distribution
+    echo "Distribution tÃ©traÃ©drique:"
+    for i in {1..8}; do
+        local count=${distribution[$i]}
+        local percent=$((count * 100 / ${#CROWNS_CONSCIOUSNESS_MAP[@]} + 1))
+        printf "  TÃ©traÃ¨dre %d: %3d commandes (%d%%)\n" "$i" "$count" "$percent"
+    done
+    
+    # RÃ©Ã©quilibrage si nÃ©cessaire
+    crowns_rebalance_if_needed "${distribution[@]}"
+}
+
+crowns_rebalance_if_needed() {
+    local distribution=("$@")
+    local max_diff=30  # DiffÃ©rence maximale acceptable en pourcentage
+    
+    # Calcul de la variance
+    local total=0
+    local count=0
+    for val in "${distribution[@]}"; do
+        ((total += val))
+        ((count++))
+    done
+    
+    local average=$((total / count))
+    local needs_rebalance=false
+    
+    for val in "${distribution[@]}"; do
+        local diff=$((val - average))
+        if [[ ${diff#-} -gt $((average * max_diff / 100)) ]]; then
+            needs_rebalance=true
+            break
+        fi
+    done
+    
+    if [[ "$needs_rebalance" == "true" ]]; then
+        echo "âš ï¸ RÃ©Ã©quilibrage nÃ©cessaire - distribution non uniforme dÃ©tectÃ©e"
+        # Ici on pourrait implÃ©menter une logique de rÃ©Ã©quilibrage
+    else
+        echo "âœ… Distribution Ã©quilibrÃ©e"
+    fi
+}
+
+# ============================================================================
+# MESSAGE D'ACTIVATION
+# ============================================================================
+
+echo "ðŸ‘‘ Patch ISD appliquÃ© au Noyau CROWNS"
+echo "ðŸ“Œ Nouvelles capacitÃ©s du noyau:"
+echo "  kernel isd status       - Ã‰tat du systÃ¨me ISD"
+echo "  kernel isd consciousness - Carte de conscience"
+echo "  kernel isd quantum      - Ã‰tats quantiques"
+echo "  kernel isd prime        - Mapping dimensions primaires"
+echo "  kernel isd test [cmd]   - Test de routage gÃ©omÃ©trique"
+echo ""
+echo "ðŸ”® Processeurs Ã©tendus avec gÃ©omÃ©trie tÃ©traÃ©drique:"
+echo "  - Routage intelligent basÃ© sur 8 tÃ©traÃ¨dres"
+echo "  - Conscience fractale pour chaque commande"
+echo "  - Ã‰tats quantiques avec superposition"
+echo "  - Synchronisation avec owns.3src et rown.3src"
+
+# Auto-initialisation des structures si ISD disponible
+if [[ "$ISD_KERNEL_ENABLED" == "true" ]]; then
+    # Initialisation silencieuse des mappings
+    for op in "${!OPER_menu[@]}"; do
+        crowns_map_to_prime_dimension "${OPER_menu[$op]}" >/dev/null 2>&1
+    done
+    echo "âœ¨ Noyau CROWNS-ISD initialisÃ©"
+fi
+

@@ -1,0 +1,241 @@
+#!/bin/bash
+
+# DÃ©monstration du systÃ¨me de file d'attente Matrix
+
+echo "=== DÃ©monstration SystÃ¨me de File d'Attente Matrix ==="
+echo ""
+
+# VÃ©rifie les prÃ©requis
+if [[ ! -f "wmatrix.3src" ]]; then
+    echo "ERREUR: wmatrix.3src non trouvÃ©"
+    exit 1
+fi
+
+echo "Chargement du systÃ¨me Matrix..."
+source wmatrix.3src
+
+echo ""
+echo "=== TEST 1: File d'Attente Basique ==="
+echo ""
+
+cat << 'EOF'
+Ce test dÃ©montre:
+  â€¢ Ajout de plusieurs Matrix Ã  la file
+  â€¢ ExÃ©cution sÃ©quentielle automatique
+  â€¢ Completion automatique avec affichage du code final
+  â€¢ Attente utilisateur entre chaque Matrix
+
+EOF
+
+read -p "Appuyez sur EntrÃ©e pour commencer le test 1..."
+
+echo ""
+echo "Ajout de 3 Matrix Ã  la file d'attente:"
+
+# Ajoute plusieurs Matrix Ã  la file
+wmatrix_start 'if [[ $var -gt 0 ]]; then echo "valid"; fi' 6 2 8 0.05
+
+echo ""
+wmatrix_start 'function validateEmail(email) { return /\S+@\S+\.\S+/.test(email); }' 8 1 10 0.04
+
+echo ""
+wmatrix_start 'SELECT users.name, COUNT(orders.id) FROM users LEFT JOIN orders ON users.id = orders.user_id GROUP BY users.id;' 4 3 12 0.06
+
+echo ""
+echo "File d'attente crÃ©Ã©e. VÃ©rification du statut:"
+wmatrix_status
+
+echo ""
+echo "Les Matrix vont maintenant s'exÃ©cuter sÃ©quentiellement..."
+echo "Chaque Matrix:"
+echo "  1. S'exÃ©cute avec l'injection alternÃ©e dÃ©but/fin"
+echo "  2. Affiche la progression en temps rÃ©el"
+echo "  3. Se termine automatiquement aprÃ¨s injection complÃ¨te"
+echo "  4. Affiche le code final dÃ©codÃ©"
+echo "  5. Attend que vous appuyiez sur EntrÃ©e pour le suivant"
+echo ""
+
+# Le processeur de file va maintenant prendre le relais automatiquement
+# Attendre que la file soit vide
+while [[ $(_wmatrix_queue_count) -gt 0 || "$WMATRIX_RUNNING" == true ]]; do
+    sleep 2
+done
+
+echo ""
+echo "=== TEST 2: Gestion des Files Multiples ==="
+echo ""
+
+cat << 'EOF'
+Ce test dÃ©montre:
+  â€¢ Ajout de Matrix pendant qu'un autre s'exÃ©cute
+  â€¢ Gestion dynamique de la file d'attente
+  â€¢ Commandes de contrÃ´le de la file
+
+EOF
+
+read -p "Appuyez sur EntrÃ©e pour commencer le test 2..."
+
+echo ""
+echo "DÃ©marrage d'un Matrix long..."
+wmatrix_start 'const processLargeDataset = (data) => { return data.filter(item => item.isValid).map(item => ({ ...item, processed: true, timestamp: Date.now() })).sort((a, b) => a.priority - b.priority); };' 3 4 15 0.07
+
+# Attendre un peu puis ajouter d'autres Matrix
+sleep 2
+
+echo ""
+echo "Ajout de Matrix supplÃ©mentaires pendant l'exÃ©cution..."
+wmatrix_start 'UPDATE inventory SET quantity = quantity - ? WHERE product_id = ? AND quantity >= ?;' 10 1 8 0.03
+
+wmatrix_start 'for file in *.log; do [[ -f "$file" ]] && gzip "$file"; done' 7 2 6 0.05
+
+echo ""
+echo "Statut de la file pendant l'exÃ©cution:"
+wmatrix_status
+
+echo ""
+echo "Affichage dÃ©taillÃ© de la file:"
+wmatrix_queue
+
+echo ""
+echo "Les Matrix vont continuer leur exÃ©cution sÃ©quentielle..."
+
+# Attendre que tout soit fini
+while [[ $(_wmatrix_queue_count) -gt 0 || "$WMATRIX_RUNNING" == true ]]; do
+    sleep 2
+done
+
+echo ""
+echo "=== TEST 3: ContrÃ´le de File d'Attente ==="
+echo ""
+
+cat << 'EOF'
+Ce test dÃ©montre:
+  â€¢ Ajout rapide de plusieurs Matrix
+  â€¢ Affichage de la file
+  â€¢ Vidage de la file d'attente
+  â€¢ Gestion des interruptions
+
+EOF
+
+read -p "Appuyez sur EntrÃ©e pour commencer le test 3..."
+
+echo ""
+echo "Ajout rapide de 5 Matrix Ã  la file:"
+
+# Ajoute plusieurs Matrix rapidement
+wmatrix_start 'echo "Test 1"' 5 1 5
+wmatrix_start 'echo "Test 2"' 5 1 5  
+wmatrix_start 'echo "Test 3"' 5 1 5
+wmatrix_start 'echo "Test 4"' 5 1 5
+wmatrix_start 'echo "Test 5"' 5 1 5
+
+echo ""
+echo "File d'attente complÃ¨te:"
+wmatrix_queue
+
+echo ""
+read -p "Appuyez sur EntrÃ©e pour laisser 2 Matrix s'exÃ©cuter..."
+
+# Laisser s'exÃ©cuter un peu
+sleep 8
+
+echo ""
+echo "Statut aprÃ¨s exÃ©cution partielle:"
+wmatrix_status
+
+echo ""
+read -p "Appuyez sur EntrÃ©e pour vider la file d'attente restante..."
+
+# Vide la file
+wmatrix_clear_queue
+
+echo ""
+echo "Statut aprÃ¨s vidage:"
+wmatrix_status
+
+echo ""
+echo "=== TEST 4: Performance et Intercommunication ==="
+echo ""
+
+cat << 'EOF'
+Ce test dÃ©montre:
+  â€¢ Gestion de Matrix avec diffÃ©rents paramÃ¨tres
+  â€¢ Intercommunication via fichiers temporaires
+  â€¢ Performance du systÃ¨me de file d'attente
+
+EOF
+
+read -p "Appuyez sur EntrÃ©e pour commencer le test 4..."
+
+echo ""
+echo "Test de performance avec Matrix variÃ©s:"
+
+# Matrix avec paramÃ¨tres variÃ©s
+wmatrix_start 'const quick = () => "fast";' 15 0 5 0.02  # TrÃ¨s rapide
+wmatrix_start 'function medium() { return "normal"; }' 8 2 8 0.05  # Normal
+wmatrix_start 'SELECT * FROM complex_table WHERE conditions = "slow";' 2 5 12 0.08  # Lent
+
+echo ""
+echo "File d'attente avec paramÃ¨tres variÃ©s:"
+wmatrix_queue
+
+echo ""
+echo "Observation de l'exÃ©cution avec diffÃ©rentes vitesses..."
+echo "(Notez les diffÃ©rences de vitesse et d'effet entre chaque Matrix)"
+
+# Attendre la fin
+while [[ $(_wmatrix_queue_count) -gt 0 || "$WMATRIX_RUNNING" == true ]]; do
+    sleep 2
+done
+
+echo ""
+echo "=== RÃ©sumÃ© des Tests ==="
+echo ""
+
+cat << 'EOF'
+FONCTIONNALITÃ‰S DÃ‰MONTRÃ‰ES:
+
+âœ“ File d'Attente Automatique:
+  â€¢ Ajout sÃ©quentiel de Matrix multiples
+  â€¢ Gestion automatique des processus
+  â€¢ ExÃ©cution dans l'ordre d'ajout
+
+âœ“ Completion Automatique:
+  â€¢ Injection complÃ¨te jusqu'Ã  100%
+  â€¢ Affichage du code final dÃ©codÃ©
+  â€¢ Transition automatique vers le suivant
+
+âœ“ Intercommunication:
+  â€¢ Coordination entre processus via fichiers temporaires
+  â€¢ Signalisation pour passer au suivant
+  â€¢ Gestion des PIDs et Ã©tats partagÃ©s
+
+âœ“ ContrÃ´le de File:
+  â€¢ Visualisation de la file d'attente
+  â€¢ Vidage manuel possible
+  â€¢ Statut en temps rÃ©el
+
+âœ“ Progression en Temps RÃ©el:
+  â€¢ Affichage du pourcentage d'injection
+  â€¢ Compte des caractÃ¨res injectÃ©s
+  â€¢ Effet d'injection alternÃ© dÃ©but/fin
+
+âœ“ Gestion d'Erreurs:
+  â€¢ Nettoyage automatique Ã  l'arrÃªt
+  â€¢ Protection contre les processus zombies
+  â€¢ RÃ©cupÃ©ration gracieuse
+
+COMMANDES UTILES:
+  wmatrix_start 'code'    # Ajouter Ã  la file
+  wmatrix_queue          # Voir la file
+  wmatrix_status         # Ã‰tat gÃ©nÃ©ral
+  wmatrix_clear_queue    # Vider la file
+  wmatrix_stop           # Tout arrÃªter
+
+EOF
+
+echo "DÃ©monstration terminÃ©e !"
+echo ""
+echo "Le systÃ¨me de file d'attente Matrix est maintenant prÃªt Ã  l'emploi."
+echo "Vous pouvez ajouter plusieurs Matrix et ils s'exÃ©cuteront automatiquement"
+echo "les uns aprÃ¨s les autres avec completion automatique."

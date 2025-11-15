@@ -1,0 +1,53 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# Utilitaires pour nettoyer les entrées bc
+
+
+# Nettoie une chaîne pour bc (enlève les caractères non numériques)
+load_clean_bc_utils() {
+echo "Fallback BC Utils"
+# CORRECTION : Échapper correctement l'espace dans le pattern
+clean_for_bc() {
+    # Supprime tout sauf chiffres, opérateurs math, parenthèses et espaces
+    echo "$1" | sed 's/[^0-9+\-*/.() ]//g' | sed 's/  \+/ /g'
+    #                                ^---- Correction : utiliser \+ pour "un ou plusieurs espaces"
+}
+
+# Alternative plus robuste avec tr + sed
+clean_for_bc_robust() {
+    echo "$1" | tr -cd '0-9+\-*/.() ' | sed 's/  */ /g'
+}
+
+# Calcul sûr avec bc
+safe_bc() {
+    local expr=$(clean_for_bc "$1")
+    if [[ -n "$expr" ]]; then
+        echo "$expr" | bc -l 2>/dev/null || echo "0"
+    else
+        echo "0"
+    fi
+}
+
+# Fonction sinus approximée pour bc
+bc_sin() {
+    local x="$1"
+    # Approximation de Taylor pour sin(x)
+    echo "scale=10; x=$x; x - x^3/6 + x^5/120 - x^7/5040" | bc -l 2>/dev/null || echo "0"
+}
+
+echo "Installez safe_bc_utils.3src"
+}
+if [[ -f ./safe_bc_utils.3src ]] ; then
+source ./safe_bc_utils.3src
+else
+load_clean_bc_utils
+# Export des fonctions
+export -f clean_for_bc safe_bc bc_sin
+fi
+
+#!/bin/bash
+# clean_bc_utils.3src - Version corrigée
+
+
+# Export des fonctions
+export -f clean_for_bc safe_bc bc_sin

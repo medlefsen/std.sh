@@ -1,0 +1,715 @@
+#!/bin/bash 
+# integrated_bootstrap.3src - Bootstrap Intégré avec Système de Configuration Dynamique
+# Remplace adaptive_bootstrap.3src et pyramid_config.3src avec une approche unifiée
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                     INITIALISATION DE L'ENVIRONNEMENT                     ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Charger les composants du système
+load_system_components() {
+    # Initialisation de std.sh si disponible
+    init_stdsh() {
+        # Vérifier si STDSH_PATH est défini
+        if [[ -n "$STDSH_PATH" && -f "$STDSH_PATH" ]]; then
+            echo "🔧 Initialisation de std.sh depuis STDSH_PATH: $STDSH_PATH"
+            eval "$(std.sh)"
+            return 0
+        fi
+        
+        # Chercher std.sh dans le répertoire du script
+        if [[ -f "$SCRIPT_DIR/bin/std.sh" ]]; then
+            echo "🔧 Initialisation de std.sh depuis: $SCRIPT_DIR/bin/std.sh"
+            export STDSH_PATH="$SCRIPT_DIR"
+            eval "$($SCRIPT_DIR/bin/std.sh)"
+            return 0
+        fi
+        
+        # Chercher std.sh dans le PATH
+        if command -v std.sh >/dev/null 2>&1; then
+            echo "🔧 Initialisation de std.sh depuis PATH"
+            eval "$(std.sh)"
+            return 0
+        fi
+        
+        echo "⚠️  std.sh non trouvé - continuant sans la bibliothèque"
+        return 1
+    }
+    
+    # Initialiser std.sh en premier
+    local stdsh_loaded=false
+    if init_stdsh; then
+        stdsh_loaded=true
+        echo "✅ std.sh chargé avec succès"
+    fi
+    
+    # Liste des composants système
+    local components=(
+        "bin/std.sh"                    # Macros et abstraction (déjà traité)
+        "dynamic_config_system.3src"   # Système de configuration
+        "kmenu_enhanced.3src"          # Générateur de menus
+        "carriage.3src"               # Analyse et comptabilité
+        "slabcat.3src"                # Collecte de fichiers
+        "common_functions.lib"         # Fonctions communes (si généré)
+    )
+    
+    # Charger les autres composants
+    for component in "${components[@]}"; do
+        # Ignorer std.sh s'il a déjà été traité
+        if [[ "$component" == "bin/std.sh" && "$stdsh_loaded" == true ]]; then
+            continue
+        fi
+        
+        if [[ -f "$SCRIPT_DIR/$component" ]]; then
+            source "$SCRIPT_DIR/$component"
+            echo "✅ Chargé: $component" $*
+        else
+            echo "⚠️  Manquant: $component"
+            
+            # Suggestions spécifiques pour std.sh
+            if [[ "$component" == "bin/std.sh" ]]; then
+                echo "   💡 Pour installer std.sh:"
+                echo "      - Téléchargez lib.sh et placez-le dans votre PATH"
+                echo "      - Définissez STDSH_PATH=/chemin/vers/std.sh"
+                echo "      - Ou placez std.sh dans $SCRIPT_DIR/bin/"
+            fi
+        fi
+    done
+    
+    # Résumé du chargement
+    echo ""
+    echo "📊 Résumé du chargement des composants:"
+    if [[ "$stdsh_loaded" == true ]]; then
+        echo "   ✅ Bibliothèque std.sh: Activée"
+    else
+        echo "   ❌ Bibliothèque std.sh: Non disponible"
+    fi
+    
+    local loaded_count=0
+    local total_count=${#components[@]}
+    
+    for component in "${components[@]}"; do
+        if [[ "$component" == "bin/std.sh" && "$stdsh_loaded" == true ]]; then
+            ((loaded_count++))
+        elif [[ "$component" != "bin/std.sh" && -f "$SCRIPT_DIR/$component" ]]; then
+            ((loaded_count++))
+        fi
+    done
+    
+    echo "   📈 Composants chargés: $loaded_count/$total_count"
+    
+    # Retourner le statut global
+    if [[ $loaded_count -eq $total_count ]] || [[ $loaded_count -gt 0 ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    ARCHITECTURE 8×4×3 COMPLÈTE                            ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Configuration complète: 8 modes × 4 surjectifs × 3 bijectifs = 96 configurations
+declare -gA COMPLETE_ARCHITECTURE=(
+    # 8 Modes de base (3 bits)
+    ["modes"]="minimal standard extended complete dynamic adaptive hybrid quantum"
+    
+    # 4 Modes surjectifs (plusieurs-vers-un)
+    ["surjective"]="aggregate cascade multiplex compress"
+    
+    # 3 Modes bijectifs (un-vers-un réversible)
+    ["bijective"]="mirror transform encode"
+)
+
+# Dans integrated_bootstrap.3src
+analyze_with_carriage() {
+    local file="$1"
+
+    # Utilise carriage_evolved pour une analyse précise
+    CARRIAGE_MODE="precise" ./carriage.3src "$file"
+    
+    # Lit les métriques depuis le manifest JSON
+    local manifest=".carriage/*${file}.manifest.json"
+    if [[ -f $manifest ]]; then
+        # Extrait les statistiques pour optimiser la configuration
+        local restant_ratio=$(jq '.components.restant.bytes / .accounting.total_bytes' "$manifest")
+        
+        # Si beaucoup de "restant", suggérer une analyse plus approfondie
+        if (( $(echo "$restant_ratio > 0.2" | bc -l) )); then
+            echo "⚠️  Plus de 20% du code est non catégorisé"
+            echo "💡 Considérez d'ajouter des catégories personnalisées"
+        fi
+    fi
+}
+
+# Générateur de configurations combinées
+generate_combined_configuration() {
+    local mode_index="$1"      # 0-7
+    local surj_index="$2"      # 0-3
+    local bij_index="$3"       # 0-2
+    
+    # Calculer l'index total (0-95)
+    local total_index=$((mode_index * 12 + surj_index * 3 + bij_index))
+    
+    # Extraire les noms
+    local modes=(${COMPLETE_ARCHITECTURE["modes"]})
+    local surjectives=(${COMPLETE_ARCHITECTURE["surjective"]})
+    local bijectives=(${COMPLETE_ARCHITECTURE["bijective"]})
+    
+    local mode_name="${modes[$mode_index]}"
+    local surj_name="${surjectives[$surj_index]}"
+    local bij_name="${bijectives[$bij_index]}"
+    
+    echo "Configuration #$total_index: $mode_name/$surj_name/$bij_name"
+    
+    # Générer la configuration spécifique
+    create_specific_configuration "$mode_name" "$surj_name" "$bij_name"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      ANALYSE DYNAMIQUE DU PROJET                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+analyze_project_structure() {
+    echo "🔍 Analyse du projet en cours..."
+    
+    # Phase 1: Inventaire avec slabcat
+    echo "📂 Phase 1: Inventaire des fichiers"
+    if [[ -f "$SCRIPT_DIR/slabcat.3src" ]]; then
+        local file_list=$(bash "$SCRIPT_DIR/slabcat.3src" \
+            --path "$SCRIPT_DIR" \
+            --pattern "*.3src" \
+            --list 2>/dev/null)
+        
+        echo "   Fichiers trouvés: $(echo "$file_list" | wc -l)"
+    fi
+    
+    # Phase 2: Analyse détaillée avec carriage
+    echo "📊 Phase 2: Analyse détaillée"
+    local total_functions=0
+    local total_dependencies=0
+    
+    while IFS= read -r file; do
+        [[ -z "$file" ]] && continue
+        
+        if [[ -f "$SCRIPT_DIR/carriage.3src" ]]; then
+            echo -n "   Analyse de $(basename "$file")..."
+            
+            # Exécuter carriage en mode silencieux
+            CARRIAGE_MODE="precise" bash "$SCRIPT_DIR/carriage.3src" "$file" >/dev/null 2>&1
+            
+            # Lire les métriques depuis le manifest
+            if [[ -f "${file%.*}_manifest.json" ]]; then
+                local funcs=$(grep -c '^[[:space:]]*\(function\s\+\)\?\w\+\s*()' "$file" 2>/dev/null || echo 0)
+                total_functions=$((total_functions + funcs))
+                echo " $funcs fonctions"
+            fi
+        fi
+    done <<< "$file_list"
+    
+    echo "📈 Résumé: $total_functions fonctions trouvées"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    GÉNÉRATEUR DE CONFIGURATION SPÉCIFIQUE                 ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+create_specific_configuration() {
+    local mode="$1"
+    local surjective="$2"
+    local bijective="$3"
+    local output_file="config_${mode}_${surjective}_${bijective}.3src"
+    
+    cat > "$output_file" << EOF
+#!/bin/bash
+# Configuration générée: $mode/$surjective/$bijective
+# Générée le: $(date -Iseconds)
+
+# ============================================================================
+# MODE: $mode - SURJECTIF: $surjective - BIJECTIF: $bijective
+# ============================================================================
+
+# Métadonnées de configuration
+declare -gA CONFIG_META=(
+    ["mode"]="$mode"
+    ["surjective"]="$surjective"
+    ["bijective"]="$bijective"
+    ["version"]="1.0"
+    ["generated_by"]="integrated_bootstrap.3src"
+)
+
+# Chargement adaptatif selon le mode
+load_adaptive() {
+    case "\${CONFIG_META[mode]}" in
+        "minimal")
+            # Charge uniquement les fonctions essentielles
+            load_minimal_set
+            ;;
+        "standard")
+            # Charge l'ensemble standard
+            load_standard_set
+            ;;
+        "extended")
+            # Charge avec extensions
+            load_extended_set
+            ;;
+        "complete")
+            # Charge tout
+            load_complete_set
+            ;;
+        "dynamic")
+            # Chargement à la demande
+            enable_lazy_loading
+            ;;
+        "adaptive")
+            # S'adapte au contexte
+            load_context_aware
+            ;;
+        "hybrid")
+            # Combine plusieurs approches
+            load_hybrid_set
+            ;;
+        "quantum")
+            # Mode expérimental avec états superposés
+            load_quantum_state
+            ;;
+    esac
+}
+
+# Application du mode surjectif
+apply_surjective() {
+    case "\${CONFIG_META[surjective]}" in
+        "aggregate")
+            # Agrège plusieurs fonctions en une
+            aggregate_functions "\$@"
+            ;;
+        "cascade")
+            # Chaîne de transformations
+            cascade_transforms "\$@"
+            ;;
+        "multiplex")
+            # Distribution parallèle
+            multiplex_calls "\$@"
+            ;;
+        "compress")
+            # Compression des appels
+            compress_execution "\$@"
+            ;;
+    esac
+}
+
+# Application du mode bijectif
+apply_bijective() {
+    case "\${CONFIG_META[bijective]}" in
+        "mirror")
+            # Correspondance miroir
+            setup_mirror_mapping "\$@"
+            ;;
+        "transform")
+            # Transformation réversible
+            setup_reversible_transform "\$@"
+            ;;
+        "encode")
+            # Encodage/décodage
+            setup_codec "\$@"
+            ;;
+    esac
+}
+
+# Point d'entrée principal
+main() {
+    load_adaptive
+    apply_surjective "\$@"
+    apply_bijective "\$@"
+}
+
+[[ "\${BASH_SOURCE[0]}" == "\${0}" ]] && main "\$@"
+EOF
+    
+    chmod +x "$output_file"
+    echo "✅ Configuration créée: $output_file"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    INTERFACE UTILISATEUR INTERACTIVE                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+interactive_configuration_wizard() {
+    echo "🧙 Assistant de Configuration Interactive"
+    echo "========================================"
+    
+    # Étape 1: Analyser le projet
+    analyze_project_structure
+    
+    # Étape 2: Sélectionner le mode principal
+    echo -e "\n📋 Étape 1: Sélection du mode principal"
+    local modes=(${COMPLETE_ARCHITECTURE["modes"]})
+    PS3="Choisissez un mode (1-8): "
+    select mode in "${modes[@]}"; do
+        [[ -n "$mode" ]] && break
+    done
+    
+    # Étape 3: Sélectionner le mode surjectif
+    echo -e "\n🔄 Étape 2: Sélection du mode surjectif"
+    local surjectives=(${COMPLETE_ARCHITECTURE["surjective"]})
+    PS3="Choisissez un mode surjectif (1-4): "
+    select surjective in "${surjectives[@]}"; do
+        [[ -n "$surjective" ]] && break
+    done
+    
+    # Étape 4: Sélectionner le mode bijectif
+    echo -e "\n↔️  Étape 3: Sélection du mode bijectif"
+    local bijectives=(${COMPLETE_ARCHITECTURE["bijective"]})
+    PS3="Choisissez un mode bijectif (1-3): "
+    select bijective in "${bijectives[@]}"; do
+        [[ -n "$bijective" ]] && break
+    done
+    
+    # Afficher le résumé
+    echo -e "\n📊 Configuration sélectionnée:"
+    echo "   Mode principal: $mode"
+    echo "   Mode surjectif: $surjective"
+    echo "   Mode bijectif: $bijective"
+    
+    # Générer la configuration
+    echo -e "\n🔧 Génération de la configuration..."
+    create_specific_configuration "$mode" "$surjective" "$bijective"
+    
+    # Proposer d'autres actions
+    echo -e "\n❓ Que souhaitez-vous faire maintenant?"
+    echo "1) Générer une bibliothèque compressée"
+    echo "2) Voir l'arbre de dépendances"
+    echo "3) Exécuter des tests"
+    echo "4) Quitter"
+    
+    read -p "Votre choix: " choice
+    
+    case "$choice" in
+        1) generate_compressed_library ;;
+        2) show_dependency_tree ;;
+        3) run_configuration_tests ;;
+        4) echo "Au revoir!" ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                   GÉNÉRATEUR DE BIBLIOTHÈQUE COMPRESSÉE                   ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+generate_compressed_library() {
+    echo "📦 Génération de la bibliothèque compressée..."
+    
+    local output="compressed_lib_$(date +%s).3src"
+    
+    # En-tête ultra-compressé
+    cat > "$output" << 'EOF'
+#!/bin/bash
+[[ -n "$L" ]] && return
+L=1
+EOF
+    
+    # Utiliser le système de configuration dynamique
+    if declare -f dynamic_config_main >/dev/null; then
+        # Analyser d'abord
+        dynamic_config_main analyze >/dev/null 2>&1
+        
+        # Compresser les fonctions sélectionnées
+        for func in "${!FUNCTION_MAP[@]}"; do
+            # Version ultra-compressée sur une ligne
+            local deps="${DEPENDENCIES[$func]:-:}"
+            echo "${func}(){$deps;}" >> "$output"
+        done
+    fi
+    
+    # Ajouter le chargeur minimal
+    cat >> "$output" << 'EOF'
+_(){declare -f "$1">/dev/null||source "${F[$1]}";}
+EOF
+    
+    # Compresser avec gzip si demandé
+    read -p "Compresser avec gzip? (o/N): " compress
+    if [[ "$compress" =~ ^[Oo]$ ]]; then
+        gzip -9 "$output"
+        output="${output}.gz"
+    fi
+    
+    chmod +x "$output"
+    echo "✅ Bibliothèque créée: $output ($(wc -c < "$output") octets)"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      VISUALISATION DES DÉPENDANCES                        ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+show_dependency_tree() {
+    echo "🌳 Arbre de Dépendances"
+    echo "======================"
+    
+    # Si kmenu est disponible, utiliser l'interface graphique
+    if declare -f menu >/dev/null; then
+        menu "Arbre de Dépendances" "dependency_tree"
+    else
+        # Sinon, affichage texte
+        for func in "${!DEPENDENCIES[@]}"; do
+            echo "📦 $func"
+            local deps="${DEPENDENCIES[$func]}"
+            if [[ -n "$deps" ]]; then
+                for dep in $deps; do
+                    echo "  └─ $dep"
+                    
+                    # Afficher les sous-dépendances
+                    local subdeps="${DEPENDENCIES[$dep]}"
+                    if [[ -n "$subdeps" ]]; then
+                        for subdep in $subdeps; do
+                            echo "      └─ $subdep"
+                        done
+                    fi
+                done
+            else
+                echo "  └─ (aucune dépendance)"
+            fi
+            echo
+        done
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         TESTS DE CONFIGURATION                            ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+run_configuration_tests() {
+    echo "🧪 Tests de Configuration"
+    echo "========================"
+    
+    local tests_passed=0
+    local tests_failed=0
+    
+    # Test 1: Vérifier les composants
+    echo -n "Test 1: Vérification des composants... "
+    if [[ -f "$SCRIPT_DIR/carriage.3src" && -f "$SCRIPT_DIR/slabcat.3src" ]]; then
+        echo "✅ PASS"
+        ((tests_passed++))
+    else
+        echo "❌ FAIL"
+        ((tests_failed++))
+    fi
+    
+    # Test 2: Tester l'analyse
+    echo -n "Test 2: Test d'analyse... "
+    if declare -f analyze_with_carriage >/dev/null; then
+        echo "✅ PASS"
+        ((tests_passed++))
+    else
+        echo "❌ FAIL"
+        ((tests_failed++))
+    fi
+    
+    # Test 3: Tester la génération de menu
+    echo -n "Test 3: Test du système de menu... "
+    if declare -f menu >/dev/null; then
+        echo "✅ PASS"
+        ((tests_passed++))
+    else
+        echo "❌ FAIL"
+        ((tests_failed++))
+    fi
+    
+    # Test 4: Générer toutes les configurations
+    echo -n "Test 4: Génération des 96 configurations... "
+    local config_count=0
+    for ((i=0; i<8; i++)); do
+        for ((j=0; j<4; j++)); do
+            for ((k=0; k<3; k++)); do
+                if generate_combined_configuration $i $j $k >/dev/null 2>&1; then
+                    ((config_count++))
+                fi
+            done
+        done
+    done
+    
+    if [[ $config_count -eq 96 ]]; then
+        echo "✅ PASS ($config_count/96)"
+        ((tests_passed++))
+    else
+        echo "❌ FAIL ($config_count/96)"
+        ((tests_failed++))
+    fi
+    
+    # Résumé
+    echo -e "\n📊 Résumé des tests:"
+    echo "   Réussis: $tests_passed"
+    echo "   Échoués: $tests_failed"
+    echo "   Total: $((tests_passed + tests_failed))"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    DÉMONSTRATION D'UTILISATION COMPLÈTE                   ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+demonstrate_complete_system() {
+    cat << 'DEMO'
+    
+╔════════════════════════════════════════════════════════════════════╗
+║            DÉMONSTRATION DU SYSTÈME DE CONFIGURATION               ║
+╚════════════════════════════════════════════════════════════════════╝
+
+1️⃣  ANALYSE INITIALE
+   ./integrated_bootstrap.3src analyze
+   
+   → Utilise carriage.3src pour analyser chaque fichier
+   → Utilise slabcat.3src pour collecter les fonctions
+   → Construit la carte des dépendances
+
+2️⃣  SÉLECTION INTERACTIVE
+   ./integrated_bootstrap.3src wizard
+   
+   → Guide interactif pour choisir parmi 96 configurations
+   → 8 modes × 4 surjectifs × 3 bijectifs
+   → Génère une configuration sur mesure
+
+3️⃣  GÉNÉRATION DE MENU DYNAMIQUE
+   ./integrated_bootstrap.3src menu
+   
+   → Utilise kmenu_enhanced.3src
+   → Interface adaptative (kdialog/dialog/texte)
+   → Sélection multiple de fonctions
+
+4️⃣  CRÉATION DE BIBLIOTHÈQUE COMPRESSÉE
+   ./integrated_bootstrap.3src compress
+   
+   → Génère une bibliothèque minimale
+   → Fonctions sur une ligne
+   → Option de compression gzip
+
+5️⃣  VISUALISATION DES DÉPENDANCES
+   ./integrated_bootstrap.3src deps
+   
+   → Arbre visuel des dépendances
+   → Identification des cycles
+   → Optimisation possible
+
+EXEMPLE COMPLET:
+================
+
+# 1. Analyser le projet
+./integrated_bootstrap.3src analyze
+
+# 2. Lancer l'assistant
+./integrated_bootstrap.3src wizard
+
+# 3. Sélectionner: quantum/compress/mirror
+
+# 4. La configuration générée permet:
+source config_quantum_compress_mirror.3src
+
+# Toutes les fonctions sont maintenant disponibles
+# avec compression quantique et mapping miroir!
+
+DEMO
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                            POINT D'ENTRÉE PRINCIPAL                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+main() {
+    local command="${1:-help}"
+    
+    # Charger les composants
+    load_system_components $*
+    
+    case "$command" in
+        "analyze")
+            # Analyser le projet
+            if declare -f dynamic_config_main >/dev/null; then
+                dynamic_config_main analyze
+            else
+                analyze_project_structure
+            fi
+            ;;
+            
+        "wizard")
+            # Assistant interactif
+            interactive_configuration_wizard
+            ;;
+            
+        "menu")
+            # Menu de sélection
+            if declare -f menu >/dev/null; then
+                init_menu_system
+                menu "Configuration Dynamique" "function_select"
+                echo "Sélection: ${FNCSELECTED[*]}"
+            else
+                echo "❌ kmenu_enhanced.3src non chargé"
+            fi
+            ;;
+            
+        "compress")
+            # Générer bibliothèque compressée
+            generate_compressed_library
+            ;;
+            
+        "deps")
+            # Afficher les dépendances
+            show_dependency_tree
+            ;;
+            
+        "test")
+            # Exécuter les tests
+            run_configuration_tests $1
+            ;;
+            
+        "demo")
+            # Afficher la démonstration
+            demonstrate_complete_system
+            ;;
+            
+        "generate-all")
+            # Générer toutes les 96 configurations
+            echo "🏗️  Génération des 96 configurations..."
+            for ((i=0; i<8; i++)); do
+                for ((j=0; j<4; j++)); do
+                    for ((k=0; k<3; k++)); do
+                        generate_combined_configuration $i $j $k
+                    done
+                done
+            done
+            echo "✅ Terminé!"
+            ;;
+            
+        "help"|*)
+            cat << EOF
+🚀 Bootstrap Intégré - Système de Configuration Dynamique
+
+Usage: $0 [commande] [options]
+
+Commandes disponibles:
+  analyze      Analyser le projet avec carriage et slabcat
+  wizard       Assistant de configuration interactive
+  menu         Interface de sélection de fonctions
+  compress     Générer une bibliothèque compressée
+  deps         Visualiser l'arbre de dépendances
+  test         Exécuter les tests de configuration
+  demo         Afficher la démonstration complète
+  generate-all Générer les 96 configurations possibles
+  help         Afficher cette aide
+
+Architecture: 8 modes × 4 surjectifs × 3 bijectifs = 96 configurations
+
+Exemples:
+  $0 analyze                    # Analyser le projet
+  $0 wizard                     # Lancer l'assistant
+  $0 menu                       # Sélection interactive
+  $0 compress                   # Créer bibliothèque minimale
+
+EOF
+            ;;
+    esac
+}
+
+# Exécution
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

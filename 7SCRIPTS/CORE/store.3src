@@ -1,0 +1,7 @@
+#!/bin/bash
+if [[ $1 = parent ]]; then
+tar -cvzf /root/3src-parent-$(date +"%Y-%m-%d-%H_XX").tar.gz ../../vendor/4liod do *3src* *cloud* /root/.bashrc ../libraries ../../composer.json.* ../../composer.lock ../profiles/contrib ../themes ../*.js ../*.json ../../*.json  *.json  ._. *.3src arch.3src  archive.3src  clean.3src  prompt.3src  run.3src  scope.3src  watchdog.3src  list-*.txt color.inc *.sh *.txt *.log *.php
+else
+tar -cvzf /root/3src-child-$(date +"%Y-%m-%d-%H_XX").tar.gz ../../vendor/4liod do *.json  ._. *.3src arch.3src  archive.3src  clean.3src  prompt.3src  run.3src  scope.3src  watchdog.3src  list-*.txt color.inc *.sh *.txt *.log *.php
+
+fi

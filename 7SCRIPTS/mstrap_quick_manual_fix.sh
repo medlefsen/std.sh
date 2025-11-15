@@ -1,0 +1,1 @@
+/home/cam/4liod/1R/3SRC/mstrap_quick_manual_fix.sh

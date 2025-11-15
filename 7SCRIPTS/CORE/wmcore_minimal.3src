@@ -1,0 +1,190 @@
+#!/bin/bash
+# wmcore_minimal.3src - Version minimaliste pour test et debug
+# Version 2.1.0-minimal - Sans dÃ©pendances externes complexes
+# =============================================================================
+
+# Protection douce contre l'exÃ©cution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source wmcore_minimal.3src"
+    return 1 2>/dev/null || echo "Session fermÃ©e - relancer avec 'source wmcore_minimal.3src'"
+fi
+
+echo "ðŸ”„ Chargement wmcore minimal..."
+
+# Variables globales de base
+declare -g WMATRIX_VERSION="2.1.0-minimal"
+declare -g WMATRIX_HOME="${WMATRIX_HOME:-/tmp/wmatrix}"
+declare -g WMATRIX_LOG_DIR="$WMATRIX_HOME/logs"
+
+# Configuration Crownstrand simple
+declare -g CROWNSTRAND_ENABLED=true
+declare -g CROWNSTRAND_THREADS=7
+declare -g CROWNSTRAND_MODE="quantum"
+
+# Variables d'Ã©tat simple
+declare -g WMATRIX_REGULATOR_ENABLED=false
+declare -g WMATRIX_SUBSYSTEM_STATUS="STANDALONE"
+
+# Logging simple
+_wmatrix_log() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%H:%M:%S')
+    
+    # CrÃ©er le rÃ©pertoire de log si nÃ©cessaire
+    mkdir -p "$WMATRIX_LOG_DIR" 2>/dev/null
+    
+    # Log vers fichier si possible
+    echo "[$timestamp] [WMATRIX] [$level] $message" >> "$WMATRIX_LOG_DIR/wmatrix.log" 2>/dev/null
+    
+    # Affichage avec couleurs simples
+    case "$level" in
+        "ERROR")    echo -e "âŒ [WMATRIX ERROR] $message" ;;
+        "WARN")     echo -e "âš ï¸ [WMATRIX WARN] $message" ;;
+        "INFO")     echo -e "âœ… [WMATRIX INFO] $message" ;;
+        "DEBUG")    echo -e "ðŸ” [WMATRIX DEBUG] $message" ;;
+        "SUCCESS")  echo -e "ðŸŽ¯ [WMATRIX SUCCESS] $message" ;;
+        *)          echo "[WMATRIX] [$level] $message" ;;
+    esac
+}
+
+# Initialisation systÃ¨me minimal
+_wmatrix_init_system() {
+    _wmatrix_log "INFO" "Initialisation systÃ¨me WMatrix v$WMATRIX_VERSION"
+    
+    # CrÃ©er uniquement les rÃ©pertoires de base
+    mkdir -p "$WMATRIX_HOME" 2>/dev/null
+    mkdir -p "$WMATRIX_LOG_DIR" 2>/dev/null
+    
+    _wmatrix_log "SUCCESS" "RÃ©pertoires crÃ©Ã©s: $WMATRIX_HOME"
+}
+
+# VÃ©rification des dÃ©pendances minimales
+_wmatrix_check_deps() {
+    local critical_deps=("bash" "echo" "mkdir" "date")
+    local missing_deps=()
+    
+    for dep in "${critical_deps[@]}"; do
+        if ! command -v "$dep" &>/dev/null; then
+            missing_deps+=("$dep")
+        fi
+    done
+    
+    if [[ ${#missing_deps[@]} -gt 0 ]]; then
+        _wmatrix_log "ERROR" "DÃ©pendances critiques manquantes: ${missing_deps[*]}"
+        return 1
+    fi
+    
+    _wmatrix_log "SUCCESS" "DÃ©pendances minimales OK âœ“"
+    return 0
+}
+
+# Configuration des strands (version simplifiÃ©e)
+_wmatrix_init_crownstrand() {
+    _wmatrix_log "INFO" "Configuration Crownstrand minimal - 7 threads"
+    
+    # Configuration simple des 7 strands
+    declare -gA WMATRIX_STRAND_CONFIG=()
+    for i in {1..7}; do
+        local freq="432.$(( ($i - 1) * 2 ))"
+        WMATRIX_STRAND_CONFIG["strand$i"]="freq:$freq|status:configured"
+        _wmatrix_log "DEBUG" "Strand $i configurÃ©: $freq Hz"
+    done
+    
+    _wmatrix_log "SUCCESS" "7 strands Crownstrand configurÃ©s âœ“"
+}
+
+# Ã‰tat du systÃ¨me
+_wmatrix_get_system_status() {
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "            Ã‰TAT SYSTÃˆME WMATRIX MINIMAL v$WMATRIX_VERSION"
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "Mode: $WMATRIX_SUBSYSTEM_STATUS"
+    echo "Crownstrand: $CROWNSTRAND_MODE ($CROWNSTRAND_THREADS threads)"
+    echo "RÃ©pertoire: $WMATRIX_HOME"
+    echo ""
+    echo "STRANDS CONFIGURÃ‰S:"
+    
+    if [[ -n "${WMATRIX_STRAND_CONFIG[strand1]:-}" ]]; then
+        for i in {1..7}; do
+            if [[ -n "${WMATRIX_STRAND_CONFIG["strand$i"]:-}" ]]; then
+                local strand_info="${WMATRIX_STRAND_CONFIG["strand$i"]}"
+                local freq=$(echo "$strand_info" | cut -d'|' -f1 | cut -d':' -f2)
+                echo "  âœ… Strand $i: $freq Hz"
+            else
+                echo "  â“ Strand $i: Non configurÃ©"
+            fi
+        done
+    else
+        echo "  âš ï¸ Aucun strand configurÃ©"
+    fi
+    
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+}
+
+# Test de fonctionnement
+_wmatrix_test() {
+    _wmatrix_log "INFO" "Test de fonctionnement du systÃ¨me minimal..."
+    
+    _wmatrix_check_deps
+    _wmatrix_init_system
+    _wmatrix_init_crownstrand
+    
+    echo ""
+    _wmatrix_get_system_status
+    
+    _wmatrix_log "SUCCESS" "Test minimal rÃ©ussi âœ…"
+}
+
+# DÃ©tection de processus matrix (version simple)
+_wmatrix_get_active_consoles() {
+    local active_consoles=""
+    
+    # Version simple sans dÃ©pendances lourdes
+    if command -v ps >/dev/null 2>&1; then
+        local pids=$(ps aux 2>/dev/null | grep -i matrix | grep -v grep | awk '{print $2}' || echo "")
+        if [[ -n "$pids" ]]; then
+            while read -r pid; do
+                if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+                    active_consoles+="matrix_$pid|$pid|tty|unknown|$(date +%s)|$(date)\n"
+                fi
+            done <<< "$pids"
+        fi
+    fi
+    
+    echo -e "$active_consoles"
+}
+
+# Nettoyage simple
+_wmatrix_cleanup() {
+    _wmatrix_log "INFO" "Nettoyage systÃ¨me minimal..."
+    # Nettoyage minimal - juste les logs temporaires si nÃ©cessaire
+}
+
+# Hook d'arrÃªt lÃ©ger
+trap '_wmatrix_cleanup' EXIT
+
+# Auto-initialisation
+echo "ðŸš€ Initialisation automatique..."
+if _wmatrix_check_deps; then
+    _wmatrix_init_system
+    _wmatrix_init_crownstrand
+    
+    # Export des fonctions principales
+    export -f _wmatrix_log
+    export -f _wmatrix_get_system_status
+    export -f _wmatrix_test
+    export -f _wmatrix_get_active_consoles
+    
+    _wmatrix_log "SUCCESS" "wmcore minimal chargÃ© avec succÃ¨s âœ…"
+    echo ""
+    echo "Commandes disponibles:"
+    echo "  _wmatrix_test           - Test complet du systÃ¨me"
+    echo "  _wmatrix_get_system_status - Ã‰tat du systÃ¨me"
+    echo "  _wmatrix_log INFO 'message' - Logging"
+    echo ""
+else
+    _wmatrix_log "ERROR" "Ã‰chec des vÃ©rifications de dÃ©pendances"
+    return 1 2>/dev/null
+fi

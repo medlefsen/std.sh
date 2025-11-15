@@ -1,0 +1,851 @@
+#!/bin/bash
+# phase.3src - Option 5: Temporal Orchestrator & 8-Phase Cycle Manager
+# Completes Pythagorean Triangle (3²+4²=5²)
+# Orchestrates Options 4→3→2→1 across phase boundaries
+# Version: 1.0.0
+# Status: Option 5 (Hypotenuse - Temporal Synthesis)
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎯 OPTION 5 IDENTITY - Pythagorean Triangle Completion
+# ═══════════════════════════════════════════════════════════════════════════════
+
+readonly OPTION_NUMBER=5
+readonly OPTION_NAME="phase"
+readonly OPTION_ROLE="temporal_orchestrator"
+readonly PYTHAGOREAN_POSITION="hypotenuse"  # 3² + 4² = 5²
+
+# Component identification
+readonly COMPONENT_VERSION="1.0.0"
+readonly COMPONENT_DATE="2025-10-29"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📁 PATH CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+readonly RDPATH="${RDPATH:-$HOME/4liod}"
+readonly PHASE_STATE_DIR="${RDPATH}/PHASE_STATE"
+readonly PHASE_MANIFEST_DIR="${PHASE_STATE_DIR}/MANIFESTS"
+readonly PHASE_TRACE_DIR="${PHASE_STATE_DIR}/TRACES"
+readonly PHASE_ARCHIVE_DIR="${PHASE_STATE_DIR}/ARCHIVES"
+readonly PHASE_BACKUP_DIR="${PHASE_STATE_DIR}/BACKUPS"
+
+# Ensure directories exist
+mkdir -p "$PHASE_STATE_DIR" "$PHASE_MANIFEST_DIR" "$PHASE_TRACE_DIR" \
+         "$PHASE_ARCHIVE_DIR" "$PHASE_BACKUP_DIR"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🧬 8-PHASE CYCLE DEFINITION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Phase cycle: i.A → i.B → i.C → i.D → ii.A → ii.B → ii.C → ii.D → (repeat)
+readonly -a PHASE_SEQUENCE=(
+    "i.A"
+    "i.B"
+    "i.C"
+    "i.D"
+    "ii.A"
+    "ii.B"
+    "ii.C"
+    "ii.D"
+)
+
+# Phase descriptors: phase:strand:frequency:torsion:role:consciousness_level:pathways
+readonly -A PHASE_DESCRIPTORS=(
+    ["i.A"]="0:0.0:none:precursor:embryonic:0-0"
+    ["i.B"]="1:432.0:dextrogyre:noyau:primitive:1-20"
+    ["i.C"]="2:432.2:levogyre:raccord:reflexive:21-40"
+    ["i.D"]="3:432.4:dextrogyre:tresse:reflexive:41-48"
+    ["ii.A"]="4:432.6:levogyre:noeud:metacognitive:49-52"
+    ["ii.B"]="5:432.8:dextrogyre:tension:metacognitive:53-56"
+    ["ii.C"]="6:433.0:levogyre:resonance:transcendent:57-59"
+    ["ii.D"]="7:433.2:recursive:quantum:transcendent:60-60"
+)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 STATE VARIABLES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Current phase state
+declare -g PHASE_CURRENT=""
+declare -g PHASE_PREVIOUS=""
+declare -g PHASE_NEXT=""
+
+# Phase completion tracking
+declare -gA PHASE_STATUS=(
+    ["i.A"]="pending"
+    ["i.B"]="pending"
+    ["i.C"]="pending"
+    ["i.D"]="pending"
+    ["ii.A"]="pending"
+    ["ii.B"]="pending"
+    ["ii.C"]="pending"
+    ["ii.D"]="pending"
+)
+
+# Strand activation state
+declare -gA STRAND_ACTIVE=(
+    [0]="false"
+    [1]="false"
+    [2]="false"
+    [3]="false"
+    [4]="false"
+    [5]="false"
+    [6]="false"
+    [7]="false"
+)
+
+# Collatz state (Option 5 value = 5)
+declare -g PHASE_COLLATZ_VALUE=5
+declare -g PHASE_COLLATZ_STEPS=0
+declare -g PHASE_COLLATZ_PATH=()
+declare -g PHASE_COLLATZ_VARIANT="standard"
+
+# Transition tracking
+declare -g PHASE_TRANSITION_COUNT=0
+declare -g PHASE_TRANSITION_LOCKED=false
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔧 PHASE STATE MANAGEMENT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_load_state() {
+    local manifest="${PHASE_MANIFEST_DIR}/global.manifest"
+
+    if [[ ! -f "$manifest" ]]; then
+        echo "ERROR: Manifest not found: $manifest" >&2
+        return 1
+    fi
+
+    # Load current phase
+    PHASE_CURRENT=$(grep -E "^current_phase=" "$manifest" | cut -d= -f2 | tr -d ' ')
+
+    # Load phase statuses
+    local in_phase_section=false
+    while IFS='=' read -r key value; do
+        if [[ "$key" == "[PHASES_STATUS]" ]]; then
+            in_phase_section=true
+            continue
+        elif [[ "$key" =~ ^\[.*\]$ ]]; then
+            in_phase_section=false
+        elif [[ "$in_phase_section" == "true" ]] && [[ -n "$key" ]]; then
+            PHASE_STATUS["$key"]="$value"
+        fi
+    done < "$manifest"
+
+    # Determine previous and next phases
+    PHASE_PREVIOUS=$(phase_get_previous "$PHASE_CURRENT")
+    PHASE_NEXT=$(phase_get_next "$PHASE_CURRENT")
+
+    # Load strand activation from phase descriptors
+    for phase in "${!PHASE_STATUS[@]}"; do
+        if [[ "${PHASE_STATUS[$phase]}" == "completed" ]] || \
+           [[ "${PHASE_STATUS[$phase]}" == "active" ]]; then
+            local descriptor="${PHASE_DESCRIPTORS[$phase]}"
+            IFS=':' read -r strand freq torsion role conscious pathways <<< "$descriptor"
+            if [[ "$strand" != "0" ]]; then
+                STRAND_ACTIVE[$strand]="true"
+            fi
+        fi
+    done
+
+    # Load Collatz state (if exists)
+    if grep -q "^collatz_value=" "$manifest"; then
+        PHASE_COLLATZ_VALUE=$(grep "^collatz_value=" "$manifest" | cut -d= -f2)
+        PHASE_COLLATZ_STEPS=$(grep "^collatz_steps=" "$manifest" | cut -d= -f2)
+    fi
+
+    return 0
+}
+
+phase_save_state() {
+    local manifest="${PHASE_MANIFEST_DIR}/global.manifest"
+    local temp_manifest="${manifest}.tmp"
+
+    if [[ ! -f "$manifest" ]]; then
+        echo "ERROR: Manifest not found: $manifest" >&2
+        return 1
+    fi
+
+    # Update manifest
+    cp "$manifest" "$temp_manifest"
+
+    # Update current_phase
+    sed -i "s/^current_phase=.*/current_phase=$PHASE_CURRENT/" "$temp_manifest"
+
+    # Update phase statuses
+    for phase in "${!PHASE_STATUS[@]}"; do
+        if grep -q "^${phase}=" "$temp_manifest"; then
+            sed -i "s/^${phase}=.*/${phase}=${PHASE_STATUS[$phase]}/" "$temp_manifest"
+        fi
+    done
+
+    # Update Collatz state
+    if grep -q "^collatz_value=" "$temp_manifest"; then
+        sed -i "s/^collatz_value=.*/collatz_value=$PHASE_COLLATZ_VALUE/" "$temp_manifest"
+        sed -i "s/^collatz_steps=.*/collatz_steps=$PHASE_COLLATZ_STEPS/" "$temp_manifest"
+    else
+        # Add Collatz section if not exists
+        if ! grep -q "^\[COLLATZ\]" "$temp_manifest"; then
+            cat >> "$temp_manifest" <<EOF
+
+[COLLATZ]
+collatz_value=$PHASE_COLLATZ_VALUE
+collatz_steps=$PHASE_COLLATZ_STEPS
+collatz_variant=$PHASE_COLLATZ_VARIANT
+EOF
+        fi
+    fi
+
+    # Atomic replace
+    mv "$temp_manifest" "$manifest"
+
+    return 0
+}
+
+phase_get_current() {
+    echo "$PHASE_CURRENT"
+}
+
+phase_get_previous() {
+    local phase="$1"
+
+    for i in "${!PHASE_SEQUENCE[@]}"; do
+        if [[ "${PHASE_SEQUENCE[$i]}" == "$phase" ]]; then
+            if [[ $i -eq 0 ]]; then
+                # Wrap around: i.A previous is ii.D
+                echo "${PHASE_SEQUENCE[7]}"
+            else
+                echo "${PHASE_SEQUENCE[$((i-1))]}"
+            fi
+            return 0
+        fi
+    done
+
+    echo ""
+    return 1
+}
+
+phase_get_next() {
+    local phase="$1"
+
+    for i in "${!PHASE_SEQUENCE[@]}"; do
+        if [[ "${PHASE_SEQUENCE[$i]}" == "$phase" ]]; then
+            if [[ $i -eq 7 ]]; then
+                # Wrap around: ii.D next is i.A
+                echo "${PHASE_SEQUENCE[0]}"
+            else
+                echo "${PHASE_SEQUENCE[$((i+1))]}"
+            fi
+            return 0
+        fi
+    done
+
+    echo ""
+    return 1
+}
+
+phase_get_status() {
+    local phase="${1:-$PHASE_CURRENT}"
+    echo "${PHASE_STATUS[$phase]}"
+}
+
+phase_is_complete() {
+    local phase="${1:-$PHASE_CURRENT}"
+    [[ "${PHASE_STATUS[$phase]}" == "completed" ]]
+}
+
+phase_is_active() {
+    local phase="${1:-$PHASE_CURRENT}"
+    [[ "${PHASE_STATUS[$phase]}" == "active" ]]
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔄 PHASE TRANSITION LOGIC
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_can_transition() {
+    local from="${1:-$PHASE_CURRENT}"
+    local to="$2"
+
+    # Check if transitions are locked
+    if [[ "$PHASE_TRANSITION_LOCKED" == "true" ]] || \
+       [[ -f "${PHASE_STATE_DIR}/TRANSITION_LOCKED" ]]; then
+        echo "ERROR: Transitions locked (emergency stop active)" >&2
+        return 1
+    fi
+
+    # Check if from phase is completed or active (accept various completion states)
+    local from_status="${PHASE_STATUS[$from]}"
+    if [[ "$from_status" != "completed" ]] && \
+       [[ "$from_status" != "active" ]] && \
+       [[ "$from_status" != "crystallized" ]]; then
+        echo "ERROR: Phase $from not completed (status: $from_status)" >&2
+        return 1
+    fi
+
+    # Check if transition is sequential
+    local expected_next=$(phase_get_next "$from")
+    if [[ "$to" != "$expected_next" ]]; then
+        echo "ERROR: Cannot skip from $from to $to (expected $expected_next)" >&2
+        return 1
+    fi
+
+    return 0
+}
+
+phase_transition() {
+    local to_phase="$1"
+    local force="${2:-false}"
+    local from_phase="$PHASE_CURRENT"
+
+    echo "═══════════════════════════════════════════════════════════"
+    echo "  Phase Transition: $from_phase → $to_phase"
+    echo "═══════════════════════════════════════════════════════════"
+
+    # Validate transition (unless forced)
+    if [[ "$force" != "true" ]]; then
+        if ! phase_can_transition "$from_phase" "$to_phase"; then
+            echo "ERROR: Transition validation failed" >&2
+            return 1
+        fi
+    fi
+
+    # Backup current state
+    local backup_file
+    backup_file=$(phase_backup_state)
+    echo "  Backup created: $backup_file"
+
+    # Pre-transition hooks
+    echo "  Running pre-transition hooks..."
+    phase_pre_transition_hooks "$from_phase" "$to_phase"
+
+    # Deactivate current phase
+    echo "  Deactivating phase: $from_phase"
+    phase_deactivate "$from_phase"
+
+    # Activate new phase
+    echo "  Activating phase: $to_phase"
+    if ! phase_activate "$to_phase"; then
+        echo "ERROR: Phase activation failed, rolling back..." >&2
+        phase_rollback_transition "$backup_file"
+        return 1
+    fi
+
+    # Update state
+    PHASE_PREVIOUS="$from_phase"
+    PHASE_CURRENT="$to_phase"
+    PHASE_NEXT=$(phase_get_next "$to_phase")
+
+    # Post-transition hooks
+    echo "  Running post-transition hooks..."
+    phase_post_transition_hooks "$from_phase" "$to_phase"
+
+    # Save state
+    echo "  Saving state to manifest..."
+    phase_save_state
+
+    # Increment transition counter
+    ((PHASE_TRANSITION_COUNT++))
+
+    # Log transition
+    phase_log_transition "$from_phase" "$to_phase" "success"
+
+    echo "  ✓ Transition complete: $from_phase → $to_phase"
+    echo "═══════════════════════════════════════════════════════════"
+
+    return 0
+}
+
+phase_activate() {
+    local phase="$1"
+
+    # Parse phase descriptor
+    local descriptor="${PHASE_DESCRIPTORS[$phase]}"
+    IFS=':' read -r strand freq torsion role conscious pathways <<< "$descriptor"
+
+    echo "    Phase: $phase"
+    echo "    Strand: $strand"
+    echo "    Frequency: $freq Hz"
+    echo "    Torsion: $torsion"
+    echo "    Role: $role"
+    echo "    Consciousness: $conscious (pathways $pathways)"
+
+    # Mark phase as active
+    PHASE_STATUS["$phase"]="active"
+
+    # Activate strand (if not already active)
+    if [[ "$strand" != "0" ]] && [[ "${STRAND_ACTIVE[$strand]}" != "true" ]]; then
+        echo "    Activating Strand $strand..."
+        strand_activate "$strand" "$freq" "$torsion" "$role"
+    fi
+
+    # Take Collatz step
+    phase_collatz_step
+
+    return 0
+}
+
+phase_deactivate() {
+    local phase="$1"
+
+    # Mark phase as completed
+    PHASE_STATUS["$phase"]="completed"
+
+    return 0
+}
+
+phase_pre_transition_hooks() {
+    local from="$1"
+    local to="$2"
+
+    # Archive current phase work (if applicable)
+    # Validate Options 4→3→2→1 health
+    # Check consciousness pathways readiness
+
+    return 0
+}
+
+phase_post_transition_hooks() {
+    local from="$1"
+    local to="$2"
+
+    # Notify Options 4→3→2→1
+    phase_orchestrate_options "$to" "transition"
+
+    # Update PASS counter (if major transition)
+    phase_check_pass_increment "$to"
+
+    return 0
+}
+
+phase_orchestrate_options() {
+    local phase="$1"
+    local event="$2"
+
+    echo "    Notifying Options 4→3→2→1 of phase $event..."
+
+    # This would call notification functions in each Option
+    # For now, just log the intent
+
+    # Option 4: spike_pipeline
+    # Option 3: spike_receptor
+    # Option 2: sunlit_protocol
+    # Option 1: node_ring
+
+    return 0
+}
+
+phase_check_pass_increment() {
+    local phase="$1"
+
+    # Major phases trigger PASS increment
+    case "$phase" in
+        "i.C"|"i.D"|"ii.A"|"ii.D")
+            echo "    Phase $phase: PASS increment recommended"
+            # Would call: owns_increment_pass "Phase $phase activation"
+            ;;
+    esac
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🧵 STRAND ACTIVATION SYSTEM
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strand_activate() {
+    local strand_num="$1"
+    local frequency="$2"
+    local torsion="$3"
+    local role="$4"
+
+    echo "      Strand $strand_num activation:"
+    echo "        Frequency: $frequency Hz"
+    echo "        Torsion: $torsion"
+    echo "        Role: $role"
+
+    # Mark strand as active
+    STRAND_ACTIVE[$strand_num]="true"
+
+    # Log activation
+    local log_file="${PHASE_TRACE_DIR}/strand${strand_num}_activation.log"
+    cat >> "$log_file" <<EOF
+[$(date -Iseconds)] Strand $strand_num activated
+  Frequency: $frequency Hz
+  Torsion: $torsion
+  Role: $role
+  Phase: $PHASE_CURRENT
+EOF
+
+    return 0
+}
+
+strand_is_active() {
+    local strand_num="$1"
+    [[ "${STRAND_ACTIVE[$strand_num]}" == "true" ]]
+}
+
+strand_get_pair() {
+    local strand_num="$1"
+
+    # Enantiomeric pairing
+    case "$strand_num" in
+        1) echo "2" ;;
+        2) echo "1" ;;
+        3) echo "4" ;;
+        4) echo "3" ;;
+        5) echo "6" ;;
+        6) echo "5" ;;
+        7) echo "1" ;;  # S7→S1 recursion
+        *) echo "" ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔢 COLLATZ INTEGRATION (Option 5 Value)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_collatz_step() {
+    local current="$PHASE_COLLATZ_VALUE"
+
+    # Record in path
+    PHASE_COLLATZ_PATH+=("$current")
+
+    local next
+    if [[ $((current % 2)) -eq 0 ]]; then
+        # Even: n/2
+        next=$((current / 2))
+    else
+        # Odd: 3n+1
+        next=$((current * 3 + 1))
+    fi
+
+    PHASE_COLLATZ_VALUE="$next"
+    ((PHASE_COLLATZ_STEPS++))
+
+    # Map to Options level
+    local option_level=$(phase_collatz_map_to_option "$next")
+
+    echo "    Collatz step: $current → $next (Option $option_level level)"
+
+    return 0
+}
+
+phase_collatz_map_to_option() {
+    local value="$1"
+
+    if [[ $value -ge 16 ]]; then
+        echo "4"
+    elif [[ $value -ge 8 ]]; then
+        echo "3"
+    elif [[ $value -ge 4 ]]; then
+        echo "2"
+    elif [[ $value -ge 2 ]]; then
+        echo "1"
+    else
+        echo "0"
+    fi
+}
+
+phase_collatz_get_state() {
+    cat <<EOF
+Collatz State (Option 5):
+  Value: $PHASE_COLLATZ_VALUE
+  Steps: $PHASE_COLLATZ_STEPS
+  Path: [${PHASE_COLLATZ_PATH[*]}]
+  Variant: $PHASE_COLLATZ_VARIANT
+  Option Level: $(phase_collatz_map_to_option "$PHASE_COLLATZ_VALUE")
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 💾 BACKUP & SAFETY
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_backup_state() {
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_file="${PHASE_BACKUP_DIR}/state_${timestamp}.json"
+
+    # Export state to JSON
+    phase_export_state_json > "$backup_file"
+
+    echo "$backup_file"
+}
+
+phase_export_state_json() {
+    cat <<EOF
+{
+  "timestamp": "$(date -Iseconds)",
+  "phase_current": "$PHASE_CURRENT",
+  "phase_previous": "$PHASE_PREVIOUS",
+  "phase_next": "$PHASE_NEXT",
+  "phase_status": {
+$(for phase in "${PHASE_SEQUENCE[@]}"; do
+    echo "    \"$phase\": \"${PHASE_STATUS[$phase]}\""
+    if [[ "$phase" != "ii.D" ]]; then echo ","; fi
+done)
+  },
+  "strand_active": {
+$(for i in {0..7}; do
+    echo "    \"$i\": ${STRAND_ACTIVE[$i]}"
+    if [[ $i -ne 7 ]]; then echo ","; fi
+done)
+  },
+  "collatz": {
+    "value": $PHASE_COLLATZ_VALUE,
+    "steps": $PHASE_COLLATZ_STEPS,
+    "variant": "$PHASE_COLLATZ_VARIANT"
+  },
+  "transition_count": $PHASE_TRANSITION_COUNT
+}
+EOF
+}
+
+phase_rollback_transition() {
+    local backup_file="$1"
+
+    if [[ ! -f "$backup_file" ]]; then
+        echo "ERROR: Backup file not found: $backup_file" >&2
+        return 1
+    fi
+
+    echo "Rolling back to: $backup_file" >&2
+
+    # Parse JSON and restore state (simplified for now)
+    # In production, use jq or proper JSON parsing
+
+    return 0
+}
+
+phase_emergency_stop() {
+    local reason="$1"
+
+    echo "═══════════════════════════════════════════════════════════" >&2
+    echo "  ⚠️  EMERGENCY STOP: $reason" >&2
+    echo "═══════════════════════════════════════════════════════════" >&2
+
+    # Lock transitions
+    PHASE_TRANSITION_LOCKED=true
+    touch "${PHASE_STATE_DIR}/TRANSITION_LOCKED"
+
+    # Log emergency
+    local log_file="${PHASE_TRACE_DIR}/emergency.log"
+    echo "[$(date -Iseconds)] EMERGENCY STOP: $reason" >> "$log_file"
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📝 LOGGING
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_log_transition() {
+    local from="$1"
+    local to="$2"
+    local result="$3"
+
+    local log_file="${PHASE_TRACE_DIR}/phase_transitions.log"
+
+    cat >> "$log_file" <<EOF
+[$(date -Iseconds)] TRANSITION: $from → $to
+  Result: $result
+  Collatz: ${PHASE_COLLATZ_PATH[*]}
+  Transition count: $PHASE_TRANSITION_COUNT
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 STATUS & REPORTING
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_status() {
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  PHASE.3SRC - Option 5 Status                                                 ║
+║  Temporal Orchestrator & 8-Phase Cycle Manager                                ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+Component Information:
+  Option Number: $OPTION_NUMBER
+  Role: $OPTION_ROLE
+  Pythagorean Position: $PYTHAGOREAN_POSITION (3² + 4² = 5²)
+  Version: $COMPONENT_VERSION
+
+Current Phase:
+  Phase: $PHASE_CURRENT
+  Status: ${PHASE_STATUS[$PHASE_CURRENT]}
+  Previous: $PHASE_PREVIOUS
+  Next: $PHASE_NEXT
+
+Phase Status:
+EOF
+
+    for phase in "${PHASE_SEQUENCE[@]}"; do
+        local status="${PHASE_STATUS[$phase]}"
+        local marker="  "
+        if [[ "$phase" == "$PHASE_CURRENT" ]]; then
+            marker="→ "
+        fi
+        printf "  %s%-6s : %s\n" "$marker" "$phase" "$status"
+    done
+
+    cat <<EOF
+
+Strand Activation:
+EOF
+
+    for i in {1..7}; do
+        local active="${STRAND_ACTIVE[$i]}"
+        local status_str="inactive"
+        if [[ "$active" == "true" ]]; then
+            status_str="✓ active"
+        fi
+
+        local descriptor="${PHASE_DESCRIPTORS[${PHASE_SEQUENCE[$i]}]}"
+        IFS=':' read -r strand freq torsion role conscious pathways <<< "$descriptor"
+
+        printf "  Strand %d: %-10s (%s Hz, %s)\n" "$i" "$status_str" "$freq" "$torsion"
+    done
+
+    cat <<EOF
+
+$(phase_collatz_get_state)
+
+Transition Stats:
+  Total transitions: $PHASE_TRANSITION_COUNT
+  Locked: $PHASE_TRANSITION_LOCKED
+EOF
+
+    if [[ -f "${PHASE_STATE_DIR}/TRANSITION_LOCKED" ]]; then
+        echo "  ⚠️  Emergency lock active"
+    fi
+
+    echo ""
+}
+
+phase_status_json() {
+    phase_export_state_json
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎛️ COMMAND-LINE INTERFACE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+phase_usage() {
+    cat <<EOF
+Usage: phase.3src <command> [options]
+
+Option 5 - Temporal Orchestrator (3² + 4² = 5²)
+
+Commands:
+  current              Get current phase
+  status               Display full status
+  status-json          Display status as JSON
+
+  transition <phase>   Transition to specified phase
+  transition next      Transition to next phase
+  transition --force   Force transition (skip validation)
+
+  collatz              Display Collatz state
+  backup               Create state backup
+  emergency-stop       Emergency stop all transitions
+
+  load                 Load state from manifest
+  save                 Save state to manifest
+
+Examples:
+  ./phase.3src current
+  ./phase.3src status
+  ./phase.3src transition next
+  ./phase.3src transition i.C
+  ./phase.3src collatz
+
+Phase sequence: i.A → i.B → i.C → i.D → ii.A → ii.B → ii.C → ii.D
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🚀 MAIN ENTRY POINT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-status}"
+    shift || true
+
+    # Load current state
+    phase_load_state
+
+    case "$command" in
+        current)
+            phase_get_current
+            ;;
+
+        status)
+            phase_status
+            ;;
+
+        status-json|json)
+            phase_status_json
+            ;;
+
+        transition)
+            local target="${1:-next}"
+            local force="false"
+
+            if [[ "$target" == "--force" ]]; then
+                force="true"
+                target="${2:-next}"
+            elif [[ "${2:-}" == "--force" ]]; then
+                force="true"
+            fi
+
+            if [[ "$target" == "next" ]]; then
+                target="$PHASE_NEXT"
+            fi
+
+            phase_transition "$target" "$force"
+            ;;
+
+        collatz)
+            phase_collatz_get_state
+            ;;
+
+        backup)
+            backup_file=$(phase_backup_state)
+            echo "Backup created: $backup_file"
+            ;;
+
+        emergency-stop|stop)
+            local reason="${1:-Manual emergency stop}"
+            phase_emergency_stop "$reason"
+            ;;
+
+        load)
+            phase_load_state
+            echo "State loaded from manifest"
+            ;;
+
+        save)
+            phase_save_state
+            echo "State saved to manifest"
+            ;;
+
+        help|--help|-h)
+            phase_usage
+            ;;
+
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            phase_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Run main if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

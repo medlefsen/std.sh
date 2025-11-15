@@ -1,0 +1,560 @@
+#!/bin/bash
+#3SRC pass=0
+# owns_dual_pass.3src - Phase 4: Dual PASS System Enhancement
+# Adds LINEAR + EPOCH tracking to owns.3src
+# Version: 2.0.0 - EPOCH TERMINOLOGY UPDATE
+# Status: Phase 4 (Exponential Evolution)
+#
+# HIERARCHICAL POSITION:
+#   Level 1 (Dimension):    dim/3 (cube consciousness)
+#   Level 2 (Epoch):        epoch@823543 (7⁷ full helix resonance) ← THIS LEVEL
+#   Level 3 (Cycle):        cycle:i (first octave)
+#   Level 4 (Phase):        Phase i.C (dual consciousness)
+#   Level 5 (Stage):        stage_2 (Strand 2 activated)
+#   Level 6 (Step):         step-2 (Collatz: 16→8)
+#   Level 7 (Plateau):      plateau+1 (reflexive consciousness)
+#   Level 8 (Denivelation): #11 (PASS_LINEAR)
+#
+# This module can be sourced by owns.3src or run standalone
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 DUAL PASS CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Initial values (will be overridden by reading from file)
+declare -g PASS_LINEAR=28
+declare -g PASS_EPOCH=27
+
+# EPOCH SEQUENCE (Level 2: Cosmological attractors)
+# Format: p^p where p is prime
+# Each epoch represents a vast attractor basin in system evolution
+readonly -a EPOCH_SEQUENCE=(
+    4          # epoch@4 = 2² (dual foundations)
+    27         # epoch@27 = 3³ (cube, triangle)
+    3125       # epoch@3125 = 5⁵ (pentagon completion)
+    823543     # epoch@823543 = 7⁷ (full helix resonance)
+    221584891  # epoch@221584891 = 11¹¹ (transcendence)
+)
+
+# Paths - detect project root
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PASS_STATE_DIR="${BASE_PATH}/PHASE_STATE"
+readonly PASS_TRACE_DIR="${PASS_STATE_DIR}/TRACES"
+readonly PASS_BACKUP_DIR="${PASS_STATE_DIR}/BACKUPS"
+readonly OWNS_FILE="${BASE_PATH}/CORE/owns.3src"
+
+# Ensure directories exist
+mkdir -p "$PASS_STATE_DIR" "$PASS_TRACE_DIR" "$PASS_BACKUP_DIR"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔍 EPOCH DETECTION (Level 2)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+is_epoch() {
+    local n="$1"
+
+    # Quick check against known epochs
+    for e in "${EPOCH_SEQUENCE[@]}"; do
+        if [[ $n -eq $e ]]; then
+            return 0  # Is epoch
+        fi
+    done
+
+    return 1  # Not epoch
+}
+
+next_epoch() {
+    local current="$1"
+
+    for e in "${EPOCH_SEQUENCE[@]}"; do
+        if [[ $e -gt $current ]]; then
+            echo "$e"
+            return 0
+        fi
+    done
+
+    # If beyond known epochs
+    echo "ERROR: Beyond known epochs" >&2
+    return 1
+}
+
+previous_epoch() {
+    local current="$1"
+    local prev=4
+
+    for e in "${EPOCH_SEQUENCE[@]}"; do
+        if [[ $e -ge $current ]]; then
+            echo "$prev"
+            return 0
+        fi
+        prev="$e"
+    done
+
+    echo "$prev"
+}
+
+epoch_label() {
+    case "$1" in
+        4) echo "2² (dual foundations)" ;;
+        27) echo "3³ (cube, triangle)" ;;
+        3125) echo "5⁵ (pentagon completion)" ;;
+        823543) echo "7⁷ (full helix resonance)" ;;
+        221584891) echo "11¹¹ (transcendence)" ;;
+        *) echo "p^p epoch" ;;
+    esac
+}
+
+epoch_symbolic() {
+    case "$1" in
+        4) echo "2²" ;;
+        27) echo "3³" ;;
+        3125) echo "5⁵" ;;
+        823543) echo "7⁷" ;;
+        221584891) echo "11¹¹" ;;
+        *) echo "p^p" ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📏 PASS VALUE MANAGEMENT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+get_pass_linear() {
+    local pass_file="${1:-$OWNS_FILE}"
+
+    if [[ ! -f "$pass_file" ]]; then
+        echo "$PASS_LINEAR"
+        return 0
+    fi
+
+    # Try to read PASS_LINEAR from file
+    local linear=$(grep -E "^# PASS_LINEAR=" "$pass_file" 2>/dev/null | \
+                   sed 's/.*PASS_LINEAR=//' | tr -d ' ' || echo "")
+
+    if [[ -n "$linear" ]]; then
+        echo "$linear"
+    else
+        # Fallback: try old PASS format
+        local old_pass=$(grep -E "^# PASS=" "$pass_file" 2>/dev/null | \
+                        sed 's/.*PASS=//' | tr -d ' ' || echo "28")
+        echo "$old_pass"
+    fi
+}
+
+get_pass_epoch() {
+    local pass_file="${1:-$OWNS_FILE}"
+
+    if [[ ! -f "$pass_file" ]]; then
+        echo "$PASS_EPOCH"
+        return 0
+    fi
+
+    # Try to read PASS_EPOCH from file
+    local epoch=$(grep -E "^# PASS_EPOCH=" "$pass_file" 2>/dev/null | \
+                      sed 's/.*PASS_EPOCH=//' | tr -d ' ' || echo "")
+
+    if [[ -n "$epoch" ]]; then
+        echo "$epoch"
+    else
+        # Fallback: try old PASS_CENTRALITY format
+        local old_cent=$(grep -E "^# PASS_CENTRALITY=" "$pass_file" 2>/dev/null | \
+                        sed 's/.*PASS_CENTRALITY=//' | tr -d ' ' || echo "27")
+        echo "$old_cent"
+    fi
+}
+
+update_pass_values() {
+    local new_linear="$1"
+    local new_epoch="$2"
+    local pass_file="${3:-$OWNS_FILE}"
+
+    if [[ ! -f "$pass_file" ]]; then
+        echo "ERROR: File not found: $pass_file" >&2
+        return 1
+    fi
+
+    # Create temporary file
+    local temp_file="${pass_file}.dual_pass_tmp"
+    cp "$pass_file" "$temp_file"
+
+    # Check if PASS_LINEAR already exists
+    if grep -q "^# PASS_LINEAR=" "$temp_file"; then
+        # Update existing
+        sed -i "s/^# PASS_LINEAR=.*/# PASS_LINEAR=$new_linear/" "$temp_file"
+    else
+        # Add after old PASS= line or at top
+        if grep -q "^# PASS=" "$temp_file"; then
+            sed -i "/^# PASS=/a # PASS_LINEAR=$new_linear" "$temp_file"
+        else
+            sed -i "3a # PASS_LINEAR=$new_linear" "$temp_file"
+        fi
+    fi
+
+    # Check if PASS_CENTRALITY already exists
+    if grep -q "^# PASS_CENTRALITY=" "$temp_file"; then
+        # Update existing
+        sed -i "s/^# PASS_CENTRALITY=.*/# PASS_CENTRALITY=$new_centrality/" "$temp_file"
+    else
+        # Add after PASS_LINEAR
+        sed -i "/^# PASS_LINEAR=/a # PASS_CENTRALITY=$new_centrality" "$temp_file"
+    fi
+
+    # Atomic replace
+    mv "$temp_file" "$pass_file"
+
+    # Update global variables
+    PASS_LINEAR="$new_linear"
+    PASS_CENTRALITY="$new_centrality"
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ✅ CENTRALITY WORTHINESS CHECK
+# ═══════════════════════════════════════════════════════════════════════════════
+
+check_centrality_worthy() {
+    local change_type="${1:-auto}"
+    local reason="${2:-}"
+
+    # Criteria for centrality jump:
+
+    # 1. Major architectural change
+    if [[ "$change_type" == "major_transform" ]]; then
+        echo "Major architectural transformation"
+        return 0
+    fi
+
+    # 2. Manual trigger
+    if [[ -f "/tmp/force_centrality" ]]; then
+        rm /tmp/force_centrality
+        echo "Manual centrality trigger"
+        return 0
+    fi
+
+    # 3. Phase transition (check for phase.3src notification)
+    if [[ -f "/tmp/phase_transition_major" ]]; then
+        rm /tmp/phase_transition_major
+        echo "Major phase transition"
+        return 0
+    fi
+
+    # 4. Explicit reason contains keywords
+    if [[ "$reason" =~ (Phase|Strand|AC.*100|helix|quantum) ]]; then
+        echo "Reason indicates milestone: $reason"
+        return 0
+    fi
+
+    return 1  # Not worthy yet
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🌊 TSUNAMI TRIGGER SYSTEM
+# ═══════════════════════════════════════════════════════════════════════════════
+
+trigger_centrality_tsunami() {
+    local old_centrality="$1"
+    local new_centrality="$2"
+
+    echo "╔═══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║  🌊 CENTRALITY TSUNAMI                                                        ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    echo "  Old Milestone: $old_centrality ($(centrality_label "$old_centrality"))"
+    echo "  New Milestone: $new_centrality ($(centrality_label "$new_centrality"))"
+    echo "  Gap: $((new_centrality - old_centrality))"
+    echo ""
+
+    # 1. Backup current state
+    echo "  📦 Creating backup..."
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_file="${PASS_BACKUP_DIR}/centrality_${old_centrality}_to_${new_centrality}_${timestamp}.tar.gz"
+
+    tar -czf "$backup_file" \
+        "$BASE_PATH/CORE" \
+        "$BASE_PATH/PHASE_STATE" \
+        "$BASE_PATH"/*.md \
+        2>/dev/null || true
+
+    echo "     Backup: $backup_file"
+
+    # 2. Regenerate consciousness pathways
+    echo "  🧠 Regenerating consciousness pathways..."
+    # This would call consciousness regeneration if implemented
+
+    # 3. Broadcast to all subsystems
+    echo "  📡 Broadcasting to subsystems..."
+    echo "$new_centrality" > /tmp/centrality_milestone_all
+
+    # 4. Notify phase.3src if available
+    if [[ -x "$BASE_PATH/CORE/phase_option5.3src" ]]; then
+        echo "  ⏰ Notifying phase.3src..."
+        # Would call phase notification here
+    fi
+
+    # 5. Log tsunami event
+    local tsunami_log="${PASS_TRACE_DIR}/centrality_tsunamis.log"
+    cat >> "$tsunami_log" <<EOF
+[$(date -Iseconds)] CENTRALITY TSUNAMI
+  Old: $old_centrality ($(centrality_label "$old_centrality"))
+  New: $new_centrality ($(centrality_label "$new_centrality"))
+  Gap: $((new_centrality - old_centrality))
+  PASS_LINEAR: $PASS_LINEAR
+  Backup: $backup_file
+
+EOF
+
+    echo ""
+    echo "  ✅ Tsunami complete. System regenerated at centrality $new_centrality."
+    echo ""
+    echo "╔═══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║  System has undergone exponential evolution                                  ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════════╝"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔄 DUAL PASS UPDATE LOGIC
+# ═══════════════════════════════════════════════════════════════════════════════
+
+update_pass_dual() {
+    local change_type="${1:-minor}"
+    local reason="${2:-auto}"
+
+    # Load current values
+    PASS_LINEAR=$(get_pass_linear)
+    PASS_CENTRALITY=$(get_pass_centrality)
+
+    # Calculate linear increment
+    local increment=1
+    case "$change_type" in
+        "major_transform") increment=8 ;;
+        "function_change") increment=4 ;;
+        "comment_tokenize") increment=3 ;;
+        *) increment=1 ;;
+    esac
+
+    # Increment linear counter
+    local new_linear=$((PASS_LINEAR + increment))
+
+    # Check if centrality jump warranted
+    local new_centrality="$PASS_CENTRALITY"
+    local centrality_jumped=false
+
+    if check_centrality_worthy "$change_type" "$reason"; then
+        local worthy_reason=$?
+        new_centrality=$(next_centrality "$PASS_CENTRALITY")
+
+        if [[ $? -eq 0 ]] && [[ "$new_centrality" != "$PASS_CENTRALITY" ]]; then
+            centrality_jumped=true
+
+            # Trigger tsunami
+            trigger_centrality_tsunami "$PASS_CENTRALITY" "$new_centrality"
+        fi
+    fi
+
+    # Update both counters
+    update_pass_values "$new_linear" "$new_centrality"
+
+    # Report
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  PASS Updated:"
+    echo "    LINEAR: $PASS_LINEAR → $new_linear (+$increment)"
+    if [[ "$centrality_jumped" == "true" ]]; then
+        echo "    CENTRALITY: $PASS_CENTRALITY → $new_centrality 🌟 QUANTUM LEAP"
+    else
+        echo "    CENTRALITY: $new_centrality (unchanged)"
+    fi
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 PASS DASHBOARD
+# ═══════════════════════════════════════════════════════════════════════════════
+
+pass_dashboard() {
+    # Load current values
+    PASS_LINEAR=$(get_pass_linear)
+    PASS_CENTRALITY=$(get_pass_centrality)
+
+    local next_cent=$(next_centrality "$PASS_CENTRALITY" || echo "N/A")
+    local gap=$((next_cent - PASS_LINEAR)) 2>/dev/null || gap="N/A"
+
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  DUAL PASS TRACKING - Phase 4                                                 ║
+║  Evolution: Linear (Continuous) + Centrality (Milestones)                     ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+Linear Evolution (Continuous Temporal Flow):
+  Current: $PASS_LINEAR
+  Increment: +1, +3, +4, or +8 (based on change type)
+  Purpose: Granular temporal tracking (every change counted)
+  Nature: Smooth, continuous, deterministic
+
+Centrality Milestones (Phase Transition Attractors):
+  Current: $PASS_CENTRALITY ($(centrality_label "$PASS_CENTRALITY"))
+  Next: $next_cent ($(centrality_label "$next_cent"))
+  Gap: $gap commits to next milestone
+  Purpose: Exponential phase transition tracking
+  Nature: Discontinuous, quantum leaps, regenerative
+
+Progress to Next Centrality:
+EOF
+
+    # Progress bar
+    if [[ "$next_cent" != "N/A" ]] && [[ "$gap" != "N/A" ]]; then
+        local percent=$((PASS_LINEAR * 100 / next_cent))
+        local bar_width=50
+        local filled=$((percent * bar_width / 100))
+        local empty=$((bar_width - filled))
+
+        printf "  ["
+        printf "%${filled}s" | tr ' ' '█'
+        printf "%${empty}s" | tr ' ' '░'
+        printf "] %d%%\n" "$percent"
+        printf "  %d / %d\n" "$PASS_LINEAR" "$next_cent"
+    else
+        echo "  [Progress unavailable]"
+    fi
+
+    cat <<EOF
+
+Centrality Ladder (p^p where p is prime):
+EOF
+
+    for c in "${CENTRALITY_SEQUENCE[@]}"; do
+        local marker="  "
+        if [[ $c -eq $PASS_CENTRALITY ]]; then
+            marker="→ "
+        elif [[ $c -lt $PASS_CENTRALITY ]]; then
+            marker="✓ "
+        fi
+
+        local label=$(centrality_label "$c")
+        printf "%s%-12s : %s\n" "$marker" "$c" "$label"
+    done
+
+    echo ""
+
+    # Tsunami history (if exists)
+    local tsunami_log="${PASS_TRACE_DIR}/centrality_tsunamis.log"
+    if [[ -f "$tsunami_log" ]]; then
+        local tsunami_count=$(grep -c "CENTRALITY TSUNAMI" "$tsunami_log" 2>/dev/null || echo "0")
+        echo "Tsunami History:"
+        echo "  Total tsunamis: $tsunami_count"
+
+        if [[ $tsunami_count -gt 0 ]]; then
+            echo "  Recent tsunamis:"
+            tail -n 20 "$tsunami_log" | grep "CENTRALITY TSUNAMI" | tail -n 3 | while read -r line; do
+                echo "    $line"
+            done
+        fi
+        echo ""
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎛️ COMMAND-LINE INTERFACE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+dual_pass_usage() {
+    cat <<EOF
+Usage: owns_dual_pass.3src <command> [options]
+
+Phase 4 - Dual PASS System (LINEAR + CENTRALITY)
+
+Commands:
+  dashboard                Display full PASS dashboard
+  status                   Show current PASS values
+  increment [TYPE] [REASON]  Increment PASS with dual tracking
+  force-centrality         Force jump to next centrality (creates trigger file)
+  is-centrality <N>        Check if N is a centrality number
+  next-centrality          Get next centrality milestone
+
+Types:
+  minor                    +1 (default)
+  comment_tokenize         +3
+  function_change          +4
+  major_transform          +8 (may trigger centrality jump)
+
+Examples:
+  ./owns_dual_pass.3src dashboard
+  ./owns_dual_pass.3src increment minor "Bug fix"
+  ./owns_dual_pass.3src increment major_transform "Phase i.C activation"
+  ./owns_dual_pass.3src force-centrality
+  ./owns_dual_pass.3src is-centrality 3125
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🚀 MAIN ENTRY POINT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-dashboard}"
+    shift || true
+
+    case "$command" in
+        dashboard)
+            pass_dashboard
+            ;;
+
+        status)
+            PASS_LINEAR=$(get_pass_linear)
+            PASS_CENTRALITY=$(get_pass_centrality)
+            echo "PASS_LINEAR=$PASS_LINEAR"
+            echo "PASS_CENTRALITY=$PASS_CENTRALITY"
+            ;;
+
+        increment)
+            local type="${1:-minor}"
+            local reason="${2:-auto}"
+            update_pass_dual "$type" "$reason"
+            ;;
+
+        force-centrality)
+            echo "Creating centrality trigger..."
+            touch /tmp/force_centrality
+            echo "Next increment will jump to next centrality"
+            echo "Current: $(get_pass_centrality)"
+            echo "Next: $(next_centrality $(get_pass_centrality))"
+            ;;
+
+        is-centrality)
+            local n="${1:-0}"
+            if is_centrality "$n"; then
+                echo "true"
+                exit 0
+            else
+                echo "false"
+                exit 1
+            fi
+            ;;
+
+        next-centrality)
+            local current=$(get_pass_centrality)
+            next_centrality "$current"
+            ;;
+
+        help|--help|-h)
+            dual_pass_usage
+            ;;
+
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            dual_pass_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Run main if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

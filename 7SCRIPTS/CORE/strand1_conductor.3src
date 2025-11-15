@@ -1,0 +1,491 @@
+#!/bin/bash -x 
+#3SRC pass=0
+# strand1.conductor.3src - Noyau ADN Alpha (CORRECTION ANTI-BOUCLE)
+# Fil conducteur primordial - tresse de base pour l'Ã©mergence ROMiii
+# Architecture: Racine â†’ Branch â†’ Twig â†’ Leaf â†’ Bloom â†’ Fruit â†’ Seed
+
+# =============================================
+# ðŸ§¬ INITIATION DE LA TRESSE FONDAMENTALE
+# =============================================
+
+
+# GUARD CRITIQUE : Ã‰viter chargement rÃ©cursif
+if [[ -n "${STRAND1_LOADED}" ]]; then
+    return 0
+fi
+export STRAND1_LOADED=true
+
+# Configuration de base
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src
+
+# Chargement utilities SANS rÃ©cursion
+[[ -f "./clean_bc_utils.3src" ]] && source ./clean_bc_utils.3src
+
+# Acquisition lock
+if declare -f acquire_strand_lock >/dev/null 2>&1; then
+    acquire_strand_lock 1
+else
+    # Fallback si acquire.3src pas encore chargÃ©
+    [[ -f "./acquire.3src" ]] && source ./acquire.3src && acquire_strand_lock 1
+fi
+
+# Configuration Strand1
+STRAND_CORE="conductor"
+STRAND_LEVEL=1
+STRAND_DNA_ALPHA=true
+STRAND_TORSION="dextrogyre"
+STRAND_NODES=7
+
+# Paths
+CONDUCTOR_BASE="${CONDUCTOR_BASE:-${RDPATH}/conductor}"
+TRIANGLE_NURSERY="$CONDUCTOR_BASE/nursery"
+STRUCTURE_GALLERY="$CONDUCTOR_BASE/gallery"
+EVOLUTION_LOG="$CONDUCTOR_BASE/evolution.log"
+STRAND_REGISTRY="$CONDUCTOR_BASE/strand.registry"
+
+# Ã‰tats strand
+STRAND_STATES=("noyau" "raccord" "tresse" "noeud" "tension" "resonance" "quantum")
+CURRENT_STRAND_STATE="noyau"
+
+# Chargement tÃ©lomÃ¨res et acquire
+[[ -f "./telomere.3src" ]] && source ./telomere.3src
+[[ -f "./acquire.3src" ]] && source ./acquire.3src
+
+# Initialisation rÃ©pertoires
+mkdir -p "$TRIANGLE_NURSERY" "$STRUCTURE_GALLERY"
+
+# Signature quantique strand1
+calculate_strand1_signature() {
+    local energy_sum=0
+    
+    for state_file in "$CONDUCTOR_BASE"/quantum_*.state; do
+        if [[ -f "$state_file" ]]; then
+            local energy=$(jq -r '.energy' "$state_file" 2>/dev/null || echo "0")
+            energy_sum=$(safe_bc "$energy_sum + $energy")
+        fi
+    done
+    
+    echo "$energy_sum"
+}
+
+# VÃ©rifier gÃ©nÃ©rateur 3SRC
+if command -v 3src >/dev/null 2>&1; then
+    local signature=$(calculate_strand1_signature)
+    echo -e "âœ“ GÃ©nÃ©rateur 3SRC dÃ©tectÃ© (signature: $signature)"
+    export STRAND1_SIGNATURE="$signature"
+fi
+
+# NE PAS charger strand2 ici - c'est activate_next_strand qui le fera
+# pour Ã©viter la rÃ©cursion
+
+echo -e "ðŸ§¬ Strand1 (noyau ADN) chargÃ© et prÃªt"
+export STRAND1_DNA_READY=true
+
+
+
+
+
+check_quantum_coherence
+
+# Dans strand1.conductor.3src, ajouter :
+strand1_receive_pulse() {
+    local pulse_type="$1"
+    local amplitude="$2"
+    local from_strand="${3:-unknown}"
+    
+    echo -e "${BBlack}âš¡ RÃ©ception pulse $pulse_type de $from_strand (amplitude: $amplitude)${Color_Off}"
+    
+    # Propager le pulse si amplitude suffisante
+    if [[ $(echo "$amplitude > 0.1" | safe_bc -l) -eq 1 ]]; then
+        generate_strand_pulse "$pulse_type" "$amplitude"
+    fi
+}
+
+# Exporter l'interface de rÃ©ception
+export STRAND1_PULSE_RECEIVER="strand1_receive_pulse"
+
+# =============================================
+# ðŸ”¬ FONCTIONS PRIMORDIALES (Niveau ADN)
+# =============================================
+
+# Initialise le noyau de la tresse
+init_strand_core() {
+    echo -e "${BBlue}ðŸ§¬ Initialisation du noyau ADN de conductor.3src...${Color_Off}"
+echo $CONDUCTOR_BASE    
+    mkdir -p "$CONDUCTOR_BASE" "$TRIANGLE_NURSERY" "$STRUCTURE_GALLERY"
+    
+    # CrÃ©e le registre des brins
+    cat > "$STRAND_REGISTRY" <<EOF
+# Registre des brins conductor (ADN hÃ©licoÃ¯dal)
+# Format: strand_id|level|state|torsion|connections|energy_level
+strand1|noyau|active|dextrogyre|strand2|100
+strand2|raccord|dormant|levogyre|strand1,strand3|75
+strand3|tresse|dormant|dextrogyre|strand2,strand4|50
+strand4|noeud|dormant|levogyre|strand3,strand5|25
+strand5|tension|dormant|dextrogyre|strand4,strand6|10
+strand6|resonance|dormant|levogyre|strand5,strand7|5
+strand7|quantum|dormant|dextrogyre|strand6,strand1|1
+EOF
+    
+    # Initialise le champ quantique de base
+    init_quantum_field
+    
+    echo -e "${Green}âœ“ Noyau ADN conductor activÃ©${Color_Off}"
+}
+
+create_z_slices() {
+    local slice_thickness="${1:-$dSR}"  # Ã‰paisseur par dÃ©faut = dSR
+    local num_slices=$(calculate_optimal_slices)
+    
+    echo "ðŸ”® CrÃ©ation des tranches quantiques en Z..."
+    
+    for ((i=0; i<$num_slices; i++)); do
+        local z_position=$(echo "$i * $slice_thickness" | bc -l)
+        
+        # Chaque tranche capture un yin-yang unique
+        local slice_data=$(extract_slice_at_z "$z_position")
+        
+        # Analyse des projections des nombres premiers voisins
+        local projections=$(analyze_prime_projections "$slice_data")
+        
+        # Stockage dans une structure quantique
+        store_quantum_slice "$i" "$slice_data" "$projections"
+    done
+    
+    # CrÃ©ation de la boucle rÃ©cursive vers strand1
+    echo "â™¾ï¸ Bouclage quantique vers le noyau..."
+    create_recursive_link "strand7" "strand1" "$num_slices"
+}
+
+# =============================================
+# ðŸŒ€ LOGIQUE DE TRESSE (NÅ“uds et Connexions)
+# =============================================
+
+# Tresse les connexions entre strands
+weave_strand_connections() {
+    local strand_from="$1"
+    local strand_to="$2"
+    local torsion_type="${3:-dextrogyre}"
+    
+    echo -e "${BBlack}ðŸŒ€ Tressage $strand_from â†’ $strand_to (torsion: $torsion_type)${Color_Off}"
+    
+    # CrÃ©e la connexion hÃ©licoÃ¯dale
+    local connection_file="$CONDUCTOR_BASE/connections/${strand_from}_to_${strand_to}.knot"
+    mkdir -p "$(dirname "$connection_file")"
+    
+    cat > "$connection_file" <<EOF
+{
+    "from_strand": "$strand_from",
+    "to_strand": "$strand_to",
+    "torsion": "$torsion_type",
+    "knot_type": "trefoil",
+    "energy_transfer": $(echo "scale=2; $RANDOM / 327.67" | safe_bc),
+    "established": "$(date -Iseconds)",
+    "stability": "stable"
+}
+EOF
+    
+    # Enregistre dans le log Ã©volutif
+    log_strand_evolution "connection_woven" "$strand_fromâ†’$strand_to:$torsion_type"
+}
+
+# Active un strand suivant dans la sÃ©quence
+activate_next_strand() {
+    local current_level="$1"
+    local next_level=$((current_level + 1))
+    
+    if [[ $next_level -le $STRAND_NODES ]]; then
+        echo -e "${Green}ðŸ”— Activation strand$next_level...${Color_Off}"
+        
+         # FIX: Plusieurs chemins possibles pour trouver le strand
+         local next_strand=""
+         local search_paths=(
+             "$RDPATH/strand${next_level}.conductor.3src"
+             "./strand${next_level}.conductor.3src"
+             "$PWD/strand${next_level}.conductor.3src"
+             "strand${next_level}.conductor.3src"
+         )
+         
+         # Cherche le fichier dans diffÃ©rents chemins
+         for path in "${search_paths[@]}"; do
+             if [[ -f "$path" ]]; then
+                 next_strand="$path"
+                 break
+             fi
+         done
+         
+         if [[ -n "$next_strand" ]]; then
+             echo -e "${BBlue}ðŸ“ Strand trouvÃ©: $next_strand${Color_Off}"
+            source "$next_strand"
+            echo -e "${Green}âœ“ Strand$next_level intÃ©grÃ© dans la tresse${Color_Off}"
+        else
+            echo -e "${Yellow}âš  Strand$next_level non trouvÃ© - crÃ©ation du pont...${Color_Off}"
+             echo -e "${BBlack}   Chemins cherchÃ©s:${Color_Off}"
+             for path in "${search_paths[@]}"; do
+                 echo -e "${BBlack}   - $path${Color_Off}"
+             done
+
+            create_strand_bridge "$next_level"
+        fi
+        
+        # Tresse la connexion
+        weave_strand_connections "strand$current_level" "strand$next_level"
+    fi
+}
+
+#// Ajout dans strand1.conductor.3src aprÃ¨s activate_next_strand()
+activate_transformation_sequence() {
+    local current_strand="$1"
+    
+    case "$current_strand" in
+        1) init_disk_with_gradient ;;
+        2) create_spiral_grooves ;;
+        3) perforate_ovoid ;;
+        4) create_slit_from_ovoid ;;
+        5) apply_ductility_modulation ;;
+        6) perform_orthogonal_folding ;;
+        7) finalize_with_z_slices ;;
+    esac
+    
+    # Propager l'Ã©nergie selon la transformation
+    propagate_transformation_energy "$current_strand"
+}
+
+#// Fonction de rÃ©gÃ©nÃ©ration d'Ã©nergie par rÃ©cursion
+regenerate_energy_through_recursion() {
+    local quantum_feedback=$(get_strand_energy 7)
+    local nuclear_energy=$(get_strand_energy 1)
+    
+    # L'Ã©nergie quantique rÃ©alimente le noyau
+    local regenerated_energy=$(echo "scale=4; \
+        $quantum_feedback * $GOLDEN_RATIO + \
+        $nuclear_energy * (1 - $GOLDEN_RATIO)" | bc -l)
+    
+    # Mise Ã  jour du registre avec la nouvelle Ã©nergie
+    update_strand_registry 1 "active" "$regenerated_energy"
+    
+    # Propagation en cascade
+    cascade_energy_update
+}
+
+# CrÃ©e un pont vers un strand manquant
+create_strand_bridge() {
+    local strand_level="$1"
+    local bridge_file="$CONDUCTOR_BASE/bridges/strand${strand_level}_bridge.3src"
+    mkdir -p "$(dirname "$bridge_file")"
+    
+    cat > "$bridge_file" <<EOF
+#!/bin/bash
+#3SRC pass=0
+# Bridge temporaire pour strand$strand_level
+# GÃ©nÃ©rÃ© automatiquement par strand1 (noyau ADN)
+
+echo "ðŸŒ‰ Pont temporaire strand$strand_level activÃ©"
+echo "   En attente d'implÃ©mentation complÃ¨te..."
+
+# Fonction de transition temporaire
+strand${strand_level}_bridge_function() {
+    echo "Transition vers strand$strand_level"
+    return 0
+}
+
+# Point d'ancrage pour la tresse
+export STRAND_${strand_level}_READY=bridge
+EOF
+    
+    chmod +x "$bridge_file"
+    echo -e "${Green}ðŸŒ‰ Pont crÃ©Ã© pour strand$strand_level${Color_Off}"
+}
+
+# =============================================
+# ðŸ”‹ GÃ‰NÃ‰RATEUR PULSANT (Algorithme Non-LinÃ©aire)
+# =============================================
+
+# GÃ©nÃ¨re une pulsation dans la tresse
+generate_strand_pulse() {
+    local pulse_type="${1:-alpha}"
+    local amplitude="${2:-1.0}"
+    
+    echo -e "${BBlue}âš¡ GÃ©nÃ©ration de pulsation $pulse_type (amplitude: $amplitude)${Color_Off}"
+    
+    # Calcule la frÃ©quence de pulsation (non-linÃ©aire)
+    local frequency=$(echo "scale=4; $amplitude * 3.14159 * 2" | safe_bc)
+    local phase=$(date +%N | head -c3)  # Phase basÃ©e sur les nanosecondes
+    
+    # Propage la pulsation dans la tresse
+    for level in $(seq 1 $STRAND_NODES); do
+        propagate_pulse_to_strand "$level" "$frequency" "$phase"
+    done
+    
+    log_strand_evolution "pulse_generated" "$pulse_type:$amplitude:$frequency"
+}
+
+# Propage une pulsation vers un strand spÃ©cifique
+propagate_pulse_to_strand() {
+    local strand_level="$1"
+    local frequency="$2"
+    local phase="$3"
+    
+    # VÃ©rifie si le strand est connectÃ©
+    if is_strand_connected "$strand_level"; then
+        local energy_level=$(echo "scale=2; $frequency * $(bc_sin $phase)" | safe_bc -l)
+        
+        echo -e "${BBlack}  âš¡ Pulsation â†’ strand$strand_level (Ã©nergie: $energy_level)${Color_Off}"
+        
+        # Met Ã  jour l'Ã©tat Ã©nergÃ©tique du strand
+        update_strand_energy "$strand_level" "$energy_level"
+    fi
+}
+
+# VÃ©rifie si un strand est connectÃ© dans la tresse
+is_strand_connected() {
+    local strand_level="$1"
+    grep -q "strand$strand_level.*active" "$STRAND_REGISTRY" 2>/dev/null
+}
+
+# Met Ã  jour l'Ã©nergie d'un strand
+update_strand_energy() {
+    local strand_level="$1"
+    local energy="$2"
+    
+    # Met Ã  jour le registre
+    sed -i "s/\(strand$strand_level.*\)|[0-9.]*/\1|$energy/" "$STRAND_REGISTRY"
+}
+
+# =============================================
+# ðŸŽ¯ INTERFACE PRINCIPALE DU NOYAU
+# =============================================
+
+# Point d'entrÃ©e principal du strand1 (noyau)
+strand1_main() {
+    local command="${1:-init}"
+    shift
+    
+    case "$command" in
+        init)
+            init_strand_core
+            activate_next_strand 1
+            ;;
+            
+        pulse)
+            local pulse_type="${1:-alpha}"
+            local amplitude="${2:-1.0}"
+            generate_strand_pulse "$pulse_type" "$amplitude"
+            ;;
+            
+        weave)
+            local target_strand="${1:-2}"
+            activate_next_strand "$target_strand"
+            ;;
+            
+        status)
+            echo "=== Strand1 (Noyau ADN) Status ==="
+            echo "Ã‰tat: $CURRENT_STRAND_STATE"
+            echo "Torsion: $STRAND_TORSION"
+            echo "Champ quantique: ${QUANTUM_FIELD_ACTIVE:-false}"
+            echo "Connexions actives:"
+            ls -la "$CONDUCTOR_BASE/connections/" 2>/dev/null | tail -n +2 | wc -l
+            ;;
+            
+        debug)
+            echo "=== Debug Strand1 ==="
+            echo "CONDUCTOR_BASE: $CONDUCTOR_BASE"
+            echo "STRAND_REGISTRY:"
+            cat "$STRAND_REGISTRY" 2>/dev/null | head -10
+            echo "Quantum States:"
+            ls -la "$CONDUCTOR_BASE"/quantum_*.state 2>/dev/null | wc -l
+            echo "Fichiers strand disponibles:"
+            ls -la "$RDPATH"/strand*.conductor.3src 2>/dev/null
+
+            ;;
+            
+        help|*)
+            cat <<EOF
+${BBlue}Strand1 - Noyau Fondamental ADN Conductor${Color_Off}
+
+${BBlack}Architecture HÃ©licoÃ¯dale:${Color_Off}
+  Ce strand constitue le noyau primordial de la tresse conductor.3src
+  Il orchestre la connexion et l'activation des 7 strands selon une 
+  logique hÃ©licoÃ¯dale avec torsions dextro/levogyres alternÃ©es.
+
+${BBlack}Commandes:${Color_Off}
+  ${Green}init${Color_Off}                    - Initialise le noyau ADN
+  ${Green}pulse${Color_Off} [type] [amplitude] - GÃ©nÃ¨re une pulsation dans la tresse
+  ${Green}weave${Color_Off} [strand]          - Active et tresse un strand
+  ${Green}status${Color_Off}                  - Ã‰tat du noyau
+  ${Green}debug${Color_Off}                   - Informations de dÃ©bogage
+
+${BBlack}ThÃ©orie des NÅ“uds:${Color_Off}
+  - Torsion dextrogyre (sens horaire) pour niveaux impairs
+  - Torsion levogyre (sens antihoraire) pour niveaux pairs
+  - Connexions en trÃ¨fle (trefoil knots) pour stabilitÃ© maximale
+  - Propagation d'Ã©nergie non-linÃ©aire avec rÃ©troaction
+
+${BBlack}IntÃ©gration:${Color_Off}
+  Source automatiquement strand2 â†’ strand3 â†’ ... â†’ strand7
+  Chaque strand spÃ©cialisÃ© hÃ©rite des fonctions du noyau
+  Retour bouclÃ© strand7 â†’ strand1 pour rÃ©cursivitÃ© infinie
+EOF
+            ;;
+    esac
+}
+
+# =============================================
+# ðŸŒŠ FONCTIONS UTILITAIRES NOYAU
+# =============================================
+
+# Enregistre un Ã©vÃ©nement dans l'Ã©volution des strands
+log_strand_evolution() {
+    local event="$1"
+    local data="$2"
+    local timestamp=$(date -Iseconds)
+    
+    echo "[$timestamp] STRAND1:$event â†’ $data" >> "$EVOLUTION_LOG"
+}
+
+# Calcule la signature quantique du noyau
+calculate_quantum_signature() {
+    local energy_sum=0
+    for state_file in "$CONDUCTOR_BASE"/quantum_*.state; do
+        if [[ -f "$state_file" ]]; then
+            local energy=$(jq -r '.energy' "$state_file" 2>/dev/null || echo 0)
+            energy_sum=$(echo "$energy_sum + $energy" | safe_bc)
+        fi
+    done
+    echo "$energy_sum"
+}
+
+# Synchronise avec le gÃ©nÃ©rateur 3SRC
+sync_with_3src_generator() {
+    echo -e "${BBlue}ðŸ”„ Synchronisation avec gÃ©nÃ©rateur 3SRC...${Color_Off}"
+    
+    # Envoie la signature quantique au gÃ©nÃ©rateur principal
+    local signature=$(calculate_quantum_signature)
+    
+    # VÃ©rifie la prÃ©sence du gÃ©nÃ©rateur
+    if command -v 3src >/dev/null 2>&1; then
+        echo -e "${Green}âœ“ GÃ©nÃ©rateur 3SRC dÃ©tectÃ© (signature: $signature)${Color_Off}"
+        export STRAND1_SIGNATURE="$signature"
+    else
+        echo -e "${Yellow}âš  GÃ©nÃ©rateur 3SRC non disponible${Color_Off}"
+    fi
+}
+
+# Auto-activation du noyau si sourcÃ©
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # ExÃ©cution directe
+    strand1_main "$@"
+else
+    # SourcÃ© par un autre script
+    echo -e "${Green}ðŸ§¬ Strand1 (noyau ADN) chargÃ© et prÃªt${Color_Off}"
+    sync_with_3src_generator
+    
+    # Active automatiquement le strand suivant
+    activate_next_strand 1
+fi
+
+# Marqueurs d'export pour la tresse
+export STRAND1_LOADED=true
+export STRAND1_SIGNATURE=$(calculate_quantum_signature)
+export STRAND1_INTERFACE="strand1_main"
+

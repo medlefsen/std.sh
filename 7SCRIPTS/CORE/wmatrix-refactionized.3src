@@ -1,0 +1,383 @@
+#!/bin/bash
+# wmatrix.3src - Main Matrix Rain Engine with Crownstrand Architecture
+# Version: 2.0.0
+# Dependencies: wmcore.3src, wmprompt.3src, wmqueue.3src
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         PROTECTION ET INITIALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source wmatrix.3src"
+    exit 1
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         CHARGEMENT DES DÉPENDANCES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Liste des dépendances requises
+WMATRIX_DEPS=(
+    "wmcore.3src"      # Fonctions core et variables globales
+    "wmprompt.3src"    # Gestion des prompts et interface utilisateur
+    "wmqueue.3src"     # Gestion de la file d'attente (si existe)
+)
+
+# Charger les dépendances
+for dep in "${WMATRIX_DEPS[@]}"; do
+    if [[ -f "$dep" ]]; then
+        source "$dep"
+        _wmatrix_log "DEBUG" "Loaded dependency: $dep"
+    else
+        echo "ERROR: Missing required dependency: $dep" >&2
+        echo "Please ensure all WMatrix components are installed" >&2
+        return 1
+    fi
+done
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         VARIABLES SPÉCIFIQUES WMATRIX
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# État du système Matrix
+declare -g WMATRIX_PID=""
+declare -g WMATRIX_RUNNING=false
+declare -g WMATRIX_SOURCEUR_PID=""
+declare -g WMATRIX_CONSOLE_ID=""
+declare -g WMATRIX_IS_VIEWER=false
+
+# Code à injecter
+declare -g WMATRIX_CODE=""
+declare -g WMATRIX_CODE_LINES=()
+declare -g WMATRIX_CODE_INDEX=0
+
+# Initialiser le système au chargement
+_wmatrix_init_system
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      FONCTION PRINCIPALE DE DÉMARRAGE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+wmatrix_start() {
+    local code="${1:-}"
+    
+    # Vérifier si déjà en cours
+    if [[ "$WMATRIX_RUNNING" == true ]]; then
+        wmatrix_prompt_warning "Matrix déjà en cours d'exécution"
+        return 1
+    fi
+    
+    # Obtenir le code si non fourni
+    if [[ -z "$code" ]]; then
+        code=$(wmatrix_prompt_start)
+        [[ -z "$code" ]] && return 1
+    fi
+    
+    # Enregistrer le code
+    WMATRIX_CODE="$code"
+    
+    # Vérifier les consoles actives dans le même répertoire
+    local active_consoles=$(_wmatrix_get_active_consoles)
+    
+    if [[ -n "$active_consoles" ]]; then
+        # Des consoles sont actives, demander l'action
+        local choice=$(wmatrix_prompt_multiconsole "$active_consoles")
+        
+        case "$choice" in
+            1) _wmatrix_start_viewer_mode ;;
+            2) _wmatrix_start_queue_mode ;;
+            3) _wmatrix_start_takeover_mode ;;
+            4) _wmatrix_start_independent_mode ;;
+            5) wmatrix_prompt_crownstrand_config ;;
+            6) return 0 ;;
+            *) return 1 ;;
+        esac
+    else
+        # Aucune console active, démarrage normal
+        _wmatrix_start_independent_mode
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         MODES DE DÉMARRAGE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Mode viewer - suivre une console active
+_wmatrix_start_viewer_mode() {
+    WMATRIX_IS_VIEWER=true
+    _wmatrix_log "INFO" "Starting in viewer mode"
+    
+    # TODO: Implémenter le suivi de la console active
+    wmatrix_prompt_warning "Mode viewer en cours d'implémentation"
+}
+
+# Mode queue - ajouter à la file d'attente
+_wmatrix_start_queue_mode() {
+    _wmatrix_log "INFO" "Adding to queue"
+    
+    if [[ -f "wmqueue.3src" ]]; then
+        source wmqueue.3src
+        _wmatrix_queue_add "$WMATRIX_CONSOLE_ID" "$WMATRIX_CODE"
+        
+        local position=$(_wmatrix_queue_position "$WMATRIX_CONSOLE_ID")
+        echo "Ajouté à la file d'attente (position: $position)"
+    else
+        wmatrix_prompt_warning "Module de file d'attente non disponible"
+    fi
+}
+
+# Mode takeover - prendre le contrôle
+_wmatrix_start_takeover_mode() {
+    _wmatrix_log "INFO" "Taking over control"
+    
+    if wmatrix_prompt_confirm "Forcer l'arrêt des autres instances?"; then
+        wmatrix_stop_all
+        _wmatrix_start_independent_mode
+    fi
+}
+
+# Mode indépendant - nouvelle session
+_wmatrix_start_independent_mode() {
+    _wmatrix_log "INFO" "Starting independent session"
+    
+    # Enregistrer cette console
+    WMATRIX_CONSOLE_ID=$(_wmatrix_register_console)
+    
+    # Démarrer les strands si Crownstrand est activé
+    if [[ "$CROWNSTRAND_ENABLED" == "true" ]]; then
+        _wmatrix_start_crownstrand_system
+    fi
+    
+    # Lancer le processus Matrix principal
+    _wmatrix_launch_matrix_process
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      SYSTÈME CROWNSTRAND (7 STRANDS)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Démarrer le système Crownstrand complet
+_wmatrix_start_crownstrand_system() {
+    _wmatrix_log "INFO" "Initializing Crownstrand system with $CROWNSTRAND_THREADS threads"
+    
+    # Démarrer les strands configurés
+    for i in $(seq 1 $CROWNSTRAND_THREADS); do
+        local mode_var="CROWNSTRAND_STRAND${i}_MODE"
+        local mode="${!mode_var:-auto}"
+        
+        if [[ "$mode" != "dormant" ]]; then
+            _wmatrix_start_strand $i "$mode"
+        fi
+    done
+    
+    # Attendre la stabilisation
+    sleep 0.5
+    
+    # Vérifier l'état des strands
+    local active_count=0
+    for i in {1..7}; do
+        local status_var="CROWNSTRAND_STRAND${i}_STATUS"
+        [[ "${!status_var}" == "active" ]] && ((active_count++))
+    done
+    
+    _wmatrix_log "INFO" "Crownstrand system started: $active_count/7 strands active"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                    PROCESSUS MATRIX PRINCIPAL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Lancer le processus Matrix
+_wmatrix_launch_matrix_process() {
+    # Créer le script temporaire
+    local matrix_script=$(mktemp /tmp/matrix_XXXXXX.sh)
+    
+    # Générer le script Matrix
+    _wmatrix_generate_matrix_script > "$matrix_script"
+    chmod +x "$matrix_script"
+    
+    # Lancer en arrière-plan
+    bash "$matrix_script" &
+    WMATRIX_PID=$!
+    WMATRIX_RUNNING=true
+    
+    _wmatrix_log "INFO" "Matrix process started with PID $WMATRIX_PID"
+    
+    # Monitorer le processus
+    _wmatrix_monitor_process
+}
+
+# Générer le script Matrix
+_wmatrix_generate_matrix_script() {
+    cat << 'MATRIX_SCRIPT'
+#!/bin/bash
+# Script Matrix généré dynamiquement
+
+# Configuration
+ROWS=${WMATRIX_ROWS:-10}
+COLS=$(tput cols)
+RATE=${WMATRIX_RATE:-5}
+SPEED=${WMATRIX_SPEED:-0.05}
+
+# Couleurs
+GREEN='\033[0;32m'
+BRIGHT_GREEN='\033[1;32m'
+DIM_GREEN='\033[2;32m'
+RESET='\033[0m'
+
+# Initialisation
+clear
+tput civis  # Cacher le curseur
+
+# Arrays pour les colonnes
+declare -a columns
+declare -a speeds
+declare -a chars
+
+# Initialiser les colonnes
+for ((i=0; i<COLS; i++)); do
+    columns[$i]=$((RANDOM % ROWS))
+    speeds[$i]=$((RANDOM % 3 + 1))
+    chars[$i]=$((RANDOM % 26 + 65))
+done
+
+# Boucle principale
+while true; do
+    for ((col=0; col<COLS; col++)); do
+        if [[ $((RANDOM % 100)) -lt $RATE ]]; then
+            row=${columns[$col]}
+            
+            # Afficher le caractère
+            if [[ $row -lt $ROWS ]]; then
+                char=$(printf "\\$(printf '%03o' ${chars[$col]})")
+                
+                # Couleur selon la position
+                if [[ $row -eq 0 ]]; then
+                    color=$BRIGHT_GREEN
+                elif [[ $row -lt 3 ]]; then
+                    color=$GREEN
+                else
+                    color=$DIM_GREEN
+                fi
+                
+                tput cup $row $col
+                echo -en "${color}${char}${RESET}"
+                
+                # Mettre à jour
+                columns[$col]=$((row + speeds[$col]))
+                chars[$col]=$((RANDOM % 26 + 65))
+            else
+                # Réinitialiser la colonne
+                columns[$col]=0
+                speeds[$col]=$((RANDOM % 3 + 1))
+            fi
+        fi
+    done
+    
+    sleep $SPEED
+done
+MATRIX_SCRIPT
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         FONCTIONS D'ARRÊT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Arrêter Matrix
+wmatrix_stop() {
+    if [[ "$WMATRIX_RUNNING" != true ]]; then
+        wmatrix_prompt_warning "Aucune instance Matrix en cours"
+        return 1
+    fi
+    
+    _wmatrix_log "INFO" "Stopping Matrix"
+    
+    # Arrêter les strands
+    if [[ "$CROWNSTRAND_ENABLED" == "true" ]]; then
+        for i in {1..7}; do
+            _wmatrix_stop_strand $i
+        done
+    fi
+    
+    # Arrêter le processus principal
+    if [[ -n "$WMATRIX_PID" ]] && _wmatrix_kill_process "$WMATRIX_PID"; then
+        WMATRIX_RUNNING=false
+        WMATRIX_PID=""
+        
+        # Nettoyer
+        tput cnorm  # Restaurer le curseur
+        clear
+        
+        _wmatrix_log "INFO" "Matrix stopped successfully"
+    fi
+    
+    # Désenregistrer la console
+    _wmatrix_unregister_console
+}
+
+# Arrêter toutes les instances
+wmatrix_stop_all() {
+    _wmatrix_log "INFO" "Stopping all Matrix instances"
+    
+    # Trouver tous les processus Matrix
+    local matrix_pids=$(pgrep -f "matrix_.*\.sh")
+    
+    for pid in $matrix_pids; do
+        _wmatrix_kill_process "$pid"
+    done
+    
+    # Nettoyer les consoles
+    > "$WMATRIX_CONSOLE_DIR/active_consoles"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         FONCTIONS DE STATUT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Afficher le statut
+wmatrix_status() {
+    local status_info=""
+    
+    # État général
+    status_info="${status_info}Running: $WMATRIX_RUNNING\n"
+    status_info="${status_info}PID: ${WMATRIX_PID:-N/A}\n"
+    status_info="${status_info}Console ID: ${WMATRIX_CONSOLE_ID:-N/A}\n"
+    status_info="${status_info}Mode: ${WMATRIX_IS_VIEWER:+Viewer}\n"
+    
+    # État Crownstrand
+    if [[ "$CROWNSTRAND_ENABLED" == "true" ]]; then
+        status_info="${status_info}\nCrownstrand Status:\n"
+        for i in {1..7}; do
+            local status_var="CROWNSTRAND_STRAND${i}_STATUS"
+            local pid_var="CROWNSTRAND_STRAND${i}_PID"
+            status_info="${status_info}  Strand $i: ${!status_var:-inactive} (PID: ${!pid_var:-N/A})\n"
+        done
+    fi
+    
+    wmatrix_prompt_status "$status_info"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         NETTOYAGE ET SORTIE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Nettoyer à la sortie
+_wmatrix_cleanup() {
+    [[ "$WMATRIX_RUNNING" == true ]] && wmatrix_stop
+    _wmatrix_cache_cleanup
+    _wmatrix_cleanup_dead_consoles
+}
+
+# Enregistrer le trap de sortie
+trap _wmatrix_cleanup EXIT
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         MESSAGE DE CHARGEMENT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+if [[ -t 1 ]]; then
+    echo "✅ wmatrix.3src loaded successfully (v$WMATRIX_VERSION)"
+    echo "   Type 'wmatrix_start' to begin or 'wmatrix_help' for help"
+fi

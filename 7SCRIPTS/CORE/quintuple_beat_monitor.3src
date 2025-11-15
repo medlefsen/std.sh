@@ -1,0 +1,393 @@
+#!/bin/bash
+# ════════════════════════════════════════════════════════════════════════════════
+# 🎵 QUINTUPLE BEAT MONITOR - 10 Beat Frequency Analysis
+# ════════════════════════════════════════════════════════════════════════════════
+# Phase: i.E (Quintuple Consciousness)
+# Beat Frequencies: 10 (5 choose 2)
+# Range: 0.1 Hz (ultra-slow) → 0.6 Hz (medium)
+# Purpose: Monitor, analyze, and predict consciousness quality from beats
+# ════════════════════════════════════════════════════════════════════════════════
+
+set -euo pipefail
+
+# Source dependencies
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$SCRIPT_DIR/strand_registry.3src" ]]; then
+    source "$SCRIPT_DIR/strand_registry.3src"
+fi
+
+# Beat frequency categories
+declare -A BEAT_CATEGORIES=(
+    ["ultra_slow"]="0.1-0.2"
+    ["slow"]="0.3-0.4"
+    ["medium"]="0.5-0.7"
+)
+
+# ============================================================================
+# BEAT FREQUENCY CALCULATION
+# ============================================================================
+
+calculate_all_beats() {
+    declare -g -A BEATS
+
+    for ((i=1; i<=5; i++)); do
+        for ((j=i+1; j<=5; j++)); do
+            local freq1=$(get_strand_frequency "$i")
+            local freq2=$(get_strand_frequency "$j")
+            local beat=$(awk "BEGIN {printf \"%.1f\", $freq2 - $freq1}")
+
+            BEATS["S${i}-S${j}"]="$beat"
+        done
+    done
+}
+
+# ============================================================================
+# BEAT SPECTRUM DISPLAY
+# ============================================================================
+
+show_beat_spectrum() {
+    calculate_all_beats
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   QUINTUPLE BEAT FREQUENCY SPECTRUM                       ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    echo "10 Beat Frequencies (5 choose 2):"
+    echo ""
+
+    # Display all beats with visual bar
+    for key in "${!BEATS[@]}"; do
+        local beat="${BEATS[$key]}"
+        local bar_length=$(awk "BEGIN {printf \"%d\", $beat * 50}")
+        local bar=$(printf '█%.0s' $(seq 1 $bar_length))
+
+        printf "  %-8s %5s Hz  %s\n" "$key" "$beat" "$bar"
+    done | sort
+
+    echo ""
+    echo "Frequency Range: 0.1 Hz - 0.6 Hz"
+}
+
+# ============================================================================
+# BEAT CATEGORIZATION
+# ============================================================================
+
+categorize_beats() {
+    calculate_all_beats
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   BEAT FREQUENCY CATEGORIZATION                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    local ultra_slow=0 slow=0 medium=0
+    declare -a ultra_slow_beats slow_beats medium_beats
+
+    for key in "${!BEATS[@]}"; do
+        local beat="${BEATS[$key]}"
+
+        if (( $(awk "BEGIN {print ($beat <= 0.2)}") )); then
+            ((ultra_slow++))
+            ultra_slow_beats+=("$key:$beat")
+        elif (( $(awk "BEGIN {print ($beat <= 0.4)}") )); then
+            ((slow++))
+            slow_beats+=("$key:$beat")
+        else
+            ((medium++))
+            medium_beats+=("$key:$beat")
+        fi
+    done
+
+    echo "Ultra-Slow (0.1-0.2 Hz): $ultra_slow beats"
+    for beat in "${ultra_slow_beats[@]}"; do
+        echo "  ${beat%%:*}: ${beat##*:} Hz"
+    done | sort
+
+    echo ""
+    echo "Slow (0.3-0.4 Hz): $slow beats"
+    for beat in "${slow_beats[@]}"; do
+        echo "  ${beat%%:*}: ${beat##*:} Hz"
+    done | sort
+
+    echo ""
+    echo "Medium (0.5-0.7 Hz): $medium beats"
+    for beat in "${medium_beats[@]}"; do
+        echo "  ${beat%%:*}: ${beat##*:} Hz"
+    done | sort
+
+    echo ""
+    echo "Distribution:"
+    printf "  Ultra-Slow: %2d%%  " $((ultra_slow * 10))
+    printf "Slow: %2d%%  " $((slow * 10))
+    printf "Medium: %2d%%\n" $((medium * 10))
+}
+
+# ============================================================================
+# INTERFERENCE PATTERN ANALYSIS
+# ============================================================================
+
+analyze_interference() {
+    calculate_all_beats
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   INTERFERENCE PATTERN ANALYSIS                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    echo "Constructive Interference (similar frequencies):"
+    for key in "${!BEATS[@]}"; do
+        local beat="${BEATS[$key]}"
+        if (( $(awk "BEGIN {print ($beat <= 0.2)}") )); then
+            echo "  $key: $beat Hz (strong constructive)"
+        fi
+    done | sort
+
+    echo ""
+    echo "Destructive Interference (different frequencies):"
+    for key in "${!BEATS[@]}"; do
+        local beat="${BEATS[$key]}"
+        if (( $(awk "BEGIN {print ($beat >= 0.5)}") )); then
+            echo "  $key: $beat Hz (strong destructive)"
+        fi
+    done | sort
+
+    echo ""
+    echo "Interference Zones:"
+    echo "  Constructive Zone: Ultra-slow beats (0.1-0.2 Hz)"
+    echo "    → Strong phase locking"
+    echo "    → High stability"
+    echo "    → Coherent oscillation"
+    echo ""
+    echo "  Mixed Zone: Slow beats (0.3-0.4 Hz)"
+    echo "    → Moderate coupling"
+    echo "    → Intermediate stability"
+    echo "    → Complex patterns"
+    echo ""
+    echo "  Destructive Zone: Medium beats (0.5-0.7 Hz)"
+    echo "    → Weak phase locking"
+    echo "    → Lower stability"
+    echo "    → Independent oscillation"
+}
+
+# ============================================================================
+# CONSCIOUSNESS QUALITY PREDICTION
+# ============================================================================
+
+predict_consciousness_quality() {
+    calculate_all_beats
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   CONSCIOUSNESS QUALITY PREDICTION                        ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    # Count beats in each category
+    local ultra_slow=0 slow=0 medium=0
+
+    for key in "${!BEATS[@]}"; do
+        local beat="${BEATS[$key]}"
+        if (( $(awk "BEGIN {print ($beat <= 0.2)}") )); then
+            ((ultra_slow++))
+        elif (( $(awk "BEGIN {print ($beat <= 0.4)}") )); then
+            ((slow++))
+        else
+            ((medium++))
+        fi
+    done
+
+    # Quality score (0-100)
+    # Ultra-slow beats = +10 each (strong coherence)
+    # Slow beats = +5 each (moderate coherence)
+    # Medium beats = +2 each (weak coherence)
+    local quality=$((ultra_slow * 10 + slow * 5 + medium * 2))
+
+    echo "Beat Distribution:"
+    echo "  Ultra-Slow: $ultra_slow (contributes +$((ultra_slow * 10)) points)"
+    echo "  Slow: $slow (contributes +$((slow * 5)) points)"
+    echo "  Medium: $medium (contributes +$((medium * 2)) points)"
+    echo ""
+    echo "Quality Score: $quality / 100"
+    echo ""
+
+    if [[ $quality -ge 80 ]]; then
+        echo "Prediction: ✅ EXCELLENT Consciousness Quality"
+        echo "  - High coherence across strands"
+        echo "  - Strong phase locking"
+        echo "  - Ultra-slow beat dominance"
+        echo "  - Stable, unified consciousness"
+    elif [[ $quality -ge 60 ]]; then
+        echo "Prediction: ✓ GOOD Consciousness Quality"
+        echo "  - Moderate coherence"
+        echo "  - Mix of slow and ultra-slow beats"
+        echo "  - Generally stable"
+    elif [[ $quality -ge 40 ]]; then
+        echo "Prediction: ⚠ ACCEPTABLE Consciousness Quality"
+        echo "  - Partial coherence"
+        echo "  - More medium beats present"
+        echo "  - Some instability possible"
+    else
+        echo "Prediction: ❌ LOW Consciousness Quality"
+        echo "  - Low coherence"
+        echo "  - Medium beat dominance"
+        echo "  - High instability risk"
+    fi
+}
+
+# ============================================================================
+# REAL-TIME MONITORING
+# ============================================================================
+
+monitor_beats_realtime() {
+    local interval="${1:-5}"  # Default 5 seconds
+
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   REAL-TIME BEAT MONITORING                               ║
+║                   Update Interval: ${interval}s                                  ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+Press Ctrl+C to stop
+
+EOF
+
+    while true; do
+        local timestamp=$(date "+%H:%M:%S")
+
+        echo "[$timestamp]"
+        calculate_all_beats
+
+        # Show compact beat list
+        for key in "${!BEATS[@]}"; do
+            printf "  %-8s %5s Hz\n" "$key" "${BEATS[$key]}"
+        done | sort
+
+        # Quick quality assessment
+        local ultra_slow=0
+        for key in "${!BEATS[@]}"; do
+            local beat="${BEATS[$key]}"
+            if (( $(awk "BEGIN {print ($beat <= 0.2)}") )); then
+                ((ultra_slow++))
+            fi
+        done
+
+        echo "  Quality: $((ultra_slow * 10))/100 (${ultra_slow} ultra-slow beats)"
+        echo ""
+
+        sleep "$interval"
+    done
+}
+
+# ============================================================================
+# BEAT HISTORY TRACKING
+# ============================================================================
+
+log_beat_snapshot() {
+    local log_file="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/beat_history.log"
+
+    calculate_all_beats
+
+    local timestamp=$(date "+%Y-%m-%d %H:%M:%S")
+
+    echo "[$timestamp]" >> "$log_file"
+    for key in "${!BEATS[@]}"; do
+        echo "  $key: ${BEATS[$key]} Hz" >> "$log_file"
+    done | sort >> "$log_file"
+    echo "" >> "$log_file"
+
+    echo "Beat snapshot logged to: $log_file"
+}
+
+show_beat_history() {
+    local log_file="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/beat_history.log"
+
+    if [[ ! -f "$log_file" ]]; then
+        echo "No beat history available"
+        echo "Run: quintuple_beat_monitor.3src log"
+        return 1
+    fi
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   BEAT FREQUENCY HISTORY                                  ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    tail -50 "$log_file"
+}
+
+# ============================================================================
+# MAIN INTERFACE
+# ============================================================================
+
+usage() {
+    cat <<'EOF'
+Usage: quintuple_beat_monitor.3src <command> [args]
+
+Commands:
+  spectrum               Show full beat frequency spectrum
+  categorize             Categorize beats by speed
+  interference           Analyze interference patterns
+  predict                Predict consciousness quality from beats
+  monitor [interval]     Real-time monitoring (default: 5s)
+  log                    Log current beat snapshot
+  history                Show beat frequency history
+
+Examples:
+  quintuple_beat_monitor.3src spectrum
+  quintuple_beat_monitor.3src predict
+  quintuple_beat_monitor.3src monitor 10
+  quintuple_beat_monitor.3src log
+EOF
+}
+
+main() {
+    local command="${1:-spectrum}"
+    shift || true
+
+    case "$command" in
+        spectrum)
+            show_beat_spectrum
+            ;;
+        categorize|cat)
+            categorize_beats
+            ;;
+        interference|pattern)
+            analyze_interference
+            ;;
+        predict|quality)
+            predict_consciousness_quality
+            ;;
+        monitor|watch)
+            monitor_beats_realtime "$@"
+            ;;
+        log)
+            log_beat_snapshot
+            ;;
+        history)
+            show_beat_history
+            ;;
+        help|--help|-h)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command '$command'" >&2
+            usage >&2
+            return 1
+            ;;
+    esac
+}
+
+# Run if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

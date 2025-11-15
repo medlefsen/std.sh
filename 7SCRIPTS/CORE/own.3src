@@ -1,0 +1,405 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# own.3src - SystÃ¨me de pile pour comptabilitÃ© exacte
+# IntÃ©gration avec machine() pour tokenisation rÃ©cursive
+
+. ./own-pulse.lib
+. ./rown.3src
+. ./cleqc.3src
+[[ -f "./ownscript" ]] && [[ "$PANSPERMIA"=true ]] && source ./ownscript
+[[ -f "./mstrap.3src" ]] && [[ "$PANSPERMIA"=true ]] && source ./mstrap.3src
+[[ -f "./mstrap-cleqc.3src" ]] && [[ "$PANSPERMIA"=true ]] && source ./mstrap-cleqc.3src
+
+
+# ============================================================================
+# CONFIGURATION DE LA PILE
+# ============================================================================
+
+# Structure de pile pour maintenir le contexte
+declare -a PILE_CONTEXTE=()
+declare -a PILE_PROFONDEUR=()
+declare -a PILE_TYPE=()
+declare -a PILE_POSITION=()
+
+# Compteurs globaux pour la pile
+declare -i pile_pointer=0
+declare -i pile_max_depth=0
+
+# Configuration du systÃ¨me de traÃ§age
+declare -A ligne_destination=()
+declare -A ligne_contexte=()
+declare -A ligne_metadata=()
+
+# Fonction pour analyser les structures de contrÃ´le avec dÃ©tection amÃ©liorÃ©e
+analyze_control_structure() {
+    local line="$1"
+    local line_num="$2"
+    
+    # DÃ©tection des structures avec capture correcte des paramÃ¨tres
+    if [[ "$line" =~ ^[[:space:]]*(if|while|for|case)[[:space:]]+ ]]; then
+        local structure="${BASH_REMATCH[1]}"
+        
+        # Pour 'for', essayer de capturer la variable d'itÃ©ration
+        if [[ "$structure" == "for" && "$line" =~ for[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]+in ]]; then
+            pile_push "$structure" "${BASH_REMATCH[1]}" "$line_num"
+        else
+            pile_push "$structure" "block" "$line_num"
+        fi
+        return 0
+    fi
+    
+    return 1
+}
+
+# ============================================================================
+# FONCTIONS DE PILE
+# ============================================================================
+
+# Fonction pile_push corrigÃ©e avec vÃ©rification des paramÃ¨tres
+pile_push() {
+    # VÃ©rification du nombre de paramÃ¨tres
+    if [[ $# -lt 3 ]]; then
+        echo "[ERREUR] pile_push appelÃ© avec $# paramÃ¨tres au lieu de 3" >&2
+        echo "  ParamÃ¨tres reÃ§us: '$1' '$2' '$3'" >&2
+        echo "  Stack trace:" >&2
+        local frame=0
+        while caller $frame; do
+            ((frame++))
+        done | head -5
+        return 1
+    fi
+    
+    local type="$1"
+    local name="$2"
+    local line_num="$3"
+    
+    # Validation des paramÃ¨tres
+    if [[ -z "$type" || -z "$name" || -z "$line_num" ]]; then
+        echo "[ERREUR] pile_push: paramÃ¨tre vide dÃ©tectÃ©" >&2
+        echo "  type='$type', name='$name', line_num='$line_num'" >&2
+        return 1
+    fi
+    
+    PILE_CONTEXTE[$pile_pointer]="$type:$name"
+    PILE_PROFONDEUR[$pile_pointer]=$pile_pointer
+    PILE_TYPE[$pile_pointer]="$type"
+    PILE_POSITION[$pile_pointer]=$line_num
+    
+    pile_pointer=$((pile_pointer + 1))
+    
+    if [[ $pile_pointer -gt $pile_max_depth ]]; then
+        pile_max_depth=$pile_pointer
+    fi
+    
+    echo "[PUSH] Profondeur: $pile_pointer, Type: $type, Nom: $name, Ligne: $line_num" >&2
+}
+
+# DÃ©pile le contexte actuel
+pile_pop() {
+    if [[ $pile_pointer -gt 0 ]]; then
+        pile_pointer=$((pile_pointer - 1))
+        local contexte="${PILE_CONTEXTE[$pile_pointer]}"
+        echo "[POP] Profondeur: $pile_pointer, Contexte: $contexte" >&2
+        
+        # Nettoie les tableaux
+        unset PILE_CONTEXTE[$pile_pointer]
+        unset PILE_PROFONDEUR[$pile_pointer]
+        unset PILE_TYPE[$pile_pointer]
+        unset PILE_POSITION[$pile_pointer]
+    else
+        echo "[ERREUR] Tentative de POP sur pile vide" >&2
+    fi
+}
+
+# Retourne le contexte actuel complet
+pile_get_context() {
+    local contexte_complet=""
+    local sep=""
+    
+    for ((i=0; i<pile_pointer; i++)); do
+        contexte_complet="${contexte_complet}${sep}${PILE_CONTEXTE[$i]}"
+        sep="/"
+    done
+    
+    echo "$contexte_complet"
+}
+
+# VÃ©rifie la cohÃ©rence de la pile
+pile_check_consistency() {
+    if [[ $pile_pointer -ne 0 ]]; then
+        echo "[AVERTISSEMENT] Pile non vide Ã  la fin: profondeur=$pile_pointer" >&2
+        return 1
+    fi
+    return 0
+}
+
+# ============================================================================
+# MACHINE DE TOKENISATION
+# ============================================================================
+
+# Machine principale avec gestion de pile intÃ©grÃ©e
+machine() {
+    local line="$1"
+    local line_num="$2"
+    local previous_token="${3:-}"
+    
+    # Variables locales pour l'analyse
+    local token=""
+    local destination="unknown"
+    local token_type=""
+    
+    # Ã‰TAPE 1: DÃ©tection du type de ligne
+    
+    # Ligne vide
+    if [[ -z "$line" ]]; then
+        token_type="empty"
+        destination="whitespace"
+        ligne_destination[$line_num]="[whitespace]=\"\" #[$line_num]"
+        return 0
+    fi
+    
+    # Commentaire
+    if [[ "$line" =~ ^[[:space:]]*# ]]; then
+        token_type="comment"
+        destination="comment"
+        ligne_destination[$line_num]="[comment]=\"$line\" #[$line_num]"
+        return 0
+    fi
+    
+    # Ã‰TAPE 2: Analyse structurelle avec pile
+    
+    # Ouverture de fonction
+    if [[ "$line" =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\(\)[[:space:]]*\{[[:space:]]*$ ]]; then
+        local func_name="${BASH_REMATCH[1]}"
+        pile_push "function" "$func_name" "$line_num"
+        token_type="function_declaration"
+        destination="variables"
+        ligne_destination[$line_num]="[variables]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        ligne_contexte[$line_num]=$(pile_get_context)
+        return 0
+    fi
+    
+    # Ouverture if
+    if [[ "$line" =~ ^[[:space:]]*if[[:space:]] ]]; then
+        pile_push "if" "condition" "$line_num"
+        token_type="if_start"
+        destination="structure"
+        ligne_destination[$line_num]="[structure]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        ligne_contexte[$line_num]=$(pile_get_context)
+        return 0
+    fi
+    
+    # Ouverture while
+    if [[ "$line" =~ ^[[:space:]]*while[[:space:]] ]]; then
+        pile_push "while" "loop" "$line_num"
+        token_type="while_start"
+        destination="structure"
+        ligne_destination[$line_num]="[structure]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        ligne_contexte[$line_num]=$(pile_get_context)
+        return 0
+    fi
+    
+    # Ouverture for
+    if [[ "$line" =~ ^[[:space:]]*for[[:space:]] ]]; then
+        pile_push "for" "loop" "$line_num"
+        token_type="for_start"
+        destination="structure"
+        ligne_destination[$line_num]="[structure]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        ligne_contexte[$line_num]=$(pile_get_context)
+        return 0
+    fi
+    
+    # Ouverture case
+    if [[ "$line" =~ ^[[:space:]]*case[[:space:]] ]]; then
+        pile_push "case" "switch" "$line_num"
+        token_type="case_start"
+        destination="structure"
+        ligne_destination[$line_num]="[structure]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        ligne_contexte[$line_num]=$(pile_get_context)
+        return 0
+    fi
+    
+    # Ã‰TAPE 3: Fermetures de structures avec gestion de pile
+    
+    # Fermeture }
+    if [[ "$line" =~ ^[[:space:]]*\}[[:space:]]*$ ]]; then
+        # VÃ©rifie que nous fermons une fonction
+        if [[ $pile_pointer -gt 0 && "${PILE_TYPE[$((pile_pointer-1))]}" == "function" ]]; then
+            token_type="function_close"
+            destination="squelette"
+            ligne_destination[$line_num]="[squelette]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+            pile_pop
+        else
+            echo "[ERREUR] Fermeture } inattendue ligne $line_num" >&2
+        fi
+        return 0
+    fi
+    
+    # Fermeture fi
+    if [[ "$line" =~ ^[[:space:]]*fi[[:space:]]*$ ]]; then
+        if [[ $pile_pointer -gt 0 && "${PILE_TYPE[$((pile_pointer-1))]}" == "if" ]]; then
+            token_type="if_close"
+            destination="squelette"
+            ligne_destination[$line_num]="[squelette]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+            pile_pop
+        else
+            echo "[ERREUR] Fermeture fi inattendue ligne $line_num" >&2
+        fi
+        return 0
+    fi
+    
+    # Fermeture done
+    if [[ "$line" =~ ^[[:space:]]*done[[:space:]]*$ ]]; then
+        if [[ $pile_pointer -gt 0 && ("${PILE_TYPE[$((pile_pointer-1))]}" == "while" || "${PILE_TYPE[$((pile_pointer-1))]}" == "for") ]]; then
+            token_type="${PILE_TYPE[$((pile_pointer-1))]}_close"
+            destination="squelette"
+            ligne_destination[$line_num]="[squelette]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+            pile_pop
+        else
+            echo "[ERREUR] Fermeture done inattendue ligne $line_num" >&2
+        fi
+        return 0
+    fi
+    
+    # Fermeture esac
+    if [[ "$line" =~ ^[[:space:]]*esac[[:space:]]*$ ]]; then
+        if [[ $pile_pointer -gt 0 && "${PILE_TYPE[$((pile_pointer-1))]}" == "case" ]]; then
+            token_type="case_close"
+            destination="squelette"
+            ligne_destination[$line_num]="[squelette]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+            pile_pop
+        else
+            echo "[ERREUR] Fermeture esac inattendue ligne $line_num" >&2
+        fi
+        return 0
+    fi
+    
+    # Ã‰TAPE 4: Autres types de lignes
+    
+    # Variable assignment
+    if [[ "$line" =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*= ]]; then
+        token_type="variable_assignment"
+        destination="variables"
+        ligne_destination[$line_num]="[variables]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        ligne_contexte[$line_num]=$(pile_get_context)
+        return 0
+    fi
+    
+    # Header 3SRC
+    if [[ "$line" =~ \#3SRC ]]; then
+        token_type="header_3src"
+        destination="headers"
+        ligne_destination[$line_num]="[headers]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+        return 0
+    fi
+    
+    # Ligne non classifiÃ©e
+    token_type="unclassified"
+    destination="pnpr"
+    ligne_destination[$line_num]="[pnpr]=\"$line\" #[$line_num] #CTX:$(pile_get_context)"
+    ligne_contexte[$line_num]=$(pile_get_context)
+}
+
+# ============================================================================
+# ANALYSEUR PRINCIPAL AVEC PILE
+# ============================================================================
+
+analyze_with_pile() {
+    local input_file="$1"
+    local base_name=$(basename "$input_file" | sed 's/\.[^.]*$//')
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local output_dir=".carriage/${base_name}"
+    
+    # CrÃ©e la structure de rÃ©pertoires
+    mkdir -p "$output_dir"
+    
+    # Fichiers de sortie avec nouvelle convention de nommage
+    local trace_file="${output_dir}/trace.3src.${timestamp}"
+    local manifest_file="${output_dir}/manifest.json.${timestamp}"
+    local pile_log="${output_dir}/pile.log.${timestamp}"
+    
+    # Initialise le fichier de trace
+    > "$trace_file"
+    > "$pile_log"
+    
+    # RÃ©initialise la pile
+    pile_pointer=0
+    pile_max_depth=0
+    PILE_CONTEXTE=()
+    PILE_PROFONDEUR=()
+    PILE_TYPE=()
+    PILE_POSITION=()
+    
+    echo "=== DÃ‰BUT ANALYSE AVEC PILE ===" >> "$pile_log"
+    echo "Fichier: $input_file" >> "$pile_log"
+    echo "Timestamp: $timestamp" >> "$pile_log"
+    echo "" >> "$pile_log"
+    
+    # Lit et analyse chaque ligne
+    local line_num=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line_num=$((line_num + 1))
+        
+        # Appelle la machine de tokenisation
+        machine "$line" "$line_num"
+        
+        # Ã‰crit dans le fichier de trace
+        echo "${ligne_destination[$line_num]}" >> "$trace_file"
+        
+        # Log l'Ã©tat de la pile si changement
+        if [[ $line_num -eq 1 || "${ligne_contexte[$line_num]}" != "${ligne_contexte[$((line_num-1))]}" ]]; then
+            echo "Ligne $line_num: Contexte=$(pile_get_context), Profondeur=$pile_pointer" >> "$pile_log"
+        fi
+        
+    done < "$input_file"
+    
+    # VÃ©rifie la cohÃ©rence finale
+    echo "" >> "$pile_log"
+    echo "=== VÃ‰RIFICATION FINALE ===" >> "$pile_log"
+    pile_check_consistency
+    local pile_status=$?
+    
+    # GÃ©nÃ¨re le manifest
+    cat > "$manifest_file" <<EOF
+{
+    "version": "owns-pile-1.0",
+    "timestamp": "$timestamp",
+    "input_file": "$input_file",
+    "base_name": "$base_name",
+    "total_lines": $line_num,
+    "pile_status": {
+        "final_depth": $pile_pointer,
+        "max_depth": $pile_max_depth,
+        "consistency": $([ $pile_status -eq 0 ] && echo "true" || echo "false")
+    },
+    "output_files": {
+        "trace": "$trace_file",
+        "pile_log": "$pile_log"
+    }
+}
+EOF
+    
+    echo "Analyse terminÃ©e:"
+    echo "  - Fichier de trace: $trace_file"
+    echo "  - Journal de pile: $pile_log"
+    echo "  - Manifest: $manifest_file"
+    echo "  - CohÃ©rence de pile: $([ $pile_status -eq 0 ] && echo "âœ“ OK" || echo "âœ— ERREUR")"
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE
+# ============================================================================
+
+main() {
+    local input_file="$1"
+    
+    if [[ -z "$input_file" || ! -f "$input_file" ]]; then
+        echo "Usage: $0 <fichier>"
+        exit 1
+    fi
+    
+    analyze_with_pile "$input_file"
+}
+
+# Point d'entrÃ©e
+main "$@"

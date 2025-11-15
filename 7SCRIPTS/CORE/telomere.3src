@@ -1,0 +1,4 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+local_bridge() { declare -g RDPATH ; source /home/cam/4liod/1R/3SRC/color.inc; if [[ -z "$RDPATH" ]]; then export RDPATH="/home/cam/4liod/1R/3SRC"; fi; }; local_bridge ;
+

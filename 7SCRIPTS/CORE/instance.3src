@@ -1,0 +1,125 @@
+#!/bin/sh
+
+if [ $# = "0" ]; then
+echo "instance.3src: usage: instance.3src username db_pwd [drupal_home] [database] [db_user]"
+exit 1;
+fi
+
+#default settings
+USER=$1
+DB_USER=$USER'-'public
+DB_PWD=$2
+DB=$USER'_'drupal
+DIR=../drupal_home
+
+if [ -n "$3" ]; then
+DIR=$3
+fi
+
+if [ -n "$4" ]; then
+DB=$USER'_'$4
+fi
+
+if [ -n "$5" ]; then
+DB_USER=$USER'_'$5
+fi
+
+echo
+echo Drupal installation script for $USER
+
+check() {
+    test -e $1 && {
+        echo
+        echo "$PWD/$1 exists, Drupal installation canceled"
+        echo
+        exit 1
+    }
+}
+
+backup() {
+    test -e $1 && {
+        echo
+        echo "$PWD/$1 exists, removing."
+        echo
+        mv $1 $1.bak
+    }
+}
+
+backup index.html  # not part of Drupal, but suspicious
+backup .htaccess
+
+check index.php
+check cron.php
+check index.php
+check xmlrpc.php
+
+check database
+check includes
+check misc
+check modules
+check scripts
+check themes
+
+echo
+echo "Installing Drupal in $PWD"
+echo Will create a new database $DB accessed by $DB_USER using password $DB_PWD
+echo
+echo "Type OK to install:"
+
+read ok
+case $ok in
+  [Oo][Kk] )
+    echo
+    echo "Installing now..."
+    echo
+    ;;
+  * )
+    echo
+    echo "Installation canceled"
+    echo
+    exit 2
+    ;;
+esac
+
+
+echo Creating database and MySQL user...
+echo "CREATE DATABASE IF NOT EXISTS $DB;" > /usr/local/drupal/scripts/mysql.tmp
+echo "GRANT ALL PRIVILEGES ON $DB.* TO '$DB_USER' IDENTIFIED BY '$DB_PWD';" >> /usr/local/drupal/scripts/mysql.tmp
+mysql < /usr/local/drupal/scripts/mysql.tmp
+rm -f /usr/local/drupal/scripts/mysql.tmp
+
+echo Populating database with initial settings...
+mysqldump cms_drupal > /usr/local/drupal/scripts/cms_content.sql
+mysql $DB < /usr/local/drupal/scripts/cms_content.sql
+
+echo Checking drupal_home in $DIR...
+test ! -d $DIR && {
+  echo Creating drupal_home in $DIR...
+  mkdir $DIR
+}
+cp -rp /usr/local/drupal/skeleton/drupal_home/* $DIR
+
+echo Copying skeleton file structure to $PWD...
+cp -rp /usr/local/drupal/skeleton/public_html/* .
+chown -R $USER:nobody .
+sed -i s#username:password@localhost/databasename#$DB_USER:$DB_PWD@localhost/$DB# sites/default/settings.php
+cp -p sites/default/settings.php $DIR/settings.php
+
+echo Creating code-base symlinks in $PWD to $DIR...
+ln -sf $DIR/current/.htaccess .htaccess
+ln -sf $DIR/current/xmlrpc.php xmlrpc.php
+ln -sf $DIR/current/cron.php cron.php
+ln -sf $DIR/current/index.php index.php
+ln -sf $DIR/current/update.php update.php
+ln -sf $DIR/current/includes includes
+ln -sf $DIR/current/misc misc
+ln -sf $DIR/current/modules modules
+ln -sf $DIR/current/profiles profiles
+ln -sf $DIR/current/scripts scripts
+ln -sf $DIR/current/themes themes
+ln -s  ../$DIR/current/sites/all sites/all
+
+echo Done! Log in now to set site information and theme, create users etc.
+echo Remember to add a cron job to call cron.php too!
+exit 0;
+

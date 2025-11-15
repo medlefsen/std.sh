@@ -1,0 +1,1816 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SESSION_DIR="${SESSION_DIR:-$PWD/.sbmerge_sessions}"
+SESSION_NAME="${SESSION_NAME:-default}"
+SESSION_FILE=""
+ORIGINAL_SESSION_FILE=""
+SESSION_MODIFIED=0
+KEEP_REPO=0
+RESUMED=0
+declare -a PRUNE_PATTERNS=()
+
+save_session() {
+  local session_name="${1:-$SESSION_NAME}"
+
+  # Create sessions directory if it doesn't exist
+  mkdir -p "$SESSION_DIR"
+
+  local session_file="$SESSION_DIR/session_${session_name}.conf"
+
+  # Serialize prune patterns as a bash array
+  local patterns_serialized=""
+  if [ ${#PRUNE_PATTERNS[@]} -gt 0 ]; then
+    printf -v patterns_serialized '%q ' "${PRUNE_PATTERNS[@]}"
+  fi
+
+  # Save with timestamp and metadata
+  cat > "$session_file" <<EOF
+# Sandbox Merge Session: $session_name
+# Created: $(date '+%Y-%m-%d %H:%M:%S')
+SESSION_NAME='$session_name'
+GIT_CLONE_DIR='$GIT_CLONE_DIR'
+GIT_REMOTE='${GIT_REMOTE:-}'
+AUTH_MODE='${AUTH_MODE:-}'
+AUTH_REMOTE='${AUTH_REMOTE:-}'
+PRUNE_PATTERNS=($patterns_serialized)
+EOF
+  echo "[info] Session '$session_name' saved to $session_file"
+  if [ ${#PRUNE_PATTERNS[@]} -gt 0 ]; then
+    echo "[info] Saved ${#PRUNE_PATTERNS[@]} prune pattern(s)"
+  fi
+  KEEP_REPO=1
+  SESSION_FILE="$session_file"
+  SESSION_MODIFIED=0  # Reset modification flag after save
+
+  # Remove backup if save was successful
+  if [[ -n "${ORIGINAL_SESSION_FILE:-}" && -f "$ORIGINAL_SESSION_FILE" ]]; then
+    rm -f "$ORIGINAL_SESSION_FILE"
+    ORIGINAL_SESSION_FILE=""
+  fi
+}
+
+load_session() {
+  local session_file="${1:-$SESSION_FILE}"
+
+  if [[ ! -f "$session_file" ]]; then
+    echo "[error] Session file not found: $session_file"
+    exit 1
+  fi
+
+  # Create backup of original session for potential reversion
+  ORIGINAL_SESSION_FILE="${session_file}.backup"
+  cp "$session_file" "$ORIGINAL_SESSION_FILE"
+
+  # shellcheck disable=SC1090
+  . "$session_file"
+
+  if [[ -z "${GIT_CLONE_DIR:-}" || ! -d "$GIT_CLONE_DIR" ]]; then
+    echo "[error] Saved session clone directory invalid or missing:"
+    echo "       GIT_CLONE_DIR='${GIT_CLONE_DIR:-<unset>}'"
+    echo "[error] Remove $session_file and rerun."
+    exit 1
+  fi
+
+  # If remote not recorded, infer from clone
+  if [[ -z "${GIT_REMOTE:-}" ]]; then
+    if GIT_REMOTE=$(git -C "$GIT_CLONE_DIR" remote get-url origin 2>/dev/null); then
+      echo "[info] Using remote from existing clone: $GIT_REMOTE"
+    else
+      echo "[warn] Could not infer remote from existing clone."
+    fi
+  fi
+
+  echo "=========================================="
+  echo "[info] RESUMING SESSION: ${SESSION_NAME:-unknown}"
+  echo "[info] Repository clone: $GIT_CLONE_DIR"
+  echo "[info] Remote: ${GIT_REMOTE:-<unknown>}"
+
+  # Show loaded prune patterns
+  if [ ${#PRUNE_PATTERNS[@]} -gt 0 ]; then
+    echo "[info] Loaded ${#PRUNE_PATTERNS[@]} saved prune pattern(s):"
+    for pattern in "${PRUNE_PATTERNS[@]}"; do
+      echo "       - $pattern"
+    done
+  else
+    echo "[info] No saved prune patterns"
+  fi
+  echo "=========================================="
+
+  KEEP_REPO=1
+  RESUMED=1
+  SESSION_FILE="$session_file"
+  SESSION_MODIFIED=0  # Will be set to 1 when changes are made
+}
+
+list_sessions() {
+  if [[ ! -d "$SESSION_DIR" ]]; then
+    echo "[info] No sessions directory found"
+    return 1
+  fi
+
+  local sessions=()
+  while IFS= read -r -d '' session_file; do
+    sessions+=("$session_file")
+  done < <(find "$SESSION_DIR" -name "session_*.conf" -print0 2>/dev/null)
+
+  if [ ${#sessions[@]} -eq 0 ]; then
+    echo "[info] No saved sessions found"
+    return 1
+  fi
+
+  echo "=========================================="
+  echo "SAVED SESSIONS"
+  echo "=========================================="
+
+  local idx=1
+  for session_file in "${sessions[@]}"; do
+    local name=$(basename "$session_file" .conf | sed 's/^session_//')
+    local created=$(grep "^# Created:" "$session_file" | cut -d: -f2- | xargs || echo "unknown")
+
+    # Load session to get details
+    local clone_dir remote
+    clone_dir=$(grep "^GIT_CLONE_DIR=" "$session_file" | cut -d= -f2- | tr -d "'\"" || echo "unknown")
+    remote=$(grep "^GIT_REMOTE=" "$session_file" | cut -d= -f2- | tr -d "'\"" || echo "unknown")
+
+    local status="✓"
+    [[ ! -d "$clone_dir" ]] && status="✗ (clone missing)"
+
+    printf "[%d] %s\n" "$idx" "$name"
+    printf "    Created: %s\n" "$created"
+    printf "    Remote:  %s\n" "$remote"
+    printf "    Clone:   %s %s\n" "$clone_dir" "$status"
+    echo
+
+    idx=$((idx + 1))
+  done
+
+  return 0
+}
+
+try_merge_all_sessions() {
+  echo
+  echo "=========================================="
+  echo "TRY MERGE ALL - MASSIVE MERGE DISCOVERY"
+  echo "=========================================="
+  echo
+
+  # Get all sessions
+  if [[ ! -d "$SESSION_DIR" ]]; then
+    echo "[error] No sessions directory found"
+    return 1
+  fi
+
+  local sessions=()
+  while IFS= read -r -d '' session_file; do
+    sessions+=("$session_file")
+  done < <(find "$SESSION_DIR" -name "session_*.conf" -print0 2>/dev/null)
+
+  if [ ${#sessions[@]} -lt 2 ]; then
+    echo "[warn] Need at least 2 sessions to test merging"
+    echo "[info] Current sessions: ${#sessions[@]}"
+    return 1
+  fi
+
+  echo "[info] Found ${#sessions[@]} sessions to test"
+  echo "[info] Testing all possible combinations for conflicts..."
+  echo
+
+  # Build conflict matrix
+  declare -A conflict_matrix
+  declare -A session_names
+  local mergeable_pairs=()
+
+  # Extract session names
+  for session_file in "${sessions[@]}"; do
+    local name=$(basename "$session_file" .conf | sed 's/^session_//')
+    session_names["$session_file"]="$name"
+  done
+
+  # Test all pairs
+  local total_tests=$(( ${#sessions[@]} * (${#sessions[@]} - 1) / 2 ))
+  local current_test=0
+
+  for ((i=0; i<${#sessions[@]}; i++)); do
+    for ((j=i+1; j<${#sessions[@]}; j++)); do
+      local session1="${sessions[$i]}"
+      local session2="${sessions[$j]}"
+      local name1="${session_names[$session1]}"
+      local name2="${session_names[$session2]}"
+
+      ((current_test++))
+      echo -n "[$current_test/$total_tests] Testing $name1 ↔ $name2 ... "
+
+      # Load session data
+      local s1_clone=$(grep "^GIT_CLONE_DIR=" "$session1" | cut -d= -f2- | tr -d "'\"")
+      local s2_clone=$(grep "^GIT_CLONE_DIR=" "$session2" | cut -d= -f2- | tr -d "'\"")
+
+      # Check if clones exist
+      if [[ ! -d "$s1_clone" || ! -d "$s2_clone" ]]; then
+        echo "SKIP (clone missing)"
+        conflict_matrix["$name1:$name2"]="missing"
+        continue
+      fi
+
+      # Test for conflicts
+      local conflict_count=0
+      while IFS= read -r -d '' file; do
+        local rel="${file#$s2_clone/}"
+        local target="$s1_clone/$rel"
+        if [ -f "$target" ]; then
+          if ! cmp -s "$file" "$target"; then
+            ((conflict_count++))
+          fi
+        fi
+      done < <(find "$s2_clone" -type f -print0 2>/dev/null)
+
+      if [ "$conflict_count" -eq 0 ]; then
+        echo "✓ COMPATIBLE (no conflicts)"
+        conflict_matrix["$name1:$name2"]="compatible"
+        mergeable_pairs+=("$name1:$name2")
+      else
+        echo "✗ CONFLICTS ($conflict_count files)"
+        conflict_matrix["$name1:$name2"]="conflicts:$conflict_count"
+      fi
+    done
+  done
+
+  echo
+  echo "=========================================="
+  echo "COMPATIBILITY MATRIX"
+  echo "=========================================="
+  echo
+
+  # Display matrix
+  printf "%-20s" ""
+  for session_file in "${sessions[@]}"; do
+    printf "%-8s" "${session_names[$session_file]}"
+  done
+  echo
+
+  for ((i=0; i<${#sessions[@]}; i++)); do
+    local name1="${session_names[${sessions[$i]}]}"
+    printf "%-20s" "$name1"
+
+    for ((j=0; j<${#sessions[@]}; j++)); do
+      local name2="${session_names[${sessions[$j]}]}"
+
+      if [ "$i" -eq "$j" ]; then
+        printf "%-8s" "-"
+      elif [ "$i" -lt "$j" ]; then
+        local status="${conflict_matrix[$name1:$name2]}"
+        case "$status" in
+          compatible)
+            printf "%-8s" "✓"
+            ;;
+          missing)
+            printf "%-8s" "?"
+            ;;
+          conflicts:*)
+            printf "%-8s" "✗"
+            ;;
+          *)
+            printf "%-8s" "?"
+            ;;
+        esac
+      else
+        # Mirror the upper triangle
+        local status="${conflict_matrix[$name2:$name1]}"
+        case "$status" in
+          compatible)
+            printf "%-8s" "✓"
+            ;;
+          missing)
+            printf "%-8s" "?"
+            ;;
+          conflicts:*)
+            printf "%-8s" "✗"
+            ;;
+          *)
+            printf "%-8s" "?"
+            ;;
+        esac
+      fi
+    done
+    echo
+  done
+
+  echo
+  echo "Legend: ✓ = Compatible  ✗ = Conflicts  ? = Cannot test"
+  echo
+
+  # Summary
+  if [ ${#mergeable_pairs[@]} -eq 0 ]; then
+    echo "[warn] No conflict-free pairs found"
+    echo "[info] All session pairs have conflicts - manual resolution required"
+    return 0
+  fi
+
+  echo "[info] Found ${#mergeable_pairs[@]} compatible pair(s):"
+  for pair in "${mergeable_pairs[@]}"; do
+    echo "       - $pair"
+  done
+
+  echo
+  read -rp "Create 'massive_merge' session from all compatible sessions? [y/N] " create_massive
+  create_massive=${create_massive,,}
+
+  if [[ "$create_massive" != "y" && "$create_massive" != "yes" ]]; then
+    echo "[info] Massive merge cancelled"
+    return 0
+  fi
+
+  # Create massive merge session
+  echo
+  echo "[info] Creating 'massive_merge' session..."
+
+  # Find all sessions involved in mergeable pairs
+  local -A sessions_to_merge
+  for pair in "${mergeable_pairs[@]}"; do
+    local s1="${pair%:*}"
+    local s2="${pair#*:}"
+    sessions_to_merge["$s1"]=1
+    sessions_to_merge["$s2"]=1
+  done
+
+  local merge_list=("${!sessions_to_merge[@]}")
+  echo "[info] Sessions to merge: ${merge_list[*]}"
+
+  # Start with first session as base
+  local base_session="${merge_list[0]}"
+  local base_file="$SESSION_DIR/session_${base_session}.conf"
+
+  if [[ ! -f "$base_file" ]]; then
+    echo "[error] Base session file not found: $base_file"
+    return 1
+  fi
+
+  # Load base session
+  echo "[info] Using '$base_session' as base..."
+  local base_clone=$(grep "^GIT_CLONE_DIR=" "$base_file" | cut -d= -f2- | tr -d "'\"")
+  local base_remote=$(grep "^GIT_REMOTE=" "$base_file" | cut -d= -f2- | tr -d "'\"")
+  local base_patterns=$(grep "^PRUNE_PATTERNS=" "$base_file" | cut -d= -f2-)
+
+  # Create temporary clone for massive merge
+  local massive_clone=$(mktemp -d "${TMPDIR:-/tmp}/massive_merge.XXXXXX")
+  echo "[info] Creating massive merge clone at: $massive_clone"
+
+  # Copy base clone
+  rsync -a "$base_clone"/ "$massive_clone"/
+
+  # Merge each compatible session sequentially
+  for ((i=1; i<${#merge_list[@]}; i++)); do
+    local merge_session="${merge_list[$i]}"
+    local merge_file="$SESSION_DIR/session_${merge_session}.conf"
+
+    echo "[info] Merging session '$merge_session'..."
+
+    local merge_clone=$(grep "^GIT_CLONE_DIR=" "$merge_file" | cut -d= -f2- | tr -d "'\"")
+
+    if [[ ! -d "$merge_clone" ]]; then
+      echo "[warn] Clone missing for '$merge_session', skipping"
+      continue
+    fi
+
+    # Merge files
+    rsync -a "$merge_clone"/ "$massive_clone"/
+    echo "       ✓ Merged"
+  done
+
+  # Merge all prune patterns
+  echo "[info] Merging prune patterns..."
+  local -a all_patterns=()
+
+  for session_name in "${merge_list[@]}"; do
+    local session_file="$SESSION_DIR/session_${session_name}.conf"
+    local patterns=$(grep "^PRUNE_PATTERNS=" "$session_file" | cut -d= -f2-)
+
+    if [[ -n "$patterns" ]]; then
+      eval "local -a session_patterns=$patterns"
+      for pattern in "${session_patterns[@]}"; do
+        # Only add if not already present
+        local found=0
+        for existing in "${all_patterns[@]}"; do
+          if [[ "$existing" == "$pattern" ]]; then
+            found=1
+            break
+          fi
+        done
+        if [[ $found -eq 0 ]]; then
+          all_patterns+=("$pattern")
+        fi
+      done
+    fi
+  done
+
+  echo "[info] Combined ${#all_patterns[@]} unique pattern(s)"
+
+  # Create massive_merge session
+  GIT_CLONE_DIR="$massive_clone"
+  GIT_REMOTE="$base_remote"
+  PRUNE_PATTERNS=("${all_patterns[@]}")
+  SESSION_NAME="massive_merge"
+
+  save_session "massive_merge"
+
+  echo
+  echo "[info] ✓ Massive merge session created successfully!"
+  echo "[info] Session name: massive_merge"
+  echo "[info] Repository clone: $massive_clone"
+  echo "[info] Merged sessions: ${merge_list[*]}"
+  echo "[info] Total patterns: ${#all_patterns[@]}"
+  echo
+  echo "[info] You can now resume 'massive_merge' session to continue workflow"
+  echo "[info] Or use session manager to merge more sessions into it"
+}
+
+session_manager() {
+  while true; do
+    echo
+    echo "=========================================="
+    echo "SESSION MANAGER"
+    echo "=========================================="
+    echo "  1) List all sessions"
+    echo "  2) Resume a session"
+    echo "  3) Create new session"
+    echo "  4) Merge two sessions"
+    echo "  5) Delete a session"
+    echo "  6) Try merge all (massive merge)"
+    echo "  7) Exit to main workflow"
+    read -rp "Choice [1-7]: " sm_choice
+
+    case "$sm_choice" in
+      1)
+        list_sessions || echo "[info] Create a session to get started"
+        ;;
+
+      2)
+        if ! list_sessions; then
+          echo "[warn] No sessions to resume"
+          continue
+        fi
+
+        read -rp "Enter session name to resume: " resume_name
+        local resume_file="$SESSION_DIR/session_${resume_name}.conf"
+
+        if [[ -f "$resume_file" ]]; then
+          load_session "$resume_file"
+          return 0
+        else
+          echo "[error] Session '$resume_name' not found"
+        fi
+        ;;
+
+      3)
+        read -rp "Enter new session name: " new_name
+        if [[ -z "$new_name" ]]; then
+          echo "[error] Session name cannot be empty"
+          continue
+        fi
+
+        SESSION_NAME="$new_name"
+        echo "[info] New session '$new_name' will be created"
+        return 0
+        ;;
+
+      4)
+        merge_sessions
+        ;;
+
+      5)
+        if ! list_sessions; then
+          echo "[warn] No sessions to delete"
+          continue
+        fi
+
+        read -rp "Enter session name to delete: " delete_name
+        local delete_file="$SESSION_DIR/session_${delete_name}.conf"
+
+        if [[ -f "$delete_file" ]]; then
+          # Load to get clone dir
+          local clone_to_delete
+          clone_to_delete=$(grep "^GIT_CLONE_DIR=" "$delete_file" | cut -d= -f2- | tr -d "'\"")
+
+          echo "[warn] This will delete:"
+          echo "       - Session file: $delete_file"
+          if [[ -n "$clone_to_delete" && -d "$clone_to_delete" ]]; then
+            echo "       - Repository clone: $clone_to_delete"
+          fi
+
+          read -rp "Confirm deletion? [y/N] " confirm_delete
+          confirm_delete=${confirm_delete,,}
+
+          if [[ "$confirm_delete" == "y" || "$confirm_delete" == "yes" ]]; then
+            rm -f "$delete_file"
+            echo "[info] Session file deleted"
+
+            if [[ -n "$clone_to_delete" && -d "$clone_to_delete" ]]; then
+              read -rp "Also delete repository clone? [y/N] " delete_clone
+              delete_clone=${delete_clone,,}
+              if [[ "$delete_clone" == "y" || "$delete_clone" == "yes" ]]; then
+                rm -rf "$clone_to_delete"
+                echo "[info] Repository clone deleted"
+              fi
+            fi
+          fi
+        else
+          echo "[error] Session '$delete_name' not found"
+        fi
+        ;;
+
+      6)
+        try_merge_all_sessions
+        ;;
+
+      7)
+        echo "[info] Exiting session manager"
+        return 1
+        ;;
+
+      *)
+        echo "[error] Invalid choice"
+        ;;
+    esac
+  done
+}
+
+merge_sessions() {
+  if ! list_sessions; then
+    echo "[warn] Need at least 2 sessions to merge"
+    return
+  fi
+
+  echo
+  echo "[info] SESSION MERGING"
+  echo "[info] This will merge the contents of two repository clones"
+  echo
+
+  read -rp "Enter first session name (base): " session1_name
+  read -rp "Enter second session name (merge from): " session2_name
+
+  local session1_file="$SESSION_DIR/session_${session1_name}.conf"
+  local session2_file="$SESSION_DIR/session_${session2_name}.conf"
+
+  if [[ ! -f "$session1_file" ]]; then
+    echo "[error] Session '$session1_name' not found"
+    return
+  fi
+
+  if [[ ! -f "$session2_file" ]]; then
+    echo "[error] Session '$session2_name' not found"
+    return
+  fi
+
+  # Load session 1 (base)
+  echo "[info] Loading base session: $session1_name"
+  local s1_clone s1_remote s1_patterns
+  s1_clone=$(grep "^GIT_CLONE_DIR=" "$session1_file" | cut -d= -f2- | tr -d "'\"")
+  s1_remote=$(grep "^GIT_REMOTE=" "$session1_file" | cut -d= -f2- | tr -d "'\"")
+  s1_patterns=$(grep "^PRUNE_PATTERNS=" "$session1_file" | cut -d= -f2-)
+
+  # Load session 2 (source)
+  echo "[info] Loading source session: $session2_name"
+  local s2_clone s2_remote s2_patterns
+  s2_clone=$(grep "^GIT_CLONE_DIR=" "$session2_file" | cut -d= -f2- | tr -d "'\"")
+  s2_remote=$(grep "^GIT_REMOTE=" "$session2_file" | cut -d= -f2- | tr -d "'\"")
+  s2_patterns=$(grep "^PRUNE_PATTERNS=" "$session2_file" | cut -d= -f2-)
+
+  # Validate both clones exist
+  if [[ ! -d "$s1_clone" ]]; then
+    echo "[error] Session '$session1_name' clone missing: $s1_clone"
+    return
+  fi
+
+  if [[ ! -d "$s2_clone" ]]; then
+    echo "[error] Session '$session2_name' clone missing: $s2_clone"
+    return
+  fi
+
+  echo
+  echo "[info] Merge plan:"
+  echo "       Base:   $s1_clone ($s1_remote)"
+  echo "       Source: $s2_clone ($s2_remote)"
+  echo
+
+  if [[ "$s1_remote" != "$s2_remote" ]]; then
+    echo "[warn] Different remotes detected!"
+    echo "       This may cause issues if branches diverged"
+  fi
+
+  read -rp "Proceed with merge? [y/N] " merge_confirm
+  merge_confirm=${merge_confirm,,}
+
+  if [[ "$merge_confirm" != "y" && "$merge_confirm" != "yes" ]]; then
+    echo "[info] Merge cancelled"
+    return
+  fi
+
+  # Perform merge (using rsync like sandbox merge)
+  echo "[info] Checking for conflicts between sessions..."
+  local conflicts=()
+  while IFS= read -r -d '' file; do
+    local rel="${file#$s2_clone/}"
+    local target="$s1_clone/$rel"
+    if [ -f "$target" ]; then
+      if ! cmp -s "$file" "$target"; then
+        conflicts+=("$rel")
+      fi
+    fi
+  done < <(find "$s2_clone" -type f -print0)
+
+  if [ "${#conflicts[@]}" -gt 0 ]; then
+    echo "[error] Conflicts detected (same path, different content):"
+    for path in "${conflicts[@]}"; do
+      echo "  - $path"
+    done
+    echo
+    echo "[prompt] How to handle conflicts?"
+    echo "  1) Keep base (session '$session1_name') versions"
+    echo "  2) Keep source (session '$session2_name') versions"
+    echo "  3) Cancel merge"
+    read -rp "Choice [1-3]: " conflict_choice
+
+    case "$conflict_choice" in
+      1)
+        echo "[info] Keeping base versions for conflicts"
+        # Remove conflicting files from source before merge
+        for path in "${conflicts[@]}"; do
+          rm -f "$s2_clone/$path"
+        done
+        ;;
+      2)
+        echo "[info] Keeping source versions for conflicts"
+        # Will overwrite during rsync
+        ;;
+      3)
+        echo "[info] Merge cancelled"
+        return
+        ;;
+      *)
+        echo "[error] Invalid choice"
+        return
+        ;;
+    esac
+  fi
+
+  echo "[info] Merging $session2_name into $session1_name..."
+  rsync -a "$s2_clone"/ "$s1_clone"/
+
+  # Merge prune patterns
+  echo "[info] Merging prune patterns..."
+  eval "local -a patterns1=$s1_patterns"
+  eval "local -a patterns2=$s2_patterns"
+
+  local -a merged_patterns=("${patterns1[@]}")
+  for pattern in "${patterns2[@]}"; do
+    # Only add if not already present
+    local found=0
+    for existing in "${merged_patterns[@]}"; do
+      if [[ "$existing" == "$pattern" ]]; then
+        found=1
+        break
+      fi
+    done
+    if [[ $found -eq 0 ]]; then
+      merged_patterns+=("$pattern")
+    fi
+  done
+
+  echo "[info] Merged ${#merged_patterns[@]} unique pattern(s)"
+
+  # Update session1 with merged content
+  GIT_CLONE_DIR="$s1_clone"
+  GIT_REMOTE="$s1_remote"
+  PRUNE_PATTERNS=("${merged_patterns[@]}")
+
+  read -rp "Save merged result to session '$session1_name'? [Y/n] " save_merged
+  save_merged=${save_merged:-y}
+  save_merged=${save_merged,,}
+
+  if [[ "$save_merged" != "n" && "$save_merged" != "no" ]]; then
+    SESSION_NAME="$session1_name"
+    save_session "$session1_name"
+    echo "[info] Merged session saved"
+  fi
+
+  read -rp "Delete source session '$session2_name'? [y/N] " delete_source
+  delete_source=${delete_source,,}
+
+  if [[ "$delete_source" == "y" || "$delete_source" == "yes" ]]; then
+    rm -f "$session2_file"
+    echo "[info] Session '$session2_name' deleted"
+
+    read -rp "Also delete source clone? [y/N] " delete_source_clone
+    delete_source_clone=${delete_source_clone,,}
+    if [[ "$delete_source_clone" == "y" || "$delete_source_clone" == "yes" ]]; then
+      rm -rf "$s2_clone"
+      echo "[info] Source clone deleted"
+    fi
+  fi
+
+  echo "[info] Session merge complete!"
+}
+
+usage() {
+  cat <<'USAGE'
+Usage: sbmerge.sh <archive1> [archive2 ...]
+
+Creates a sandbox for extraction and merges it into a private Git repository.
+  - The first archive is extracted at the sandbox root.
+  - Subsequent archives are extracted under SANDBOX/SPOKES/<archive-name>/.
+  - The script prompts for the Git remote, detects conflicts, merges trees,
+    shows a structured listing, then asks for confirmation before pushing.
+  - Supports multiple named sessions with session manager.
+  - Can merge two sessions together.
+
+Environment variables:
+  SESSION_NAME=<name>  - Specify session name (default: "default")
+  SESSION_DIR=<path>   - Sessions directory (default: ./.sbmerge_sessions)
+USAGE
+}
+
+if [ $# -lt 1 ]; then
+  usage
+  exit 1
+fi
+
+extract_archive() {
+  local archive="$1" dest="$2"
+  mkdir -p "$dest"
+  case "$archive" in
+    *.tar.gz|*.tgz) tar -xzf "$archive" -C "$dest" ;;
+    *.tar.bz2|*.tbz|*.tbz2) tar -xjf "$archive" -C "$dest" ;;
+    *.tar.xz|*.txz) tar -xJf "$archive" -C "$dest" ;;
+    *.zip) unzip -q "$archive" -d "$dest" ;;
+    *.tar) tar -xf "$archive" -C "$dest" ;;
+    *) tar -xf "$archive" -C "$dest" 2>/dev/null || unzip -q "$archive" -d "$dest" ;;
+  esac
+}
+
+SANDBOX=$(mktemp -d "${TMPDIR:-/tmp}/sandbox_extract.XXXXXX")
+SPOKES_DIR="$SANDBOX/SPOKES"
+mkdir -p "$SPOKES_DIR"
+
+echo "[info] Sandbox created at: $SANDBOX"
+
+first_archive="$1"
+shift
+echo "[info] Extracting $first_archive into sandbox root..."
+extract_archive "$first_archive" "$SANDBOX"
+
+idx=1
+for archive in "$@"; do
+  slug=$(basename "$archive")
+
+  if [ "$idx" -eq 1 ]; then
+    # Second archive: extract directly into SPOKES root
+    target="$SPOKES_DIR"
+    echo "[info] Extracting $archive into $target (primary SPOKES payload)..."
+  else
+    # Subsequent archives: isolate under SPOKES/<archive-name>/
+    target="$SPOKES_DIR/$slug"
+    echo "[info] Extracting $archive into $target..."
+  fi
+
+  extract_archive "$archive" "$target"
+  idx=$((idx + 1))
+done
+
+echo "[info] Sandbox tree:"
+if command -v tree >/dev/null 2>&1; then
+  tree -a "$SANDBOX"
+else
+  find "$SANDBOX" -print
+fi
+
+# ============================================================================
+# CLONE SETUP (skipped if resuming session)
+# ============================================================================
+if [[ "$RESUMED" -eq 0 ]]; then
+
+read -rp "Enter private git remote (ssh/https) to push the sandbox to (e.g. 4liod/4liod): " GIT_REMOTE
+GIT_REMOTE=${GIT_REMOTE:-}
+if [ -z "$GIT_REMOTE" ]; then
+  echo "[error] No Git remote provided."
+  exit 1
+fi
+
+# Basic sanitize (trim)
+GIT_REMOTE="${GIT_REMOTE#"${GIT_REMOTE%%[![:space:]]*}"}"
+GIT_REMOTE="${GIT_REMOTE%"${GIT_REMOTE##*[![:space:]]}"}"
+
+sanitize_remote() {
+  local remote="$1"
+  remote="${remote#"${remote%%[![:space:]]*}"}"
+  remote="${remote%"${remote##*[![:space:]]}"}"
+  printf '%s\n' "$remote"
+}
+
+to_ssh_remote() {
+  local remote
+  remote="$(sanitize_remote "$1")"
+  if [[ "$remote" =~ ^git@ ]]; then
+    printf '%s\n' "$remote"
+  elif [[ "$remote" =~ ^https://github.com/(.+)\.git$ ]]; then
+    printf 'git@github.com:%s.git\n' "${BASH_REMATCH[1]}"
+  elif [[ "$remote" == */* && "$remote" != *"://"* && "$remote" != *":"* ]]; then
+    printf 'git@github.com:%s.git\n' "$remote"
+  else
+    printf '%s\n' "$remote"
+  fi
+}
+
+to_https_remote() {
+  local remote
+  remote="$(sanitize_remote "$1")"
+  if [[ "$remote" =~ ^https:// ]]; then
+    printf '%s\n' "$remote"
+  elif [[ "$remote" =~ ^git@github.com:(.+)\.git$ ]]; then
+    printf 'https://github.com/%s.git\n' "${BASH_REMATCH[1]}"
+  elif [[ "$remote" == */* && "$remote" != *"://"* && "$remote" != *":"* ]]; then
+    printf 'https://github.com/%s.git\n' "$remote"
+  else
+    printf '%s\n' "$remote"
+  fi
+}
+
+fix_ssh_key_permissions(){
+  local ssh_dir="$HOME/.ssh"
+  [ -d "$ssh_dir" ] || return
+  local dir_perm
+  dir_perm=$(stat -c %a "$ssh_dir" 2>/dev/null || echo 700)
+  if [ "$dir_perm" -gt 700 ]; then
+    chmod 700 "$ssh_dir"
+    echo "[info] Adjusted permissions on $ssh_dir to 700"
+  fi
+  local key perm
+  for key in "$ssh_dir"/id_*; do
+    [ -f "$key" ] || continue
+    perm=$(stat -c %a "$key" 2>/dev/null || echo 600)
+    if [ "$perm" -gt 600 ]; then
+      chmod 600 "$key"
+      echo "[info] Adjusted permissions on $key to 600"
+    fi
+  done
+}
+
+fix_ssh_key_permissions
+
+fallback_clone_with_key() {
+  local remote="$1"
+  local tmp_key="$SANDBOX/.deploy_key"
+  local persist_path=""
+
+  echo "[info] SSH fallback: you can provide an existing deploy key or let me generate a sandbox-scoped one."
+
+  read -rp "Provide existing deploy key file? [y/N] " provide_key
+  provide_key=${provide_key,,}
+  if [[ "$provide_key" == "y" || "$provide_key" == "yes" ]]; then
+    read -rp "Paste deploy key path (or leave empty to paste key contents manually): " KEY_PATH
+    if [ -n "$KEY_PATH" ] && [ -f "$KEY_PATH" ]; then
+      cp "$KEY_PATH" "$tmp_key"
+    else
+      echo "[info] Paste the PRIVATE key below (end with Ctrl-D):"
+      cat > "$tmp_key"
+    fi
+  else
+    echo "[warn] Generate a temporary SSH key for admin approval?"
+    read -rp "Generate key? [y/N] " gen_key
+    gen_key=${gen_key,,}
+    if [[ "$gen_key" == "y" || "$gen_key" == "yes" ]]; then
+      tmp_key="$SANDBOX/.sandbox_deploy_key"
+      ssh-keygen -t ed25519 -f "$tmp_key" -N "" -C "sandbox@$(hostname)" >/dev/null
+      chmod 600 "$tmp_key"
+      echo "[info] Public key generated. Provide this key to a GitHub admin:" >&2
+      echo "------------------------------------------------------------" >&2
+      cat "$tmp_key.pub" >&2
+      echo "------------------------------------------------------------" >&2
+      read -rp "Press Enter after the key has been approved and added..." _
+
+      # Offer to persist the private key for future sessions (explicit consent)
+      local default_persist="$HOME/.ssh/$(basename "$remote" .git)_sandbox_deploy"
+      echo "[info] If this key is now an approved deploy key, you may keep it for future runs."
+      read -rp "Persist this private key for reuse? [y/N] " persist_choice
+      persist_choice=${persist_choice,,}
+      if [[ "$persist_choice" == "y" || "$persist_choice" == "yes" ]]; then
+        read -rp "Path to save private key [$default_persist]: " persist_path
+        persist_path=${persist_path:-$default_persist}
+        mkdir -p "$(dirname "$persist_path")"
+        cp "$tmp_key" "$persist_path"
+        chmod 600 "$persist_path"
+        echo "[info] Saved persistent key to: $persist_path"
+        echo "[info] Next time, choose 'Use specific SSH private key file' and provide this path."
+      fi
+    else
+      echo "[error] No key provided; cannot continue."
+      return 1
+    fi
+  fi
+
+  chmod 600 "$tmp_key"
+  export GIT_SSH_COMMAND="ssh -i $tmp_key -o IdentitiesOnly=yes"
+  echo "[info] Retrying clone with provided/generated key..."
+  if git clone "$remote" "$GIT_CLONE_DIR"; then
+    # Clean only sandbox copies; do NOT touch persist_path
+    rm -f "$tmp_key" "$tmp_key.pub" 2>/dev/null || true
+    unset GIT_SSH_COMMAND
+    return 0
+  fi
+
+  rm -f "$tmp_key" "$tmp_key.pub" 2>/dev/null || true
+  unset GIT_SSH_COMMAND
+  echo "[error] Clone failed even with provided/generated key."
+  return 1
+}
+
+AUTH_MODE=""
+AUTH_REMOTE=""
+AUTH_TMP_KEY=""
+AUTH_ASKPASS=""
+
+cleanup_auth() {
+  # Wipe only auth-related temp artifacts and env
+  if [[ -n "${AUTH_TMP_KEY:-}" && -f "$AUTH_TMP_KEY" ]]; then
+    rm -f "$AUTH_TMP_KEY" "$AUTH_TMP_KEY.pub" 2>/dev/null || true
+  fi
+  if [[ -n "${AUTH_ASKPASS:-}" && -f "$AUTH_ASKPASS" ]]; then
+    rm -f "$AUTH_ASKPASS" 2>/dev/null || true
+  fi
+  unset GIT_SSH_COMMAND GIT_ASKPASS GIT_TERMINAL_PROMPT GIT_SANDBOX_USER GIT_SANDBOX_PAT
+}
+
+cleanup() {
+  local ans
+
+  cleanup_auth
+
+  # ========================================================================
+  # SESSION STATE MANAGEMENT
+  # ========================================================================
+
+  # If session was resumed but modified and NOT saved, ask about reversion
+  if [[ "$RESUMED" -eq 1 && "$SESSION_MODIFIED" -eq 1 && -n "${ORIGINAL_SESSION_FILE:-}" && -f "$ORIGINAL_SESSION_FILE" ]]; then
+    echo
+    echo "[warn] Session '${SESSION_NAME}' was modified but not saved!"
+    echo "[warn] Changes include: new files merged, patterns added, etc."
+    echo
+    read -rp "Revert session to original state (before this run)? [y/N] " ans || true
+    ans=${ans,,}
+
+    if [[ "$ans" == "y" || "$ans" == "yes" ]]; then
+      # Restore original session
+      if [[ -n "${SESSION_FILE:-}" && -f "$ORIGINAL_SESSION_FILE" ]]; then
+        mv "$ORIGINAL_SESSION_FILE" "$SESSION_FILE"
+        echo "[info] Session reverted to original state"
+        echo "[info] Repository clone remains at: $GIT_CLONE_DIR"
+        echo "[info] You can manually clean up or rerun script to resume"
+      fi
+    else
+      echo "[info] Keeping modified session state"
+      # Ask if user wants to save the modifications
+      read -rp "Save current modifications to session? [y/N] " save_ans || true
+      save_ans=${save_ans,,}
+      if [[ "$save_ans" == "y" || "$save_ans" == "yes" ]]; then
+        save_session
+        echo "[info] Session saved with modifications"
+      else
+        # Remove backup but keep current state
+        rm -f "$ORIGINAL_SESSION_FILE" 2>/dev/null || true
+      fi
+    fi
+  elif [[ -n "${ORIGINAL_SESSION_FILE:-}" && -f "$ORIGINAL_SESSION_FILE" ]]; then
+    # Session was not modified or was saved, just clean up backup
+    rm -f "$ORIGINAL_SESSION_FILE" 2>/dev/null || true
+  fi
+
+  # ========================================================================
+  # SANDBOX CLEANUP
+  # ========================================================================
+
+  if [[ -n "${SANDBOX:-}" && -d "$SANDBOX" ]]; then
+    echo
+    echo "[info] Sandbox directory remains: $SANDBOX"
+    read -rp "Delete sandbox directory? [Y/n] " ans || true
+    ans=${ans,,}
+    if [[ "$ans" == "n" || "$ans" == "no" ]]; then
+      echo "[info] Keeping sandbox directory."
+    else
+      rm -rf "$SANDBOX"
+      echo "[info] Sandbox directory deleted."
+    fi
+  fi
+
+  # ========================================================================
+  # REPOSITORY CLONE CLEANUP
+  # ========================================================================
+
+  if [[ -n "${GIT_CLONE_DIR:-}" && -d "$GIT_CLONE_DIR" ]]; then
+    if [[ "${KEEP_REPO:-0}" -eq 1 ]]; then
+      # Check if other sessions reference this clone
+      local other_sessions_count=0
+      if [[ -d "$SESSION_DIR" ]]; then
+        other_sessions_count=$(grep -l "GIT_CLONE_DIR='$GIT_CLONE_DIR'" "$SESSION_DIR"/session_*.conf 2>/dev/null | wc -l || echo 0)
+      fi
+
+      if [[ "$other_sessions_count" -gt 1 ]]; then
+        echo "[info] Keeping repository clone: $GIT_CLONE_DIR"
+        echo "[info] (Referenced by $other_sessions_count session(s))"
+      elif [[ "$other_sessions_count" -eq 1 ]]; then
+        echo "[info] Keeping repository clone: $GIT_CLONE_DIR"
+        echo "[info] (Referenced by session '${SESSION_NAME}')"
+      else
+        echo "[info] Keeping repository clone: $GIT_CLONE_DIR"
+      fi
+    else
+      # Not keeping repo (new session that was never saved)
+      echo
+      echo "[warn] Repository clone was created but session not saved"
+      read -rp "Delete repository clone? [Y/n] " ans || true
+      ans=${ans,,}
+      if [[ "$ans" == "n" || "$ans" == "no" ]]; then
+        echo "[info] Keeping repository clone: $GIT_CLONE_DIR"
+        echo "[warn] This clone is not tracked by any session"
+      else
+        rm -rf "$GIT_CLONE_DIR"
+        echo "[info] Temporary repository clone deleted: $GIT_CLONE_DIR"
+      fi
+    fi
+  fi
+}
+
+trap cleanup EXIT
+
+# ============================================================================
+# SESSION SELECTION
+# ============================================================================
+
+# Check for default session first
+SESSION_FILE="$SESSION_DIR/session_${SESSION_NAME}.conf"
+
+if [[ -f "$SESSION_FILE" ]]; then
+  echo "[info] Found existing session '$SESSION_NAME'."
+  read -rp "Resume this session? [Y/n] " answer
+  answer=${answer:-y}
+  answer=${answer,,}
+
+  if [[ "$answer" != "n" && "$answer" != "no" ]]; then
+    load_session "$SESSION_FILE"
+  else
+    # User declined default, show session manager
+    echo "[info] Opening session manager..."
+    if ! session_manager; then
+      echo "[info] Starting new session"
+    fi
+  fi
+elif [[ -d "$SESSION_DIR" ]] && [ "$(find "$SESSION_DIR" -name "session_*.conf" 2>/dev/null | wc -l)" -gt 0 ]; then
+  # No default session, but other sessions exist
+  echo "[info] Found existing sessions (but no '$SESSION_NAME' session)."
+  read -rp "Open session manager? [Y/n] " open_manager
+  open_manager=${open_manager:-y}
+  open_manager=${open_manager,,}
+
+  if [[ "$open_manager" != "n" && "$open_manager" != "no" ]]; then
+    if ! session_manager; then
+      echo "[info] Starting new session '$SESSION_NAME'"
+    fi
+  else
+    echo "[info] Starting new session '$SESSION_NAME'"
+  fi
+else
+  # No sessions exist at all
+  echo "[info] No existing sessions found. Starting new session '$SESSION_NAME'"
+fi
+
+# If session was resumed, handle repo updates
+if [[ "$RESUMED" -eq 1 ]]; then
+    # ========================================================================
+    # RESTORE AUTHENTICATION FOR RESUMED SESSION
+    # ========================================================================
+    echo
+    echo "[info] Restoring authentication from session..."
+
+    if [[ -n "${AUTH_MODE:-}" && -n "${AUTH_REMOTE:-}" ]]; then
+        echo "[info] Previous session used: $AUTH_MODE authentication"
+        echo "[info] Remote: ${AUTH_REMOTE}"
+        echo
+
+        read -rp "Use the same authentication method? [Y/n] " use_saved_auth
+        use_saved_auth=${use_saved_auth:-y}
+        use_saved_auth=${use_saved_auth,,}
+
+        if [[ "$use_saved_auth" == "y" || "$use_saved_auth" == "yes" ]]; then
+            echo "[info] Re-establishing authentication..."
+
+            case "$AUTH_MODE" in
+                ssh-default)
+                    echo "[info] Using default SSH keys from ~/.ssh"
+                    # No additional setup needed
+                    ;;
+
+                ssh-key)
+                    echo "[info] Using specific SSH private key"
+                    echo "[info] Please provide the key again (credentials are not stored in sessions)"
+
+                    AUTH_TMP_KEY="$SANDBOX/.deploy_key"
+                    local key_provided=0
+                    local max_retries=3
+                    local retry_count=0
+
+                    while [[ $key_provided -eq 0 && $retry_count -lt $max_retries ]]; do
+                        read -rp "Path to SSH private key (leave empty to paste, 'exit' to cancel): " AUTH_KEY_PATH
+
+                        if [[ "$AUTH_KEY_PATH" == "exit" || "$AUTH_KEY_PATH" == "quit" ]]; then
+                            echo "[info] Authentication cancelled. Session will not be resumed."
+                            exit 1
+                        fi
+
+                        if [[ -n "$AUTH_KEY_PATH" ]]; then
+                            if [[ ! -f "$AUTH_KEY_PATH" ]]; then
+                                ((retry_count++))
+                                echo "[error] Key file not found: $AUTH_KEY_PATH"
+                                if [[ $retry_count -lt $max_retries ]]; then
+                                    echo "[info] Please try again ($retry_count/$max_retries attempts used)."
+                                fi
+                            else
+                                cp "$AUTH_KEY_PATH" "$AUTH_TMP_KEY"
+                                chmod 600 "$AUTH_TMP_KEY"
+                                key_provided=1
+                            fi
+                        else
+                            break
+                        fi
+                    done
+
+                    if [[ $key_provided -eq 0 ]]; then
+                        echo "[info] Paste the PRIVATE key block below,"
+                        echo "       including the -----BEGIN ...----- and -----END ...----- lines."
+                        echo "       Press Ctrl-D when done."
+                        cat > "$AUTH_TMP_KEY"
+                        chmod 600 "$AUTH_TMP_KEY"
+                    fi
+
+                    export GIT_SSH_COMMAND="ssh -i $AUTH_TMP_KEY -o IdentitiesOnly=yes"
+                    echo "[info] SSH key authentication restored"
+                    ;;
+
+                https-pat)
+                    echo "[info] Using HTTPS with Personal Access Token"
+                    echo "[info] Please provide credentials again (not stored in sessions)"
+                    read -rp "GitHub username: " GIT_SANDBOX_USER
+                    read -rsp "GitHub Personal Access Token (input hidden): " GIT_SANDBOX_PAT
+                    echo
+
+                    AUTH_ASKPASS="$SANDBOX/.git_askpass_sandbox.sh"
+                    cat > "$AUTH_ASKPASS" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  *username*) printf '%s\n' "${GIT_SANDBOX_USER:-}";;
+  *Password*) printf '%s\n' "${GIT_SANDBOX_PAT:-}";;
+  *) exit 1;;
+esac
+EOF
+                    chmod 700 "$AUTH_ASKPASS"
+                    export GIT_ASKPASS="$AUTH_ASKPASS"
+                    export GIT_TERMINAL_PROMPT=0
+                    echo "[info] HTTPS authentication restored"
+                    ;;
+
+                ssh-temp|auto)
+                    echo "[info] Previous session used $AUTH_MODE mode"
+                    echo "[info] Will attempt auto-authentication"
+                    # Let git try with default credentials
+                    ;;
+
+                *)
+                    echo "[warn] Unknown authentication mode: $AUTH_MODE"
+                    echo "[warn] Will prompt for new authentication if needed"
+                    ;;
+            esac
+
+            echo "[info] Authentication restored for: ${AUTH_REMOTE}"
+        else
+            echo "[info] You can choose a different authentication method later"
+            # Clear auth mode so it will be prompted later
+            AUTH_MODE=""
+            AUTH_REMOTE=""
+        fi
+    else
+        echo "[info] No authentication information in session"
+        echo "[info] You will be prompted for authentication when needed"
+    fi
+
+    # ========================================================================
+    # REPO UPDATE CHECK (for resumed sessions)
+    # ========================================================================
+    echo
+    echo "[info] Checking repository status..."
+
+    (
+      cd "$GIT_CLONE_DIR"
+      current_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
+      last_commit=$(git log -1 --format="%h - %s (%cr)" 2>/dev/null || echo "unknown")
+      echo "[info] Current branch: $current_branch"
+      echo "[info] Last commit: $last_commit"
+
+      # Fetch to check if updates are available
+      echo "[info] Checking for remote updates..."
+      if git fetch origin 2>/dev/null; then
+        local_hash=$(git rev-parse HEAD 2>/dev/null || echo "")
+        remote_hash=$(git rev-parse origin/"$current_branch" 2>/dev/null || echo "")
+
+        if [[ -n "$local_hash" && -n "$remote_hash" ]]; then
+          if [[ "$local_hash" == "$remote_hash" ]]; then
+            echo "[info] Repository is up-to-date with remote"
+          else
+            commits_behind=$(git rev-list --count HEAD..origin/"$current_branch" 2>/dev/null || echo "?")
+            commits_ahead=$(git rev-list --count origin/"$current_branch"..HEAD 2>/dev/null || echo "?")
+            echo "[info] Remote status: $commits_behind commit(s) behind, $commits_ahead ahead"
+          fi
+        fi
+      else
+        echo "[warn] Could not fetch from remote (network issue or auth problem)"
+      fi
+    )
+
+    echo
+    read -rp "Pull latest changes from remote before merging new sandbox? [Y/n] " pull_choice
+    pull_choice=${pull_choice:-y}  # Default to 'y' if empty
+    pull_choice=${pull_choice,,}
+
+    if [[ "$pull_choice" != "n" && "$pull_choice" != "no" ]]; then
+      echo "[info] Pulling latest changes from remote..."
+
+      if (cd "$GIT_CLONE_DIR" && git pull); then
+        echo "[info] Repository updated successfully"
+        SESSION_MODIFIED=1  # Mark session as modified after pull
+        (
+          cd "$GIT_CLONE_DIR"
+          new_commit=$(git log -1 --format="%h - %s (%cr)" 2>/dev/null || echo "unknown")
+          echo "[info] Now at: $new_commit"
+        )
+      else
+        echo "[warn] Git pull failed or had conflicts"
+        echo "[warn] You may need to resolve conflicts manually in: $GIT_CLONE_DIR"
+        read -rp "Continue anyway? [y/N] " continue_choice
+        continue_choice=${continue_choice,,}
+        if [[ "$continue_choice" != "y" && "$continue_choice" != "yes" ]]; then
+          echo "[info] Aborting. Repository remains at: $GIT_CLONE_DIR"
+          exit 1
+        fi
+      fi
+    else
+      echo "[info] Skipping git pull, using existing repository state"
+    fi
+    # ========================================================================
+    # END REPO UPDATE CHECK
+    # ========================================================================
+fi
+
+choose_auth_and_prepare_remote(){
+  local input_remote="$1"
+
+  echo
+  echo "[info] Choose authentication method for this run:"
+  echo "  1) Use existing SSH keys / agent (~/.ssh)"
+  echo "  2) Use specific SSH private key file"
+  echo "  3) Use HTTPS with Personal Access Token (no token stored in git config)"
+  echo "  4) Generate sandbox-scoped SSH deploy key (admin approval required)"
+  echo "  5) Auto: SSH → HTTPS → deploy-key helper"
+  read -rp "Choice [1-5, default 5]: " auth_choice
+  auth_choice=${auth_choice:-5}
+
+  case "$auth_choice" in
+    1)
+      AUTH_MODE="ssh-default"
+      AUTH_REMOTE="$(to_ssh_remote "$input_remote")"
+      ;;
+    2)
+      AUTH_MODE="ssh-key"
+      AUTH_REMOTE="$(to_ssh_remote "$input_remote")"
+      echo "[info] Use an existing SSH private key for this remote."
+
+      AUTH_TMP_KEY="$SANDBOX/.deploy_key"
+      local key_provided=0
+      local max_retries=3
+      local retry_count=0
+
+      while [[ $key_provided -eq 0 && $retry_count -lt $max_retries ]]; do
+        read -rp "Path to SSH private key (leave empty to paste key contents, 'exit' to cancel): " AUTH_KEY_PATH
+
+        # Check if user wants to exit
+        if [[ "$AUTH_KEY_PATH" == "exit" || "$AUTH_KEY_PATH" == "quit" ]]; then
+          echo "[info] Authentication setup cancelled by user."
+          exit 1
+        fi
+
+        if [[ -n "$AUTH_KEY_PATH" ]]; then
+          # User provided a path
+          if [[ ! -f "$AUTH_KEY_PATH" ]]; then
+            ((retry_count++))
+            echo "[error] Key file not found: $AUTH_KEY_PATH"
+            if [[ $retry_count -lt $max_retries ]]; then
+              echo "[info] Please try again ($retry_count/$max_retries attempts used)."
+              echo "[info] Options:"
+              echo "       - Enter a valid path to an SSH private key"
+              echo "       - Leave empty to paste key contents"
+              echo "       - Type 'exit' to cancel"
+            else
+              echo "[error] Maximum retry attempts ($max_retries) reached."
+              echo "[info] You can:"
+              echo "       1. Leave the path empty and paste the key contents below"
+              echo "       2. Type 'exit' to cancel and restart"
+              read -rp "Leave empty to paste, or 'exit' to cancel: " final_choice
+              if [[ "$final_choice" == "exit" || "$final_choice" == "quit" ]]; then
+                echo "[info] Authentication setup cancelled."
+                exit 1
+              fi
+              # Fall through to paste mode
+              AUTH_KEY_PATH=""
+              break
+            fi
+          else
+            # Valid file found
+            cp "$AUTH_KEY_PATH" "$AUTH_TMP_KEY"
+            key_provided=1
+          fi
+        else
+          # User left empty, enter paste mode
+          break
+        fi
+      done
+
+      # If no key provided yet (either empty input or max retries), enter paste mode
+      if [[ $key_provided -eq 0 ]]; then
+        echo "[info] Paste the PRIVATE key block below,"
+        echo "       including the -----BEGIN ...----- and -----END ...----- lines."
+        echo "       Press Ctrl-D when done."
+        cat > "$AUTH_TMP_KEY"
+      fi
+
+      # Normalize harmless copy/paste artifacts:
+      # - strip Windows CRs
+      # - trim leading/trailing blank lines (but do NOT touch the inner block)
+      tr -d '\r' < "$AUTH_TMP_KEY" > "${AUTH_TMP_KEY}.clean" || {
+        echo "[error] Failed to normalize pasted key."
+        rm -f "$AUTH_TMP_KEY"
+        exit 1
+      }
+      # Remove leading/trailing empty lines only
+      awk 'NF || keep {keep=1; print}' "${AUTH_TMP_KEY}.clean" | tac | awk 'NF || keep {keep=1; print}' | tac > "$AUTH_TMP_KEY"
+      rm -f "${AUTH_TMP_KEY}.clean"
+
+      # Quick sanity check: does it look like a private key?
+      if ! grep -q "BEGIN OPENSSH PRIVATE KEY" "$AUTH_TMP_KEY" \
+         && ! grep -q "BEGIN RSA PRIVATE KEY" "$AUTH_TMP_KEY" \
+         && ! grep -q "BEGIN EC PRIVATE KEY" "$AUTH_TMP_KEY"; then
+        echo "[error] Pasted content does not look like a valid private key block."
+        rm -f "$AUTH_TMP_KEY"
+        exit 1
+      fi
+
+      chmod 600 "$AUTH_TMP_KEY"
+      export GIT_SSH_COMMAND="ssh -i $AUTH_TMP_KEY -o IdentitiesOnly=yes"
+      ;;
+    3)
+      AUTH_MODE="https-pat"
+      AUTH_REMOTE="$(to_https_remote "$input_remote")"
+      read -rp "GitHub username: " GIT_SANDBOX_USER
+      read -rsp "GitHub Personal Access Token (input hidden): " GIT_SANDBOX_PAT
+      echo
+      AUTH_ASKPASS="$SANDBOX/.git_askpass_sandbox.sh"
+      cat > "$AUTH_ASKPASS" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  *username*) printf '%s\n' "${GIT_SANDBOX_USER:-}";;
+  *Password*) printf '%s\n' "${GIT_SANDBOX_PAT:-}";;
+  *) exit 1;;
+esac
+EOF
+      chmod 700 "$AUTH_ASKPASS"
+      export GIT_ASKPASS="$AUTH_ASKPASS"
+      export GIT_TERMINAL_PROMPT=0
+      ;;
+    4)
+      AUTH_MODE="ssh-temp"
+      AUTH_REMOTE="$(to_ssh_remote "$input_remote")"
+      ;;
+    *)
+      AUTH_MODE="auto"
+      AUTH_REMOTE="$input_remote"
+      ;;
+  esac
+}
+
+choose_auth_and_prepare_remote "$GIT_REMOTE"
+
+GIT_CLONE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/sandbox_repo.XXXXXX")
+echo "[info] Using auth mode '$AUTH_MODE'"
+echo "[info] Cloning into $GIT_CLONE_DIR ..."
+
+case "$AUTH_MODE" in
+  ssh-default|ssh-key|https-pat)
+    # Pre-flight check so we fail early if creds are wrong
+    if ! git ls-remote "$AUTH_REMOTE" HEAD >/dev/null 2>&1; then
+      echo "[error] Authentication / remote check failed for $AUTH_REMOTE"
+      exit 1
+    fi
+    git clone "$AUTH_REMOTE" "$GIT_CLONE_DIR"
+    ;;
+  ssh-temp)
+    # Directly use the sandbox key helper with the normalized SSH remote
+    if ! fallback_clone_with_key "$AUTH_REMOTE"; then
+      echo "[error] Clone failed with sandbox deploy key."
+      exit 1
+    fi
+    ;;
+  auto)
+    # 1) Try SSH from normalized form
+    SSH_REMOTE="$(to_ssh_remote "$AUTH_REMOTE")"
+    if git clone "$SSH_REMOTE" "$GIT_CLONE_DIR"; then
+      :
+    else
+      # 2) Try HTTPS from normalized form
+      HTTPS_REMOTE="$(to_https_remote "$AUTH_REMOTE")"
+      echo "[warn] SSH clone failed, trying $HTTPS_REMOTE"
+      if git clone "$HTTPS_REMOTE" "$GIT_CLONE_DIR"; then
+        :
+      else
+        # 3) Interactive helper (deploy key / temp key)
+        echo "[warn] SSH and HTTPS both failed; invoking deploy key helper..."
+        if ! fallback_clone_with_key "$SSH_REMOTE"; then
+          echo "[error] Clone failed after all methods."
+          exit 1
+        fi
+      fi
+    fi
+    ;;
+esac
+# ============================================================================
+# END OF CLONE SETUP
+# ============================================================================
+else
+  # RESUMED=1: load_session already set GIT_CLONE_DIR
+  echo "[info] Reusing existing repository clone from session: $GIT_CLONE_DIR"
+  echo "[info] New sandbox will be merged into existing clone"
+fi
+
+echo "[info] Checking for conflicts between sandbox and repository..."
+conflicts=()
+while IFS= read -r -d '' file; do
+  rel="${file#$SANDBOX/}"
+  target="$GIT_CLONE_DIR/$rel"
+  if [ -f "$target" ]; then
+    if ! cmp -s "$file" "$target"; then
+      conflicts+=("$rel")
+    fi
+  fi
+done < <(find "$SANDBOX" -type f -print0)
+
+if [ "${#conflicts[@]}" -gt 0 ]; then
+  echo "[error] Conflicts detected (same path, different content):"
+  for path in "${conflicts[@]}"; do
+    echo "  - $path"
+    echo "      sandbox: $SANDBOX/$path"
+    echo "      repo:    $GIT_CLONE_DIR/$path"
+  done
+  echo
+  echo "[prompt] How do you want to handle these conflicts?"
+  echo "  1) Keep repository versions for ALL conflicts"
+  echo "  2) Keep sandbox/archive versions for ALL conflicts"
+  echo "  3) Quit now and save session (reuse clone next time, with a fresh sandbox)"
+  read -rp "Choice [1-3]: " conflict_choice
+
+  case "$conflict_choice" in
+    1)
+      echo "[info] Keeping repository versions for all conflicting paths."
+      # Remove conflicting files from sandbox so rsync won't overwrite them
+      for path in "${conflicts[@]}"; do
+        if [[ -f "$SANDBOX/$path" ]]; then
+          rm -f "$SANDBOX/$path"
+          echo "  [skip] $path (kept repo version)"
+        fi
+      done
+      ;;
+
+    2)
+      echo "[info] Overwriting repository with sandbox versions for all conflicts."
+      for path in "${conflicts[@]}"; do
+        if [[ -f "$SANDBOX/$path" ]]; then
+          mkdir -p "$(dirname "$GIT_CLONE_DIR/$path")"
+          cp -f "$SANDBOX/$path" "$GIT_CLONE_DIR/$path"
+          echo "  [ok] $path <- sandbox"
+        else
+          echo "  [warn] Missing in sandbox: $SANDBOX/$path (repo kept)"
+        fi
+      done
+      ;;
+
+    3)
+      echo "[info] Saving session and exiting. The repository clone will be reused."
+      save_session
+      echo "[info] Next run:"
+      echo "       - will reuse: $GIT_CLONE_DIR"
+      echo "       - will extract new archives into a fresh sandbox from the arguments you pass."
+      exit 1
+      ;;
+
+    *)
+      echo "[error] Invalid choice."
+      exit 1
+      ;;
+  esac
+fi
+
+echo "[info] Merging sandbox into repository..."
+rsync -a "$SANDBOX"/ "$GIT_CLONE_DIR"/
+SESSION_MODIFIED=1  # Mark session as modified after merge
+
+echo "[info] Repository tree after merge:"
+if command -v tree >/dev/null 2>&1; then
+  (cd "$GIT_CLONE_DIR" && tree -a)
+else
+  (cd "$GIT_CLONE_DIR" && find . -print)
+fi
+
+# ============================================================================
+# PATTERN MANAGEMENT (for resumed sessions)
+# ============================================================================
+if [[ "$RESUMED" -eq 1 && ${#PRUNE_PATTERNS[@]} -gt 0 ]]; then
+  echo
+  echo "[info] Found ${#PRUNE_PATTERNS[@]} saved prune pattern(s) from previous session:"
+  for i in "${!PRUNE_PATTERNS[@]}"; do
+    echo "       [$((i+1))] ${PRUNE_PATTERNS[$i]}"
+  done
+  echo
+  read -rp "Manage saved patterns? [y/N] " manage_patterns
+  manage_patterns=${manage_patterns,,}
+
+  if [[ "$manage_patterns" == "y" || "$manage_patterns" == "yes" ]]; then
+    while true; do
+      echo
+      echo "[info] Current patterns:"
+      if [ ${#PRUNE_PATTERNS[@]} -eq 0 ]; then
+        echo "       (none)"
+        break
+      fi
+      for i in "${!PRUNE_PATTERNS[@]}"; do
+        echo "       [$((i+1))] ${PRUNE_PATTERNS[$i]}"
+      done
+      echo
+      echo "  r) Remove a pattern by number"
+      echo "  c) Clear all patterns"
+      echo "  d) Done managing patterns"
+      read -rp "Choice: " pattern_action
+      pattern_action=${pattern_action,,}
+
+      case "$pattern_action" in
+        r)
+          read -rp "Remove pattern number: " remove_num
+          if [[ "$remove_num" =~ ^[0-9]+$ ]] && [ "$remove_num" -ge 1 ] && [ "$remove_num" -le ${#PRUNE_PATTERNS[@]} ]; then
+            removed="${PRUNE_PATTERNS[$((remove_num-1))]}"
+            unset 'PRUNE_PATTERNS[$((remove_num-1))]'
+            PRUNE_PATTERNS=("${PRUNE_PATTERNS[@]}")  # Re-index array
+            echo "[info] Removed pattern: $removed"
+          else
+            echo "[warn] Invalid pattern number"
+          fi
+          ;;
+        c)
+          PRUNE_PATTERNS=()
+          echo "[info] Cleared all patterns"
+          ;;
+        d)
+          echo "[info] Done managing patterns"
+          break
+          ;;
+        *)
+          echo "[warn] Invalid choice"
+          ;;
+      esac
+    done
+  fi
+fi
+
+# ============================================================================
+# FILE PATTERN PRUNING
+# ============================================================================
+echo
+read -rp "Do you want to prune files by pattern before committing? [y/N] " prune_choice
+prune_choice=${prune_choice,,}
+
+if [[ "$prune_choice" == "y" || "$prune_choice" == "yes" ]]; then
+  cd "$GIT_CLONE_DIR"
+
+  # Auto-apply saved patterns first
+  if [ ${#PRUNE_PATTERNS[@]} -gt 0 ]; then
+    echo
+    echo "[info] Applying ${#PRUNE_PATTERNS[@]} saved pattern(s)..."
+    for pattern in "${PRUNE_PATTERNS[@]}"; do
+      echo "[info] Searching for files matching: $pattern"
+      mapfile -t matching_files < <(find . -path "./.git" -prune -o -name "$pattern" -print)
+      matching_files=("${matching_files[@]/.git/}")
+
+      if [ ${#matching_files[@]} -gt 0 ]; then
+        echo "[info] Found ${#matching_files[@]} file(s) matching '$pattern'"
+        for file in "${matching_files[@]}"; do
+          if [[ -n "$file" && -e "$file" ]]; then
+            rm -rf "$file"
+            echo "  [deleted] $file"
+          fi
+        done
+      else
+        echo "[info] No files match '$pattern' (skipped)"
+      fi
+    done
+  fi
+
+  # Interactive pattern entry loop
+  while true; do
+    echo
+    echo "[info] Enter a file pattern to prune (e.g., '*.log', 'node_modules', '.DS_Store')"
+    echo "       Patterns support shell globbing and find syntax"
+    read -rp "Pattern (or 'done' to finish pruning): " prune_pattern
+    prune_pattern=$(echo "$prune_pattern" | xargs)  # trim whitespace
+
+    if [[ -z "$prune_pattern" || "$prune_pattern" == "done" ]]; then
+      echo "[info] Finished adding new patterns."
+      break
+    fi
+
+    # Find matching files (excluding .git directory)
+    echo "[info] Searching for files matching: $prune_pattern"
+    mapfile -t matching_files < <(find . -path "./.git" -prune -o -name "$prune_pattern" -print)
+
+    # Remove the .git entry if it appears
+    matching_files=("${matching_files[@]/.git/}")
+
+    if [ ${#matching_files[@]} -eq 0 ]; then
+      echo "[warn] No files match pattern: $prune_pattern"
+      read -rp "Save this pattern anyway for next session? [y/N] " save_anyway
+      save_anyway=${save_anyway,,}
+      if [[ "$save_anyway" == "y" || "$save_anyway" == "yes" ]]; then
+        PRUNE_PATTERNS+=("$prune_pattern")
+        SESSION_MODIFIED=1  # Mark session as modified after adding pattern
+        echo "[info] Pattern saved for next session"
+      fi
+      continue
+    fi
+
+    echo "[info] Found ${#matching_files[@]} file(s) matching '$prune_pattern':"
+    printf '  - %s\n' "${matching_files[@]}"
+
+    echo
+    read -rp "Delete these ${#matching_files[@]} file(s)? [y/N] " delete_confirm
+    delete_confirm=${delete_confirm,,}
+
+    if [[ "$delete_confirm" == "y" || "$delete_confirm" == "yes" ]]; then
+      for file in "${matching_files[@]}"; do
+        if [[ -n "$file" && -e "$file" ]]; then
+          rm -rf "$file"
+          echo "  [deleted] $file"
+        fi
+      done
+      echo "[info] Deleted ${#matching_files[@]} file(s)."
+
+      # Save pattern for next session
+      PRUNE_PATTERNS+=("$prune_pattern")
+      SESSION_MODIFIED=1  # Mark session as modified after adding pattern
+      echo "[info] Pattern saved for next session"
+    else
+      echo "[info] Skipped deletion of '$prune_pattern' matches."
+    fi
+  done
+
+  # Show updated tree after pruning
+  if [ -n "${matching_files+x}" ]; then
+    echo
+    echo "[info] Repository tree after pruning:"
+    if command -v tree >/dev/null 2>&1; then
+      tree -a
+    else
+      find . -print
+    fi
+  fi
+
+  cd - > /dev/null
+fi
+
+read -rp "Proceed with git add/commit/push? [y/N] " confirm
+confirm=${confirm,,}
+if [[ "$confirm" != "y" && "$confirm" != "yes" ]]; then
+  echo "[info] Push aborted."
+  echo
+  read -rp "Save session for next run (keeps clone and patterns)? [Y/n] " save_choice
+  save_choice=${save_choice:-y}
+  save_choice=${save_choice,,}
+
+  if [[ "$save_choice" != "n" && "$save_choice" != "no" ]]; then
+    save_session
+    echo "[info] Next run will reuse:"
+    echo "       - Repository clone: $GIT_CLONE_DIR"
+    echo "       - Prune patterns: ${#PRUNE_PATTERNS[@]} saved"
+  else
+    echo "[info] Session not saved. Clone will be deleted on exit."
+  fi
+
+  echo "[info] Sandbox remains at: $SANDBOX"
+  exit 0
+fi
+
+cd "$GIT_CLONE_DIR"
+git status
+
+read -rp "Enter commit message: " commit_message
+commit_message=${commit_message:-"Sandbox merge $(date '+%Y-%m-%d %H:%M')"}
+
+git add --all
+if git diff --cached --quiet; then
+  echo "[info] No changes to commit."
+else
+  if git commit -m "$commit_message"; then
+    echo "[info] Commit created successfully"
+
+    if git push; then
+      echo "[info] Push successful!"
+      echo
+
+      # ====================================================================
+      # SESSION COMPLETION HANDLING
+      # ====================================================================
+
+      echo "[info] Merge complete! What would you like to do with session '$SESSION_NAME'?"
+      echo "  1) Update session (keep clone for future merges)"
+      echo "  2) Delete session (task complete, clean up)"
+      read -rp "Choice [1-2, default 2]: " completion_choice
+      completion_choice=${completion_choice:-2}
+
+      case "$completion_choice" in
+        1)
+          # Save updated session with new state
+          save_session
+          echo "[info] Session updated successfully"
+          echo "[info] Repository clone preserved at: $GIT_CLONE_DIR"
+          echo "[info] Run script again to merge more archives into this session"
+          ;;
+        2)
+          # Delete session and optionally clone
+          if [[ -f "$SESSION_FILE" ]]; then
+            rm -f "$SESSION_FILE"
+            echo "[info] Session file deleted"
+          fi
+
+          echo
+          read -rp "Also delete repository clone? [y/N] " delete_clone_choice
+          delete_clone_choice=${delete_clone_choice,,}
+
+          if [[ "$delete_clone_choice" == "y" || "$delete_clone_choice" == "yes" ]]; then
+            if [[ -n "$GIT_CLONE_DIR" && -d "$GIT_CLONE_DIR" ]]; then
+              rm -rf "$GIT_CLONE_DIR"
+              echo "[info] Repository clone deleted: $GIT_CLONE_DIR"
+              KEEP_REPO=0  # Prevent cleanup() from asking again
+            fi
+          else
+            echo "[info] Repository clone kept at: $GIT_CLONE_DIR"
+            echo "[warn] This clone is no longer tracked by a session"
+          fi
+          ;;
+        *)
+          echo "[warn] Invalid choice, defaulting to delete session"
+          rm -f "$SESSION_FILE" 2>/dev/null || true
+          ;;
+      esac
+    else
+      echo "[error] Git push failed!"
+      echo
+      read -rp "Save session to retry push later? [Y/n] " save_push_choice
+      save_push_choice=${save_push_choice:-y}
+      save_push_choice=${save_push_choice,,}
+
+      if [[ "$save_push_choice" != "n" && "$save_push_choice" != "no" ]]; then
+        save_session
+        echo "[info] Session saved. You can:"
+        echo "       1. Fix network/auth issues"
+        echo "       2. cd $GIT_CLONE_DIR && git push"
+        echo "       Or rerun script with same session to continue"
+      fi
+      exit 1
+    fi
+  else
+    echo "[error] Git commit failed!"
+    echo
+    read -rp "Save session to fix and retry? [Y/n] " save_commit_choice
+    save_commit_choice=${save_commit_choice:-y}
+    save_commit_choice=${save_commit_choice,,}
+
+    if [[ "$save_commit_choice" != "n" && "$save_commit_choice" != "no" ]]; then
+      save_session
+      echo "[info] Session saved. Fix issues in: $GIT_CLONE_DIR"
+      echo "[info] Then rerun script or manually commit/push"
+    fi
+    exit 1
+  fi
+fi
+
+echo "[info] Merge complete."
+echo "[info] Sandbox path (kept for reference): $SANDBOX"
+echo "[info] Repository path: $GIT_CLONE_DIR"

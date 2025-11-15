@@ -1,0 +1,20 @@
+#!/bin/bash
+# crownstrand_init.3src
+
+init_crownstrand() {
+    local quantum_seed="$1"
+    
+    # Activation WMatrix
+    source wmatrix.3src
+    wmatrix_init 300 300 "toroidal"
+    
+    # Chargement des 7 Strands
+    for i in {1..7}; do
+        source "strand${i}.conductor.3src"
+        strand_activate "$i" "$(calculate_frequency $i)"
+    done
+    
+    # Formation de la Couronne
+    source crowns.3src
+    crown_form_torus 7 "harmonic"
+}

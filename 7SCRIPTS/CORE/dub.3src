@@ -1,0 +1,373 @@
+#!/bin/bash
+## Fonction d'intégrité pour le critère de verbalisation - elle est cruciale pour maintenir l'équilibre structural du script
+check_verbalization() {
+    local current_line=$1
+    local total_tours=$2
+    local prev_line_no=$((current_line - 1))
+    
+    if [[ $prev_line_no -lt 1 ]]; then return 0; fi
+    
+    local code_line=$(sed -n "${current_line}p" "$0")
+    local comment_line=$(sed -n "${prev_line_no}p" "$0")
+    
+    if [[ ${#code_line} -gt ${#comment_line} && $total_tours -lt $(echo "${#code_line} - ${#comment_line}" | bc) ]]; then
+        echo -e "\033[0;31mNo Verbal, Recode\033[0m"
+        burn "$0" "$PIPE_FILE"
+        exit 1
+    fi
+    return 0
+}
+
+## Fonction burn qui manipule le fichier pour garantir le critère de verbalisation
+burn() {
+    local script_file="$1"
+    local pipe_file="$2"
+    
+    # Appel aux routines d'inversion pour remettre le fichier dans l'ordre original
+    reverse_lines_routine "$pipe_file"
+    reverse_chars_routine "$pipe_file"
+    
+    # Ajouter des marqueurs pour garantir que le critère de verbalisation sera respecté
+    local total_lines=$(wc -l < "$pipe_file")
+    for (( i=1; i<=$total_lines; i++ )); do
+        local line_content=$(sed -n "${i}p" "$pipe_file")
+        local padding_needed=$((${#line_content} + 10))
+        local padding=$(printf '%*s' "$padding_needed" | tr ' ' '#')
+        
+        # Ajouter du padding au début de chaque ligne pour satisfaire le critère
+        sed -i "${i}s/^/$padding /" "$pipe_file"
+    done
+    
+    echo -e "\033[1;33mBrûlage effectué pour esquiver la réinitialisation\033[0m"
+}
+
+## Routine externe pour inverser l'ordre des lignes d'un fichier
+reverse_lines_routine() {
+    local file="$1"
+    tac "$file" > "${file}.rev"
+    mv "${file}.rev" "$file"
+}
+
+## Routine externe pour inverser l'ordre des caractères de chaque ligne
+reverse_chars_routine() {
+    local file="$1"
+    while IFS= read -r line; do
+        echo "$(echo "$line" | rev)"
+    done < "$file" > "${file}.rev"
+    mv "${file}.rev" "$file"
+}
+
+## Fonction pour ajouter des marqueurs "#☉" sur chaque ligne
+stamp() {
+    local file="$1"
+    sed -i 's/^/#☉ /' "$file"
+}
+
+## Fonction d'initialisation qui prépare le fichier pipe selon les spécifications
+init() {
+    local pipe_file="$1"
+    
+    if [[ ! -f "$pipe_file" ]]; then
+        echo "Le fichier pipe spécifié n'existe pas: $pipe_file"
+        exit 1
+    fi
+    
+    echo -e "\033[1;36mInitialisation du fichier pipe: $pipe_file\033[0m"
+    
+    # Étape 1: Inverser l'ordre des lignes
+    reverse_lines_routine "$pipe_file"
+    
+    # Étape 2: Inverser les caractères de chaque ligne
+    reverse_chars_routine "$pipe_file"
+    
+    # Étape 3: Ajouter des commentaires sur chaque ligne paire
+    local total_lines=$(wc -l < "$pipe_file")
+    for (( i=2; i<=$total_lines; i+=2 )); do
+        local prev_line_content=$(sed -n "$((i-1))p" "$pipe_file")
+        local comment="# $(printf '%*s' ${#prev_line_content} | tr ' ' '#') "
+        
+        # Ajouter les symboles ☉ séparés par |
+        for (( j=1; j<=13; j++ )); do
+            if (( j > 1 )); then
+                comment+="|||||||||||| "  # 12 symboles |
+            fi
+            comment+="☉"
+        done
+        
+        sed -i "${i}s/^/$comment /" "$pipe_file"
+    done
+    
+    # Appel à stamp pour ajouter "#☉" sur chaque ligne
+    stamp "$pipe_file"
+    
+    echo -e "\033[1;32mInitialisation terminée\033[0m"
+}
+
+## Variables globales qui seront utilisées à travers tout le script pour maintenir les compteurs et les états
+SPIN_VALUE=""
+TOGGLE_METHOD="sed"
+STRING_TO_INJECT="| echo \"Hello World!\""
+TOTAL_ITERATIONS=0
+TOTAL_ROUNDS=0
+PIPE_FILE=""
+USE_PIPE=false
+REDIRECT=false
+OPTIONS=""
+ENV_SPIN_INITIAL=""
+INITIALIZE=false
+
+## Fonction pour obtenir un timestamp humain lisible avec décoration unicode et couleur
+get_human_timestamp() {
+    date "+%Y-%m-%d %H:%M:%S"
+}
+
+## Fonction pour obtenir un timestamp machine compressé qui sera utilisé pour les marqueurs de fin
+get_machine_timestamp() {
+    date "+%s%N" | cut -b1-10
+}
+
+## Fonction pour échapper correctement les caractères spéciaux dans sed pour éviter les erreurs de syntaxe
+escape_for_sed() {
+    echo "$1" | sed 's/[\/&]/\\&/g'
+}
+
+## Fonction pour obtenir le numéro de ligne actuel dans l'exécution du script
+get_current_line() {
+    caller 0 | awk '{print $1}'
+}
+
+## Fonction pour afficher un spinner visuel pendant les opérations pour donner un retour visuel à l'utilisateur
+show_spinner() {
+    local pid=$1
+    local spin='/-\|'
+    local i=0
+    while kill -0 $pid 2>/dev/null; do
+        i=$(( (i+1) % 4 ))
+        printf "\r\033[1;33mTraitement en cours %c\033[0m" "${spin:$i:1}"
+        sleep 0.1
+    done
+    printf "\r                      \r"
+}
+
+## Fonction pour afficher les métriques colorées comme demandé dans les spécifications
+display_metrics() {
+    local file="$1"
+    local current_line="$2"
+    local last_modified="$3"
+    
+    local total_lines=$(wc -l < "$file")
+    local current_line_content=$(sed -n "${current_line}p" "$file")
+    local last_modified_content=$(sed -n "${last_modified}p" "$file")
+    
+    echo -e "\033[1;32m===== MÉTRIQUES DU DOCUMENT =====\033[0m"
+    echo -e "Taille du document: \033[1;36m$(wc -c < "$file")\033[0m octets"
+    echo -e "Nombre de lignes: \033[1;36m$total_lines\033[0m"
+    echo -e "\033[1;35mRounds: $TOTAL_ROUNDS | Iterations: $TOTAL_ITERATIONS\033[0m"
+    echo -e "\033[0;103mLigne courante ($current_line): \033[1;34m${current_line_content}\033[0m"
+    echo -e "Caractères sur la ligne courante: \033[1;36m${#current_line_content}\033[0m"
+    
+    if [[ -n "$last_modified" ]]; then
+        echo -e "Dernière ligne modifiée ($last_modified): \033[1;33m${last_modified_content}\033[0m"
+        echo -e "Caractères sur la dernière ligne modifiée: \033[1;36m${#last_modified_content}\033[0m"
+    fi
+    
+    echo -e "\033[1;32m================================\033[0m"
+}
+
+## Fonction pour modifier la ligne spécifiée avec la méthode sed (méthode par défaut)
+modify_line_sed() {
+    local file="$1"
+    local line_number="$2"
+    local content="$3"
+    local timestamp="$4"
+    
+    local escaped_content=$(escape_for_sed "$content")
+    sed -i "${line_number}s/$/| $escaped_content # Modified at $timestamp/" "$file"
+}
+
+## Fonction pour modifier la ligne spécifiée avec la méthode awk (méthode alternative)
+modify_line_awk() {
+    local file="$1"
+    local line_number="$2"
+    local content="$3"
+    local timestamp="$4"
+    
+    awk -v line="$line_number" -v content="$content" -v ts="$timestamp" \
+        'NR==line {print $0 "| " content " # Modified at " ts; next} {print}' "$file" > "${file}.tmp" \
+        && mv "${file}.tmp" "$file"
+}
+
+## Fonction pour modifier la ligne avec injection brute en utilisant tail et head
+modify_line_injection() {
+    local file="$1"
+    local line_number="$2"
+    local content="$3"
+    local timestamp="$4"
+    
+    local head_content=$(head -n $((line_number-1)) "$file")
+    local current_line=$(sed -n "${line_number}p" "$file")
+    local tail_content=$(tail -n +$((line_number+1)) "$file")
+    
+    echo "$head_content" > "${file}.tmp"
+    echo "$current_line| $content # Modified at $timestamp" >> "${file}.tmp"
+    echo "$tail_content" >> "${file}.tmp"
+    mv "${file}.tmp" "$file"
+}
+
+## Fonction pour traiter les arguments passés au script et initialiser les variables appropriées
+process_arguments() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --spin=*)
+                SPIN_VALUE="${1#*=}"
+                ENV_SPIN_INITIAL="$SPIN_VALUE"
+                ;;
+            --disk)
+                PIPE_FILE="$2"
+                USE_PIPE=true
+                shift
+                ;;
+            --initialize)
+                INITIALIZE=true
+                ;;
+            --pipe)
+                REDIRECT=true
+                ;;
+            --option)
+                OPTIONS="$2"
+                shift
+                ;;
+            --toggle)
+                if [[ "$2" == "awk" || "$2" == "sed" ]]; then
+                    TOGGLE_METHOD="$2"
+                fi
+                shift
+                ;;
+            --string)
+                STRING_TO_INJECT="$2"
+                shift
+                ;;
+            *)
+                echo "Option inconnue: $1"
+                ;;
+        esac
+        shift
+    done
+}
+
+## Fonction principale qui orchestre l'exécution du script et contrôle la logique circulaire
+main() {
+    process_arguments "$@"
+    
+    local target_file
+    if $USE_PIPE; then
+        if [[ ! -f "$PIPE_FILE" ]]; then
+            echo "Le fichier pipe spécifié n'existe pas: $PIPE_FILE"
+            exit 1
+        fi
+        target_file="$PIPE_FILE"
+        
+        # Si l'initialisation est demandée, exécuter init sur le fichier pipe
+        if $INITIALIZE; then
+            init "$target_file"
+        fi
+    else
+        # Créer une copie du script lui-même
+        target_file="${0}.copy"
+        cp "$0" "$target_file"
+    fi
+    
+    local current_line=$(get_current_line)
+    current_line=$((current_line + 1))  # +1 car nous sommes à la ligne précédente
+    
+    local total_lines=$(wc -l < "$target_file")
+    TOTAL_ITERATIONS=0
+    TOTAL_ROUNDS=0
+    
+    local last_modified_line=""
+    
+    echo -e "\033[1;35mExécution de la ligne $current_line\033[0m"
+    
+    # Vérification du critère de verbalisation
+    check_verbalization "$current_line" "$TOTAL_ROUNDS"
+    
+    # Boucle principale d'incrémentation
+    while true; do
+        TOTAL_ITERATIONS=$((TOTAL_ITERATIONS + 1))
+        
+        # Calcul de la position circulaire pour valeurs élevées de SPIN_VALUE - optimisé
+        local position
+        if [[ "$SPIN_VALUE" -gt "$total_lines" ]]; then
+            position=$(( (SPIN_VALUE + current_line) % total_lines ))
+            if [[ $position -eq 0 ]]; then position=$total_lines; fi
+            TOTAL_ROUNDS=$(( (SPIN_VALUE + current_line) / total_lines ))
+        else
+            position=$((SPIN_VALUE + current_line))
+            while [[ $position -gt $total_lines ]]; do
+                position=$((position - total_lines))
+                TOTAL_ROUNDS=$((TOTAL_ROUNDS + 1))
+            done
+        fi
+        
+        # Afficher les métriques
+        display_metrics "$target_file" "$current_line" "$last_modified_line"
+        
+        # Vérifier si SPIN_VALUE a changé depuis le début
+        if [[ "$SPIN_VALUE" != "$ENV_SPIN_INITIAL" ]]; then
+            echo "La valeur SPIN_VALUE a changé, on la remet à sa valeur initiale"
+            SPIN_VALUE="$ENV_SPIN_INITIAL"
+            continue
+        fi
+        
+        # Modifier la ligne en fonction de la méthode choisie
+        local timestamp=$(get_human_timestamp)
+        case "$TOGGLE_METHOD" in
+            "sed")
+                modify_line_sed "$target_file" "$position" "$STRING_TO_INJECT" "$timestamp"
+                TOGGLE_METHOD="awk"  # Alterner la méthode
+                ;;
+            "awk")
+                modify_line_awk "$target_file" "$position" "$STRING_TO_INJECT" "$timestamp"
+                TOGGLE_METHOD="injection"  # Alterner la méthode
+                ;;
+            *)
+                modify_line_injection "$target_file" "$position" "$STRING_TO_INJECT" "$timestamp"
+                TOGGLE_METHOD="sed"  # Alterner la méthode
+                ;;
+        esac
+        
+        last_modified_line="$position"
+        
+        # Si c'est le dernier tour, ajouter le marqueur spécial
+        if [[ $TOTAL_ITERATIONS -ge $total_lines ]]; then
+            local machine_timestamp=$(get_machine_timestamp)
+            echo -e "[machine☉humaine]/[27]||[82]::CM([22†t],25){☉16⇄14↺10}||{27,82,41,124,62} # $machine_timestamp" >> "$target_file"
+            break
+        fi
+        
+        # Vérifier le critère de verbalisation à chaque itération
+        check_verbalization "$position" "$TOTAL_ROUNDS"
+        
+        # Pause pour visualiser l'effet
+        sleep 0.5
+    done
+    
+    echo -e "\033[1;32mTraitement terminé après $TOTAL_ITERATIONS itérations et $TOTAL_ROUNDS tours complets\033[0m"
+    
+    # Rediriger ou relancer si demandé
+    if $REDIRECT; then
+        echo "Redirection vers le script modifié avec les options: $OPTIONS"
+        if [[ -n "$OPTIONS" ]]; then
+            bash "$target_file" $OPTIONS
+        else
+            bash "$target_file"
+        fi
+    fi
+}
+
+## Ligne qui sera potentiellement modifiée pendant l'exécution - marqueur pour le script
+# LIGNE_MODIFIABLE: Cette ligne peut être modifiée pendant l'exécution du script
+
+# Exécution de la fonction principale avec tous les arguments passés au script
+main "$@"
+

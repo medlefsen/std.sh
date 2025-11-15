@@ -1,0 +1,1484 @@
+#!/bin/bash
+source nested.3src
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+                        echo "1"
+                        sleep 1
+# Function to generate a nested function of depth N
+generate_nested_function() {
+    local depth=$1
+    local script_name=$2
+    local current_depth=1
+
+    # Start the recursive function generation
+    echo "#!/bin/bash" > "$script_name"
+    echo "nested() {" >> "$script_name"
+
+    # Create the recursive nesting
+    while [ $current_depth -le $depth ]; do
+        if [ $current_depth -lt $depth ]; then
+            # Create a recursive function call for levels before the last
+            echo "    echo \"$current_depth\"" >> "$script_name"
+            echo "    sleep 1" >> "$script_name"
+            echo "    nested" >> "$script_name"
+        else
+            # For the last level, just print and end the recursion
+            echo "    echo \"$current_depth\"" >> "$script_name"
+            echo "    sleep 1" >> "$script_name"
+        fi
+        ((current_depth++))
+    done
+
+    echo "}" >> "$script_name"
+    echo "nested" >> "$script_name"
+
+    # Make the script executable
+    chmod +x "$script_name"
+ 
+}
+    CURRENT=0
+    # Listes
+    OPTIONS=("❄️  Givre" "🔥  Flamme" "💨  Vent" "🌊  Vague" "🪨  Roche" "🪵  Bois")
+    echo "7"
+    sleep 1
+source postvector.3src
+    nested   
+}
+
+
+# Main logic to create the nested function script
+depth=90  # Set the depth of the nested function (you can change this as needed)
+script_name="nested.sh"  # Output script name
+
+# Generate the nested function script
+generate_nested_function $depth "$script_name"
+
+# Run the generated script
+./"$script_name"
+
+# Display final message
+echo "GO"
+#!/bin/bash Second She-bang for a combined bash script of mknested.sh together with nested.sh from the line 47 to the end > nested.sh and before 47 is mknested.sh
+
+# 🔷 ROMiii Menu — Simulateur de persistance / Reflet fantôme
+
+UP="⬆️"
+DOWN="⬇️"
+SELECTED="🔷"
+REFLET="✧"
+NORMAL="  "
+CURRENT=0
+PREVIOUS_CURRENT=-1
+
+
+
+echo_justify() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    left) printf "%s\n" "$line" ;;
+    right) printf "%*s\n" "$cols" "$line" ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    */*)
+      local numerator=$(echo "$align" | cut -d'/' -f1)
+      local denominator=$(echo "$align" | cut -d'/' -f2)
+      if [[ "$numerator" =~ ^[0-9]+$ && "$denominator" =~ ^[0-9]+$ && $denominator -ne 0 ]]; then
+        local col=$(( (cols * numerator) / denominator ))
+        tput hpa "$col"
+        echo "$line"
+      else
+        echo "$line"
+      fi
+      ;;
+    *) echo "$line" ;;
+  esac
+}
+
+# Affichage du menu avec deux colonnes
+draw_menu() {
+    clear
+    echo_justify center "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    local base_row=3
+    for i in "${!OPTIONS[@]}"; do
+        local row=$((base_row + i))
+        col1="    "
+        col2="    "
+        
+        # Si la ligne est active, placer 🔷 dans la 1ère colonne
+        if [[ $i -eq $CURRENT ]]; then
+            col1="🔷 ${OPTIONS[$i]}"
+        fi
+        
+        # Si la ligne est la précédente, placer ✧ dans la 2ème colonne
+        if [[ $i -eq $PREVIOUS_CURRENT ]]; then
+            col2="✧ ${OPTIONS[$i]}"
+        fi
+
+        # Afficher les deux colonnes
+        printf "%-40s%s\n" "$col1" "$col2"
+    done
+    echo ""
+    echo_justify $1 "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+scope() {
+    while true; do
+        draw_menu $1
+        IFS= read -rsn1 key
+        if [[ $key == $'\x1b' ]]; then
+            read -rsn2 -t 0.1 rest
+            key+=$rest
+        fi
+
+        PREVIOUS_CURRENT=$CURRENT
+
+        case "$key" in
+            $'\x1b[A') ((CURRENT--)) ;;  # Flèche haut
+            $'\x1b[B') ((CURRENT++)) ;;  # Flèche bas
+            "") 
+                echo ""
+                echo_justify $1 "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+                break
+                ;;
+        esac
+
+        ((CURRENT < 0)) && CURRENT=0
+        ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+    done
+}
+
+
+
+echo_justify_with_position() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    left) printf "%s\n" "$line" ;;
+    right) printf "%*s\n" "$cols" "$line" ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    */*)
+      local numerator=$(echo "$align" | cut -d'/' -f1)
+      local denominator=$(echo "$align" | cut -d'/' -f2)
+      if [[ "$numerator" =~ ^[0-9]+$ && "$denominator" =~ ^[0-9]+$ && $denominator -ne 0 ]]; then
+        local col=$(( (cols * numerator) / denominator ))
+        tput hpa "$col"
+        echo "$line"
+      else
+        echo "$line"
+      fi
+      ;;
+    *) echo "$line" ;;
+  esac
+}
+
+# Fonction overlay à une fraction de colonne
+overlay_at_fraction_with_position() {
+  local row=$1
+  local glyph=$2
+  local fraction=$3
+  local cols=$(tput cols)
+  local numerator=$(echo "$fraction" | cut -d'/' -f1)
+  local denominator=$(echo "$fraction" | cut -d'/' -f2)
+  local col=$(( (cols * numerator) / denominator ))
+  tput cup "$row" "$col"
+  echo -n "$glyph"
+}
+
+draw_menu_with_position() {
+    clear
+    echo_justify_with_position $1 "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    local base_row=3
+    for i in "${!OPTIONS[@]}"; do
+#    clear
+        local row=$((base_row + i))
+        if [[ $i -eq $CURRENT ]]; then
+            echo_justify_with_position $1 "$SELECTED ${OPTIONS[$i]}"
+        elif [[ $i -eq $PREVIOUS_CURRENT ]]; then
+            echo_justify_with_position $1 "$NORMAL ${OPTIONS[$i]}"
+            overlay_at_fraction_with_position "$row" "$REFLET" "9/10"
+        else
+            echo_justify_with_position $1 "$NORMAL ${OPTIONS[$i]}"
+        fi
+    done
+    echo ""
+    echo_justify_with_position $1 "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+scope_with_position() {
+    while true; do
+        draw_menu_with_position $1
+        IFS= read -rsn1 key
+        if [[ $key == $'\x1b' ]]; then
+            read -rsn2 -t 0.1 rest
+            key+=$rest
+        fi
+
+        PREVIOUS_CURRENT=$CURRENT
+
+        case "$key" in
+            $'\x1b[A') ((CURRENT--)) ;;
+            $'\x1b[B') ((CURRENT++)) ;;
+            "") 
+                echo ""
+                echo_justify_with_position right "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+                break
+                ;;
+        esac
+
+        ((CURRENT < 0)) && CURRENT=0
+        ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+    done
+}
+
+
+echo_justify_work() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    left)
+      printf "%s\n" "$line"
+      ;;
+    right)
+      printf "%*s\n" "$cols" "$line"
+      ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    */*)
+      # Fraction : extraire numérateur et dénominateur
+      local numerator=$(echo "$align" | cut -d'/' -f1)
+      local denominator=$(echo "$align" | cut -d'/' -f2)
+      if [[ "$numerator" =~ ^[0-9]+$ && "$denominator" =~ ^[0-9]+$ && $denominator -ne 0 ]]; then
+        local col=$(( (cols * numerator) / denominator ))
+        tput hpa "$col"
+        echo "$line"
+      else
+        echo "$line"
+      fi
+      ;;
+    *)
+      echo "$line"
+      ;;
+  esac
+}
+
+echo_justify_left_right() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    right)
+      printf "%*s\n" "$cols" "$line"
+      ;;
+    left)
+      printf "%s\n" "$line"
+      ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    *)
+      printf "%s\n" "$line"
+      ;;
+  esac
+}
+
+draw_menu_work() {
+    clear
+    echo_justify_work $1 "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    for i in "${!OPTIONS[@]}"; do
+        if [[ $i -eq $CURRENT ]]; then
+            echo_justify_work $1 "$SELECTED ${OPTIONS[$i]}"
+        elif [[ $i -eq $PREVIOUS_CURRENT ]]; then
+            echo_justify_work $1 "$REFLET ${OPTIONS[$i]}"
+        else
+            echo_justify_work $1 "$NORMAL ${OPTIONS[$i]}"
+        fi
+    done
+    echo ""
+    echo_justify_work $1 "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+scope_work() {
+    while true; do
+        draw_menu_work $1
+
+        IFS= read -rsn1 key
+        if [[ $key == $'\x1b' ]]; then
+            read -rsn2 -t 0.1 rest
+            key+=$rest
+        fi
+
+        PREVIOUS_CURRENT=$CURRENT
+
+        case "$key" in
+            $'\x1b[A') ((CURRENT--)) ;;  # Flèche haut
+            $'\x1b[B') ((CURRENT++)) ;;  # Flèche bas
+            "") 
+                echo ""
+                echo_justify right "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+                break
+                ;;
+        esac
+
+        ((CURRENT < 0)) && CURRENT=0
+        ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+    done
+}
+
+
+
+
+scope_orig() {
+while true; do
+    draw_menu_orig
+
+    # Lire une touche sans [Entrée]
+    IFS= read -rsn1 key
+    case "$key" in
+        $'\x1b')
+            read -rsn2 rest
+            case "$rest" in
+                "[A") ((CURRENT--)) ;;  # Up arrow
+                "[B") ((CURRENT++)) ;;  # Down arrow
+            esac
+            ;;
+        "")
+            echo ""
+            echo "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+            break
+            ;;
+    esac
+
+    # Reste dans les limites
+    ((CURRENT < 0)) && CURRENT=0
+    ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+done
+
+}
+draw_menu_orig() {
+    clear
+    echo "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    for i in "${!OPTIONS[@]}"; do
+        if [[ $i -eq $CURRENT ]]; then
+            echo "$SELECTED ${OPTIONS[$i]}"
+        else
+            echo "$NORMAL ${OPTIONS[$i]}"
+        fi
+    done
+    echo ""
+    echo "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+}
+
+}
+                    echo "2"
+                    sleep 1
+# Nombre de niveaux à générer (par défaut 6)
+LEVELS="${1:-6}"
+SCRIPT="nested.sh"
+
+# Commencer par l'en-tête du script
+SCRIPT_CONTENT="#!/bin/bash\n\n"
+
+# Fonction récursive pour générer le code
+generate_nested() {
+    local depth="$1"
+    local indent="$(printf '    %.0s' $(seq 1 "$depth"))"
+
+    # Toujours écrire la déclaration de fonction sans indentation
+    SCRIPT_CONTENT+="nested() {\n"
+
+    if (( depth < LEVELS )); then
+        local next_depth=$((depth + 1))
+        generate_nested "$next_depth"
+    fi
+
+    # Ajouter le corps avec indentation
+    SCRIPT_CONTENT+="${indent}echo \"$((LEVELS - depth + 1))\"\n"
+    SCRIPT_CONTENT+="${indent}sleep 1\n"
+
+    if (( depth < LEVELS )); then
+        SCRIPT_CONTENT+="${indent}nested\n"
+    fi
+
+    SCRIPT_CONTENT+="}\n\n"
+}
+
+# Générer les fonctions imbriquées
+generate_nested 0
+
+# Ajouter les appels finaux
+SCRIPT_CONTENT+="nested\n"
+SCRIPT_CONTENT+="echo GO\n"
+SCRIPT_CONTENT+="3src go go\n"
+
+# Écrire dans le fichier
+echo -e "$SCRIPT_CONTENT" > "$SCRIPT"
+chmod +x "$SCRIPT"
+
+echo "✔️ Script $SCRIPT généré avec $LEVELS niveaux correctement alignés." >&2
+
+                    nested
+}
+
+                echo "3"
+                sleep 1
+# Script to provide an interactive menu system for exploring and learning about commands
+# Organized by both category and workflow impact on the filesystem
+
+# Define colors for better UI
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[0;37m'
+NC='\033[0m' # No Color
+
+# Set script name for launcher functionality
+script_name="command_explorer"
+
+# Define arrays for Linux commands by category
+linux_file_dir=(
+    "ls" "cat" "cp" "mv" "rm" "mkdir" "rmdir" "touch" "cd" "pwd" "ln" "find" "locate"
+    "grep" "egrep" "fgrep" "rgrep" "sed" "awk" "cut" "sort" "uniq" "diff" "cmp" "comm"
+    "head" "tail" "less" "more" "wc" "file" "dd" "shred" "rename" "rsync" "scp" "sftp"
+    "tree" "xargs" "chown" "chmod" "chgrp" "chattr" "lsattr" "readlink" "realpath" "stat"
+)
+
+linux_process=(
+    "ps" "top" "htop" "kill" "killall" "pkill" "pgrep" "nice" "renice" "nohup" "bg" "fg"
+    "jobs" "wait" "time" "watch" "cron" "crontab" "at" "atq" "atrm" "batch" "systemctl"
+    "service" "init" "telinit" "runlevel" "shutdown" "poweroff" "reboot" "halt" "sleep" "uptime"
+)
+
+linux_user_group=(
+    "sudo" "su" "useradd" "userdel" "usermod" "groupadd" "groupdel" "groupmod" "passwd" "chage"
+    "who" "w" "last" "lastlog" "id" "whoami" "groups" "newgrp" "gpasswd" "chsh" "vipw" "vigr"
+)
+
+linux_system_info=(
+    "uname" "hostname" "domainname" "dmesg" "journalctl" "free" "df" "du" "lsblk" "blkid" "fdisk"
+    "parted" "mount" "umount" "swapon" "swapoff" "lsmod" "modprobe" "modinfo" "insmod" "rmmod"
+    "lspci" "lsusb" "lscpu" "lshw" "dmidecode" "hwinfo" "acpi" "mtab" "fstab" "proc" "sysfs"
+    "getent" "dpkg" "rpm" "apt" "apt-get" "aptitude" "yum" "dnf" "pacman" "zypper" "snap" "flatpak"
+)
+
+linux_networking=(
+    "ifconfig" "ip" "route" "netstat" "ss" "ping" "traceroute" "tracepath" "nmap" "nc" "netcat"
+    "tcpdump" "dig" "host" "nslookup" "whois" "ssh" "telnet" "ftp" "curl" "wget" "arp" "ethtool"
+    "iwconfig" "ifup" "ifdown" "nmcli" "nmtui" "mtr" "iptables" "nft" "ufw" "firewall-cmd"
+)
+
+linux_text_editors=(
+    "vim" "vi" "nano" "emacs" "pico" "joe" "jed" "ed" "ex" "fmt" "fold" "expand" "tr" "iconv"
+    "split" "csplit" "join" "paste" "column" "tee" "nl" "hexdump" "xxd" "strings" "od" "base64"
+)
+
+linux_archives=(
+    "tar" "gzip" "gunzip" "zcat" "bzip2" "bunzip2" "bzcat" "xz" "unxz" "xzcat" "zip" "unzip"
+    "7z" "rar" "unrar" "compress" "uncompress" "cpio" "ar" "lzop" "lzma" "lzless" "lzcat" "lha"
+)
+
+linux_documentation=(
+    "man" "info" "help" "apropos" "whatis" "whereis" "which" "type" "alias" "history"
+)
+
+linux_shells_programming=(
+    "bash" "sh" "zsh" "ksh" "csh" "tcsh" "fish" "perl" "python" "python3" "ruby" "php" "node"
+    "gcc" "g++" "make" "cmake" "automake" "autoconf" "configure" "as" "ld" "ar" "strip" "gdb"
+    "strace" "ltrace" "nm" "ldd" "objdump" "c++" "cc" "javac" "java" "scala" "go" "rust" "cargo"
+)
+
+linux_environment=(
+    "echo" "printf" "env" "printenv" "set" "unset" "export" "declare" "local" "readonly" "eval"
+    "exec" "exit" "logout" "source" "test" "expr" "let" "bc" "dc" "seq" "date" "cal" "clear"
+)
+
+linux_disk_filesystem=(
+    "fsck" "badblocks" "mkfs" "mke2fs" "mkswap" "swapon" "swapoff" "tune2fs" "e2fsck" "debugfs"
+    "resize2fs" "xfs_info" "xfs_repair" "xfs_growfs" "btrfs" "lvm" "cryptsetup" "mdadm" "sync"
+)
+
+linux_miscellaneous=(
+    "screen" "tmux" "script" "wall" "logger" "yes" "factor" "chroot" "nohup" "timeout" "expect"
+    "dialog" "basename" "dirname" "tput" "stty" "crontab" "logrotate" "awk" "ulimit" "tty" "mcopy"
+    "mktemp" "install" "pathchk" "pv" "sponge" "ionice" "taskset" "fallocate" "losetup" "flock"
+)
+
+# Define arrays for Windows commands by category
+windows_file_dir=(
+    "dir" "cd" "chdir" "md" "mkdir" "rd" "rmdir" "del" "erase" "copy" "xcopy" "robocopy" "move"
+    "rename" "ren" "replace" "attrib" "comp" "compact" "expand" "fc" "find" "findstr" "sort" "type"
+    "more" "tree" "where" "forfiles" "explorer" "notepad" "write" "wordpad"
+)
+
+windows_disk=(
+    "format" "label" "chkdsk" "chkntfs" "defrag" "diskpart" "diskshadow" "vssadmin" "fsutil" "convert"
+    "subst" "mountvol" "vol" "diskcomp" "diskcopy" "driverquery" "dism" "sfc"
+)
+
+windows_system_info=(
+    "systeminfo" "msinfo32" "winver" "ver" "hostname" "whoami" "getmac" "ipconfig" "tracert" "ping"
+    "pathping" "netstat" "route" "arp" "nbtstat" "netsh" "powercfg" "schtasks" "gpupdate" "gpresult"
+    "reg" "regedit" "regsvr32" "regini" "runas" "rundll32" "msiexec" "sc" "net" "wmic" "bcdedit"
+)
+
+windows_process=(
+    "tasklist" "taskkill" "tskill" "shutdown" "logoff" "lock" "tscon" "tsdiscon" "qprocess"
+    "qwinsta" "query" "sc" "net start" "net stop" "taskmgr" "perfmon" "eventvwr" "resmon" "msconfig"
+)
+
+windows_user_group=(
+    "net user" "net localgroup" "net accounts" "net group" "whoami" "runas" "logon" "logoff"
+)
+
+windows_network=(
+    "ftp" "telnet" "nslookup" "netsh" "netstat" "route" "arp" "tracert" "ping" "ipconfig" "getmac"
+    "nbtstat" "netsh wlan" "hostname" "finger" "rcp" "rexec" "rsh" "ssh" "ncat" "curl" "wget"
+)
+
+windows_batch=(
+    "cmd" "powershell" "pwsh" "cscript" "wscript" "call" "start" "exit" "goto" "if" "for" "echo"
+    "rem" "pause" "prompt" "cls" "color" "title" "setlocal" "endlocal" "shift" "set" "assoc" "ftype"
+)
+
+windows_install=(
+    "msiexec" "wusa" "dism" "pkgmgr" "ocsetup" "sfc" "appwiz.cpl" "control" "optional-features"
+)
+
+windows_security=(
+    "cipher" "certutil" "cacls" "icacls" "takeown" "wevtutil" "auditpol" "secedit" "sigverif" "chglogon"
+    "chgport" "chguser" "lusrmgr.msc" "secpol.msc" "gpedit.msc" "gpupdate" "gpresult"
+)
+
+windows_services=(
+    "services.msc" "devmgmt.msc" "diskmgmt.msc" "compmgmt.msc" "eventvwr.msc" "gpedit.msc" "wmimgmt.msc"
+    "perfmon.msc" "mmc" "cliconfg" "odbcad32" "regedt32" "cmdkey" "control"
+)
+
+windows_time=(
+    "at" "schtasks" "timeout" "waitfor" "sleep" "date" "time" "w32tm"
+)
+
+windows_powershell=(
+    "Get-Command" "Get-Help" "Get-Process" "Get-Service" "Get-Item" "Get-ChildItem" "Set-Location"
+    "New-Item" "Remove-Item" "Copy-Item" "Move-Item" "Rename-Item" "Get-Content" "Set-Content"
+    "Add-Content" "Select-Object" "Where-Object" "ForEach-Object" "Measure-Object" "Compare-Object"
+    "Write-Host" "Write-Output" "Invoke-Command" "Invoke-Expression" "Invoke-WebRequest"
+)
+
+windows_misc=(
+    "clip" "msg" "finger" "choice" "cmdkey" "comp" "help" "makecab" "print" "qprocess" "recover"
+    "reset" "setx" "typeperf" "ver" "verify" "vssadmin" "wbadmin" "xcacls" "assoc" "break"
+    "cacls" "call" "chcp" "chkntfs" "cipher" "clip" "cls" "color" "con2prt" "date" "endlocal"
+)
+
+# Command categorization by workflow impact
+# A) FORTH: The principal purpose of the command or executable write the file system
+# B) BACK: The principal purpose of the command or executable read the file system
+# C) GROUND: The principal purpose of the command or executable read and write the file system normally equally
+# D) PILE: The principal purpose of the command or executable is for test or does nothing to the file system
+# E) NEGATIVE: The principal purpose of the command or executable is to delete or remove
+# F) POSITIVE: The principal purpose of the command or executable creates new inode in the normal execution
+# G) STATE: The principal purpose of the command or executable is to log or use log
+
+# Function to categorize Linux commands by workflow impact
+categorize_linux_command() {
+    local cmd="$1"
+    
+    # FORTH - Commands that primarily write to the filesystem
+    local forth_cmds=("cp" "mv" "dd" "shred" "touch" "tee" "scp" "rsync" "mount" "mkfs" "fdisk" 
+                     "parted" "install" "modprobe" "insmod" "chmod" "chown" "chgrp")
+    
+    # BACK - Commands that primarily read from the filesystem
+    local back_cmds=("cat" "ls" "find" "locate" "grep" "egrep" "fgrep" "rgrep" "diff" "cmp" "comm"
+                    "head" "tail" "less" "more" "wc" "file" "stat" "readlink" "realpath" "lsattr"
+                    "du" "df" "free" "lsblk" "blkid" "lsmod" "modinfo" "lspci" "lsusb" "lscpu" "lshw")
+    
+    # GROUND - Commands that read and write the filesystem equally
+    local ground_cmds=("vim" "vi" "nano" "emacs" "sed" "awk" "tar" "gzip" "gunzip" "bzip2" "bunzip2"
+                      "xz" "unxz" "zip" "unzip" "7z" "tune2fs" "resize2fs" "fsck" "e2fsck")
+    
+    # PILE - Commands for testing or that don't affect the filesystem
+    local pile_cmds=("cd" "pwd" "echo" "printf" "env" "printenv" "set" "test" "expr" "let" "bc" "dc"
+                    "seq" "date" "cal" "ps" "top" "htop" "kill" "nice" "renice" "sleep" "watch" "ping"
+                    "traceroute" "ssh" "telnet" "nc" "netcat" "man" "info" "help" "which" "alias")
+    
+    # NEGATIVE - Commands that delete or remove
+    local negative_cmds=("rm" "rmdir" "shred" "userdel" "groupdel" "rmmod" "umount" "swapoff" "pkill"
+                        "killall" "halt" "poweroff" "shutdown")
+    
+    # POSITIVE - Commands that create new inodes
+    local positive_cmds=("mkdir" "touch" "ln" "mkswap" "swapon" "useradd" "groupadd" "mke2fs" 
+                        "mktemp" "mknod")
+    
+    # STATE - Commands that log or use logs
+    local state_cmds=("dmesg" "journalctl" "logger" "last" "lastlog" "script" "history" "logrotate" 
+                     "syslog" "rsyslog" "systemctl")
+    
+    for list_name in forth_cmds back_cmds ground_cmds pile_cmds negative_cmds positive_cmds state_cmds; do
+        local list_var="${list_name}[@]"
+        local list=("${!list_var}")
+        
+        for i in "${!list[@]}"; do
+            if [[ "${list[$i]}" == "$cmd" ]]; then
+                case "$list_name" in
+                    forth_cmds) echo "A" ;;
+                    back_cmds) echo "B" ;;
+                    ground_cmds) echo "C" ;;
+                    pile_cmds) echo "D" ;;
+                    negative_cmds) echo "E" ;;
+                    positive_cmds) echo "F" ;;
+                    state_cmds) echo "G" ;;
+                esac
+                return 0
+            fi
+        done
+    done
+    
+    # Default if not found in any category
+    echo "D"
+}
+
+# Function to categorize Windows commands by workflow impact
+categorize_windows_command() {
+    local cmd="$1"
+    
+    # FORTH - Commands that primarily write to the filesystem
+    local forth_cmds=("copy" "xcopy" "robocopy" "move" "format" "convert" "attrib" "cacls" "icacls"
+                     "cipher" "compact" "expand")
+    
+    # BACK - Commands that primarily read from the filesystem
+    local back_cmds=("dir" "type" "more" "find" "findstr" "fc" "comp" "where" "tree" "vol" "systeminfo"
+                    "driverquery" "tasklist" "netstat" "ipconfig" "getmac")
+    
+    # GROUND - Commands that read and write the filesystem equally
+    local ground_cmds=("notepad" "wordpad" "diskpart" "defrag" "chkdsk" "fsutil" "reg" "regedit" 
+                      "sfc" "dism")
+    
+    # PILE - Commands for testing or that don't affect the filesystem
+    local pile_cmds=("cd" "chdir" "echo" "ver" "winver" "hostname" "ping" "tracert" "nslookup" "whoami" 
+                    "set" "pause" "cls" "color" "title" "date" "time" "help" "ver" "if" "for" "goto")
+    
+    # NEGATIVE - Commands that delete or remove
+    local negative_cmds=("del" "erase" "rd" "rmdir" "taskkill" "tskill" "shutdown" "logoff")
+    
+    # POSITIVE - Commands that create new inodes
+    local positive_cmds=("md" "mkdir" "mklink" "net user add" "net group add" "mklink" "fsutil file createnew")
+    
+    # STATE - Commands that log or use logs
+    local state_cmds=("eventvwr" "wevtutil" "logman" "typeperf" "perfmon" "schtasks" "at" "auditpol")
+    
+    for list_name in forth_cmds back_cmds ground_cmds pile_cmds negative_cmds positive_cmds state_cmds; do
+        local list_var="${list_name}[@]"
+        local list=("${!list_var}")
+        
+        for i in "${!list[@]}"; do
+            if [[ "${list[$i]}" == "$cmd" ]]; then
+                case "$list_name" in
+                    forth_cmds) echo "A" ;;
+                    back_cmds) echo "B" ;;
+                    ground_cmds) echo "C" ;;
+                    pile_cmds) echo "D" ;;
+                    negative_cmds) echo "E" ;;
+                    positive_cmds) echo "F" ;;
+                    state_cmds) echo "G" ;;
+                esac
+                return 0
+            fi
+        done
+    done
+    
+    # Default if not found in any category
+    echo "D"
+}
+
+# Function to display help for Linux commands
+show_linux_help() {
+    local cmd="$1"
+    local category="$2"
+    local workflow="$3"
+    
+    echo -e "${BLUE}=== Command: ${GREEN}$cmd ${BLUE}===${NC}"
+    echo -e "${YELLOW}Category: ${WHITE}$category${NC}"
+    echo -e "${PURPLE}Workflow Impact: ${WHITE}$workflow${NC}"
+    
+    case "$workflow" in
+        "A") echo -e "${RED}FORTH: ${WHITE}Primary purpose is to write to the filesystem${NC}" ;;
+        "B") echo -e "${GREEN}BACK: ${WHITE}Primary purpose is to read from the filesystem${NC}" ;;
+        "C") echo -e "${BLUE}GROUND: ${WHITE}Reads and writes to the filesystem equally${NC}" ;;
+        "D") echo -e "${YELLOW}PILE: ${WHITE}For testing or does nothing to the filesystem${NC}" ;;
+        "E") echo -e "${RED}NEGATIVE: ${WHITE}Deletes or removes from the filesystem${NC}" ;;
+        "F") echo -e "${GREEN}POSITIVE: ${WHITE}Creates new inodes in normal execution${NC}" ;;
+        "G") echo -e "${CYAN}STATE: ${WHITE}Logs or uses logs${NC}" ;;
+    esac
+    
+    echo ""
+    echo -e "${CYAN}=== Man Page Summary ===${NC}"
+    
+    # Try to get a brief description from whatis or the first line of man
+    if command -v whatis >/dev/null 2>&1; then
+        whatis "$cmd" 2>/dev/null || echo "No whatis entry found."
+    else
+        # Alternative: extract the first meaningful line from man page
+        man "$cmd" 2>/dev/null | col -b | awk '/^NAME/{flag=1; next} /^SYNOPSIS/{flag=0} flag {gsub(/^[ \t]+/, ""); if ($0 != "") print; exit}' || echo "Man page not available."
+    fi
+    
+    echo ""
+    echo -e "${CYAN}Press Enter for full man page, or any other key to return to menu${NC}"
+    read -n 1 -s choice
+    if [[ -z "$choice" ]]; then
+        man "$cmd" 2>/dev/null || echo "Man page not available."
+    fi
+}
+
+# Function to display help for Windows commands
+show_windows_help() {
+    local cmd="$1"
+    local category="$2"
+    local workflow="$3"
+    
+    echo -e "${BLUE}=== Command: ${GREEN}$cmd ${BLUE}===${NC}"
+    echo -e "${YELLOW}Category: ${WHITE}$category${NC}"
+    echo -e "${PURPLE}Workflow Impact: ${WHITE}$workflow${NC}"
+    
+    case "$workflow" in
+        "A") echo -e "${RED}FORTH: ${WHITE}Primary purpose is to write to the filesystem${NC}" ;;
+        "B") echo -e "${GREEN}BACK: ${WHITE}Primary purpose is to read from the filesystem${NC}" ;;
+        "C") echo -e "${BLUE}GROUND: ${WHITE}Reads and writes to the filesystem equally${NC}" ;;
+        "D") echo -e "${YELLOW}PILE: ${WHITE}For testing or does nothing to the filesystem${NC}" ;;
+        "E") echo -e "${RED}NEGATIVE: ${WHITE}Deletes or removes from the filesystem${NC}" ;;
+        "F") echo -e "${GREEN}POSITIVE: ${WHITE}Creates new inodes in normal execution${NC}" ;;
+        "G") echo -e "${CYAN}STATE: ${WHITE}Logs or uses logs${NC}" ;;
+    esac
+    
+    echo ""
+    echo -e "${CYAN}=== Command Description ===${NC}"
+    
+    # Windows command descriptions
+    case "$cmd" in
+        "dir") echo "Lists files and directories in the current directory" ;;
+        "cd"|"chdir") echo "Changes the current directory" ;;
+        "md"|"mkdir") echo "Creates a new directory" ;;
+        "rd"|"rmdir") echo "Removes a directory" ;;
+        "del"|"erase") echo "Deletes one or more files" ;;
+        "copy") echo "Copies one or more files to another location" ;;
+        "xcopy") echo "Copies files and directory trees" ;;
+        "robocopy") echo "Robust File Copy for Windows" ;;
+        "move") echo "Moves one or more files from one directory to another" ;;
+        "rename"|"ren") echo "Renames a file or files" ;;
+        "attrib") echo "Displays or changes file attributes" ;;
+        "type") echo "Displays the contents of a text file" ;;
+        "more") echo "Displays output one screen at a time" ;;
+        "find") echo "Searches for a text string in a file or files" ;;
+        "findstr") echo "Searches for strings in files" ;;
+        "comp") echo "Compares the contents of two files or sets of files" ;;
+        "format") echo "Formats a disk for use with Windows" ;;
+        "chkdsk") echo "Checks a disk and displays a status report" ;;
+        "diskpart") echo "Disk management utility" ;;
+        "tasklist") echo "Displays a list of currently running processes" ;;
+        "taskkill") echo "Terminates a running task or process" ;;
+        "systeminfo") echo "Displays detailed configuration information about a computer" ;;
+        "ipconfig") echo "Displays all current TCP/IP network configuration values" ;;
+        "ping") echo "Tests network connectivity to another computer" ;;
+        "net") echo "Manages network resources, services, and users" ;;
+        "powershell") echo "Windows PowerShell command-line shell and scripting language" ;;
+        "cmd") echo "Starts a new instance of the Windows command interpreter" ;;
+        "regedit") echo "Registry Editor for Windows" ;;
+        *) echo "No description available for this command." ;;
+    esac
+    
+    echo ""
+    echo -e "${CYAN}Press any key to return to menu${NC}"
+    read -n 1 -s
+}
+
+# Display commands by workflow category
+display_workflow_commands() {
+    local os="$1"
+    local category="$2"
+    local category_name="$3"
+    local commands=("$@")
+    shift 3
+    
+    local workflow_categories=("A-FORTH" "B-BACK" "C-GROUND" "D-PILE" "E-NEGATIVE" "F-POSITIVE" "G-STATE")
+    
+    clear
+    echo -e "${CYAN}=== $os Commands - $category_name ===${NC}"
+    echo -e "${BLUE}Organize by Workflow Impact on Filesystem:${NC}"
+    
+    for i in "${!workflow_categories[@]}"; do
+        local workflow="${workflow_categories[$i]:0:1}"
+        local workflow_name="${workflow_categories[$i]:2}"
+        echo -e "${YELLOW}$((i+1)). ${WHITE}$workflow_name${NC}"
+    done
+    
+    echo -e "${YELLOW}8. ${WHITE}Return to Categories Menu${NC}"
+    echo -e "${YELLOW}9. ${WHITE}Main Menu${NC}"
+    echo -e "${YELLOW}0. ${WHITE}Exit${NC}"
+    echo ""
+    echo -e "${GREEN}Enter your choice: ${NC}"
+    read -r choice
+    
+    case "$choice" in
+        [1-7])
+            local selected_workflow="${workflow_categories[$((choice-1))]:0:1}"
+            local selected_workflow_name="${workflow_categories[$((choice-1))]:2}"
+            display_commands_by_workflow "$os" "$category" "$category_name" "$selected_workflow" "$selected_workflow_name" "$@"
+            ;;
+        8) menu_categories "$os" ;;
+        9) menu_main ;;
+        0) exit 0 ;;
+        *) 
+            echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+            read -n 1 -s
+            display_workflow_commands "$os" "$category" "$category_name" "$@"
+            ;;
+    esac
+}
+
+# Display commands filtered by workflow impact
+display_commands_by_workflow() {
+    local os="$1"
+    local category="$2"
+    local category_name="$3"
+    local workflow="$4"
+    local workflow_name="$5"
+    shift 5
+    local commands=("$@")
+    
+    clear
+    echo -e "${CYAN}=== $os Commands - $category_name - $workflow_name ===${NC}"
+    echo ""
+    
+    local filtered_commands=()
+    local counter=1
+    
+    for cmd in "${commands[@]}"; do
+        local cmd_workflow
+        if [[ "$os" == "Linux" ]]; then
+            cmd_workflow=$(categorize_linux_command "$cmd")
+        else
+            cmd_workflow=$(categorize_windows_command "$cmd")
+        fi
+        
+        if [[ "$cmd_workflow" == "$workflow" ]]; then
+            filtered_commands+=("$cmd")
+            echo -e "${YELLOW}$counter. ${WHITE}$cmd${NC}"
+            ((counter++))
+        fi
+    done
+    
+    if [[ ${#filtered_commands[@]} -eq 0 ]]; then
+        echo -e "${RED}No commands found in this workflow category.${NC}"
+    fi
+    
+    echo ""
+    echo -e "${YELLOW}B. ${WHITE}Back to Workflow Categories${NC}"
+    echo -e "${YELLOW}M. ${WHITE}Main Menu${NC}"
+    echo -e "${YELLOW}X. ${WHITE}Exit${NC}"
+    echo ""
+    
+    if [[ ${#filtered_commands[@]} -gt 0 ]]; then
+        echo -e "${GREEN}Enter number to see command details or choose an option: ${NC}"
+    else
+        echo -e "${GREEN}Choose an option: ${NC}"
+    fi
+    
+    read -r choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [[ "$choice" -ge 1 ]] && [[ "$choice" -le ${#filtered_commands[@]} ]]; then
+        local selected_cmd="${filtered_commands[$((choice-1))]}"
+        if [[ "$os" == "Linux" ]]; then
+            show_linux_help "$selected_cmd" "$category_name" "$workflow"
+        else
+            show_windows_help "$selected_cmd" "$category_name" "$workflow"
+        fi
+        display_commands_by_workflow "$os" "$category" "$category_name" "$workflow" "$workflow_name" "${commands[@]}"
+    else
+        case "$choice" in
+            [Bb]) display_workflow_commands "$os" "$category" "$category_name" "${commands[@]}" ;;
+            [Mm]) menu_main ;;
+            [Xx]) exit 0 ;;
+            *) 
+                echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+                read -n 1 -s
+                display_commands_by_workflow "$os" "$category" "$category_name" "$workflow" "$workflow_name" "${commands[@]}"
+                ;;
+        esac
+    fi
+}
+
+# Menu for Linux categories
+menu_linux_categories() {
+    clear
+    echo -e "${CYAN}=== Linux Command Categories ===${NC}"
+    echo -e "${YELLOW}1. ${WHITE}File and Directory Operations${NC}"
+    echo -e "${YELLOW}2. ${WHITE}Process Management${NC}"
+    echo -e "${YELLOW}3. ${WHITE}User and Group Management${NC}"
+    echo -e "${YELLOW}4. ${WHITE}System Information${NC}"
+    echo -e "${YELLOW}5. ${WHITE}Networking${NC}"
+    echo -e "${YELLOW}6. ${WHITE}Text Processing and Editors${NC}"
+    echo -e "${YELLOW}7. ${WHITE}Archives and Compression${NC}"
+    echo -e "${YELLOW}8. ${WHITE}Documentation${NC}"
+    echo -e "${YELLOW}9. ${WHITE}Shells and Programming${NC}"
+    echo -e "${YELLOW}10. ${WHITE}Environment and Variables${NC}"
+    echo -e "${YELLOW}11. ${WHITE}Disk and Filesystem${NC}"
+    echo -e "${YELLOW}12. ${WHITE}Miscellaneous${NC}"
+    echo -e "${YELLOW}13. ${WHITE}Return to Main Menu${NC}"
+    echo -e "${YELLOW}0. ${WHITE}Exit${NC}"
+    echo ""
+    echo -e "${GREEN}Enter your choice: ${NC}"
+    read -r choice
+    
+    case "$choice" in
+        1) display_workflow_commands "Linux" "linux_file_dir" "File and Directory Operations" "${linux_file_dir[@]}" ;;
+        2) display_workflow_commands "Linux" "linux_process" "Process Management" "${linux_process[@]}" ;;
+        3) display_workflow_commands "Linux" "linux_user_group" "User and Group Management" "${linux_user_group[@]}" ;;
+        4) display_workflow_commands "Linux" "linux_system_info" "System Information" "${linux_system_info[@]}" ;;
+        5) display_workflow_commands "Linux" "linux_networking" "Networking" "${linux_networking[@]}" ;;
+        6) display_workflow_commands "Linux" "linux_text_editors" "Text Processing and Editors" "${linux_text_editors[@]}" ;;
+        7) display_workflow_commands "Linux" "linux_archives" "Archives and Compression" "${linux_archives[@]}" ;;
+        8) display_workflow_commands "Linux" "linux_documentation" "Documentation" "${linux_documentation[@]}" ;;
+        9) display_workflow_commands "Linux" "linux_shells_programming" "Shells and Programming" "${linux_shells_programming[@]}" ;;
+        10) display_workflow_commands "Linux" "linux_environment" "Environment and Variables" "${linux_environment[@]}" ;;
+        11) display_workflow_commands "Linux" "linux_disk_filesystem" "Disk and Filesystem" "${linux_disk_filesystem[@]}" ;;
+        12) display_workflow_commands "Linux" "linux_miscellaneous" "Miscellaneous" "${linux_miscellaneous[@]}" ;;
+        13) menu_main ;;
+        0) exit 0 ;;
+        *) 
+            echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+            read -n 1 -s
+            menu_linux_categories
+            ;;
+    esac
+}
+
+# Menu for Windows categories
+menu_windows_categories() {
+    clear
+    echo -e "${CYAN}=== Windows Command Categories ===${NC}"
+    echo -e "${YELLOW}1. ${WHITE}File and Directory Management${NC}"
+    echo -e "${YELLOW}2. ${WHITE}Disk Management${NC}"
+    echo -e "${YELLOW}3. ${WHITE}System Information and Configuration${NC}"
+    echo -e "${YELLOW}4. ${WHITE}Process and Service Management${NC}"
+    echo -e "${YELLOW}5. ${WHITE}User and Group Management${NC}"
+    echo -e "${YELLOW}6. ${WHITE}Network${NC}"
+    echo -e "${YELLOW}7. ${WHITE}Batch and Scripting${NC}"
+    echo -e "${YELLOW}8. ${WHITE}Installation and Software Management${NC}"
+    echo -e "${YELLOW}9. ${WHITE}Security and Authentication${NC}"
+    echo -e "${YELLOW}10. ${WHITE}Windows Services and Components${NC}"
+    echo -e "${YELLOW}11. ${WHITE}Time and Scheduling${NC}"
+    echo -e "${YELLOW}12. ${WHITE}Windows PowerShell Specific${NC}"
+    echo -e "${YELLOW}13. ${WHITE}Miscellaneous${NC}"
+    echo -e "${YELLOW}14. ${WHITE}Return to Main Menu${NC}"
+    echo -e "${YELLOW}0. ${WHITE}Exit${NC}"
+    echo ""
+    echo -e "${GREEN}Enter your choice: ${NC}"
+    read -r choice
+    
+    case "$choice" in
+        1) display_workflow_commands "Windows" "windows_file_dir" "File and Directory Management" "${windows_file_dir[@]}" ;;
+        2) display_workflow_commands "Windows" "windows_disk" "Disk Management" "${windows_disk[@]}" ;;
+        3) display_workflow_commands "Windows" "windows_system_info" "System Information and Configuration" "${windows_system_info[@]}" ;;
+        4) display_workflow_commands "Windows" "windows_process" "Process and Service Management" "${windows_process[@]}" ;;
+        5) display_workflow_commands "Windows" "windows_user_group" "User and Group Management" "${windows_user_group[@]}" ;;
+        6) display_workflow_commands "Windows" "windows_network" "Network" "${windows_network[@]}" ;;
+        7) display_workflow_commands "Windows" "windows_batch" "Batch and Scripting" "${windows_batch[@]}" ;;
+        8) display_workflow_commands "Windows" "windows_install" "Installation and Software Management" "${windows_install[@]}" ;;
+        9) display_workflow_commands "Windows" "windows_security" "Security and Authentication" "${windows_security[@]}" ;;
+        10) display_workflow_commands "Windows" "windows_services" "Windows Services and Components" "${windows_services[@]}" ;;
+        11) display_workflow_commands "Windows" "windows_time" "Time and Scheduling" "${windows_time[@]}" ;;
+        12) display_workflow_commands "Windows" "windows_powershell" "Windows PowerShell Specific" "${windows_powershell[@]}" ;;
+        13) display_workflow_commands "Windows" "windows_misc" "Miscellaneous" "${windows_misc[@]}" ;;
+        14) menu_main ;;
+        0) exit 0 ;;
+        *) 
+            echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+            read -n 1 -s
+            menu_windows_categories
+            ;;
+    esac
+}
+
+# Function to display categories menu based on OS
+menu_categories() {
+    local os="$1"
+    if [[ "$os" == "Linux" ]]; then
+        menu_linux_categories
+    else
+        menu_windows_categories
+    fi
+}
+
+# Main menu for OS selection
+menu_main() {
+    clear
+    echo -e "${CYAN}=== Command Explorer ===${NC}"
+    echo -e "${BLUE}A comprehensive guide to Linux and Windows commands${NC}"
+    echo ""
+    echo -e "${YELLOW}1. ${WHITE}Linux Commands${NC}"
+    echo -e "${YELLOW}2. ${WHITE}Windows Commands${NC}"
+    echo -e "${YELLOW}0. ${WHITE}Exit${NC}"
+    echo ""
+    echo -e "${GREEN}Enter your choice: ${NC}"
+    read -r choice
+    
+    case "$choice" in
+        1) menu_categories "Linux" ;;
+        2) menu_categories "Windows" ;;
+        0) exit 0 ;;
+        *) 
+            echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+            read -n 1 -s
+            menu_main
+            ;;
+    esac
+}
+
+# Menu for commands by workflow
+menu_commands() {
+    clear
+    echo -e "${CYAN}=== Command Explorer by Workflow ===${NC}"
+    echo -e "${BLUE}Commands organized by their effect on the filesystem${NC}"
+    echo ""
+    echo -e "${YELLOW}A. ${RED}FORTH${WHITE} - Commands that primarily write to the filesystem${NC}"
+    echo -e "${YELLOW}B. ${GREEN}BACK${WHITE} - Commands that primarily read from the filesystem${NC}"
+    echo -e "${YELLOW}C. ${BLUE}GROUND${WHITE} - Commands that read and write equally${NC}"
+    echo -e "${YELLOW}D. ${YELLOW}PILE${WHITE} - Commands for testing or with no filesystem effect${NC}"
+    echo -e "${YELLOW}E. ${RED}NEGATIVE${WHITE} - Commands that delete or remove${NC}"
+    echo -e "${YELLOW}F. ${GREEN}POSITIVE${WHITE} - Commands that create new inodes${NC}"
+    echo -e "${YELLOW}G. ${CYAN}STATE${WHITE} - Commands that log or use logs${NC}"
+    echo ""
+    echo -e "${YELLOW}L. ${WHITE}Linux Commands by Category${NC}"
+    echo -e "${YELLOW}W. ${WHITE}Windows Commands by Category${NC}"
+    echo -e "${YELLOW}X. ${WHITE}Exit${NC}"
+    echo ""
+    echo -e "${GREEN}Enter your choice: ${NC}"
+    read -r choice
+    
+    case "$choice" in
+        [Aa]) workflow_menu "A" "FORTH" ;;
+        [Bb]) workflow_menu "B" "BACK" ;;
+        [Cc]) workflow_menu "C" "GROUND" ;;
+        [Dd]) workflow_menu "D" "PILE" ;;
+        [Ee]) workflow_menu "E" "NEGATIVE" ;;
+        [Ff]) workflow_menu "F" "POSITIVE" ;;
+        [Gg]) workflow_menu "G" "STATE" ;;
+        [Ll]) menu_categories "Linux" ;;
+        [Ww]) menu_categories "Windows" ;;
+        [Xx]) exit 0 ;;
+        *) 
+            echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+            read -n 1 -s
+            menu_commands
+            ;;
+    esac
+}
+
+# Menu for specific workflow across all categories
+workflow_menu() {
+    local workflow="$1"
+    local workflow_name="$2"
+    
+    clear
+    echo -e "${CYAN}=== $workflow_name Commands ===${NC}"
+    echo -e "${BLUE}Select OS:${NC}"
+    echo ""
+    echo -e "${YELLOW}1. ${WHITE}Linux${NC}"
+    echo -e "${YELLOW}2. ${WHITE}Windows${NC}"
+    echo -e "${YELLOW}B. ${WHITE}Back to Workflow Menu${NC}"
+    echo -e "${YELLOW}X. ${WHITE}Exit${NC}"
+    echo ""
+    echo -e "${GREEN}Enter your choice: ${NC}"
+    read -r choice
+    
+    case "$choice" in
+        1) workflow_os_menu "Linux" "$workflow" "$workflow_name" ;;
+        2) workflow_os_menu "Windows" "$workflow" "$workflow_name" ;;
+        [Bb]) menu_commands ;;
+        [Xx]) exit 0 ;;
+        *) 
+            echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+            read -n 1 -s
+            workflow_menu "$workflow" "$workflow_name"
+            ;;
+    esac
+}
+
+# Menu for all commands of a specific workflow for a specific OS
+workflow_os_menu() {
+    local os="$1"
+    local workflow="$2"
+    local workflow_name="$3"
+    
+    clear
+    echo -e "${CYAN}=== $os Commands with $workflow_name Impact ===${NC}"
+    echo ""
+    
+    local all_filtered_commands=()
+    local categories=()
+    
+    # Gather all commands of this workflow type
+    if [[ "$os" == "Linux" ]]; then
+        local category_arrays=(
+            "linux_file_dir" "linux_process" "linux_user_group" "linux_system_info"
+            "linux_networking" "linux_text_editors" "linux_archives" "linux_documentation"
+            "linux_shells_programming" "linux_environment" "linux_disk_filesystem" "linux_miscellaneous"
+        )
+        
+        local category_names=(
+            "File and Directory Operations" "Process Management" "User and Group Management" "System Information"
+            "Networking" "Text Processing and Editors" "Archives and Compression" "Documentation"
+            "Shells and Programming" "Environment and Variables" "Disk and Filesystem" "Miscellaneous"
+        )
+    else
+        local category_arrays=(
+            "windows_file_dir" "windows_disk" "windows_system_info" "windows_process"
+            "windows_user_group" "windows_network" "windows_batch" "windows_install"
+            "windows_security" "windows_services" "windows_time" "windows_powershell" "windows_misc"
+        )
+        
+        local category_names=(
+            "File and Directory Management" "Disk Management" "System Information and Configuration" "Process and Service Management"
+            "User and Group Management" "Network" "Batch and Scripting" "Installation and Software Management"
+            "Security and Authentication" "Windows Services and Components" "Time and Scheduling" "Windows PowerShell Specific" "Miscellaneous"
+        )
+    fi
+    
+    local counter=1
+    
+    for i in "${!category_arrays[@]}"; do
+        local category_array="${category_arrays[$i]}"
+        local category_name="${category_names[$i]}"
+        
+        local cmd_list="${category_array}[@]"
+        local commands=("${!cmd_list}")
+        
+        local has_commands=false
+        
+        for cmd in "${commands[@]}"; do
+            local cmd_workflow
+            if [[ "$os" == "Linux" ]]; then
+                cmd_workflow=$(categorize_linux_command "$cmd")
+            else
+                cmd_workflow=$(categorize_windows_command "$cmd")
+            fi
+            
+            if [[ "$cmd_workflow" == "$workflow" ]]; then
+                if ! $has_commands; then
+                    echo -e "${CYAN}=== ${WHITE}$category_name ${CYAN}===${NC}"
+                    has_commands=true
+                fi
+                
+                echo -e "${YELLOW}$counter. ${WHITE}$cmd${NC}"
+                all_filtered_commands+=("$cmd")
+                categories+=("$category_name")
+                ((counter++))
+            fi
+        done
+        
+        if $has_commands; then
+            echo ""
+        fi
+    done
+    
+    if [[ ${#all_filtered_commands[@]} -eq 0 ]]; then
+        echo -e "${RED}No $os commands found in the $workflow_name workflow category.${NC}"
+    fi
+    
+    echo ""
+    echo -e "${YELLOW}B. ${WHITE}Back to OS Selection${NC}"
+    echo -e "${YELLOW}M. ${WHITE}Main Workflow Menu${NC}"
+    echo -e "${YELLOW}X. ${WHITE}Exit${NC}"
+    echo ""
+    
+    if [[ ${#all_filtered_commands[@]} -gt 0 ]]; then
+        echo -e "${GREEN}Enter number to see command details or choose an option: ${NC}"
+    else
+        echo -e "${GREEN}Choose an option: ${NC}"
+    fi
+    
+    read -r choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [[ "$choice" -ge 1 ]] && [[ "$choice" -le ${#all_filtered_commands[@]} ]]; then
+        local selected_cmd="${all_filtered_commands[$((choice-1))]}"
+        local selected_category="${categories[$((choice-1))]}"
+        
+        if [[ "$os" == "Linux" ]]; then
+            show_linux_help "$selected_cmd" "$selected_category" "$workflow"
+        else
+            show_windows_help "$selected_cmd" "$selected_category" "$workflow"
+        fi
+        workflow_os_menu "$os" "$workflow" "$workflow_name"
+    else
+        case "$choice" in
+            [Bb]) workflow_menu "$workflow" "$workflow_name" ;;
+            [Mm]) menu_commands ;;
+            [Xx]) exit 0 ;;
+            *) 
+                echo -e "${RED}Invalid choice. Press any key to continue...${NC}"
+                read -n 1 -s
+                workflow_os_menu "$os" "$workflow" "$workflow_name"
+                ;;
+        esac
+    fi
+}
+
+# Documentation function that creates a markdown file with command details
+generate_command_documentation() {
+    local output_file="command_explorer_documentation.md"
+    
+    echo "# Command Explorer Documentation" > "$output_file"
+    echo "Generated on $(date)" >> "$output_file"
+    echo "" >> "$output_file"
+    echo "## Workflow Categories" >> "$output_file"
+    echo "" >> "$output_file"
+    echo "- **A-FORTH**: Commands that primarily write to the filesystem" >> "$output_file"
+    echo "- **B-BACK**: Commands that primarily read from the filesystem" >> "$output_file"
+    echo "- **C-GROUND**: Commands that read and write to the filesystem equally" >> "$output_file"
+    echo "- **D-PILE**: Commands for testing or that don't affect the filesystem" >> "$output_file"
+    echo "- **E-NEGATIVE**: Commands that delete or remove from the filesystem" >> "$output_file"
+    echo "- **F-POSITIVE**: Commands that create new inodes in normal execution" >> "$output_file"
+    echo "- **G-STATE**: Commands that log or use logs" >> "$output_file"
+    echo "" >> "$output_file"
+    
+    # Document Linux commands
+    echo "## Linux Commands" >> "$output_file"
+    echo "" >> "$output_file"
+    
+    local linux_categories=(
+        "File and Directory Operations" "Process Management" "User and Group Management" "System Information"
+        "Networking" "Text Processing and Editors" "Archives and Compression" "Documentation"
+        "Shells and Programming" "Environment and Variables" "Disk and Filesystem" "Miscellaneous"
+    )
+    
+    local linux_arrays=(
+        "linux_file_dir" "linux_process" "linux_user_group" "linux_system_info"
+        "linux_networking" "linux_text_editors" "linux_archives" "linux_documentation"
+        "linux_shells_programming" "linux_environment" "linux_disk_filesystem" "linux_miscellaneous"
+    )
+    
+    for i in "${!linux_categories[@]}"; do
+        local category="${linux_categories[$i]}"
+        local array="${linux_arrays[$i]}"
+        
+        echo "### $category" >> "$output_file"
+        echo "" >> "$output_file"
+        
+        # Process each workflow category
+        for workflow in A B C D E F G; do
+            local workflow_name=""
+            case "$workflow" in
+                A) workflow_name="FORTH" ;;
+                B) workflow_name="BACK" ;;
+                C) workflow_name="GROUND" ;;
+                D) workflow_name="PILE" ;;
+                E) workflow_name="NEGATIVE" ;;
+                F) workflow_name="POSITIVE" ;;
+                G) workflow_name="STATE" ;;
+            esac
+            
+            echo "#### $workflow_name Commands" >> "$output_file"
+            echo "" >> "$output_file"
+            
+            local cmd_list="${array}[@]"
+            local commands=("${!cmd_list}")
+            
+            local has_commands=false
+            
+            for cmd in "${commands[@]}"; do
+                local cmd_workflow=$(categorize_linux_command "$cmd")
+                
+                if [[ "$cmd_workflow" == "$workflow" ]]; then
+                    has_commands=true
+                    echo "- \`$cmd\`" >> "$output_file"
+                    
+                    # Try to get a brief description
+                    if command -v whatis >/dev/null 2>&1; then
+                        local description=$(whatis "$cmd" 2>/dev/null | sed 's/^[^ ]* - //')
+                        if [[ -n "$description" ]]; then
+                            echo "  - $description" >> "$output_file"
+                        fi
+                    fi
+                fi
+            done
+            
+            if ! $has_commands; then
+                echo "- No commands in this category" >> "$output_file"
+            fi
+            
+            echo "" >> "$output_file"
+        done
+    done
+    
+    # Document Windows commands
+    echo "## Windows Commands" >> "$output_file"
+    echo "" >> "$output_file"
+    
+    local windows_categories=(
+        "File and Directory Management" "Disk Management" "System Information and Configuration" "Process and Service Management"
+        "User and Group Management" "Network" "Batch and Scripting" "Installation and Software Management"
+        "Security and Authentication" "Windows Services and Components" "Time and Scheduling" "Windows PowerShell Specific" "Miscellaneous"
+    )
+    
+    local windows_arrays=(
+        "windows_file_dir" "windows_disk" "windows_system_info" "windows_process"
+        "windows_user_group" "windows_network" "windows_batch" "windows_install"
+        "windows_security" "windows_services" "windows_time" "windows_powershell" "windows_misc"
+    )
+    
+    for i in "${!windows_categories[@]}"; do
+        local category="${windows_categories[$i]}"
+        local array="${windows_arrays[$i]}"
+        
+        echo "### $category" >> "$output_file"
+        echo "" >> "$output_file"
+        
+        # Process each workflow category
+        for workflow in A B C D E F G; do
+            local workflow_name=""
+            case "$workflow" in
+                A) workflow_name="FORTH" ;;
+                B) workflow_name="BACK" ;;
+                C) workflow_name="GROUND" ;;
+                D) workflow_name="PILE" ;;
+                E) workflow_name="NEGATIVE" ;;
+                F) workflow_name="POSITIVE" ;;
+                G) workflow_name="STATE" ;;
+            esac
+            
+            echo "#### $workflow_name Commands" >> "$output_file"
+            echo "" >> "$output_file"
+            
+            local cmd_list="${array}[@]"
+            local commands=("${!cmd_list}")
+            
+            local has_commands=false
+            
+            for cmd in "${commands[@]}"; do
+                local cmd_workflow=$(categorize_windows_command "$cmd")
+                
+                if [[ "$cmd_workflow" == "$workflow" ]]; then
+                    has_commands=true
+                    echo "- \`$cmd\`" >> "$output_file"
+                fi
+            done
+            
+            if ! $has_commands; then
+                echo "- No commands in this category" >> "$output_file"
+            fi
+            
+            echo "" >> "$output_file"
+        done
+    done
+    
+    echo -e "${GREEN}Documentation generated in ${WHITE}$output_file${NC}"
+}
+
+# Check if external script exists and has a commands function
+check_external_commands() {
+    local external_script="$(which "$script_name" 2>/dev/null)"
+    
+    if [[ -x "$external_script" && "$external_script" != "$0" ]]; then
+        # Check if external script has commands function
+        if grep -q "commands()" "$external_script"; then
+            return 0
+        fi
+    fi
+    
+    return 1
+}
+
+# Main function to start the script
+main() {
+    clear
+    echo -e "${CYAN}=== Command Explorer ===${NC}"
+    echo -e "${BLUE}A comprehensive guide to Linux and Windows commands${NC}"
+    echo -e "${BLUE}Organized by category and filesystem impact${NC}"
+    echo ""
+    
+    # Check if external script exists and launch it if it does
+    if check_external_commands; then
+        echo -e "${GREEN}Found external script with commands function. Launching...${NC}"
+        sleep 2
+        "$script_name" commands
+    else
+        # Continue with embedded functionality
+        menu_commands
+    fi
+}
+
+# If script is called with "commands" parameter, run the menu_commands function
+if [[ "$1" == "commands" ]]; then
+    menu_commands
+else
+    main
+fi
+
+                nested
+}
+
+            echo "4"
+            sleep 1
+	    scope_with_position 6/10
+            nested
+}
+        OPTIONS=("🦉  Savoir nocturne" "🐢  Persistance" "🐍  Mutation souple" "🦋  Métamorphose" "🐙  Intelligence fluide" "🐾  Trace vivante")            
+        echo "5"
+        sleep 1
+        source mtbam.3src
+        nested
+}
+    OPTIONS=("🌕 Lumière" "🌑 Ombre" "🌊 Fluidité" "🪨 Rigidité")
+    echo "6"
+    sleep 1
+    source postvector.3src
+    nested
+}
+    CURRENT=0
+    # Listes
+    OPTIONS=("❄️  Givre" "🔥  Flamme" "💨  Vent" "🌊  Vague" "🪨  Roche" "🪵  Bois")
+    echo "7"
+    sleep 1
+    scope 3/10
+    nested
+}
+
+nested
+echo GO
+3src go go
+
+

@@ -1,0 +1,577 @@
+#!/usr/bin/env bash
+# identify_n*mot_equivalence.3src - N*mot Semantic Equivalence Checker
+# Version: 1.0.0 - Check semantic equivalence of two n*mot instances
+# NxMOT: N=3 (Bash generator)
+#
+# Human|||Machine
+# ═══════════════════════════════════════════════════════════════════════════
+# Human: Checks if two n*mot instances are semantically equivalent beyond
+#        mere content identity. Validates N*mot conformance, checks dual
+#        notation semantic correspondence, compares structural patterns.
+#        Returns equivalence score (0-100%) for merge/dedup decisions.
+# |||
+# Machine: {
+#   "tool": "identify_n*mot_equivalence.3src",
+#   "nxmot": 3,
+#   "compares": ["n*mot_file_1", "n*mot_file_2"],
+#   "checks": ["N_value", "dual_notation", "semantic_correspondence"],
+#   "returns": "equivalence_score_0_to_100"
+# }
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Configuration
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly VERSION="1.0.0"
+readonly VALIDATOR="${HOME}/4liod/CORE/dual_notation_validator.3src"
+
+# Colors
+readonly RED='\033[0;31m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[0;33m'
+readonly BLUE='\033[0;34m'
+readonly MAGENTA='\033[0;35m'
+readonly CYAN='\033[0;36m'
+readonly RESET='\033[0m'
+
+# Equivalence thresholds
+readonly IDENTICAL_THRESHOLD=95    # 95%+ = identical
+readonly SIMILAR_THRESHOLD=70       # 70%+ = similar
+readonly DIFFERENT_THRESHOLD=40     # <40% = different
+
+# ═══════════════════════════════════════════════════════════════════════════
+# N*mot Validation
+# ═══════════════════════════════════════════════════════════════════════════
+
+extract_n() {
+    local file="$1"
+    local basename
+    basename=$(basename "$file")
+
+    if [[ "$basename" =~ \.([0-9]+)([a-z]+)$ ]]; then
+        echo "${BASH_REMATCH[1]}"
+        return 0
+    fi
+
+    echo "ERROR"
+    return 1
+}
+
+validate_n*mot_conformance() {
+    local file="$1"
+    local basename
+    basename=$(basename "$file")
+
+    if [[ "$basename" =~ \.([0-9]+)([a-z]+)$ ]]; then
+        local n="${BASH_REMATCH[1]}"
+        local suffix="${BASH_REMATCH[2]}"
+        local suffix_len=${#suffix}
+
+        if [[ $suffix_len -eq $n ]]; then
+            return 0  # Valid N*mot
+        fi
+    fi
+
+    return 1  # Invalid N*mot
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Content Comparison
+# ═══════════════════════════════════════════════════════════════════════════
+
+compute_content_hash() {
+    local file="$1"
+    sha256sum "$file" 2>/dev/null | cut -d' ' -f1
+}
+
+compare_content_identity() {
+    local file1="$1"
+    local file2="$2"
+
+    local hash1 hash2
+    hash1=$(compute_content_hash "$file1")
+    hash2=$(compute_content_hash "$file2")
+
+    if [[ "$hash1" == "$hash2" ]]; then
+        echo "100"  # Identical content
+        return 0
+    fi
+
+    echo "0"  # Different content
+    return 1
+}
+
+compute_size_similarity() {
+    local file1="$1"
+    local file2="$2"
+
+    local size1 size2
+    size1=$(wc -c < "$file1" 2>/dev/null || echo 0)
+    size2=$(wc -c < "$file2" 2>/dev/null || echo 0)
+
+    if [[ $size1 -eq 0 ]] || [[ $size2 -eq 0 ]]; then
+        echo "0"
+        return 1
+    fi
+
+    # Size similarity: 100 - (abs(size1-size2) / max(size1, size2) * 100)
+    local diff=$((size1 > size2 ? size1 - size2 : size2 - size1))
+    local max=$((size1 > size2 ? size1 : size2))
+    local similarity=$((100 - (diff * 100 / max)))
+
+    echo "$similarity"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Structural Comparison
+# ═══════════════════════════════════════════════════════════════════════════
+
+check_dual_notation_presence() {
+    local file="$1"
+    grep -q "Human|||Machine" "$file" 2>/dev/null
+}
+
+extract_structure_features() {
+    local file="$1"
+
+    # Count structural elements
+    local has_dual=$( (check_dual_notation_presence "$file" && echo 1) || echo 0)
+    local declare_count=$(grep -c "^DECLARE " "$file" 2>/dev/null || echo 0)
+    local section_count=$(grep -c "^═" "$file" 2>/dev/null || echo 0)
+    local heading_count=$(grep -c "^#" "$file" 2>/dev/null || echo 0)
+
+    echo "$has_dual|$declare_count|$section_count|$heading_count"
+}
+
+compare_structure() {
+    local file1="$1"
+    local file2="$2"
+
+    local features1 features2
+    features1=$(extract_structure_features "$file1")
+    features2=$(extract_structure_features "$file2")
+
+    IFS='|' read -r dual1 decl1 sect1 head1 <<< "$features1"
+    IFS='|' read -r dual2 decl2 sect2 head2 <<< "$features2"
+
+    # Dual notation match (weight: 40%)
+    local dual_score=0
+    if [[ $dual1 -eq $dual2 ]]; then
+        dual_score=40
+    fi
+
+    # Declaration count similarity (weight: 20%)
+    local decl_score=0
+    if [[ $decl1 -gt 0 ]] || [[ $decl2 -gt 0 ]]; then
+        local max_decl=$((decl1 > decl2 ? decl1 : decl2))
+        local min_decl=$((decl1 < decl2 ? decl1 : decl2))
+        if [[ $max_decl -gt 0 ]]; then
+            decl_score=$((min_decl * 20 / max_decl))
+        fi
+    else
+        decl_score=20  # Both have 0 declarations
+    fi
+
+    # Section count similarity (weight: 20%)
+    local sect_score=0
+    if [[ $sect1 -gt 0 ]] || [[ $sect2 -gt 0 ]]; then
+        local max_sect=$((sect1 > sect2 ? sect1 : sect2))
+        local min_sect=$((sect1 < sect2 ? sect1 : sect2))
+        if [[ $max_sect -gt 0 ]]; then
+            sect_score=$((min_sect * 20 / max_sect))
+        fi
+    else
+        sect_score=20  # Both have 0 sections
+    fi
+
+    # Heading count similarity (weight: 20%)
+    local head_score=0
+    if [[ $head1 -gt 0 ]] || [[ $head2 -gt 0 ]]; then
+        local max_head=$((head1 > head2 ? head1 : head2))
+        local min_head=$((head1 < head2 ? head1 : head2))
+        if [[ $max_head -gt 0 ]]; then
+            head_score=$((min_head * 20 / max_head))
+        fi
+    else
+        head_score=20  # Both have 0 headings
+    fi
+
+    # Total structural similarity
+    local total=$((dual_score + decl_score + sect_score + head_score))
+    echo "$total"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Semantic Comparison (Dual Notation)
+# ═══════════════════════════════════════════════════════════════════════════
+
+compare_dual_notation_semantics() {
+    local file1="$1"
+    local file2="$2"
+
+    # Check if both have dual notation
+    if ! check_dual_notation_presence "$file1"; then
+        echo "N/A"
+        return 1
+    fi
+
+    if ! check_dual_notation_presence "$file2"; then
+        echo "N/A"
+        return 1
+    fi
+
+    # Extract Human sections
+    local human1 human2
+    human1=$(extract_human_section "$file1")
+    human2=$(extract_human_section "$file2")
+
+    # Extract Machine sections
+    local machine1 machine2
+    machine1=$(extract_machine_section "$file1")
+    machine2=$(extract_machine_section "$file2")
+
+    # Compare word overlap in human sections
+    local overlap
+    overlap=$(compute_word_overlap "$human1" "$human2")
+
+    echo "$overlap"
+    return 0
+}
+
+extract_human_section() {
+    local file="$1"
+
+    # Find "Human:" line
+    local human_start
+    human_start=$(grep -n "^Human:" "$file" 2>/dev/null | head -1 | cut -d: -f1)
+
+    if [[ -z "$human_start" ]]; then
+        echo ""
+        return 1
+    fi
+
+    # Find next "|||" line
+    local triple_pipe
+    triple_pipe=$(tail -n +$((human_start + 1)) "$file" | grep -n "^|||$" | head -1 | cut -d: -f1)
+
+    if [[ -z "$triple_pipe" ]]; then
+        echo ""
+        return 1
+    fi
+
+    local human_end=$((human_start + triple_pipe - 1))
+
+    # Extract human section
+    sed -n "$((human_start + 1)),${human_end}p" "$file" 2>/dev/null
+}
+
+extract_machine_section() {
+    local file="$1"
+
+    # Find "Machine:" line
+    local machine_start
+    machine_start=$(grep -n "^Machine:" "$file" 2>/dev/null | head -1 | cut -d: -f1)
+
+    if [[ -z "$machine_start" ]]; then
+        echo ""
+        return 1
+    fi
+
+    # Extract until next section separator or EOF
+    sed -n "$((machine_start + 1)),\$p" "$file" 2>/dev/null | \
+        sed '/^═/q' | head -n -1
+}
+
+compute_word_overlap() {
+    local text1="$1"
+    local text2="$2"
+
+    # Extract words (lowercase, alphanumeric only)
+    local words1 words2
+    words1=$(echo "$text1" | tr '[:upper:]' '[:lower:]' | grep -oE '\b[a-z]{3,}\b' | sort -u)
+    words2=$(echo "$text2" | tr '[:upper:]' '[:lower:]' | grep -oE '\b[a-z]{3,}\b' | sort -u)
+
+    if [[ -z "$words1" ]] || [[ -z "$words2" ]]; then
+        echo "0"
+        return 1
+    fi
+
+    # Count common words
+    local common
+    common=$(comm -12 <(echo "$words1") <(echo "$words2") | wc -l)
+
+    # Count unique words
+    local unique1 unique2
+    unique1=$(echo "$words1" | wc -l)
+    unique2=$(echo "$words2" | wc -l)
+
+    local total=$((unique1 + unique2 - common))
+
+    if [[ $total -eq 0 ]]; then
+        echo "0"
+        return 1
+    fi
+
+    # Overlap percentage
+    local overlap=$((common * 100 / total))
+    echo "$overlap"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Equivalence Score Calculation
+# ═══════════════════════════════════════════════════════════════════════════
+
+calculate_equivalence_score() {
+    local file1="$1"
+    local file2="$2"
+    local verbose="${3:-false}"
+
+    # Step 1: Validate both files exist
+    if [[ ! -f "$file1" ]]; then
+        echo "ERROR: File not found: $file1" >&2
+        return 1
+    fi
+
+    if [[ ! -f "$file2" ]]; then
+        echo "ERROR: File not found: $file2" >&2
+        return 1
+    fi
+
+    if [[ "$verbose" == "true" ]]; then
+        echo -e "${BLUE}[INFO]${RESET} Comparing:" >&2
+        echo -e "  File 1: $file1" >&2
+        echo -e "  File 2: $file2" >&2
+        echo "" >&2
+    fi
+
+    # Step 2: Check N values match
+    local n1 n2
+    n1=$(extract_n "$file1")
+    n2=$(extract_n "$file2")
+
+    if [[ "$n1" != "$n2" ]]; then
+        if [[ "$verbose" == "true" ]]; then
+            echo -e "${RED}[FAIL]${RESET} Different N values: N=$n1 vs N=$n2" >&2
+        fi
+        echo "0"  # Different N = not equivalent
+        return 0
+    fi
+
+    if [[ "$verbose" == "true" ]]; then
+        echo -e "${GREEN}[PASS]${RESET} Same N value: N=$n1" >&2
+    fi
+
+    # Step 3: Content identity check (fast path)
+    local content_score
+    content_score=$(compare_content_identity "$file1" "$file2")
+
+    if [[ $content_score -eq 100 ]]; then
+        if [[ "$verbose" == "true" ]]; then
+            echo -e "${GREEN}[IDENTICAL]${RESET} Files have identical content" >&2
+        fi
+        echo "100"
+        return 0
+    fi
+
+    # Step 4: Multi-faceted comparison
+    local size_sim structure_sim semantic_sim
+
+    # Size similarity (weight: 10%)
+    size_sim=$(compute_size_similarity "$file1" "$file2")
+    local size_weighted=$((size_sim * 10 / 100))
+
+    if [[ "$verbose" == "true" ]]; then
+        echo -e "${CYAN}[INFO]${RESET} Size similarity: ${size_sim}% (weighted: ${size_weighted}%)" >&2
+    fi
+
+    # Structural similarity (weight: 40%)
+    structure_sim=$(compare_structure "$file1" "$file2")
+    local struct_weighted=$((structure_sim * 40 / 100))
+
+    if [[ "$verbose" == "true" ]]; then
+        echo -e "${CYAN}[INFO]${RESET} Structural similarity: ${structure_sim}% (weighted: ${struct_weighted}%)" >&2
+    fi
+
+    # Semantic similarity via dual notation (weight: 50%)
+    semantic_sim=$(compare_dual_notation_semantics "$file1" "$file2")
+
+    local semantic_weighted=0
+    if [[ "$semantic_sim" == "N/A" ]]; then
+        # No dual notation - redistribute weight to structure
+        struct_weighted=$((structure_sim * 90 / 100))
+        if [[ "$verbose" == "true" ]]; then
+            echo -e "${YELLOW}[WARN]${RESET} No dual notation - using structural comparison only" >&2
+        fi
+    else
+        semantic_weighted=$((semantic_sim * 50 / 100))
+        if [[ "$verbose" == "true" ]]; then
+            echo -e "${CYAN}[INFO]${RESET} Semantic similarity: ${semantic_sim}% (weighted: ${semantic_weighted}%)" >&2
+        fi
+    fi
+
+    # Total equivalence score
+    local total=$((size_weighted + struct_weighted + semantic_weighted))
+
+    if [[ "$verbose" == "true" ]]; then
+        echo "" >&2
+        echo -e "${MAGENTA}[SCORE]${RESET} Total equivalence: ${total}%" >&2
+
+        if [[ $total -ge $IDENTICAL_THRESHOLD ]]; then
+            echo -e "${GREEN}[RESULT]${RESET} Files are IDENTICAL (${total}% ≥ ${IDENTICAL_THRESHOLD}%)" >&2
+        elif [[ $total -ge $SIMILAR_THRESHOLD ]]; then
+            echo -e "${YELLOW}[RESULT]${RESET} Files are SIMILAR (${total}% ≥ ${SIMILAR_THRESHOLD}%)" >&2
+        elif [[ $total -ge $DIFFERENT_THRESHOLD ]]; then
+            echo -e "${CYAN}[RESULT]${RESET} Files are SOMEWHAT_SIMILAR (${total}% ≥ ${DIFFERENT_THRESHOLD}%)" >&2
+        else
+            echo -e "${RED}[RESULT]${RESET} Files are DIFFERENT (${total}% < ${DIFFERENT_THRESHOLD}%)" >&2
+        fi
+    fi
+
+    echo "$total"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CLI Interface
+# ═══════════════════════════════════════════════════════════════════════════
+
+print_usage() {
+    cat << 'USAGE'
+identify_n*mot_equivalence.3src - N*mot Semantic Equivalence Checker
+
+USAGE:
+    identify_n*mot_equivalence.3src [OPTIONS] FILE1 FILE2
+
+DESCRIPTION:
+    Checks if two n*mot instances are semantically equivalent.
+    Returns equivalence score (0-100%) based on:
+      - N value match (required)
+      - Content identity (100% if identical)
+      - Size similarity (10% weight)
+      - Structural similarity (40% weight)
+      - Semantic similarity via dual notation (50% weight)
+
+ARGUMENTS:
+    FILE1, FILE2        n*mot files to compare
+
+OPTIONS:
+    -v, --verbose       Show detailed comparison breakdown
+    -q, --quiet         Output score only
+    -t, --threshold N   Return exit code 0 if score >= N (default: 70)
+    -h, --help          Show this help
+
+EXIT CODES:
+    0                   Files equivalent (score >= threshold)
+    1                   Files not equivalent OR error
+
+THRESHOLDS:
+    95%+                IDENTICAL
+    70%-94%             SIMILAR
+    40%-69%             SOMEWHAT_SIMILAR
+    <40%                DIFFERENT
+
+EXAMPLES:
+    # Compare two files
+    identify_n*mot_equivalence.3src file1.7symlate file2.7symlate
+
+    # Verbose comparison
+    identify_n*mot_equivalence.3src -v file1.9manifest file2.9manifest
+
+    # Check if identical (95%+)
+    if identify_n*mot_equivalence.3src -t 95 file1.txt file2.txt; then
+        echo "Files are identical"
+    fi
+
+    # Get numeric score for scripting
+    score=$(identify_n*mot_equivalence.3src -q file1.txt file2.txt)
+    echo "Equivalence: ${score}%"
+
+USE CASES:
+    - sbmerge.sh: Identify duplicate files for merging
+    - deduplication: Find semantically equivalent files
+    - validation: Check if generated file matches template
+    - version comparison: Compare different versions of same artifact
+
+USAGE
+}
+
+main() {
+    local verbose=false
+    local quiet=false
+    local threshold=$SIMILAR_THRESHOLD
+    local file1=""
+    local file2=""
+
+    # Parse arguments
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -v|--verbose)
+                verbose=true
+                shift
+                ;;
+            -q|--quiet)
+                quiet=true
+                shift
+                ;;
+            -t|--threshold)
+                threshold="$2"
+                shift 2
+                ;;
+            -h|--help)
+                print_usage
+                exit 0
+                ;;
+            -*)
+                echo -e "${RED}[ERROR]${RESET} Unknown option: $1" >&2
+                exit 1
+                ;;
+            *)
+                if [[ -z "$file1" ]]; then
+                    file1="$1"
+                elif [[ -z "$file2" ]]; then
+                    file2="$1"
+                else
+                    echo -e "${RED}[ERROR]${RESET} Too many arguments" >&2
+                    exit 1
+                fi
+                shift
+                ;;
+        esac
+    done
+
+    # Validate arguments
+    if [[ -z "$file1" ]] || [[ -z "$file2" ]]; then
+        echo -e "${RED}[ERROR]${RESET} Two files required" >&2
+        echo "Run 'identify_n*mot_equivalence.3src --help' for usage" >&2
+        exit 1
+    fi
+
+    # Calculate equivalence
+    local score
+    if ! score=$(calculate_equivalence_score "$file1" "$file2" "$verbose"); then
+        exit 1
+    fi
+
+    # Output
+    if [[ "$quiet" != "true" ]] && [[ "$verbose" != "true" ]]; then
+        echo "Equivalence score: ${score}%"
+    elif [[ "$quiet" == "true" ]]; then
+        echo "$score"
+    fi
+
+    # Exit code based on threshold
+    if [[ $score -ge $threshold ]]; then
+        exit 0
+    else
+        exit 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Execution
+# ═══════════════════════════════════════════════════════════════════════════
+
+main "$@"

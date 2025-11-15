@@ -1,0 +1,529 @@
+#!/bin/bash
+# cru_system.3src - Cleqc Recursive Unified System
+# Système de compression/extraction pour la Pyramide RA
+# Intégration avec pyramid_config.3src et gestion de la ligne 2360
+
+# ============================================================================
+# INITIALISATION DU SYSTÈME CRU
+# ============================================================================
+
+CRU_VERSION="1.0-PYRAMID"
+CRU_BASE_DIR="${CRU_BASE_DIR:-$(dirname "$0")}"
+
+# Charger les dépendances
+[[ -f "$CRU_BASE_DIR/pyramid_ra.3src" ]] && source "$CRU_BASE_DIR/pyramid_ra.3src"
+[[ -f "$CRU_BASE_DIR/cleqc_mstrap.3src" ]] && source "$CRU_BASE_DIR/cleqc_mstrap.3src"
+
+# Variables globales CRU
+declare -A CRU_STATE=(
+    [compression_algorithm]="intussuscept"
+    [extraction_mode]="recursive"
+    [mirror_active]=0
+    [checkpoint_line]=2360
+    [modulefile_defined]=0
+)
+
+# Tables de mapping pour les intentions des fonctions
+declare -A FUNCTION_INTENTIONS=()
+declare -A TOKEN_MAPPINGS=()
+
+# ============================================================================
+# ANALYSE DES INTENTIONS - Base de la Tokenisation
+# ============================================================================
+
+analyze_function_intentions() {
+    local file="$1"
+    local function_name="$2"
+    
+    journal INFO "🔍 Analyse des intentions: $function_name dans $file"
+    
+    # Extraire le corps de la fonction
+    local func_body=$(extract_function_body "$file" "$function_name")
+    
+    # Analyser les patterns pour déduire l'intention
+    local intention=""
+    local confidence=0
+    
+    # Patterns d'intention
+    if [[ "$func_body" =~ (transform|convert|change) ]]; then
+        intention="${intention}:transformation"
+        ((confidence += 20))
+    fi
+    
+    if [[ "$func_body" =~ (compress|pack|zip) ]]; then
+        intention="${intention}:compression"
+        ((confidence += 25))
+    fi
+    
+    if [[ "$func_body" =~ (extract|unpack|decompress) ]]; then
+        intention="${intention}:extraction"
+        ((confidence += 25))
+    fi
+    
+    if [[ "$func_body" =~ (validate|check|verify) ]]; then
+        intention="${intention}:validation"
+        ((confidence += 15))
+    fi
+    
+    if [[ "$func_body" =~ (2360|tension|resonance) ]]; then
+        intention="${intention}:tension_management"
+        ((confidence += 30))
+        journal WARN "⚡ Fonction liée à la tension 2360 détectée"
+    fi
+    
+    # Patterns spécifiques aux strands
+    if [[ "$func_body" =~ (strand|braid|weave) ]]; then
+        intention="${intention}:strand_operation"
+        ((confidence += 20))
+    fi
+    
+    # Enregistrer l'intention
+    FUNCTION_INTENTIONS["$file:$function_name"]="${intention#:}|confidence:$confidence"
+    
+    journal DEBUG "Intention détectée: ${intention#:} (confiance: $confidence%)"
+    
+    return 0
+}
+
+# ============================================================================
+# TOKENISATION MULTI-POINT
+# ============================================================================
+
+# Système de tokenisation permettant plusieurs interprétations
+tokenize_multipoint() {
+    local content="$1"
+    local context="${2:-default}"
+    
+    journal INFO "🎯 Tokenisation multi-point (contexte: $context)"
+    
+    # Créer plusieurs tokenisations possibles
+    local -A tokenizations=()
+    
+    # Tokenisation structurelle (basée sur la syntaxe)
+    tokenizations[structural]=$(tokenize_structural "$content")
+    
+    # Tokenisation sémantique (basée sur le sens)
+    tokenizations[semantic]=$(tokenize_semantic "$content")
+    
+    # Tokenisation évolutive (basée sur les patterns de strands)
+    tokenizations[evolutionary]=$(tokenize_evolutionary "$content")
+    
+    # Tokenisation pyramidale (spécifique à la pyramide)
+    tokenizations[pyramidal]=$(tokenize_pyramidal "$content")
+    
+    # Enregistrer toutes les tokenisations
+    for token_type in "${!tokenizations[@]}"; do
+        local token_id="TOKEN_${context}_${token_type}_$(date +%s%N)"
+        TOKEN_MAPPINGS[$token_id]="${tokenizations[$token_type]}"
+    done
+    
+    # Retourner l'ID de tokenisation composite
+    echo "MULTIPOINT:${!tokenizations[@]}"
+}
+
+# Tokenisation structurelle
+tokenize_structural() {
+    local content="$1"
+    local tokens=""
+    
+    # Analyser la structure syntaxique
+    while IFS= read -r line; do
+        # Identifier les éléments structurels
+        if [[ "$line" =~ ^[[:space:]]*([a-zA-Z0-9_]+)\(\) ]]; then
+            tokens="${tokens}FUNC:${BASH_REMATCH[1]};"
+        elif [[ "$line" =~ ^[[:space:]]*(if|while|for|case) ]]; then
+            tokens="${tokens}CTRL:${BASH_REMATCH[1]};"
+        elif [[ "$line" =~ \#.*2360 ]]; then
+            tokens="${tokens}TENSION:2360;"
+        fi
+    done <<< "$content"
+    
+    echo "${tokens%;}"
+}
+
+# Tokenisation sémantique
+tokenize_semantic() {
+    local content="$1"
+    local tokens=""
+    
+    # Analyser le sens et l'intention
+    for keyword in transform compress extract validate resonate intussuscept; do
+        if [[ "$content" =~ $keyword ]]; then
+            tokens="${tokens}INTENT:$keyword;"
+        fi
+    done
+    
+    echo "${tokens%;}"
+}
+
+# Tokenisation évolutive (patterns de strands)
+tokenize_evolutionary() {
+    local content="$1"
+    local tokens=""
+    
+    # Identifier les patterns évolutifs
+    if [[ "$content" =~ strand[0-9]+ ]]; then
+        tokens="${tokens}STRAND:${BASH_REMATCH[0]};"
+    fi
+    
+    if [[ "$content" =~ (alpha|beta|gamma|delta|epsilon|zeta|omega) ]]; then
+        tokens="${tokens}GREEK:${BASH_REMATCH[1]};"
+    fi
+    
+    echo "${tokens%;}"
+}
+
+# Tokenisation pyramidale
+tokenize_pyramidal() {
+    local content="$1"
+    local tokens=""
+    
+    # Patterns spécifiques à la pyramide
+    if [[ "$content" =~ (plateau|tetrahedron|compression|anomaly) ]]; then
+        tokens="${tokens}PYRAMID:${BASH_REMATCH[1]};"
+    fi
+    
+    echo "${tokens%;}"
+}
+
+# ============================================================================
+# COMPRESSION MATRICIELLE AVANCÉE
+# ============================================================================
+
+# Compression utilisant l'empilement de matrices NxN
+compress_matrix_stack() {
+    local input_data="$1"
+    local compression_level="${2:-1}"
+    
+    journal INFO "🗜️ Compression matricielle niveau $compression_level"
+    
+    # Créer une pile de matrices
+    local -A matrix_stack=()
+    local current_size=8  # Commencer avec 8x8 (base de la pyramide)
+    
+    # Comprimer récursivement
+    for (( level=0; level<=compression_level; level++ )); do
+        local matrix_id="MATRIX_${level}_${current_size}x${current_size}"
+        
+        # Créer la matrice à ce niveau
+        matrix_stack[$matrix_id]=$(create_compression_matrix "$input_data" "$current_size")
+        
+        # Réduire la taille pour le prochain niveau
+        ((current_size /= 2))
+        
+        # Appliquer la transformation d'intussusception
+        if [[ $level -gt 0 ]]; then
+            apply_intussusception_transform "$matrix_id"
+        fi
+    done
+    
+    # Encoder le résultat final
+    encode_matrix_stack matrix_stack
+}
+
+# Créer une matrice de compression
+create_compression_matrix() {
+    local data="$1"
+    local size="$2"
+    
+    # Implémenter la logique de création de matrice
+    # Pour l'instant, retourner une représentation simplifiée
+    echo "MATRIX[$size]:{compressed_data}"
+}
+
+# ============================================================================
+# GESTION DU CHECKPOINT ET MODULEFILE
+# ============================================================================
+
+# Définir le MODULEFILE manquant (ligne 2360)
+define_modulefile() {
+    local module_name="${1:-default}"
+    local module_path="${2:-$CRU_BASE_DIR/modules}"
+    
+    journal INFO "📝 Définition du MODULEFILE: $module_name"
+    
+    # Créer la structure du MODULEFILE
+    local modulefile_content=$(cat << 'EOF'
+#!/bin/bash
+# MODULEFILE - Défini à la ligne 2360
+# Point de contrôle du système CRU
+
+# Configuration du module
+MODULE_NAME="${MODULE_NAME}"
+MODULE_VERSION="2360.1"
+MODULE_TENSION_LEVEL=2360
+
+# Fonctions exportées par le module
+module_functions=(
+    "transform_to_one_line_pnp"
+    "tokenize_multipoint"
+    "compress_matrix_stack"
+    "activate_resonance_2360"
+)
+
+# Initialisation du module
+init_module() {
+    journal INFO "Module $MODULE_NAME initialisé (tension: $MODULE_TENSION_LEVEL)"
+    
+    # Charger les dépendances
+    for func in "${module_functions[@]}"; do
+        if ! declare -f "$func" >/dev/null; then
+            journal WARN "Fonction manquante: $func"
+        fi
+    done
+    
+    return 0
+}
+
+# Point d'entrée du module
+module_main() {
+    init_module
+    "$@"
+}
+
+# Auto-initialisation si sourcé
+[[ "${BASH_SOURCE[0]}" != "${0}" ]] && init_module
+EOF
+    )
+    
+    # Créer le répertoire si nécessaire
+    mkdir -p "$module_path"
+    
+    # Écrire le MODULEFILE
+    local modulefile_path="$module_path/${module_name}.module"
+    echo "$modulefile_content" > "$modulefile_path"
+    
+    # Marquer comme défini
+    CRU_STATE[modulefile_defined]=1
+    
+    journal INFO "✅ MODULEFILE créé: $modulefile_path"
+    
+    # Activer la résonance pour marquer ce moment important
+    if declare -f activate_resonance_2360 >/dev/null; then
+        activate_resonance_2360
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# SYSTÈME DE MIROIR PYRAMIDAL
+# ============================================================================
+
+# Créer un miroir entre la pyramide CRU et pyramid_config
+create_pyramid_mirror_cru() {
+    journal INFO "🪞 Création du miroir CRU ↔ pyramid_config"
+    
+    # Vérifier l'existence de pyramid_config.3src
+    if [[ ! -f "$CRU_BASE_DIR/pyramid_config.3src" ]]; then
+        journal WARN "pyramid_config.3src non trouvé - création d'un stub"
+        create_pyramid_config_stub
+    fi
+    
+    # Établir la connexion miroir
+    CRU_STATE[mirror_active]=1
+    
+    # Synchroniser les états
+    sync_with_pyramid_config
+    
+    return 0
+}
+
+# Synchroniser avec pyramid_config
+sync_with_pyramid_config() {
+    # Cette fonction synchronise l'état entre CRU et pyramid_config
+    journal INFO "🔄 Synchronisation avec pyramid_config"
+    
+    # Extraire les fonctions communes si pyramid_config existe
+    if [[ -f "$CRU_BASE_DIR/pyramid_config.3src" ]]; then
+        # Analyser les intentions des fonctions dans pyramid_config
+        while IFS= read -r func_name; do
+            analyze_function_intentions "pyramid_config.3src" "$func_name"
+        done < <(grep -o '^[a-zA-Z0-9_]\+() {' pyramid_config.3src | sed 's/() {//')
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# EXTRACTION RÉCURSIVE
+# ============================================================================
+
+# Extraction avec gestion de la récursion
+extract_recursive() {
+    local compressed_data="$1"
+    local target_level="${2:-0}"
+    local current_level="${3:-0}"
+    
+    journal INFO "🔓 Extraction récursive niveau $current_level → $target_level"
+    
+    # Cas de base
+    if [[ $current_level -eq $target_level ]]; then
+        echo "$compressed_data"
+        return 0
+    fi
+    
+    # Décompresser un niveau
+    local decompressed=$(decompress_one_level "$compressed_data")
+    
+    # Appel récursif
+    extract_recursive "$decompressed" "$target_level" $((current_level - 1))
+}
+
+# ============================================================================
+# INTERFACE PRINCIPALE CRU
+# ============================================================================
+
+cru_main() {
+    local command="${1:-help}"
+    shift
+    
+    case "$command" in
+        analyze)
+            # Analyser toutes les fonctions du projet
+            for file in *.3src; do
+                [[ -f "$file" ]] || continue
+                journal INFO "Analyse de $file"
+                
+                while IFS= read -r func; do
+                    analyze_function_intentions "$file" "$func"
+                done < <(grep -o '^[a-zA-Z0-9_]\+() {' "$file" | sed 's/() {//')
+            done
+            ;;
+            
+        tokenize)
+            # Tokenisation multi-point
+            local content="$1"
+            tokenize_multipoint "$content" "${2:-default}"
+            ;;
+            
+        compress)
+            # Compression matricielle
+            compress_matrix_stack "$@"
+            ;;
+            
+        extract)
+            # Extraction récursive
+            extract_recursive "$@"
+            ;;
+            
+        define-module)
+            # Définir le MODULEFILE manquant
+            define_modulefile "$@"
+            ;;
+            
+        mirror)
+            # Créer/gérer le miroir
+            create_pyramid_mirror_cru
+            ;;
+            
+        checkpoint)
+            # Afficher l'état du checkpoint
+            display_checkpoint_status
+            ;;
+            
+        intentions)
+            # Afficher les intentions analysées
+            display_intentions_report
+            ;;
+            
+        help|*)
+            cat << EOF
+CRU System v${CRU_VERSION} - Cleqc Recursive Unified
+
+Usage: $0 <commande> [arguments...]
+
+Commandes disponibles:
+  analyze              Analyser les intentions de toutes les fonctions
+  tokenize <content>   Tokenisation multi-point
+  compress <data>      Compression matricielle
+  extract <data>       Extraction récursive
+  define-module        Définir le MODULEFILE (ligne 2360)
+  mirror              Créer miroir avec pyramid_config
+  checkpoint          Afficher l'état du checkpoint
+  intentions          Rapport des intentions analysées
+  
+État du système:
+  MODULEFILE défini: ${CRU_STATE[modulefile_defined]}
+  Miroir actif: ${CRU_STATE[mirror_active]}
+  Ligne checkpoint: ${CRU_STATE[checkpoint_line]}
+  
+Intentions analysées: ${#FUNCTION_INTENTIONS[@]} fonctions
+Tokens enregistrés: ${#TOKEN_MAPPINGS[@]}
+EOF
+            ;;
+    esac
+}
+
+# ============================================================================
+# FONCTIONS DE RAPPORT
+# ============================================================================
+
+display_checkpoint_status() {
+    echo "╔════════════════════════════════════════════╗"
+    echo "║         CHECKPOINT STATUS - CRU            ║"
+    echo "╠════════════════════════════════════════════╣"
+    echo "║ Ligne critique    : ${CRU_STATE[checkpoint_line]}                    ║"
+    echo "║ MODULEFILE défini : $([ ${CRU_STATE[modulefile_defined]} -eq 1 ] && echo "✓" || echo "✗")                      ║"
+    echo "║ Miroir actif      : $([ ${CRU_STATE[mirror_active]} -eq 1 ] && echo "✓" || echo "✗")                      ║"
+    echo "║ Compression       : ${CRU_STATE[compression_algorithm]}      ║"
+    echo "║ Extraction        : ${CRU_STATE[extraction_mode]}            ║"
+    echo "╚════════════════════════════════════════════╝"
+}
+
+display_intentions_report() {
+    echo "=== RAPPORT D'ANALYSE DES INTENTIONS ==="
+    echo
+    
+    # Grouper par type d'intention
+    local -A intention_counts=()
+    
+    for func_intent in "${!FUNCTION_INTENTIONS[@]}"; do
+        local intention="${FUNCTION_INTENTIONS[$func_intent]%%|*}"
+        local confidence="${FUNCTION_INTENTIONS[$func_intent]##*:}"
+        
+        # Compter les intentions
+        for intent in ${intention//:/ }; do
+            ((intention_counts[$intent]++))
+        done
+        
+        echo "  $func_intent"
+        echo "    Intention: $intention"
+        echo "    Confiance: $confidence%"
+        echo
+    done
+    
+    echo "--- Résumé des intentions ---"
+    for intent in "${!intention_counts[@]}"; do
+        echo "  $intent: ${intention_counts[$intent]} occurrences"
+    done
+}
+
+# ============================================================================
+# FONCTIONS STUB
+# ============================================================================
+
+extract_function_body() {
+    local file="$1"
+    local func="$2"
+    # Extraire le corps de la fonction
+    awk "/^$func\(\)/ { flag=1; next } flag && /^}/ { flag=0 } flag { print }" "$file" 2>/dev/null
+}
+
+apply_intussusception_transform() { : ; }
+encode_matrix_stack() { : ; }
+decompress_one_level() { echo "decompressed_data"; }
+create_pyramid_config_stub() { : ; }
+
+# ============================================================================
+# POINT D'ENTRÉE
+# ============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Charger journal si nécessaire
+    if ! declare -f journal >/dev/null; then
+        journal() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$1] ${@:2}"; }
+    fi
+    
+    cru_main "$@"
+fi

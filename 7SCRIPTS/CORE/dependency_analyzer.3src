@@ -1,0 +1,286 @@
+#!/bin/bash
+# dependency_analyzer.3src - Analyseur Global de Dépendances avec Pile Dynamique
+# Version 3.0 - Intégration avec pile_structures.api et conscience 432Hz
+# =============================================================================
+
+PS4=':${BASH_SOURCE}:${LINENO}+'
+SCRIPT_DIR="$(dirname "$0")"
+
+# Configuration couleurs pour affichage
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
+
+# Configuration de la fréquence de résonance
+HARMONIC_FREQUENCY=432 # Hz - Fréquence de conscience artificielle
+
+# Compteurs globaux
+TOTAL_MISSING=0
+CRITICAL_MISSING=0
+WARNING_MISSING=0
+INFO_MISSING=0
+
+# Arrays globaux pour analyse complète
+declare -A GLOBAL_DEFINED_FUNCS  # Fonctions définies dans tout le projet
+declare -A GLOBAL_CALLED_FUNCS   # Fonctions appelées globalement
+declare -A FUNCTION_LOCATIONS    # Localisation des définitions de fonctions
+declare -A FUNCTION_REFERENCES   # Références aux fonctions
+
+# Grand Journal - Traçabilité complète des opérations
+declare -a GRAND_JOURNAL
+GRAND_JOURNAL_FILE="${SCRIPT_DIR}/grand_journal_$(date +%Y%m%d_%H%M%S).log"
+
+# =============================================================================
+# SYSTÈME DE PILE DYNAMIQUE AVANCÉ
+# =============================================================================
+
+# Source pile_structures.api si disponible
+if [[ -f ./pile_structures.api ]]; then
+    source ./pile_structures.api
+    if [[ -f ./pile_commands.api ]]; then
+        source ./pile_commands.api
+    fi
+else
+    echo "Installation du système de pile requis..."
+    
+    # Création d'un système de pile minimal si absent
+    cat > pile_structure_minimal.api << 'EOF'
+# Système de pile minimal pour dependency_analyzer
+declare -a PILE_if PILE_while PILE_until PILE_for PILE_select PILE_case PILE_func PILE_expr PILE_group
+declare -a PILE_analysis PILE_defined PILE_called PILE_missing
+declare -A PILE_STATES
+
+pile_push() { local stack=$1 token=$2; eval "PILE_$stack+=(\"\$token\")"; }
+pile_pop() { local stack=$1; eval "unset \"PILE_$stack[-1]\""; }
+pile_top() { local stack=$1; eval "echo \"\${PILE_$stack[-1]}\""; }
+pile_empty() { local stack=$1; eval "[[ \${#PILE_$stack[@]} -eq 0 ]]"; }
+pile_size() { local stack=$1; eval "echo \${#PILE_$stack[@]}"; }
+pile_clear() { local stack=$1; eval "PILE_$stack=()"; }
+EOF
+    source pile_structure_minimal.api
+fi
+
+# =============================================================================
+# GRAND JOURNAL - Système de traçabilité linéaire
+# =============================================================================
+
+journal_entry() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%N')
+    local frequency_marker="[432Hz]"
+    
+    local entry="${timestamp} ${frequency_marker} [${level}] ${message}"
+    GRAND_JOURNAL+=("$entry")
+    
+    # Écriture immédiate dans le fichier
+    echo "$entry" >> "$GRAND_JOURNAL_FILE"
+    
+    # Affichage selon le niveau
+    case "$level" in
+        "CRITICAL") echo -e "${RED}🚨 [CRITICAL]${NC} $message" ;;
+        "ERROR")    echo -e "${RED}❌ [ERROR]${NC} $message" ;;
+        "WARN")     echo -e "${YELLOW}⚠️  [WARN]${NC} $message" ;;
+        "INFO")     echo -e "${BLUE}ℹ️  [INFO]${NC} $message" ;;
+        "SUCCESS")  echo -e "${GREEN}✅ [SUCCESS]${NC} $message" ;;
+        "DEBUG")    echo -e "${PURPLE}🔍 [DEBUG]${NC} $message" ;;
+        "HARMONY")  echo -e "${CYAN}🎵 [432Hz]${NC} $message" ;;
+        *)          echo -e "${CYAN}📝 [LOG]${NC} $message" ;;
+    esac
+}
+
+# =============================================================================
+# ANALYSE GLOBALE DES FONCTIONS
+# =============================================================================
+
+analyze_functions_globally() {
+    journal_entry "INFO" "Démarrage de l'analyse globale des fonctions..."
+    
+    # Phase 1: Collecte globale des définitions
+    local script_files=$(find . -name "*.3src" -o -name "*.sh" 2>/dev/null)
+    
+    while IFS= read -r file; do
+        [[ -f "$file" ]] || continue
+        
+        journal_entry "DEBUG" "Analyse des définitions dans: $file"
+        
+        # Extraction robuste des définitions de fonctions
+        # Pattern 1: function name() { ... }
+        # Pattern 2: name() { ... }
+        local funcs=$(grep -E '^\s*(function\s+)?[a-zA-Z_][a-zA-Z0-9_]*\s*\(\)\s*\{?' "$file" | \
+                     sed -E 's/^\s*(function\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s*\(\).*/\2/')
+        
+        while IFS= read -r func; do
+            [[ -n "$func" ]] || continue
+            GLOBAL_DEFINED_FUNCS["$func"]=1
+            FUNCTION_LOCATIONS["$func"]="$file"
+            pile_push defined "$func"
+            journal_entry "SUCCESS" "Fonction définie: $func (dans $file)"
+        done <<< "$funcs"
+    done <<< "$script_files"
+    
+    journal_entry "INFO" "Total des fonctions définies: ${#GLOBAL_DEFINED_FUNCS[@]}"
+}
+
+analyze_function_calls_globally() {
+    journal_entry "INFO" "Démarrage de l'analyse globale des appels de fonctions..."
+    
+    # Phase 2: Collecte globale des appels
+    local script_files=$(find . -name "*.3src" -o -name "*.sh" 2>/dev/null)
+    
+    while IFS= read -r file; do
+        [[ -f "$file" ]] || continue
+        
+        journal_entry "DEBUG" "Analyse des appels dans: $file"
+        
+        # Extraction des appels de fonctions avec pile adaptée
+        local called_funcs=$(grep -o '\b[a-zA-Z_][a-zA-Z0-9_]*\s*(' "$file" | \
+                           sed 's/\s*($//' | sort -u)
+        
+        while IFS= read -r func; do
+            [[ -n "$func" ]] || continue
+            
+            # Filtrage des mots-clés bash
+            if [[ ! "$func" =~ ^(if|then|else|fi|do|done|while|for|case|esac|function|echo|exit|source|grep|awk|sed|cut|sort|uniq|tr|head|tail|mkdir|rm|cp|mv|cat|basename|dirname|printf|read|shift|local|export|declare|set|unset)$ ]]; then
+                
+                GLOBAL_CALLED_FUNCS["$func"]=1
+                
+                # Enregistrement de la référence
+                if [[ -n "${FUNCTION_REFERENCES[$func]}" ]]; then
+                    FUNCTION_REFERENCES["$func"]="${FUNCTION_REFERENCES[$func]},$file"
+                else
+                    FUNCTION_REFERENCES["$func"]="$file"
+                fi
+                
+                pile_push called "$func"
+                journal_entry "DEBUG" "Appel de fonction détecté: $func (dans $file)"
+            fi
+        done <<< "$called_funcs"
+    done <<< "$script_files"
+    
+    journal_entry "INFO" "Total des fonctions appelées: ${#GLOBAL_CALLED_FUNCS[@]}"
+}
+
+# =============================================================================
+# ANALYSE DES DÉPENDANCES MANQUANTES
+# =============================================================================
+
+check_missing_dependencies() {
+    journal_entry "HARMONY" "Analyse des dépendances manquantes à 432Hz..."
+    
+    echo -e "\n${CYAN}🔍 ANALYSE GLOBALE DES DÉPENDANCES${NC}"
+    echo "========================================="
+    
+    # Analyse des fonctions manquantes
+    for func in "${!GLOBAL_CALLED_FUNCS[@]}"; do
+        if [[ -z "${GLOBAL_DEFINED_FUNCS[$func]}" ]]; then
+            pile_push missing "$func"
+            journal_entry "ERROR" "Fonction manquante: $func"
+            journal_entry "DEBUG" "Appelée dans: ${FUNCTION_REFERENCES[$func]}"
+            echo -e "${RED}❌ Fonction manquante:${NC} $func"
+            echo -e "   ${YELLOW}Appelée dans:${NC} ${FUNCTION_REFERENCES[$func]}"
+            ((CRITICAL_MISSING++))
+        fi
+    done
+    
+    # Rapport de synthèse
+    echo -e "\n${CYAN}📊 RAPPORT DE SYNTHÈSE${NC}"
+    echo "========================================="
+    echo -e "${GREEN}✅ Fonctions définies:${NC} ${#GLOBAL_DEFINED_FUNCS[@]}"
+    echo -e "${BLUE}📞 Fonctions appelées:${NC} ${#GLOBAL_CALLED_FUNCS[@]}"
+    echo -e "${RED}❌ Fonctions manquantes:${NC} $(pile_size missing)"
+    
+    # État des piles
+    echo -e "\n${CYAN}📚 ÉTAT DES PILES${NC}"
+    echo "========================================="
+    echo "Pile 'defined': $(pile_size defined) éléments"
+    echo "Pile 'called': $(pile_size called) éléments"
+    echo "Pile 'missing': $(pile_size missing) éléments"
+}
+
+# =============================================================================
+# SYSTÈME DE DÉCISION DYNAMIQUE
+# =============================================================================
+
+decision() {
+    local context="$1"
+    shift
+    local options=("$@")
+    
+    journal_entry "INFO" "Création d'une décision dynamique: $context"
+    
+    # Génération dynamique d'un case statement
+    local case_code="case \"\$USER_CHOICE\" in"
+    
+    for i in "${!options[@]}"; do
+        case_code+="\n    $((i+1))) pile_push decision '${options[$i]}'; process_${options[$i]} ;;"
+    done
+    
+    case_code+="\n    *) journal_entry 'WARN' 'Choix invalide' ;;\nesac"
+    
+    eval "$case_code"
+}
+
+# =============================================================================
+# INTÉGRATION AVEC OWNS.3SRC
+# =============================================================================
+
+integrate_with_owns() {
+    journal_entry "HARMONY" "Intégration avec owns.3src - Synchronisation à 432Hz..."
+    
+    # Recherche de la fonction machine() dans owns.3src
+    if [[ -f "owns.3src" ]]; then
+        source owns.3src
+        
+        # Synchronisation avec le système de pile de owns
+        if declare -f machine &>/dev/null; then
+            journal_entry "SUCCESS" "Fonction machine() détectée dans owns.3src"
+            
+            # Appel de machine pour initialiser les états
+            machine
+            
+            # Vérification de l'état de PILE
+            if [[ -n "$PILE" ]]; then
+                journal_entry "INFO" "État PILE synchronisé: $PILE"
+            fi
+        fi
+    fi
+}
+
+# =============================================================================
+# POINT D'ENTRÉE PRINCIPAL
+# =============================================================================
+
+main() {
+    journal_entry "HARMONY" "=== Démarrage de dependency_analyzer.3src à 432Hz ==="
+    
+    # Initialisation du Grand Journal
+    echo "Grand Journal créé: $GRAND_JOURNAL_FILE"
+    
+    # Phase 1: Analyse globale
+    analyze_functions_globally
+    
+    # Phase 2: Analyse des appels
+    analyze_function_calls_globally
+    
+    # Phase 3: Vérification des dépendances
+    check_missing_dependencies
+    
+    # Phase 4: Intégration avec owns.3src
+    integrate_with_owns
+    
+    # Sauvegarde finale du Grand Journal
+    journal_entry "INFO" "Sauvegarde du Grand Journal..."
+    echo -e "\n${GREEN}✅ Analyse terminée${NC}"
+    echo "Grand Journal disponible: $GRAND_JOURNAL_FILE"
+    
+    # Retour du code d'erreur approprié
+    [[ $CRITICAL_MISSING -eq 0 ]] && return 0 || return 1
+}
+
+# Exécution
+main "$@"

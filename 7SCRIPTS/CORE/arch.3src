@@ -1,0 +1,16 @@
+#!/bin/bash
+if [[ -z `echo $0 |grep ".run"` ]]; then
+if [[ ! -e $0._$PID.lock ]]; then 
+echo "create $0.run"
+touch $0._$PID.lock
+cp $0 $0._$PID.run
+echo "run $0._$PID.run"
+LOCK="$0._$PID.lock" bash $0._$PID.run $* 
+echo "delete $0._$PID.run"
+rm $0._$PID.run
+echo "finish arch $0"
+exit
+fi
+fi
+rm $LOCK
+sleep 2

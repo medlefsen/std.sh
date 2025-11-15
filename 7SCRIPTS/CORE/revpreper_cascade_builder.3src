@@ -1,0 +1,608 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_cascade_builder.3src - REVPREPER Phase II: Cascading Order Builder
+# Purpose: Build ROMiii→scripts→docs→scripts cascading reference order
+# Version: 1.0.0
+# Date: 2025-11-02
+# SRA: Phase II - Semantic Analysis (Cascading Order)
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly DOCS_DIR="$BASE_DIR/DOCS"
+
+# Input files (Phase I outputs)
+readonly ROMIII_EXCAVATION="$EXCAVATION_DIR/romiii_excavation.json"
+readonly DOC_INVENTORY="$EXCAVATION_DIR/documentation_inventory.json"
+
+# Output files (Phase II outputs)
+readonly SCRIPT_INVENTORY="$EXCAVATION_DIR/script_inventory.json"
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order.json"
+readonly REFERENCE_GRAPH="$EXCAVATION_DIR/reference_graph.json"
+readonly PHASE_II_MANIFEST="$EXCAVATION_DIR/phase_ii_manifest.json"
+
+# ROMiii documentation paths
+readonly ROMIII_BASE="$BASE_DIR/ROMiii_Documentation_v3.0_20251027/REFERENCES"
+readonly ROMIII_PART1="$ROMIII_BASE/ROMiii_ALIOD_Technical_Documentation_Complete.md"
+readonly ROMIII_PART2="$ROMIII_BASE/ROMiii_ALIOD_Technical_Documentation_Complete-part2.md"
+readonly ROMIII_PART3="$ROMIII_BASE/ROMiii_ALIOD_Technical_Documentation_Complete-part3.md"
+
+# Colors
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HELPER FUNCTIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+log_phase() {
+    local phase="$1"
+    local message="$2"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo -e "${BBlue}🏛️  Phase II.$phase - $message${Color_Off}"
+    echo -e "${BBlue}═══════════════════════════════════════════════════════════════════════════${Color_Off}"
+    echo ""
+}
+
+log_step() {
+    local step="$1"
+    local message="$2"
+    echo -e "${Cyan}📋 $step - $message${Color_Off}"
+}
+
+log_success() {
+    local message="$1"
+    echo -e "${BGreen}✓ $message${Color_Off}"
+}
+
+log_warning() {
+    local message="$1"
+    echo -e "${BYellow}⚠ $message${Color_Off}"
+}
+
+log_error() {
+    local message="$1"
+    echo -e "${BRed}✗ $message${Color_Off}"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE II.A - ENUMERATE ALL SCRIPTS
+# ═══════════════════════════════════════════════════════════════════════════
+
+enumerate_all_scripts() {
+    log_phase "A" "Script Enumeration"
+
+    log_step "II.A.1" "Discovering all executable scripts..."
+
+    local core_count=0
+    local libs_count=0
+    local spark_count=0
+    local other_count=0
+
+    local all_scripts='[]'
+
+    # Find all .3src, .4liod, .sh, .lib files
+    log_step "II.A.2" "Cataloging scripts (optimized for large scale)..."
+
+    local temp_list=$(mktemp)
+    local temp_json=$(mktemp)
+
+    # Only scan priority directories (CORE, 1R/LIBS, 1R/3SRC, 1R/4LIOD, arc/spark)
+    find "$BASE_DIR/CORE" "$BASE_DIR/1R/LIBS" "$BASE_DIR/1R/3SRC" "$BASE_DIR/1R/4LIOD" "$BASE_DIR/arc/spark" \
+        -type f \( -name "*.3src" -o -name "*.4liod" -o -name "*.sh" -o -name "*.lib" \) \
+        ! -path "*/\.*" \
+        ! -path "*/backup*" \
+        ! -path "*/path_backups*" \
+        2>/dev/null | sort > "$temp_list"
+
+    local file_count=$(wc -l < "$temp_list")
+    echo "  Found $file_count script files to catalog"
+
+    # Write JSON entries to file (one per line)
+    local progress=0
+    while IFS= read -r script; do
+        ((progress++))
+
+        # Progress indicator every 100 files
+        if ((progress % 100 == 0)); then
+            echo -n "  Progress: $progress/$file_count"$'\r'
+        fi
+
+        local basename=$(basename "$script")
+        local relpath="${script#$BASE_DIR/}"
+        local size=$(stat -c%s "$script" 2>/dev/null || echo 0)
+        local lines=$(wc -l < "$script" 2>/dev/null || echo 0)
+        local modified=$(stat -c%y "$script" 2>/dev/null | cut -d' ' -f1)
+
+        # Determine category
+        local category="other"
+        if [[ "$relpath" == CORE/* ]]; then
+            category="CORE"
+            ((core_count++))
+        elif [[ "$relpath" == 1R/LIBS/* ]]; then
+            category="LIBS"
+            ((libs_count++))
+        elif [[ "$relpath" == arc/spark/* ]]; then
+            category="spark"
+            ((spark_count++))
+        else
+            ((other_count++))
+        fi
+
+        # Check if executable
+        local executable="false"
+        if [[ -x "$script" ]]; then
+            executable="true"
+        fi
+
+        # Write JSON entry to temp file (one per line)
+        jq -n \
+            --arg filename "$basename" \
+            --arg abspath "$script" \
+            --arg relpath "$relpath" \
+            --arg category "$category" \
+            --arg size "$size" \
+            --arg lines "$lines" \
+            --arg modified "$modified" \
+            --arg executable "$executable" \
+            '{
+                filename: $filename,
+                absolute_path: $abspath,
+                relative_path: $relpath,
+                category: $category,
+                size_bytes: ($size | tonumber),
+                line_count: ($lines | tonumber),
+                modified_date: $modified,
+                executable: ($executable == "true"),
+                documented_in: [],
+                references_count: 0,
+                depth_from_romiii: 999
+            }' >> "$temp_json"
+
+    done < "$temp_list"
+
+    echo ""  # Clear progress line
+
+    # Combine all JSON entries into array (much faster than iterative concatenation)
+    log_step "II.A.3" "Assembling JSON array..."
+    all_scripts=$(jq -s '.' "$temp_json")
+
+    rm -f "$temp_list" "$temp_json"
+
+    local total=$((core_count + libs_count + spark_count + other_count))
+
+    log_success "Enumerated $total scripts"
+    echo "  CORE: $core_count"
+    echo "  LIBS: $libs_count"
+    echo "  spark: $spark_count"
+    echo "  other: $other_count"
+    echo ""
+
+    # Save inventory
+    local inventory=$(cat <<EOF
+{
+  "enumeration_date": "$(date -u +"%Y-%m-%d %H:%M:%S")",
+  "sra_step": "II.A",
+  "archaeological_context": "Script Inventory - Complete System Catalog",
+  "total_scripts": $total,
+  "categories": {
+    "CORE": $core_count,
+    "LIBS": $libs_count,
+    "spark": $spark_count,
+    "other": $other_count
+  },
+  "scripts": $all_scripts
+}
+EOF
+)
+
+    echo "$inventory" > "$SCRIPT_INVENTORY"
+    log_success "Saved to: $SCRIPT_INVENTORY"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE II.B - EXTRACT SCRIPT REFERENCES FROM ALL DOCUMENTATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+extract_all_doc_references() {
+    log_phase "B" "Documentation Script Reference Extraction"
+
+    log_step "II.B.1" "Scanning all documentation files for script mentions..."
+
+    local doc_count=0
+    local total_refs=0
+    local doc_references='[]'
+
+    # Read documentation inventory
+    local doc_list=$(jq -r '.documentation_files[]' "$DOC_INVENTORY" 2>/dev/null || echo "[]")
+
+    # Process each documentation file
+    while IFS= read -r doc_file; do
+        [[ -z "$doc_file" || "$doc_file" == "null" ]] && continue
+        [[ ! -f "$doc_file" ]] && continue
+
+        ((doc_count++))
+
+        local basename=$(basename "$doc_file")
+        local relpath="${doc_file#$BASE_DIR/}"
+
+        # Extract script references
+        local refs=$(grep -oE '[a-zA-Z0-9_/\.-]+\.(3src|4liod|sh|lib)' "$doc_file" 2>/dev/null | \
+            sed 's|.*/||' | \
+            sort -u | \
+            jq -R -s -c 'split("\n") | map(select(length > 0))')
+
+        local ref_count=$(echo "$refs" | jq 'length')
+        total_refs=$((total_refs + ref_count))
+
+        # Build entry
+        local entry=$(cat <<EOF
+{
+  "documentation": "$relpath",
+  "script_references": $refs,
+  "reference_count": $ref_count
+}
+EOF
+)
+
+        doc_references=$(echo "$doc_references" | jq --argjson entry "$entry" '. += [$entry]')
+
+        # Progress indicator
+        if ((doc_count % 50 == 0)); then
+            echo -n "."
+        fi
+
+    done < <(jq -r '.documentation_files[]' "$DOC_INVENTORY" 2>/dev/null)
+
+    echo ""
+    log_success "Scanned $doc_count documentation files"
+    echo "  Total script references found: $total_refs"
+    echo ""
+
+    echo "$doc_references"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE II.C - BUILD REFERENCE GRAPH
+# ═══════════════════════════════════════════════════════════════════════════
+
+build_reference_graph() {
+    log_phase "C" "Reference Graph Construction"
+
+    log_step "II.C.1" "Building DOCS ↔ CORE adjacency matrix..."
+
+    # Read ROMiii excavation data
+    local romiii_scripts=$(jq '[.parts[].script_references[]] | unique' "$ROMIII_EXCAVATION")
+
+    # Read documentation references (from Phase II.B)
+    local doc_refs=$(extract_all_doc_references)
+
+    # Build graph
+    local graph=$(cat <<EOF
+{
+  "graph_type": "bidirectional",
+  "nodes": {
+    "documentation": [],
+    "scripts": []
+  },
+  "edges": {
+    "doc_to_script": [],
+    "script_to_doc": []
+  },
+  "metrics": {
+    "total_docs": 0,
+    "total_scripts": 0,
+    "total_references": 0,
+    "orphaned_docs": 0,
+    "orphaned_scripts": 0,
+    "max_depth": 0
+  }
+}
+EOF
+)
+
+    # Populate nodes - documentation
+    local all_docs=$(jq -r '.[].documentation' <<< "$doc_refs" | jq -R -s -c 'split("\n") | map(select(length > 0))')
+    graph=$(echo "$graph" | jq --argjson docs "$all_docs" '.nodes.documentation = $docs')
+
+    # Populate nodes - scripts
+    local all_scripts=$(jq -r '.scripts[].filename' "$SCRIPT_INVENTORY" | jq -R -s -c 'split("\n") | map(select(length > 0))')
+    graph=$(echo "$graph" | jq --argjson scripts "$all_scripts" '.nodes.scripts = $scripts')
+
+    # Populate edges - doc_to_script
+    local edges='[]'
+    while IFS= read -r doc; do
+        local refs=$(echo "$doc_refs" | jq -r --arg doc "$doc" '.[] | select(.documentation == $doc) | .script_references[]' 2>/dev/null || echo "")
+
+        while IFS= read -r ref; do
+            [[ -z "$ref" ]] && continue
+            local edge="{\"source\": \"$doc\", \"target\": \"$ref\", \"type\": \"doc_references_script\"}"
+            edges=$(echo "$edges" | jq --argjson edge "$edge" '. += [$edge]')
+        done <<< "$refs"
+
+    done < <(echo "$all_docs" | jq -r '.[]')
+
+    graph=$(echo "$graph" | jq --argjson edges "$edges" '.edges.doc_to_script = $edges')
+
+    # Calculate metrics
+    local doc_count=$(echo "$all_docs" | jq 'length')
+    local script_count=$(echo "$all_scripts" | jq 'length')
+    local ref_count=$(echo "$edges" | jq 'length')
+
+    graph=$(echo "$graph" | jq \
+        --argjson dc "$doc_count" \
+        --argjson sc "$script_count" \
+        --argjson rc "$ref_count" \
+        '.metrics.total_docs = $dc | .metrics.total_scripts = $sc | .metrics.total_references = $rc')
+
+    log_success "Reference graph constructed"
+    echo "  Documentation nodes: $doc_count"
+    echo "  Script nodes: $script_count"
+    echo "  References: $ref_count"
+    echo ""
+
+    echo "$graph" > "$REFERENCE_GRAPH"
+    log_success "Saved to: $REFERENCE_GRAPH"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE II.D - BUILD CASCADING ORDER
+# ═══════════════════════════════════════════════════════════════════════════
+
+build_cascading_order() {
+    log_phase "D" "Cascading Order Construction"
+
+    log_step "II.D.1" "Implementing ROMiii→scripts→docs→scripts algorithm..."
+
+    local cascading_order='[]'
+    local order_index=1
+
+    # Step 1: ROMiii Part 1
+    local romiii1_entry=$(cat <<EOF
+{
+  "order": $order_index,
+  "type": "documentation",
+  "item": "ROMiii_ALIOD_Technical_Documentation_Complete.md",
+  "path": "$ROMIII_PART1",
+  "depth": 0,
+  "cascade_level": "primary_source"
+}
+EOF
+)
+    cascading_order=$(echo "$cascading_order" | jq --argjson entry "$romiii1_entry" '. += [$entry]')
+    ((order_index++))
+
+    # Step 2: Scripts from ROMiii Part 1
+    local part1_scripts=$(jq -r '.parts[0].script_references[]' "$ROMIII_EXCAVATION")
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+
+        local script_entry=$(cat <<EOF
+{
+  "order": $order_index,
+  "type": "script",
+  "item": "$script",
+  "path": "",
+  "depth": 1,
+  "cascade_level": "romiii_referenced",
+  "referenced_by": "ROMiii_ALIOD_Technical_Documentation_Complete.md"
+}
+EOF
+)
+        cascading_order=$(echo "$cascading_order" | jq --argjson entry "$script_entry" '. += [$entry]')
+        ((order_index++))
+    done <<< "$part1_scripts"
+
+    # Step 3: ROMiii Part 2
+    local romiii2_entry=$(cat <<EOF
+{
+  "order": $order_index,
+  "type": "documentation",
+  "item": "ROMiii_ALIOD_Technical_Documentation_Complete-part2.md",
+  "path": "$ROMIII_PART2",
+  "depth": 0,
+  "cascade_level": "primary_source"
+}
+EOF
+)
+    cascading_order=$(echo "$cascading_order" | jq --argjson entry "$romiii2_entry" '. += [$entry]')
+    ((order_index++))
+
+    # Step 4: Scripts from ROMiii Part 2
+    local part2_scripts=$(jq -r '.parts[1].script_references[]' "$ROMIII_EXCAVATION")
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+
+        # Check if already added
+        local already_added=$(echo "$cascading_order" | jq --arg script "$script" '[.[] | select(.item == $script)] | length')
+        [[ "$already_added" != "0" ]] && continue
+
+        local script_entry=$(cat <<EOF
+{
+  "order": $order_index,
+  "type": "script",
+  "item": "$script",
+  "path": "",
+  "depth": 1,
+  "cascade_level": "romiii_referenced",
+  "referenced_by": "ROMiii_ALIOD_Technical_Documentation_Complete-part2.md"
+}
+EOF
+)
+        cascading_order=$(echo "$cascading_order" | jq --argjson entry "$script_entry" '. += [$entry]')
+        ((order_index++))
+    done <<< "$part2_scripts"
+
+    # Step 5: ROMiii Part 3
+    local romiii3_entry=$(cat <<EOF
+{
+  "order": $order_index,
+  "type": "documentation",
+  "item": "ROMiii_ALIOD_Technical_Documentation_Complete-part3.md",
+  "path": "$ROMIII_PART3",
+  "depth": 0,
+  "cascade_level": "primary_source"
+}
+EOF
+)
+    cascading_order=$(echo "$cascading_order" | jq --argjson entry "$romiii3_entry" '. += [$entry]')
+    ((order_index++))
+
+    # Step 6: Scripts from ROMiii Part 3
+    local part3_scripts=$(jq -r '.parts[2].script_references[]' "$ROMIII_EXCAVATION")
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+
+        # Check if already added
+        local already_added=$(echo "$cascading_order" | jq --arg script "$script" '[.[] | select(.item == $script)] | length')
+        [[ "$already_added" != "0" ]] && continue
+
+        local script_entry=$(cat <<EOF
+{
+  "order": $order_index,
+  "type": "script",
+  "item": "$script",
+  "path": "",
+  "depth": 1,
+  "cascade_level": "romiii_referenced",
+  "referenced_by": "ROMiii_ALIOD_Technical_Documentation_Complete-part3.md"
+}
+EOF
+)
+        cascading_order=$(echo "$cascading_order" | jq --argjson entry "$script_entry" '. += [$entry]')
+        ((order_index++))
+    done <<< "$part3_scripts"
+
+    # Save cascading order
+    local final_order=$(cat <<EOF
+{
+  "generation_date": "$(date -u +"%Y-%m-%d %H:%M:%S")",
+  "sra_step": "II.D",
+  "archaeological_context": "Cascading Order - ROMiii→scripts→docs→scripts",
+  "total_items": $((order_index - 1)),
+  "algorithm": "romiii_cascade_v1",
+  "order": $cascading_order
+}
+EOF
+)
+
+    echo "$final_order" > "$CASCADING_ORDER"
+
+    log_success "Cascading order constructed with $((order_index - 1)) items"
+    echo ""
+    log_success "Saved to: $CASCADING_ORDER"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE II - COMPLETE WORKFLOW
+# ═══════════════════════════════════════════════════════════════════════════
+
+run_phase_ii() {
+    echo ""
+    echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+    echo -e "${BGreen}║  REVPREPER Phase II - Cascading Order Builder                            ║${Color_Off}"
+    echo -e "${BGreen}║  SRA Step: II - Semantic Analysis                                        ║${Color_Off}"
+    echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+    echo ""
+
+    # Check Phase I outputs exist
+    if [[ ! -f "$ROMIII_EXCAVATION" ]]; then
+        log_error "Phase I incomplete: $ROMIII_EXCAVATION not found"
+        exit 1
+    fi
+
+    if [[ ! -f "$DOC_INVENTORY" ]]; then
+        log_error "Phase I incomplete: $DOC_INVENTORY not found"
+        exit 1
+    fi
+
+    # Create excavation directory
+    mkdir -p "$EXCAVATION_DIR"
+
+    # Run Phase II steps
+    enumerate_all_scripts
+    build_reference_graph
+    build_cascading_order
+
+    # Generate Phase II manifest
+    local manifest=$(cat <<EOF
+{
+  "phase": "II",
+  "sra_step": "II - Semantic Analysis (Cascading Order)",
+  "completion_date": "$(date -u +"%Y-%m-%d %H:%M:%S")",
+  "status": "complete",
+  "outputs": {
+    "script_inventory": "$SCRIPT_INVENTORY",
+    "reference_graph": "$REFERENCE_GRAPH",
+    "cascading_order": "$CASCADING_ORDER"
+  },
+  "statistics": {
+    "scripts_enumerated": $(jq '.total_scripts' "$SCRIPT_INVENTORY"),
+    "cascading_items": $(jq '.total_items' "$CASCADING_ORDER"),
+    "reference_edges": $(jq '.metrics.total_references' "$REFERENCE_GRAPH")
+  }
+}
+EOF
+)
+
+    echo "$manifest" > "$PHASE_II_MANIFEST"
+
+    echo ""
+    echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+    echo -e "${BGreen}║  Phase II Complete                                                        ║${Color_Off}"
+    echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+    echo ""
+
+    log_success "Phase II manifest: $PHASE_II_MANIFEST"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-run}"
+
+    case "$command" in
+        enumerate-scripts)
+            enumerate_all_scripts
+            ;;
+        extract-doc-refs)
+            extract_all_doc_references > /dev/null
+            ;;
+        build-graph)
+            build_reference_graph
+            ;;
+        build-order)
+            build_cascading_order
+            ;;
+        run|full-phase-ii)
+            run_phase_ii
+            ;;
+        *)
+            echo "Usage: $0 {enumerate-scripts|extract-doc-refs|build-graph|build-order|run|full-phase-ii}"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

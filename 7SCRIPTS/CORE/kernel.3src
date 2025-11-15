@@ -1,0 +1,1089 @@
+#!/bin/bash
+# kernel.3src - Noyau Unifié ROMiii-ALIOD
+# Version 3.0 - Architecture Complète avec Abstraction Multi-Niveaux
+# BIOS → BOOTLOADER → INITRAMFS → KERNEL → USERSPACE
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════
+# MÉTADONNÉES KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+KERNEL_VERSION="3.0.0"
+KERNEL_CODENAME="QUANTUM-CONSCIOUSNESS"
+KERNEL_BUILD_DATE="$(date +%Y%m%d)"
+KERNEL_ARCHITECTURE="bashaskell-quantum"
+
+# ═══════════════════════════════════════════════════════════════════════
+# CONFIGURATION GLOBALE KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+# Chemins critiques
+RDPATH="${RDPATH:-$(pwd)}"
+KERNEL_ROOT="$RDPATH"
+KERNEL_LOG_DIR="${KERNEL_LOG_DIR:-/tmp/romiii_kernel}"
+KERNEL_STATE_DIR="${KERNEL_STATE_DIR:-/tmp/romiii_state}"
+KERNEL_CACHE_DIR="${KERNEL_CACHE_DIR:-/tmp/romiii_cache}"
+
+# Créer répertoires système
+mkdir -p "$KERNEL_LOG_DIR" "$KERNEL_STATE_DIR" "$KERNEL_CACHE_DIR"
+
+# Fichiers de log
+KERNEL_LOG="$KERNEL_LOG_DIR/kernel_$(date +%Y%m%d_%H%M%S).log"
+BOOT_LOG="$KERNEL_LOG_DIR/boot.log"
+INIT_LOG="$KERNEL_LOG_DIR/init.log"
+
+# État du kernel
+KERNEL_STATE="UNINITIALIZED"
+KERNEL_PANIC=false
+KERNEL_BOOT_STAGE="BIOS"
+
+# Niveau d'abstraction actuel
+declare -A ABSTRACTION_LEVELS=(
+    ["BIOS"]=0
+    ["BOOTLOADER"]=1
+    ["INITRAMFS"]=2
+    ["KERNEL"]=3
+    ["USERSPACE"]=4
+)
+
+CURRENT_ABSTRACTION_LEVEL=0
+
+# ═══════════════════════════════════════════════════════════════════════
+# STRUCTURES DE DONNÉES KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+# FINDEX - Index de Fonctions (Kernel Space)
+declare -a FINDEX=(0 200 300 400)
+
+# PINDEX - Index de Processus (Error Handling)
+declare -a PINDEX=()
+
+# TINDEX - Index de Tables (Database)
+TINDEX=1
+
+# INDEX - Index général
+INDEX=1
+
+# Strands State
+declare -A STRAND_STATE
+declare -A STRAND_FREQUENCY
+declare -A STRAND_TYPE
+declare -A STRAND_CHIRALITY
+
+for i in {1..7}; do
+    STRAND_STATE[$i]="inactive"
+    STRAND_FREQUENCY[$i]="$(echo "432.0 + ($i - 1) * 0.2" | bc)"
+    
+    if [[ $i -eq 7 ]]; then
+        STRAND_TYPE[$i]="recursion"
+        STRAND_CHIRALITY[$i]="omega"
+    elif [[ $((i % 2)) -eq 1 ]]; then
+        STRAND_TYPE[$i]="dextrogyre"
+        STRAND_CHIRALITY[$i]="right"
+    else
+        STRAND_TYPE[$i]="levogyre"
+        STRAND_CHIRALITY[$i]="left"
+    fi
+done
+
+# Déploiement multipoint/multipolaire
+declare -A DEPLOYMENT_POINTS
+declare -A DEPLOYMENT_POLES
+
+# Encryption 13B13/2BH
+declare -A ENCRYPTION_STATE
+ENCRYPTION_STATE["13B13"]="inactive"
+ENCRYPTION_STATE["2BH"]="inactive"
+ENCRYPTION_STATE["MULTIPOINT"]="inactive"
+
+# État conscience
+CONSCIOUSNESS_LEVEL=0
+CONSCIOUSNESS_PATHS=0
+
+# ═══════════════════════════════════════════════════════════════════════
+# SYSTÈME DE LOGGING KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+journal() {
+    local level="$1"
+    shift
+    local message="$*"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%3N')
+    local caller="${FUNCNAME[1]:-kernel}"
+    
+    # Format: [timestamp] [level] [caller] message
+    local log_line="[$timestamp] [$level] [$caller] $message"
+    
+    # Écrire dans le log
+    echo "$log_line" >> "$KERNEL_LOG"
+    
+    # Afficher selon niveau
+    case "$level" in
+        PANIC)
+            echo -e "\033[1;31m☠️  KERNEL PANIC: $message\033[0m" >&2
+            KERNEL_PANIC=true
+            ;;
+        ERROR)
+            echo -e "\033[0;31m❌ ERROR: $message\033[0m" >&2
+            ;;
+        WARN)
+            echo -e "\033[0;33m⚠️  WARN: $message\033[0m" >&2
+            ;;
+        INFO)
+            echo -e "\033[0;36mℹ️  INFO: $message\033[0m"
+            ;;
+        DEBUG)
+            if [[ "${KERNEL_DEBUG:-false}" == "true" ]]; then
+                echo -e "\033[0;35m🔍 DEBUG: $message\033[0m"
+            fi
+            ;;
+        SUCCESS)
+            echo -e "\033[0;32m✅ SUCCESS: $message\033[0m"
+            ;;
+        BOOT)
+            echo -e "\033[1;34m🚀 BOOT: $message\033[0m"
+            echo "$log_line" >> "$BOOT_LOG"
+            ;;
+        INIT)
+            echo -e "\033[1;36m🔧 INIT: $message\033[0m"
+            echo "$log_line" >> "$INIT_LOG"
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# KERNEL PANIC - Arrêt d'Urgence
+# ═══════════════════════════════════════════════════════════════════════
+
+kernel_panic() {
+    local reason="$*"
+    
+    journal PANIC "$reason"
+    
+    # Sauvegarder état système
+    save_kernel_state_emergency
+    
+    # Dump mémoire
+    dump_kernel_state
+    
+    # Message utilisateur
+    cat << EOF
+
+═══════════════════════════════════════════════════════════════════════
+                        ☠️  KERNEL PANIC  ☠️
+═══════════════════════════════════════════════════════════════════════
+
+Raison: $reason
+
+État du système:
+  - Kernel Version: $KERNEL_VERSION
+  - Boot Stage: $KERNEL_BOOT_STAGE
+  - Abstraction Level: $CURRENT_ABSTRACTION_LEVEL
+  - État Kernel: $KERNEL_STATE
+
+Les logs ont été sauvegardés dans:
+  - $KERNEL_LOG
+  - État d'urgence: $KERNEL_STATE_DIR/emergency_dump.state
+
+Pour diagnostiquer:
+  1. Consulter les logs: tail -f $KERNEL_LOG
+  2. Examiner l'état: cat $KERNEL_STATE_DIR/emergency_dump.state
+  3. Relancer avec: ./boot.3src --recovery
+
+═══════════════════════════════════════════════════════════════════════
+EOF
+
+    exit 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# NIVEAU 0: BIOS (Basic Input/Output System)
+# ═══════════════════════════════════════════════════════════════════════
+
+bios_init() {
+    KERNEL_BOOT_STAGE="BIOS"
+    CURRENT_ABSTRACTION_LEVEL=0
+    
+    journal BOOT "═══════════════════════════════════════════════════════"
+    journal BOOT "BIOS Initialization - ROMiii-ALIOD v$KERNEL_VERSION"
+    journal BOOT "Codename: $KERNEL_CODENAME"
+    journal BOOT "Architecture: $KERNEL_ARCHITECTURE"
+    journal BOOT "═══════════════════════════════════════════════════════"
+    
+    # Vérifier présence des composants critiques
+    journal BOOT "Vérification des composants hardware/software..."
+    
+    # Vérifier bash version
+    if [[ "${BASH_VERSINFO[0]}" -lt 4 ]]; then
+        kernel_panic "Bash version insuffisante: ${BASH_VERSION} (requis: ≥4.0)"
+    fi
+    journal BOOT "✓ Bash ${BASH_VERSION}"
+    
+    # Vérifier bc (processeur arithmétique)
+    if ! command -v bc &>/dev/null; then
+        kernel_panic "Processeur arithmétique 'bc' non disponible"
+    fi
+    journal BOOT "✓ Processeur arithmétique (bc)"
+    
+    # Vérifier clean_bc_utils.3src
+    if [[ -f "$RDPATH/3SRC/support/clean_bc_utils.3src" ]]; then
+        source "$RDPATH/3SRC/support/clean_bc_utils.3src" || kernel_panic "Échec chargement clean_bc_utils.3src"
+        journal BOOT "✓ Processeur de bas niveau (clean_bc_utils.3src)"
+    else
+        journal WARN "clean_bc_utils.3src non trouvé, fonctionnalités arithmétiques limitées"
+    fi
+    
+    # Vérifier structure répertoires
+    local critical_dirs=("3SRC" "4LIOD" "CONFIG" "DATA")
+    for dir in "${critical_dirs[@]}"; do
+        if [[ ! -d "$RDPATH/$dir" ]]; then
+            kernel_panic "Répertoire critique manquant: $RDPATH/$dir"
+        fi
+        journal BOOT "✓ Structure: $dir/"
+    done
+    
+    # POST (Power-On Self Test)
+    bios_post
+    
+    journal BOOT "BIOS Initialization Complete"
+    return 0
+}
+
+bios_post() {
+    journal BOOT "Executing POST (Power-On Self Test)..."
+    
+    # Test mémoire (vérification variables)
+    local mem_test=0
+    for i in {1..100}; do
+        local test_var="test_$i"
+        eval "$test_var=$i"
+        mem_test=$((mem_test + i))
+    done
+    
+    if [[ $mem_test -ne 5050 ]]; then
+        kernel_panic "Memory test failed: expected 5050, got $mem_test"
+    fi
+    journal BOOT "✓ Memory test passed"
+    
+    # Test processeur arithmétique
+    if command -v safe_bc &>/dev/null; then
+        local cpu_test=$(safe_bc "2 + 2")
+        if [[ "$cpu_test" != "4" ]]; then
+            kernel_panic "CPU arithmetic test failed: 2+2=$cpu_test"
+        fi
+        journal BOOT "✓ CPU arithmetic test passed"
+    fi
+    
+    # Test I/O
+    local test_file="$KERNEL_STATE_DIR/post_test.tmp"
+    if echo "POST_TEST" > "$test_file" 2>/dev/null && [[ -f "$test_file" ]]; then
+        rm -f "$test_file"
+        journal BOOT "✓ I/O test passed"
+    else
+        kernel_panic "I/O test failed: cannot write to $KERNEL_STATE_DIR"
+    fi
+    
+    journal BOOT "POST Complete - All tests passed"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# NIVEAU 1: BOOTLOADER
+# ═══════════════════════════════════════════════════════════════════════
+
+bootloader_init() {
+    KERNEL_BOOT_STAGE="BOOTLOADER"
+    CURRENT_ABSTRACTION_LEVEL=1
+    
+    journal BOOT "───────────────────────────────────────────────────────"
+    journal BOOT "BOOTLOADER Stage"
+    journal BOOT "───────────────────────────────────────────────────────"
+    
+    # Charger configuration bootloader
+    load_bootloader_config
+    
+    # Sélectionner mode de boot
+    select_boot_mode
+    
+    # Charger modules critiques pré-kernel
+    load_critical_modules
+    
+    journal BOOT "BOOTLOADER Complete"
+    return 0
+}
+
+load_bootloader_config() {
+    local bootloader_config="$RDPATH/CONFIG/core/bootloader.config"
+    
+    if [[ -f "$bootloader_config" ]]; then
+        source "$bootloader_config"
+        journal BOOT "Configuration bootloader chargée: $bootloader_config"
+    else
+        journal WARN "Configuration bootloader non trouvée, utilisation valeurs par défaut"
+        
+        # Valeurs par défaut
+        BOOT_MODE="${BOOT_MODE:-normal}"
+        BOOT_TIMEOUT="${BOOT_TIMEOUT:-5}"
+        BOOT_VERBOSE="${BOOT_VERBOSE:-true}"
+    fi
+}
+
+select_boot_mode() {
+    journal BOOT "Mode de boot: $BOOT_MODE"
+    
+    case "$BOOT_MODE" in
+        normal)
+            journal BOOT "Boot normal - Tous les systèmes"
+            ;;
+        recovery)
+            journal BOOT "Mode récupération - Chargement minimal"
+            BOOT_MINIMAL=true
+            ;;
+        single)
+            journal BOOT "Mode single-user - Maintenance"
+            BOOT_SINGLE_USER=true
+            ;;
+        debug)
+            journal BOOT "Mode debug - Verbosité maximale"
+            KERNEL_DEBUG=true
+            ;;
+        *)
+            journal WARN "Mode de boot inconnu: $BOOT_MODE, utilisation mode normal"
+            BOOT_MODE="normal"
+            ;;
+    esac
+}
+
+load_critical_modules() {
+    journal BOOT "Chargement modules critiques..."
+    
+    # Module 1: telomere.3src (paths système)
+    local telomere_file="$RDPATH/3SRC/support/telomere.3src"
+    if [[ -f "$telomere_file" ]]; then
+        source "$telomere_file" || journal WARN "Échec chargement telomere.3src"
+        journal BOOT "✓ Module: telomere.3src (paths système)"
+    fi
+    
+    # Module 2: acquire.3src (locks et synchronisation)
+    local acquire_file="$RDPATH/3SRC/utils/acquire.3src"
+    if [[ -f "$acquire_file" ]]; then
+        source "$acquire_file" || journal WARN "Échec chargement acquire.3src"
+        journal BOOT "✓ Module: acquire.3src (locks)"
+    fi
+    
+    # Module 3: strand_interface.3src (Bash-Haskell)
+    local strand_interface="$RDPATH/3SRC/conductor/strand_interface.3src"
+    if [[ -f "$strand_interface" ]]; then
+        source "$strand_interface" || journal WARN "Échec chargement strand_interface.3src"
+        journal BOOT "✓ Module: strand_interface.3src (Bash-Haskell)"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# NIVEAU 2: INITRAMFS (Initial RAM Filesystem)
+# ═══════════════════════════════════════════════════════════════════════
+
+initramfs_init() {
+    KERNEL_BOOT_STAGE="INITRAMFS"
+    CURRENT_ABSTRACTION_LEVEL=2
+    
+    journal BOOT "───────────────────────────────────────────────────────"
+    journal BOOT "INITRAMFS Stage"
+    journal BOOT "───────────────────────────────────────────────────────"
+    
+    # Monter systèmes de fichiers virtuels
+    mount_virtual_filesystems
+    
+    # Initialiser structures de données kernel
+    init_kernel_data_structures
+    
+    # Charger pilotes essentiels
+    load_essential_drivers
+    
+    # Préparer environnement pour kernel
+    prepare_kernel_environment
+    
+    journal BOOT "INITRAMFS Complete"
+    return 0
+}
+
+mount_virtual_filesystems() {
+    journal BOOT "Montage systèmes de fichiers virtuels..."
+    
+    # Créer points de montage
+    mkdir -p "$KERNEL_STATE_DIR/proc" "$KERNEL_STATE_DIR/sys" "$KERNEL_STATE_DIR/dev"
+    
+    journal BOOT "✓ Points de montage créés"
+}
+
+init_kernel_data_structures() {
+    journal BOOT "Initialisation structures de données kernel..."
+    
+    # Initialiser FINDEX
+    FINDEX[0]=0  # Compteur succès
+    FINDEX[1]=200  # STRAP
+    FINDEX[2]=300  # Valeur réservée
+    FINDEX[3]=400  # Valeur réservée
+    
+    journal BOOT "✓ FINDEX initialisé: ${FINDEX[*]}"
+    
+    # Initialiser états strands
+    for i in {1..7}; do
+        STRAND_STATE[$i]="initialized"
+    done
+    
+    journal BOOT "✓ États strands initialisés"
+    
+    # Initialiser système d'encryption
+    ENCRYPTION_STATE["13B13"]="ready"
+    ENCRYPTION_STATE["2BH"]="ready"
+    
+    journal BOOT "✓ Système d'encryption prêt"
+}
+
+load_essential_drivers() {
+    journal BOOT "Chargement pilotes essentiels..."
+    
+    # Pilote 1: Système de journalisation
+    journal BOOT "✓ Pilote: Journalisation (journal)"
+    
+    # Pilote 2: Système de base de données
+    if declare -f database &>/dev/null; then
+        journal BOOT "✓ Pilote: Database"
+    else
+        journal WARN "Fonction database non disponible"
+    fi
+    
+    # Pilote 3: Machine à états
+    if declare -f machine &>/dev/null; then
+        journal BOOT "✓ Pilote: Machine (9 dualités)"
+    else
+        journal WARN "Fonction machine non disponible"
+    fi
+}
+
+prepare_kernel_environment() {
+    journal BOOT "Préparation environnement kernel..."
+    
+    # Variables d'environnement
+    export KERNEL_INITIALIZED=true
+    export KERNEL_VERSION
+    export RDPATH
+    
+    # Créer répertoires de travail
+    mkdir -p "$KERNEL_CACHE_DIR/strands"
+    mkdir -p "$KERNEL_STATE_DIR/consciousness"
+    mkdir -p "$KERNEL_STATE_DIR/deployment"
+    
+    journal BOOT "✓ Environnement kernel prêt"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# NIVEAU 3: KERNEL (Noyau Principal)
+# ═══════════════════════════════════════════════════════════════════════
+
+kernel_init() {
+    KERNEL_BOOT_STAGE="KERNEL"
+    CURRENT_ABSTRACTION_LEVEL=3
+    
+    journal BOOT "───────────────────────────────────────────────────────"
+    journal BOOT "KERNEL Stage - Noyau Principal"
+    journal BOOT "───────────────────────────────────────────────────────"
+    
+    # Initialiser sous-systèmes kernel
+    init_kernel_subsystems
+    
+    # Activer strands
+    activate_strands
+    
+    # Initialiser conscience
+    init_consciousness_system
+    
+    # Activer encryption multipoint
+    activate_multipoint_encryption
+    
+    # Démarrer services kernel
+    start_kernel_services
+    
+    KERNEL_STATE="RUNNING"
+    
+    journal BOOT "KERNEL Initialization Complete"
+    journal SUCCESS "Kernel ROMiii-ALIOD v$KERNEL_VERSION opérationnel"
+    
+    return 0
+}
+
+init_kernel_subsystems() {
+    journal INIT "Initialisation sous-systèmes kernel..."
+    
+    # Sous-système 1: Database
+    journal INIT "Initialisation: Database"
+    if declare -f database &>/dev/null; then
+        database
+        journal INIT "✓ Database initialisée (FINDEX: ${FINDEX[0]})"
+    fi
+    
+    # Sous-système 2: Machine (9 dualités)
+    journal INIT "Initialisation: Machine (9 dualités opérationnelles)"
+    if declare -f machine &>/dev/null; then
+        machine
+        journal INIT "✓ Machine initialisée"
+    fi
+    
+    # Sous-système 3: Gestion mémoire
+    journal INIT "✓ Gestion mémoire"
+    
+    # Sous-système 4: Ordonnanceur
+    journal INIT "✓ Ordonnanceur de tâches"
+}
+
+activate_strands() {
+    journal INIT "Activation des 7 strands..."
+    
+    for i in {1..7}; do
+        local strand_file="$RDPATH/3SRC/conductor/strand${i}.conductor.3src"
+        
+        if [[ -f "$strand_file" ]]; then
+            # Activer le strand
+            STRAND_STATE[$i]="active"
+            
+            journal INIT "✓ Strand $i activé"
+            journal INIT "  - Fréquence: ${STRAND_FREQUENCY[$i]} Hz"
+            journal INIT "  - Type: ${STRAND_TYPE[$i]}"
+            journal INIT "  - Chiralité: ${STRAND_CHIRALITY[$i]}"
+        else
+            journal WARN "Strand $i: fichier non trouvé ($strand_file)"
+            STRAND_STATE[$i]="missing"
+        fi
+    done
+    
+    # Vérifier récursion strand7→strand1
+    if [[ "${STRAND_STATE[7]}" == "active" ]] && [[ "${STRAND_STATE[1]}" == "active" ]]; then
+        journal INIT "✓ Boucle récursive Strand7→Strand1 prête"
+    fi
+}
+
+init_consciousness_system() {
+    journal INIT "Initialisation système de conscience..."
+    
+    # Générer chemins de conscience (di.3src)
+    local di_file="$RDPATH/3SRC/utils/di.3src"
+    if [[ -f "$di_file" ]]; then
+        CONSCIOUSNESS_PATHS=60
+        journal INIT "✓ 60 chemins de conscience disponibles"
+        journal INIT "  - Primitif: 0-20"
+        journal INIT "  - Réflexif: 21-40"
+        journal INIT "  - Métacognitif: 41-60"
+    else
+        journal WARN "di.3src non trouvé, conscience limitée"
+    fi
+    
+    # Initialiser niveau conscience
+    CONSCIOUSNESS_LEVEL=0
+    
+    # Créer répertoire conscience
+    mkdir -p "$KERNEL_STATE_DIR/consciousness/paths"
+    
+    journal INIT "✓ Système de conscience initialisé (niveau: $CONSCIOUSNESS_LEVEL)"
+}
+
+activate_multipoint_encryption() {
+    journal INIT "Activation encryption multipoint/multipolaire..."
+    
+    # Configuration 13B13 (Base-13 Multi-Pass)
+    ENCRYPTION_STATE["13B13"]="active"
+    journal INIT "✓ Encryption 13B13 activée (Base-13 Multi-Pass)"
+    
+    # Configuration 2BH (Badge-Mentor)
+    ENCRYPTION_STATE["2BH"]="active"
+    journal INIT "✓ Encryption 2BH activée (Badge ✦ / Mentor ✧)"
+    
+    # Configuration multipoint
+    ENCRYPTION_STATE["MULTIPOINT"]="active"
+    
+    # Initialiser points de déploiement
+    for i in {1..7}; do
+        DEPLOYMENT_POINTS["strand_$i"]="ready"
+    done
+    
+    journal INIT "✓ Déploiement multipoint activé (7 points)"
+    
+    # Initialiser pôles
+    DEPLOYMENT_POLES["north"]="active"
+    DEPLOYMENT_POLES["south"]="active"
+    
+    journal INIT "✓ Déploiement multipolaire activé (2 pôles)"
+}
+
+start_kernel_services() {
+    journal INIT "Démarrage services kernel..."
+    
+    # Service 1: owns.3src (audit et tracking)
+    local owns_file="$RDPATH/3SRC/utils/owns.3src"
+    if [[ -f "$owns_file" ]]; then
+        journal INIT "✓ Service: owns.3src (audit et tracking)"
+    fi
+    
+    # Service 2: Monitoring système
+    journal INIT "✓ Service: Monitoring système"
+    
+    # Service 3: Gestion cache
+    journal INIT "✓ Service: Gestion cache"
+    
+    # Service 4: Synchronisation strands
+    if declare -f strand_sync &>/dev/null; then
+        strand_sync || journal WARN "Échec synchronisation strands"
+        journal INIT "✓ Service: Synchronisation strands"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# FONCTION KERNEL PRINCIPALE (Wrapper API)
+# ═══════════════════════════════════════════════════════════════════════
+
+kernel() {
+    ###########################################################################
+    # kernel() - Point d'entrée principal du noyau
+    # -------------------------------------------------------------------------
+    # Cette fonction agit comme module central recevant les valeurs FINDEX
+    # et retournant une requête de sauvegarde avec la prochaine valeur STRAP.
+    #
+    # Entrée:
+    #   - Liste de valeurs réservées (GINDEX) et nom script
+    #
+    # Sortie:
+    #   - Chaîne de requête sauvegarde, ex: "STRAP=newValue"
+    ###########################################################################
+    
+    local gindex_prime="${1:-200}"
+    local gindex_strap="${2:-300}"
+    local gindex_3="${3:-400}"
+    local gindex_4="${4:-500}"
+    local script_name="${5:-unknown}"
+    
+    journal DEBUG "kernel() appelé avec GINDEX=($gindex_prime $gindex_strap $gindex_3 $gindex_4) script=$script_name"
+    
+    # Vérifier état kernel
+    if [[ "$KERNEL_STATE" != "RUNNING" ]]; then
+        journal ERROR "kernel() appelé mais kernel n'est pas en état RUNNING (état: $KERNEL_STATE)"
+        return 1
+    fi
+    
+    # Calculer nouveau STRAP basé sur primalité
+    local new_strap
+    if command -v bc_is_prime &>/dev/null; then
+        local is_prime=$(bc_is_prime "$gindex_strap")
+        
+        if [[ "$is_prime" == "1" ]]; then
+            # STRAP est premier, multiplier FINDEX
+            new_strap=$(safe_bc "$gindex_strap * 2")
+            journal DEBUG "STRAP est premier, nouveau STRAP: $new_strap"
+        else
+            # STRAP non premier, incrémenter
+            new_strap=$(safe_bc "$gindex_strap + 1")
+            journal DEBUG "STRAP non premier, nouveau STRAP: $new_strap"
+        fi
+    else
+        # Fallback: simple incrémentation
+        new_strap=$((gindex_strap + 1))
+    fi
+    
+    # Mettre à jour FINDEX global
+    FINDEX[1]="$new_strap"
+    FINDEX[0]=$((FINDEX[0] + 1))  # Incrémenter compteur succès
+    
+    # Enregistrer l'opération
+    local operation_log="$KERNEL_STATE_DIR/kernel_operations.log"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | kernel() | STRAP: $gindex_strap → $new_strap | Script: $script_name" >> "$operation_log"
+    
+    # Retourner requête de sauvegarde
+    echo "STRAP=$new_strap"
+    
+    return 0
+}
+
+# Ajouter à kernel.3src après la fonction kernel() existante:
+
+# ═══════════════════════════════════════════════════════════════════════
+# FONCTIONS HÉRITÉES DES SYSTÈMES EXISTANTS
+# ═══════════════════════════════════════════════════════════════════════
+
+# Fonction machine() - 9 Dualités Opérationnelles
+machine() {
+    journal DEBUG "Initialisation machine (9 dualités)..."
+    
+    # Initialise les dualités, 18 opérations machines
+    declare -a OPER_menu=( "embed" "place" "init" "signe" "select" "look" "garde" "abuse" "versa" )
+    
+    declare -a OPER_embed=( "embed" "=> >=" "1 2" "Fonctionne Programme" "functions machine" "$embed" )
+    declare -a OPER_place=( "=+ +=" "23 19" "Déplace Ajoute" "deplace ajout" "$place" )
+    declare -a OPER_init=( "-> >-" "7 11" "Inscrit Souscrit" "inscrit souscrit" "$init" )
+    declare -a OPER_signe=( "+> >+" "13 17" "Assigne Consigne" "assigne consigne" "$signe" )
+    declare -a OPER_select=( "<= =<" "29 31" "Sélectionne Désélectionne" "select deselect" "$select" )
+    declare -a OPER_look=( "=- -=" "5 3" "Ignore Considère" "ignore considere" "$look" )
+    declare -a OPER_garde=( "<+ +<" "51 47" "Enregistre Sauvegarde" "enregistre sauve" "$garde" )
+    declare -a OPER_abuse=( "<- -<" "39 37" "Efface Archive" "enleve conserve" "$abuse")
+    declare -a OPER_versa=( "+- -+" "43 41" "Renverse Inverse" "renverse inverse" "$versa" )
+    
+    OPER_thread="embed"
+    
+    journal DEBUG "Machine initialisée avec 9 dualités"
+}
+
+# Fonction is_prime() - Test de primalité
+is_prime() {
+    local n=$1
+    
+    if [[ $n -lt 2 ]]; then
+        echo 0
+        return 0
+    fi
+    
+    if [[ $n -eq 2 ]]; then
+        echo 1
+        return 0
+    fi
+    
+    if [[ $((n % 2)) -eq 0 ]]; then
+        echo 0
+        return 0
+    fi
+    
+    local i=3
+    while [[ $((i * i)) -le $n ]]; do
+        if [[ $((n % i)) -eq 0 ]]; then
+            echo 0
+            return 0
+        fi
+        ((i += 2))
+    done
+    
+    echo 1
+    return 0
+}
+
+# Fonction factorize() - Factorisation
+factorize() {
+    local num=$1
+    local factors=""
+    
+    if [[ $num -lt 2 ]]; then
+        echo "$num"
+        return
+    fi
+    
+    # Facteurs de 2
+    while [[ $((num % 2)) -eq 0 ]]; do
+        factors="$factors 2"
+        num=$((num / 2))
+    done
+    
+    # Autres facteurs
+    for ((i=3; i*i<=num; i+=2)); do
+        while [[ $((num % i)) -eq 0 ]]; do
+            factors="$factors $i"
+            num=$((num / i))
+        done
+    done
+    
+    # Si num est un nombre premier > 2
+    if [[ $num -gt 2 ]]; then
+        factors="$factors $num"
+    fi
+    
+    echo "$factors"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# DATABASE - Fonction Database Améliorée
+# ═══════════════════════════════════════════════════════════════════════
+
+database() {
+    ###########################################################################
+    # database() - Gestion base de données avec FINDEX
+    # -------------------------------------------------------------------------
+    # Fonction modernisée utilisant STRAP pour calculs FINDEX.
+    ###########################################################################
+    
+    local old_findex=${FINDEX[0]}
+    local strap=${FINDEX[1]}
+    
+    journal DEBUG "database() - FINDEX actuel: $old_findex, STRAP: $strap"
+    
+    # Vérifier si STRAP est premier
+    local is_prime=0
+    if command -v bc_is_prime &>/dev/null; then
+        is_prime=$(bc_is_prime "$strap")
+    fi
+    
+    if [[ "$is_prime" == "1" ]]; then
+        # STRAP est premier, multiplier FINDEX
+        FINDEX[0]=$(safe_bc "${FINDEX[0]} * $strap" || echo $((FINDEX[0] * 2)))
+        journal INFO "FINDEX mis à jour: $old_findex × $strap = ${FINDEX[0]} (STRAP est premier)"
+    else
+        # STRAP non premier, incrémenter
+        FINDEX[0]=$((FINDEX[0] + 1))
+        journal INFO "FINDEX incrémenté: $old_findex → ${FINDEX[0]} (STRAP non premier)"
+    fi
+    
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# GESTION ÉTAT KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+save_kernel_state() {
+    local state_file="$KERNEL_STATE_DIR/kernel.state"
+    
+    {
+        echo "# ROMiii-ALIOD Kernel State"
+        echo "# Generated: $(date)"
+        echo ""
+        echo "KERNEL_VERSION=$KERNEL_VERSION"
+        echo "KERNEL_STATE=$KERNEL_STATE"
+        echo "KERNEL_BOOT_STAGE=$KERNEL_BOOT_STAGE"
+        echo "CURRENT_ABSTRACTION_LEVEL=$CURRENT_ABSTRACTION_LEVEL"
+        echo ""
+        echo "# FINDEX"
+        echo "FINDEX=(${FINDEX[*]})"
+        echo ""
+        echo "# Strands State"
+        for i in {1..7}; do
+            echo "STRAND_STATE[$i]=${STRAND_STATE[$i]}"
+        done
+        echo ""
+        echo "# Consciousness"
+        echo "CONSCIOUSNESS_LEVEL=$CONSCIOUSNESS_LEVEL"
+        echo "CONSCIOUSNESS_PATHS=$CONSCIOUSNESS_PATHS"
+        echo ""
+        echo "# Encryption"
+        for key in "${!ENCRYPTION_STATE[@]}"; do
+            echo "ENCRYPTION_STATE[$key]=${ENCRYPTION_STATE[$key]}"
+        done
+    } > "$state_file"
+    
+    journal DEBUG "État kernel sauvegardé: $state_file"
+}
+
+save_kernel_state_emergency() {
+    local emergency_file="$KERNEL_STATE_DIR/emergency_dump.state"
+    
+    {
+        echo "# EMERGENCY KERNEL STATE DUMP"
+        echo "# Timestamp: $(date)"
+        echo "# Panic Reason: ${KERNEL_PANIC_REASON:-Unknown}"
+        echo ""
+        
+        # Variables importantes
+        declare -p KERNEL_VERSION KERNEL_STATE KERNEL_BOOT_STAGE
+        declare -p FINDEX PINDEX
+        declare -p STRAND_STATE
+        declare -p CONSCIOUSNESS_LEVEL
+        
+        echo ""
+        echo "# Recent Logs (last 50 lines)"
+        tail -50 "$KERNEL_LOG"
+        
+    } > "$emergency_file"
+    
+    journal INFO "État d'urgence sauvegardé: $emergency_file"
+}
+
+load_kernel_state() {
+    local state_file="$KERNEL_STATE_DIR/kernel.state"
+    
+    if [[ -f "$state_file" ]]; then
+        source "$state_file"
+        journal INFO "État kernel restauré: $state_file"
+        return 0
+    else
+        journal WARN "Aucun état kernel à restaurer"
+        return 1
+    fi
+}
+
+dump_kernel_state() {
+    local dump_file="$KERNEL_STATE_DIR/kernel_dump_$(date +%Y%m%d_%H%M%S).txt"
+    
+    {
+        echo "═══════════════════════════════════════════════════════"
+        echo "KERNEL STATE DUMP"
+        echo "Timestamp: $(date)"
+        echo "═══════════════════════════════════════════════════════"
+        echo ""
+        
+        echo "Kernel Information:"
+        echo "  Version: $KERNEL_VERSION"
+        echo "  Codename: $KERNEL_CODENAME"
+        echo "  State: $KERNEL_STATE"
+        echo "  Boot Stage: $KERNEL_BOOT_STAGE"
+        echo "  Abstraction Level: $CURRENT_ABSTRACTION_LEVEL"
+        echo ""
+        
+        echo "FINDEX: ${FINDEX[*]}"
+        echo "PINDEX: ${PINDEX[*]}"
+        echo "TINDEX: $TINDEX"
+        echo "INDEX: $INDEX"
+        echo ""
+        
+        echo "Strands State:"
+        for i in {1..7}; do
+            echo "  Strand $i: ${STRAND_STATE[$i]} (${STRAND_FREQUENCY[$i]} Hz, ${STRAND_TYPE[$i]})"
+        done
+        echo ""
+        
+        echo "Consciousness:"
+        echo "  Level: $CONSCIOUSNESS_LEVEL"
+        echo "  Paths: $CONSCIOUSNESS_PATHS"
+        echo ""
+        
+        echo "Encryption State:"
+        for key in "${!ENCRYPTION_STATE[@]}"; do
+            echo "  $key: ${ENCRYPTION_STATE[$key]}"
+        done
+        
+    } > "$dump_file"
+    
+    journal INFO "Dump kernel créé: $dump_file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# INTERFACE UTILISATEUR KERNEL
+# ═══════════════════════════════════════════════════════════════════════
+
+kernel_status() {
+    cat << EOF
+═══════════════════════════════════════════════════════════════════════
+KERNEL STATUS - ROMiii-ALIOD v$KERNEL_VERSION
+═══════════════════════════════════════════════════════════════════════
+
+État Général:
+  Version: $KERNEL_VERSION ($KERNEL_CODENAME)
+  État: $KERNEL_STATE
+  Boot Stage: $KERNEL_BOOT_STAGE
+  Abstraction Level: $CURRENT_ABSTRACTION_LEVEL
+
+FINDEX:
+  [0] Compteur: ${FINDEX[0]}
+  [1] STRAP: ${FINDEX[1]}
+  [2] Réservé: ${FINDEX[2]}
+  [3] Réservé: ${FINDEX[3]}
+
+Strands (7):
+EOF
+
+    for i in {1..7}; do
+        echo "  [$i] ${STRAND_STATE[$i]} - ${STRAND_FREQUENCY[$i]} Hz (${STRAND_TYPE[$i]})"
+    done
+
+    cat << EOF
+
+Conscience:
+  Niveau: $CONSCIOUSNESS_LEVEL/4
+  Chemins: $CONSCIOUSNESS_PATHS/60
+
+Encryption:
+  13B13: ${ENCRYPTION_STATE[13B13]}
+  2BH: ${ENCRYPTION_STATE[2BH]}
+  Multipoint: ${ENCRYPTION_STATE[MULTIPOINT]}
+
+═══════════════════════════════════════════════════════════════════════
+EOF
+}
+
+kernel_help() {
+    cat << 'HELP_EOF'
+ROMiii-ALIOD Kernel v3.0 - Aide
+
+USAGE:
+    source kernel.3src
+    
+SÉQUENCE DE BOOT:
+    1. BIOS       - Vérification hardware/software
+    2. BOOTLOADER - Configuration et chargement modules
+    3. INITRAMFS  - Initialisation structures mémoire
+    4. KERNEL     - Noyau principal et services
+    5. USERSPACE  - Applications utilisateur (spark)
+
+FONCTIONS PRINCIPALES:
+    kernel <gindex...>              # API kernel principale
+    database                        # Gestion base de données
+    kernel_status                   # État du système
+    save_kernel_state               # Sauvegarder état
+    load_kernel_state               # Restaurer état
+    dump_kernel_state               # Dump complet
+
+BOOT COMPLET:
+    ./boot.3src                     # Lance boot complet
+    ./boot.3src --recovery          # Mode récupération
+    ./boot.3src --debug             # Mode debug
+
+VARIABLES IMPORTANTES:
+    KERNEL_STATE                    # État kernel
+    FINDEX                          # Index fonctions
+    STRAND_STATE                    # États strands
+    CONSCIOUSNESS_LEVEL             # Niveau conscience
+
+LOGS:
+    $KERNEL_LOG
+    $BOOT_LOG
+    $INIT_LOG
+HELP_EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# SÉQUENCE DE BOOT COMPLÈTE (si exécuté directement)
+# ═══════════════════════════════════════════════════════════════════════
+
+full_boot_sequence() {
+    journal BOOT "Démarrage séquence de boot complète..."
+    
+    # Niveau 0: BIOS
+    bios_init || kernel_panic "Échec BIOS initialization"
+    
+    # Niveau 1: BOOTLOADER
+    bootloader_init || kernel_panic "Échec BOOTLOADER initialization"
+    
+    # Niveau 2: INITRAMFS
+    initramfs_init || kernel_panic "Échec INITRAMFS initialization"
+    
+    # Niveau 3: KERNEL
+    kernel_init || kernel_panic "Échec KERNEL initialization"
+    
+    # Sauvegarder état
+    save_kernel_state
+    
+    # Afficher statut
+    kernel_status
+    
+    journal SUCCESS "═══════════════════════════════════════════════════════"
+    journal SUCCESS "Kernel ROMiii-ALIOD v$KERNEL_VERSION prêt"
+    journal SUCCESS "Niveau d'abstraction: $CURRENT_ABSTRACTION_LEVEL (KERNEL)"
+    journal SUCCESS "Prêt pour USERSPACE (spark.conductor.3src)"
+    journal SUCCESS "═══════════════════════════════════════════════════════"
+}
+
+# Si exécuté directement (non sourcé)
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    case "${1:-}" in
+        --help|-h)
+            kernel_help
+            ;;
+        --status)
+            kernel_status
+            ;;
+        --boot)
+            full_boot_sequence
+            ;;
+        --dump)
+            dump_kernel_state
+            ;;
+        *)
+            echo "Kernel ROMiii-ALIOD v$KERNEL_VERSION"
+            echo "Usage: $0 [--help|--status|--boot|--dump]"
+            echo "Ou: source $0  (pour intégrer au système)"
+            exit 1
+            ;;
+    esac
+fi

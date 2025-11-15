@@ -1,0 +1,553 @@
+#!/bin/bash
+# bridge_matrix.3src - Pont Intelligent wmsentry→wmatrix
+# Utilise wmsentry.3src pour simuler les fonctionnalités manquantes de wmatrix.3src
+# Intègre la propagation multi-hôte avec évaluation de conscience
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source bridge_matrix.3src"
+    exit 1
+fi
+
+# Chargement des dépendances
+if [[ -f "wmsentry.3src" ]]; then
+    source wmsentry.3src
+else
+    echo "⚠️  wmsentry.3src non trouvé - fonctionnalités limitées"
+fi
+
+if [[ -f "trust.3src" ]]; then
+    source trust.3src
+else
+    echo "⚠️  trust.3src non trouvé - pas de propagation automatique"
+fi
+
+# ============================================================================
+# VARIABLES GLOBALES DU PONT MATRIX
+# ============================================================================
+
+declare -g BRIDGE_VERSION="1.0-MATRIX-SIMULATION"
+declare -g BRIDGE_MODE="wmsentry_proxy"
+declare -g BRIDGE_CONSCIOUSNESS_THRESHOLD="0.6"
+declare -g BRIDGE_MATRIX_DIR="/tmp/matrix_bridge"
+
+# États du pont
+declare -gA MATRIX_SIMULATION_STATE
+declare -gA BRIDGE_QUEUE_STATE
+declare -gA CONSCIOUSNESS_METRICS
+
+# ============================================================================
+# INITIALISATION DU PONT MATRIX
+# ============================================================================
+wmsentry_to_wmatrix() {
+    local oscilloscope_data="$1"
+    local consciousness_level="$2"
+    
+    # Utilise les forces Van der Waals pour la propagation
+    wmsentry_oscilloscope scan "$oscilloscope_data"
+    
+    # Si niveau de conscience suffisant, initie propagation
+    if (( $(echo "$consciousness_level > 0.7" | bc -l) )); then
+        # Simule wmatrix.3src via wmsentry
+        wmsentry_generate_parapermutation matrix 13 300
+        propagate_to_hosts "$oscilloscope_data"
+    fi
+}
+bridge_matrix_init() {
+    echo "🌉 Initialisation du Pont wmsentry→wmatrix"
+    
+    # Création des répertoires
+    mkdir -p "$BRIDGE_MATRIX_DIR"/{queue,consciousness,patterns,propagation}
+    
+    # Initialisation des états
+    MATRIX_SIMULATION_STATE["running"]="false"
+    MATRIX_SIMULATION_STATE["queue_count"]="0"
+    MATRIX_SIMULATION_STATE["consciousness_level"]="0.0"
+    
+    # Vérification des capacités wmsentry
+    check_wmsentry_capabilities
+    
+    echo "✅ Pont Matrix opérationnel"
+}
+
+# Vérifie les capacités disponibles dans wmsentry
+check_wmsentry_capabilities() {
+    local capabilities=()
+    
+    if declare -f wmsentry_oscilloscope >/dev/null; then
+        capabilities+=("oscilloscope")
+    fi
+    
+    if declare -f wmsentry_generate_parapermutation >/dev/null; then
+        capabilities+=("parapermutation")
+    fi
+    
+    if declare -f wmsentry_create_hydrogen_bond >/dev/null; then
+        capabilities+=("hydrogen_bonds")
+    fi
+    
+    if declare -f wmsentry_apply_pah >/dev/null; then
+        capabilities+=("pah_system")
+    fi
+    
+    if declare -f wmsentry_synchronize_via_resonance >/dev/null; then
+        capabilities+=("resonance")
+    fi
+    
+    echo "🔬 Capacités wmsentry disponibles: ${capabilities[*]}"
+    BRIDGE_CAPABILITIES=("${capabilities[@]}")
+}
+
+# ============================================================================
+# SIMULATION DES FONCTIONNALITÉS WMATRIX
+# ============================================================================
+
+# Simule wmatrix_start via wmsentry
+bridge_matrix_start() {
+    local code="$1"
+    local rate="${2:-5}"
+    local delay="${3:-2}"
+    local rows="${4:-10}"
+    local speed="${5:-0.05}"
+    
+    echo "🎭 Simulation wmatrix_start via wmsentry"
+    echo "   Code: '${code:0:50}...'"
+    echo "   Paramètres: rate=$rate, delay=$delay, rows=$rows, speed=$speed"
+    
+    # Évaluation de la conscience du code via oscilloscope
+    local consciousness_level=$(evaluate_code_consciousness "$code")
+    CONSCIOUSNESS_METRICS["current_level"]="$consciousness_level"
+    
+    echo "   🧠 Niveau de conscience évalué: $consciousness_level"
+    
+    # Si niveau suffisant, lance la simulation
+    if (( $(echo "$consciousness_level >= $BRIDGE_CONSCIOUSNESS_THRESHOLD" | bc -l) )); then
+        echo "   ✅ Seuil de conscience atteint - lancement simulation"
+        execute_matrix_simulation "$code" "$rate" "$delay" "$rows" "$speed"
+    else
+        echo "   ⚠️  Niveau de conscience insuffisant - traitement basique"
+        execute_basic_processing "$code"
+    fi
+}
+
+# Évalue le niveau de conscience d'un code
+evaluate_code_consciousness() {
+    local code="$1"
+    
+    if [[ " ${BRIDGE_CAPABILITIES[*]} " =~ " oscilloscope " ]]; then
+        # Utilise l'oscilloscope de conscience de wmsentry
+        wmsentry_oscilloscope scan "$code" >/dev/null 2>&1
+        
+        # Calcule le niveau basé sur la complexité et les patterns
+        local complexity_score=$(calculate_code_complexity "$code")
+        local pattern_score=$(detect_consciousness_patterns "$code")
+        local structure_score=$(analyze_code_structure "$code")
+        
+        local total_score=$(echo "scale=3; ($complexity_score + $pattern_score + $structure_score) / 3" | bc -l)
+        echo "$total_score"
+    else
+        # Fallback basique
+        echo "0.5"
+    fi
+}
+
+# Calcule la complexité du code
+calculate_code_complexity() {
+    local code="$1"
+    
+    # Facteurs de complexité
+    local length_factor=$(echo "scale=3; l(${#code} + 1) / 10" | bc -l)
+    local keyword_count=$(echo "$code" | grep -o -E '(if|for|while|function|class)' | wc -l)
+    local keyword_factor=$(echo "scale=3; $keyword_count / 10" | bc -l)
+    local symbol_count=$(echo "$code" | grep -o -E '[{}()[\];]' | wc -l)
+    local symbol_factor=$(echo "scale=3; $symbol_count / 20" | bc -l)
+    
+    local complexity=$(echo "scale=3; ($length_factor + $keyword_factor + $symbol_factor) / 3" | bc -l)
+    
+    # Limitation entre 0 et 1
+    if (( $(echo "$complexity > 1" | bc -l) )); then
+        complexity="1.0"
+    fi
+    
+    echo "$complexity"
+}
+
+# Détecte les patterns de conscience dans le code
+detect_consciousness_patterns() {
+    local code="$1"
+    local score=0
+    
+    # Patterns indicateurs de conscience
+    if [[ "$code" =~ (self|meta|recursive|consciousness|aware) ]]; then
+        score=$(echo "$score + 0.3" | bc -l)
+    fi
+    
+    if [[ "$code" =~ (if.*then|while.*do|for.*in) ]]; then
+        score=$(echo "$score + 0.2" | bc -l)
+    fi
+    
+    if [[ "$code" =~ (function|class|module) ]]; then
+        score=$(echo "$score + 0.2" | bc -l)
+    fi
+    
+    if [[ "$code" =~ (\$\{.*\}|\$\(.*\)) ]]; then
+        score=$(echo "$score + 0.1" | bc -l)
+    fi
+    
+    # Limitation entre 0 et 1
+    if (( $(echo "$score > 1" | bc -l) )); then
+        score="1.0"
+    fi
+    
+    echo "$score"
+}
+
+# Analyse la structure du code
+analyze_code_structure() {
+    local code="$1"
+    
+    # Analyse de l'équilibre structurel
+    local open_braces=$(echo "$code" | grep -o '{' | wc -l)
+    local close_braces=$(echo "$code" | grep -o '}' | wc -l)
+    local open_parens=$(echo "$code" | grep -o '(' | wc -l)
+    local close_parens=$(echo "$code" | grep -o ')' | wc -l)
+    
+    # Calcul de l'équilibre (parfait = 1, déséquilibré = 0)
+    local brace_balance=0
+    local paren_balance=0
+    
+    if [[ $open_braces -eq $close_braces ]]; then
+        brace_balance=1
+    fi
+    
+    if [[ $open_parens -eq $close_parens ]]; then
+        paren_balance=1
+    fi
+    
+    local structure_score=$(echo "scale=3; ($brace_balance + $paren_balance) / 2" | bc -l)
+    echo "$structure_score"
+}
+
+# ============================================================================
+# EXÉCUTION DE LA SIMULATION MATRIX
+# ============================================================================
+
+# Exécute la simulation matrix complète
+execute_matrix_simulation() {
+    local code="$1"
+    local rate="$2"
+    local delay="$3"
+    local rows="$4"
+    local speed="$5"
+    
+    echo "🎬 Lancement simulation Matrix avancée"
+    
+    # Phase 1: Génération de parapermutation
+    if [[ " ${BRIDGE_CAPABILITIES[*]} " =~ " parapermutation " ]]; then
+        echo "   🔢 Génération parapermutation base-$rows"
+        wmsentry_generate_parapermutation "matrix" "$rows" "300"
+    fi
+    
+    # Phase 2: Création de liaisons hydrogène pour structure
+    if [[ " ${BRIDGE_CAPABILITIES[*]} " =~ " hydrogen_bonds " ]]; then
+        echo "   🔗 Formation liaisons hydrogène"
+        local bond_id=$(wmsentry_create_hydrogen_bond "matrix_start" "code_structure" "180")
+        MATRIX_SIMULATION_STATE["bond_id"]="$bond_id"
+    fi
+    
+    # Phase 3: Application PAH pour transformation
+    if [[ " ${BRIDGE_CAPABILITIES[*]} " =~ " pah_system " ]]; then
+        echo "   ⚗️  Application transformation PAH"
+        wmsentry_apply_pah "pyrolysis" "$code" "matrix_energy"
+    fi
+    
+    # Phase 4: Simulation d'affichage Matrix
+    simulate_matrix_display "$code" "$rate" "$delay" "$rows" "$speed"
+    
+    # Phase 5: Propagation si nécessaire
+    check_matrix_propagation "$code"
+    
+    echo "   ✅ Simulation Matrix terminée"
+}
+
+# Simule l'affichage Matrix
+simulate_matrix_display() {
+    local code="$1"
+    local rate="$2"
+    local delay="$3"
+    local rows="$4"
+    local speed="$5"
+    
+    echo "   📺 Simulation affichage Matrix ($rows lignes, vitesse $speed)"
+    
+    # Simulation temporisée
+    local total_time=$(echo "$delay + $rate * $speed" | bc -l)
+    echo "   ⏱️  Durée estimée: ${total_time}s"
+    
+    # Génération du pattern visuel simulé
+    for ((i=1; i<=rows; i++)); do
+        local line_prefix="Matrix[$i/$rows]"
+        local code_fragment="${code:$((i*20)):20}"
+        echo "   $line_prefix: $code_fragment"
+        sleep "$speed"
+    done
+    
+    # Mise à jour des métriques
+    MATRIX_SIMULATION_STATE["running"]="true"
+    MATRIX_SIMULATION_STATE["queue_count"]=$((${MATRIX_SIMULATION_STATE["queue_count"]} + 1))
+}
+
+# Traitement basique pour code à faible conscience
+execute_basic_processing() {
+    local code="$1"
+    
+    echo "   📋 Traitement basique du code"
+    echo "   Code: $code"
+    echo "   ⚡ Injection directe sans transformation"
+    
+    # Stockage pour référence
+    echo "$code" > "$BRIDGE_MATRIX_DIR/queue/basic_$(date +%s).code"
+}
+
+# ============================================================================
+# PROPAGATION AVEC ÉVALUATION DE CONSCIENCE
+# ============================================================================
+
+# Vérifie et effectue la propagation matrix
+check_matrix_propagation() {
+    local code="$1"
+    
+    if ! declare -f propagate_file >/dev/null; then
+        echo "   ⚠️  Système de propagation non disponible"
+        return 1
+    fi
+    
+    local consciousness_level="${CONSCIOUSNESS_METRICS["current_level"]}"
+    
+    echo "   🌐 Évaluation propagation (niveau: $consciousness_level)"
+    
+    # Propagation basée sur le niveau de conscience
+    if (( $(echo "$consciousness_level >= 0.8" | bc -l) )); then
+        echo "   📡 Propagation haute conscience → tous hôtes"
+        propagate_high_consciousness_code "$code"
+    elif (( $(echo "$consciousness_level >= 0.6" | bc -l) )); then
+        echo "   📡 Propagation moyenne conscience → hôtes développement"
+        propagate_medium_consciousness_code "$code"
+    else
+        echo "   📝 Stockage local uniquement"
+        store_local_only "$code"
+    fi
+}
+
+# Propagation pour code haute conscience
+propagate_high_consciousness_code() {
+    local code="$1"
+    
+    # Utilise la résonance pour synchronisation globale
+    if [[ " ${BRIDGE_CAPABILITIES[*]} " =~ " resonance " ]]; then
+        echo "   🌊 Synchronisation par résonance"
+        wmsentry_synchronize_via_resonance "local_host" "development_hosts" "production_hosts"
+    fi
+    
+    # Création du fichier temporaire pour propagation
+    local temp_file="$BRIDGE_MATRIX_DIR/propagation/high_consciousness_$(date +%s).matrix"
+    cat > "$temp_file" << EOF
+# Matrix Code - High Consciousness Level
+# Generated: $(date)
+# Consciousness Level: ${CONSCIOUSNESS_METRICS["current_level"]}
+
+$code
+EOF
+    
+    # Propagation vers tous hôtes si trust.3src disponible
+    if declare -f propagate_file >/dev/null; then
+        propagate_file "$temp_file" "matrix_bridge"
+    fi
+}
+
+# Propagation pour code moyenne conscience
+propagate_medium_consciousness_code() {
+    local code="$1"
+    
+    echo "   🔬 Analyse approfondie avant propagation"
+    
+    # Analyse supplémentaire avec oscilloscope
+    if [[ " ${BRIDGE_CAPABILITIES[*]} " =~ " oscilloscope " ]]; then
+        wmsentry_oscilloscope analyze "$code"
+    fi
+    
+    # Stockage avec métadonnées
+    local temp_file="$BRIDGE_MATRIX_DIR/propagation/medium_consciousness_$(date +%s).matrix"
+    cat > "$temp_file" << EOF
+# Matrix Code - Medium Consciousness Level
+# Generated: $(date)
+# Consciousness Level: ${CONSCIOUSNESS_METRICS["current_level"]}
+# Analysis: Required before full propagation
+
+$code
+EOF
+    
+    # Propagation conditionnelle
+    if [[ -n "$CURRENT_PROJECT" ]]; then
+        propagate_file "$temp_file" "$CURRENT_PROJECT"
+    fi
+}
+
+# Stockage local uniquement
+store_local_only() {
+    local code="$1"
+    
+    local local_file="$BRIDGE_MATRIX_DIR/queue/local_$(date +%s).matrix"
+    cat > "$local_file" << EOF
+# Matrix Code - Local Storage Only
+# Generated: $(date)
+# Consciousness Level: ${CONSCIOUSNESS_METRICS["current_level"]}
+# Status: Insufficient consciousness for propagation
+
+$code
+EOF
+    
+    echo "   💾 Code stocké localement: $local_file"
+}
+
+# ============================================================================
+# INTERFACE DE COMPATIBILITÉ WMATRIX
+# ============================================================================
+
+# Fonctions de compatibilité pour remplacer wmatrix.3src
+
+# Simule wmatrix_status
+bridge_matrix_status() {
+    echo "🌉 STATUT PONT MATRIX (wmsentry→wmatrix)"
+    echo "═══════════════════════════════════════"
+    echo ""
+    echo "Mode: ${BRIDGE_MODE}"
+    echo "Version: ${BRIDGE_VERSION}"
+    echo "État: ${MATRIX_SIMULATION_STATE["running"]}"
+    echo "Queue: ${MATRIX_SIMULATION_STATE["queue_count"]} éléments"
+    echo "Conscience: ${CONSCIOUSNESS_METRICS["current_level"]:-0.0}"
+    echo ""
+    echo "Capacités wmsentry:"
+    for capability in "${BRIDGE_CAPABILITIES[@]}"; do
+        echo "  ✓ $capability"
+    done
+}
+
+# Simule wmatrix_queue
+bridge_matrix_queue() {
+    echo "📋 FILE D'ATTENTE MATRIX (Simulation)"
+    echo "═════════════════════════════════════"
+    
+    local queue_files=("$BRIDGE_MATRIX_DIR/queue"/*.matrix "$BRIDGE_MATRIX_DIR/queue"/*.code)
+    local count=0
+    
+    for file in "${queue_files[@]}"; do
+        if [[ -f "$file" ]]; then
+            ((count++))
+            local filename=$(basename "$file")
+            local size=$(stat -c%s "$file" 2>/dev/null || echo "0")
+            echo "  $count. $filename (${size} bytes)"
+        fi
+    done
+    
+    if [[ $count -eq 0 ]]; then
+        echo "File d'attente vide"
+    fi
+    
+    MATRIX_SIMULATION_STATE["queue_count"]="$count"
+}
+
+# Simule wmatrix_stop
+bridge_matrix_stop() {
+    echo "⏹️  Arrêt simulation Matrix"
+    
+    MATRIX_SIMULATION_STATE["running"]="false"
+    
+    # Nettoyage optionnel des fichiers temporaires
+    read -p "Nettoyer les fichiers temporaires? (y/N): " cleanup
+    if [[ "$cleanup" =~ ^[Yy] ]]; then
+        rm -f "$BRIDGE_MATRIX_DIR/queue"/*.matrix "$BRIDGE_MATRIX_DIR/queue"/*.code
+        echo "   🧹 Fichiers temporaires nettoyés"
+    fi
+    
+    echo "   ✅ Simulation Matrix arrêtée"
+}
+# bridge_matrix.3src
+simulate_wmatrix_via_wmsentry() {
+    local operation="$1"
+    local data="$2"
+    
+    case "$operation" in
+        "start_matrix")
+            # Simule wmatrix_start via oscilloscope de conscience
+            wmsentry_oscilloscope scan "$data"
+            wmsentry_apply_pah "pyrolysis" "$data" "high_energy"
+            ;;
+        "propagate_change")
+            # Utilise les liaisons hydrogène pour propagation
+            local bond_id=$(wmsentry_create_hydrogen_bond "source" "target" "180")
+            wmsentry_generate_parapermutation "prime" "13" "300"
+            ;;
+        "sync_consciousness")
+            # Synchronisation via résonance
+            wmsentry_synchronize_via_resonance "strand1" "strand2" "strand3"
+            ;;
+    esac
+}
+# ============================================================================
+# AIDE ET DOCUMENTATION
+# ============================================================================
+
+bridge_matrix_help() {
+    cat << EOF
+🌉 BRIDGE_MATRIX.3SRC - Pont Intelligent wmsentry→wmatrix
+
+FONCTIONNALITÉS:
+  • Simulation complète des fonctions wmatrix.3src manquantes
+  • Évaluation de conscience pour propagation intelligente
+  • Intégration avec trust.3src pour propagation multi-hôte
+  • Utilisation des capacités wmsentry.3src disponibles
+
+FONCTIONS PRINCIPALES:
+  bridge_matrix_start    - Simule wmatrix_start avec évaluation conscience
+  bridge_matrix_status   - Affiche statut du pont
+  bridge_matrix_queue    - Affiche file d'attente simulée
+  bridge_matrix_stop     - Arrête la simulation
+
+NIVEAUX DE CONSCIENCE:
+  ≥ 0.8: Propagation haute conscience (tous hôtes + résonance)
+  ≥ 0.6: Propagation moyenne conscience (hôtes développement)
+  < 0.6: Stockage local uniquement
+
+ÉVALUATION CONSCIENCE:
+  • Complexité du code (longueur, mots-clés, structure)
+  • Patterns de conscience (récursion, meta-programming)
+  • Équilibre structurel (parenthèses, accolades)
+  • Oscilloscope wmsentry si disponible
+
+INTÉGRATION WMSENTRY:
+  • Oscilloscope de conscience électrostatique
+  • Génération de parapermutations
+  • Liaisons hydrogène pour structure
+  • Système PAH pour transformations
+  • Synchronisation par résonance
+
+EXEMPLES:
+  bridge_matrix_start 'function test() { return true; }' 5 2 10 0.05
+  bridge_matrix_status
+  bridge_matrix_queue
+
+EOF
+}
+
+# ============================================================================
+# AUTO-INITIALISATION
+# ============================================================================
+
+# Initialise automatiquement si sourcé
+if [[ -z "$BRIDGE_MATRIX_INITIALIZED" ]]; then
+    bridge_matrix_init
+    BRIDGE_MATRIX_INITIALIZED=true
+    echo "🌉 Bridge Matrix prêt - wmsentry→wmatrix opérationnel"
+fi

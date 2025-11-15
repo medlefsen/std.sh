@@ -1,0 +1,306 @@
+#!/bin/bash
+# wmlocale.3src - Module de gestion des locales pour l'architecture WMatrix modulaire
+# IntÃ©gration dans wmcore.3src pour corriger les problÃ¨mes d'encodage
+
+# ============================================================================
+# CONFIGURATION DES LOCALES POUR WMATRIX
+# ============================================================================
+
+# Variables globales pour les locales
+declare -g WMATRIX_LOCALE_CONFIGURED=false
+declare -g WMATRIX_LOCALE_CURRENT=""
+declare -g WMATRIX_ENCODING_FIXES_APPLIED=false
+
+# Table de correspondance pour correction d'encodage optimisÃ©e pour WMatrix
+declare -gA WMATRIX_ENCODING_MAP=(
+    # CaractÃ¨res franÃ§ais courants dans les scripts
+    ["VÃƒÂ©"]="VÃ©"     ["DÃƒÂ©"]="DÃ©"     ["CrÃƒÂ©"]="CrÃ©"    ["GÃƒÂ©"]="GÃ©"
+    ["prÃƒÂ©"]="prÃ©"   ["rÃƒÂ©"]="rÃ©"     ["ÃƒÂ©"]="Ã©"        ["ÃƒÂ¨"]="Ã¨"
+    ["ÃƒÂª"]="Ãª"       ["ÃƒÂ«"]="Ã«"       ["Ãƒ "]="Ã "        ["ÃƒÂ¢"]="Ã¢"
+    ["ÃƒÂ§"]="Ã§"       ["ÃƒÂ´"]="Ã´"       ["ÃƒÂ¹"]="Ã¹"        ["ÃƒÂ»"]="Ã»"
+    
+    # Majuscules techniques
+    ["SystÃƒÂ¨me"]="SystÃ¨me"           ["ModifiÃƒÂ©"]="ModifiÃ©"
+    ["CrÃƒÂ©ation"]="CrÃ©ation"         ["VÃƒÂ©rification"]="VÃ©rification"
+    ["ExÃƒÂ©cution"]="ExÃ©cution"       ["ConfigurÃƒÂ©"]="ConfigurÃ©"
+    ["Ãƒâ€°chouÃƒÂ©"]="Ã‰chouÃ©"           ["RÃƒÂ©ussi"]="RÃ©ussi"
+    
+    # Symboles et Ã©mojis mal encodÃ©s
+    ["Ã¢Å“""]="âœ“"      ["Ã¢Å“â€”"]="âœ—"      ["Ã¢Å“â€¦"]="âœ…"     ["Ã¢Å’"]="âŒ"
+    ["Ã¢Å¡ "]="âš "      ["Ã°Å¸""]="ðŸ”§"     ["Ã°Å¸""]="ðŸ“"     ["Ã°Å¸""]="ðŸ”"
+    ["Ã°Å¸Â§Âª"]="ðŸ§ª"    ["Ã°Å¸Å¡â‚¬"]="ðŸš€"     ["Ã¢Å¡Â¡"]="âš¡"     ["Ã°Å¸'Â¡"]="ðŸ’¡"
+    
+    # CaractÃ¨res de dessin pour les interfaces
+    ["Ã¢"â‚¬"]="â”€"      ["Ã¢"â€š"]="â”‚"      ["Ã¢"Å’"]="â”Œ"      ["Ã¢""]="â”"
+    ["Ã¢"""]="â””"      ["Ã¢"Ëœ"]="â”˜"      ["Ã¢"Å“"]="â”œ"      ["Ã¢"Â¤"]="â”¤"
+    ["Ã¢"Â¬"]="â”¬"      ["Ã¢"Â´"]="â”´"      ["Ã¢"Â¼"]="â”¼"      ["Ã¢â€¢"]="â•"
+    ["Ã¢â€¢'"]="â•‘"      ["Ã¢â€¢""]="â•”"      ["Ã¢â€¢â€¢"]="â•—"      ["Ã¢â€¢Å¡"]="â•š"
+    ["Ã¢â€¢"]="â•"       ["Ã¢â€¢Å¸"]="â• "      ["Ã¢â€¢Â¢"]="â•£"      ["Ã¢â€¢Â¦"]="â•¦"
+    ["Ã¢â€¢Â©"]="â•©"      ["Ã¢â€¢Â¬"]="â•¬"
+    
+    # CaractÃ¨res spÃ©ciaux dans les commentaires
+    ["Ã¢â‚¬Â¢"]="â€¢"      ["Ã¢â‚¬Â¦"]="â€¦"      ["Ã¢â‚¬â„¢"]="'"      ["Ã¢â‚¬Å“"]=""
+    ["Ã¢â‚¬"]=""       ["Ã¢â‚¬""]="â€“"      ["Ã¢â‚¬""]="â€”"      ["Ã¢â€šÂ¬"]="â‚¬"
+)
+
+# ============================================================================
+# FONCTIONS CORE POUR WMCORE.3SRC
+# ============================================================================
+
+# Initialisation automatique des locales pour WMatrix
+_wmatrix_init_locales() {
+    if [[ "$WMATRIX_LOCALE_CONFIGURED" == "true" ]]; then
+        return 0
+    fi
+    
+    local best_locale=""
+    local system_type=""
+    
+    # DÃ©tecter le systÃ¨me
+    if [[ "$OSTYPE" == "linux-gnu"* ]]; then
+        system_type="linux"
+    elif [[ "$OSTYPE" == "darwin"* ]]; then
+        system_type="macos"
+    elif [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]]; then
+        system_type="windows"
+    else
+        system_type="generic"
+    fi
+    
+    # DÃ©terminer la meilleure locale disponible
+    if locale -a 2>/dev/null | grep -q "fr_FR.UTF-8"; then
+        best_locale="fr_FR.UTF-8"
+    elif locale -a 2>/dev/null | grep -q "en_US.UTF-8"; then
+        best_locale="en_US.UTF-8"
+    elif locale -a 2>/dev/null | grep -q "C.UTF-8"; then
+        best_locale="C.UTF-8"
+    else
+        best_locale="C"
+    fi
+    
+    # Appliquer la configuration
+    export LC_ALL="$best_locale"
+    export LANG="$best_locale"
+    export LC_CTYPE="$best_locale"
+    
+    WMATRIX_LOCALE_CURRENT="$best_locale"
+    WMATRIX_LOCALE_CONFIGURED=true
+    
+    _wmatrix_log "INFO" "Locales configurÃ©es: $best_locale ($system_type)"
+    
+    return 0
+}
+
+# Correction d'encodage inline pour variables et sorties
+_wmatrix_fix_encoding() {
+    local input="$1"
+    local output="$input"
+    
+    # Appliquer les corrections d'encodage
+    for broken in "${!WMATRIX_ENCODING_MAP[@]}"; do
+        output="${output//"$broken"/"${WMATRIX_ENCODING_MAP[$broken]}"}"
+    done
+    
+    echo "$output"
+}
+
+# Correction d'encodage pour fichiers
+_wmatrix_fix_file_encoding() {
+    local file="$1"
+    local backup_dir="${WMATRIX_HOME}/.encoding_backups"
+    
+    if [[ ! -f "$file" ]]; then
+        _wmatrix_log "WARNING" "Fichier non trouvÃ© pour correction d'encodage: $file"
+        return 1
+    fi
+    
+    # CrÃ©er le rÃ©pertoire de sauvegarde
+    mkdir -p "$backup_dir"
+    
+    # Sauvegarder l'original
+    cp "$file" "$backup_dir/$(basename "$file").$(date +%s).backup"
+    
+    # Appliquer les corrections
+    local temp_file=$(mktemp)
+    local fix_count=0
+    
+    while IFS= read -r line; do
+        local original_line="$line"
+        local fixed_line=$(_wmatrix_fix_encoding "$line")
+        
+        if [[ "$original_line" != "$fixed_line" ]]; then
+            ((fix_count++))
+        fi
+        
+        echo "$fixed_line" >> "$temp_file"
+    done < "$file"
+    
+    # Remplacer le fichier
+    mv "$temp_file" "$file"
+    
+    if [[ $fix_count -gt 0 ]]; then
+        _wmatrix_log "SUCCESS" "CorrigÃ© $fix_count lignes dans $file"
+        WMATRIX_ENCODING_FIXES_APPLIED=true
+    fi
+    
+    return 0
+}
+
+# Correction massive des fichiers WMatrix
+_wmatrix_fix_all_encoding() {
+    _wmatrix_log "INFO" "Correction d'encodage pour tous les fichiers WMatrix..."
+    
+    local files_fixed=0
+    local files_total=0
+    
+    # Corriger tous les fichiers .3src
+    while IFS= read -r -d '' file; do
+        ((files_total++))
+        if _wmatrix_fix_file_encoding "$file"; then
+            ((files_fixed++))
+        fi
+    done < <(find "${WMATRIX_HOME:-./}" -name "*.3src" -type f -print0 2>/dev/null)
+    
+    _wmatrix_log "SUCCESS" "Correction terminÃ©e: $files_fixed/$files_total fichiers traitÃ©s"
+}
+
+# ============================================================================
+# FONCTIONS POUR WMPROMPT.3SRC
+# ============================================================================
+
+# Prompt avec correction d'encodage automatique
+wmatrix_prompt_with_encoding() {
+    local prompt_text="$1"
+    local fixed_prompt=$(_wmatrix_fix_encoding "$prompt_text")
+    echo "$fixed_prompt"
+}
+
+# Affichage corrigÃ© pour les interfaces
+wmatrix_display_fixed() {
+    local text="$1"
+    local fixed_text=$(_wmatrix_fix_encoding "$text")
+    echo -e "$fixed_text"
+}
+
+# ============================================================================
+# INTÃ‰GRATION DANS WMCONSOLE.3SRC
+# ============================================================================
+
+# Console avec support d'encodage amÃ©liorÃ©
+_wmatrix_console_encoding_safe() {
+    # Initialiser les locales au dÃ©but de chaque session console
+    _wmatrix_init_locales
+    
+    # Configurer le terminal pour UTF-8
+    if command -v stty >/dev/null 2>&1; then
+        stty iutf8 2>/dev/null || true
+    fi
+    
+    # VÃ©rifier le support des caractÃ¨res spÃ©ciaux
+    if ! echo "âœ“" | grep -q "âœ“" 2>/dev/null; then
+        _wmatrix_log "WARNING" "Terminal ne supporte pas parfaitement UTF-8"
+    fi
+}
+
+# ============================================================================
+# HOOK POUR WMCORE.3SRC
+# ============================================================================
+
+# Extension de la fonction d'initialisation principale
+_wmatrix_init_system_with_locales() {
+    # Appeler l'initialisation standard
+    _wmatrix_init_system
+    
+    # Ajouter l'initialisation des locales
+    _wmatrix_init_locales
+    
+    # Appliquer les corrections d'encodage si nÃ©cessaire
+    if [[ "${WMATRIX_AUTO_FIX_ENCODING:-true}" == "true" ]]; then
+        _wmatrix_fix_all_encoding
+    fi
+}
+
+# Wrapper pour les logs avec encodage corrigÃ©
+_wmatrix_log_safe() {
+    local level="$1"
+    local message="$2"
+    local fixed_message=$(_wmatrix_fix_encoding "$message")
+    
+    # Appeler la fonction de log originale avec le message corrigÃ©
+    _wmatrix_log "$level" "$fixed_message"
+}
+
+# ============================================================================
+# FONCTIONS D'EXPORT POUR INTÃ‰GRATION
+# ============================================================================
+
+# Diagnostic des locales
+wmatrix_locale_status() {
+    echo "â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—"
+    echo "â•‘               Ã‰tat des Locales WMatrix                    â•‘"
+    echo "â• â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•£"
+    printf "â•‘  ConfigurÃ©es: %-43s â•‘\n" "$WMATRIX_LOCALE_CONFIGURED"
+    printf "â•‘  Locale actuelle: %-35s â•‘\n" "$WMATRIX_LOCALE_CURRENT"
+    printf "â•‘  Corrections appliquÃ©es: %-28s â•‘\n" "$WMATRIX_ENCODING_FIXES_APPLIED"
+    echo "â• â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•£"
+    echo "â•‘  Variables d'environnement:                               â•‘"
+    printf "â•‘    LC_ALL: %-47s â•‘\n" "${LC_ALL:-non dÃ©fini}"
+    printf "â•‘    LANG: %-49s â•‘\n" "${LANG:-non dÃ©fini}"
+    printf "â•‘    LC_CTYPE: %-45s â•‘\n" "${LC_CTYPE:-non dÃ©fini}"
+    echo "â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # Test d'affichage
+    echo ""
+    echo "Test d'affichage UTF-8:"
+    echo "FranÃ§ais: Ã Ã¡Ã¢Ã¤Ã©Ã¨ÃªÃ«Ã­Ã¬Ã®Ã¯Ã³Ã²Ã´Ã¶ÃºÃ¹Ã»Ã¼Ã§Ã± âœ“"
+    echo "Symboles: âœ…âŒâš ï¸ðŸ”§ðŸ“ðŸ”ðŸ§ªðŸš€âš¡ðŸ’¡"
+    echo "Dessins: â•”â•â•â•â•¤â•â•â•â•— â”‚ WMatrix â”‚ â•šâ•â•â•â•§â•â•â•â•"
+}
+
+# Application manuelle des corrections
+wmatrix_fix_encoding() {
+    local target="${1:-all}"
+    
+    case "$target" in
+        "all")
+            _wmatrix_fix_all_encoding
+            ;;
+        "locales")
+            _wmatrix_init_locales
+            ;;
+        "test")
+            wmatrix_locale_status
+            ;;
+        *)
+            if [[ -f "$target" ]]; then
+                _wmatrix_fix_file_encoding "$target"
+            else
+                echo "Usage: wmatrix_fix_encoding [all|locales|test|fichier.3src]"
+                return 1
+            fi
+            ;;
+    esac
+}
+
+# ============================================================================
+# AUTO-INITIALISATION
+# ============================================================================
+
+# S'auto-initialiser lors du sourcing si dans un environnement WMatrix
+if [[ -n "${WMATRIX_HOME:-}" ]] || [[ -f "wmcore.3src" ]]; then
+    _wmatrix_init_locales
+fi
+
+# Export des fonctions principales
+export -f _wmatrix_init_locales
+export -f _wmatrix_fix_encoding
+export -f _wmatrix_fix_file_encoding
+export -f wmatrix_locale_status
+export -f wmatrix_fix_encoding
+export -f wmatrix_prompt_with_encoding
+export -f wmatrix_display_fixed
+
+# Variables d'export
+export WMATRIX_LOCALE_CONFIGURED
+export WMATRIX_LOCALE_CURRENT
+export WMATRIX_ENCODING_FIXES_APPLIED

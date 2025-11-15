@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# CORE/findloop.3src
+# Pattern-Based File Discovery Loop (Lowest Abstraction Level)
+# Part of Tri-Mode Loop Architecture
+#
+# Created: 2025-11-10
+# Status: Phase 2 Implementation
+#
+# Usage: findloop <directory> <pattern> <command> [additional_commands...]
+#
+# Example:
+#   findloop . "*.php" "ls -l"
+#   findloop /path "*.3src" "wc -l" "grep -c 'function'"
+#
+# Theory: See TRIMODE_LOOP_ARCHITECTURE.md
+# Boson: Photon (γ) - Information discovery (massless, instantaneous)
+#
+# Learning: Discovers patterns → emits photons → suggests askloop/tagloop
+
+# ==============================================================================
+# I. CONFIGURATION & INITIALIZATION
+# ==============================================================================
+
+# Source dependencies
+# Resolve to actual script location (not symlink)
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+
+# Source boson field (optional - will work without it)
+if [[ -f "$SCRIPT_DIR/boson_field.inc" ]]; then
+    source "$SCRIPT_DIR/boson_field.inc" 2>/dev/null || true
+fi
+
+# Source memory system
+if [[ -f "$SCRIPT_DIR/forloop_memory.inc" ]]; then
+    source "$SCRIPT_DIR/forloop_memory.inc"
+else
+    echo "ERROR: forloop_memory.inc not found in $SCRIPT_DIR" >&2
+    exit 1
+fi
+
+# Mode name
+MODE="findloop"
+
+# Debug mode
+DEBUG_FINDLOOP="${DEBUG_FINDLOOP:-false}"
+
+# ==============================================================================
+# II. USAGE & HELP
+# ==============================================================================
+
+findloop_usage() {
+    cat <<EOF
+findloop - Pattern-Based File Discovery Loop
+
+USAGE:
+    findloop <directory> <pattern> <command> [additional_commands...]
+
+ARGUMENTS:
+    directory    - Directory to search in (. for current)
+    pattern      - Filename pattern (e.g., "*.php", "test_*.sh")
+    command      - Command to run on each found file
+    additional   - Additional commands (optional, run sequentially)
+
+EXAMPLES:
+    # Simple pattern matching
+    findloop . "*.3src" "wc -l"
+
+    # Multiple commands
+    findloop /path "*.php" "ls -l" "grep -c 'function'"
+
+    # With cleanup
+    findloop . "temp_*" "cat" "rm"
+
+FEATURES:
+    - Emits photons (γ) for each discovery (boson field)
+    - Stores patterns in memory for learning
+    - Suggests askloop/tagloop when patterns detected
+    - Cross-mode learning via gluon exchange
+
+SEE ALSO:
+    askloop  - Query-based conditional loops
+    tagloop  - Token navigation loops
+
+EOF
+}
+
+# ==============================================================================
+# III. CORE FINDLOOP LOGIC
+# ==============================================================================
+
+findloop_execute() {
+    local directory="$1"
+    local pattern="$2"
+    shift 2
+    local commands=("$@")
+
+    # Validate arguments
+    if [[ -z "$directory" || -z "$pattern" ]]; then
+        echo "ERROR: Directory and pattern required" >&2
+        findloop_usage
+        return 1
+    fi
+
+    if [[ ${#commands[@]} -eq 0 ]]; then
+        echo "ERROR: At least one command required" >&2
+        findloop_usage
+        return 1
+    fi
+
+    # Validate directory
+    if [[ ! -d "$directory" ]]; then
+        echo "ERROR: Directory '$directory' does not exist" >&2
+        return 1
+    fi
+
+    # Debug output
+    if [[ "$DEBUG_FINDLOOP" == "true" ]]; then
+        echo "[FINDLOOP] Directory: $directory" >&2
+        echo "[FINDLOOP] Pattern: $pattern" >&2
+        echo "[FINDLOOP] Commands: ${commands[*]}" >&2
+    fi
+
+    # Find files matching pattern
+    local found_files=()
+    while IFS= read -r -d '' file; do
+        found_files+=("$file")
+    done < <(find "$directory" -name "$pattern" -print0 2>/dev/null)
+
+    local result_count=${#found_files[@]}
+
+    # Check if any files found
+    if [[ $result_count -eq 0 ]]; then
+        echo "No files matching pattern '$pattern' in '$directory'"
+        forloop_memory_store "$MODE" "$pattern" "$directory" 0 "EMPTY"
+        return 0
+    fi
+
+    echo "Found $result_count file(s) matching '$pattern'"
+
+    # Emit photon for discovery (if boson field available)
+    if declare -F findloop_emit_photon >/dev/null 2>&1; then
+        findloop_emit_photon "$pattern:$result_count files"
+    fi
+
+    # Execute commands on each file
+    local file_index=0
+    for file in "${found_files[@]}"; do
+        ((file_index++))
+        echo ""
+        echo "[$file_index/$result_count] $file"
+        echo "$(printf '=%.0s' {1..60})"
+
+        # Run each command on the file
+        for cmd in "${commands[@]}"; do
+            if [[ "$DEBUG_FINDLOOP" == "true" ]]; then
+                echo "[FINDLOOP] Executing: $cmd \"$file\"" >&2
+            fi
+
+            # Execute command with file as argument
+            bash -c "$cmd \"$file\"" 2>&1
+        done
+    done
+
+    # Store in memory
+    forloop_memory_store "$MODE" "$pattern" "$directory" "$result_count" "SUCCESS"
+
+    # Analyze results for learning suggestions
+    findloop_analyze_results "$pattern" "$directory" "${found_files[@]}"
+
+    echo ""
+    echo "✅ Processed $result_count file(s)"
+
+    return 0
+}
+
+# ==============================================================================
+# IV. LEARNING & ANALYSIS
+# ==============================================================================
+
+findloop_analyze_results() {
+    local pattern="$1"
+    local directory="$2"
+    shift 2
+    local found_files=("$@")
+
+    # Detect if there are sequences that suggest tagloop
+    local sequence_detected
+    sequence_detected=$(forloop_learning_detect_sequences "${found_files[@]}")
+
+    if [[ "$sequence_detected" == "SEQUENCE_DETECTED" ]]; then
+        # Suggest tagloop for sequence navigation
+        echo ""
+        echo "💡 LEARNING SUGGESTION:"
+        echo "   Your files contain numeric sequences!"
+        echo "   Try tagloop for more powerful token navigation:"
+        echo "   Example: tagloop $directory \"[number]\" <command>"
+        echo ""
+
+        # Create mapping
+        forloop_memory_map_create "$MODE" "tagloop" "$pattern" "[number] or [sequence]"
+    fi
+
+    # Detect common prefix/suffix for askloop suggestion
+    local common_prefix
+    common_prefix=$(forloop_learning_find_common_prefix "${found_files[@]}")
+
+    if [[ -n "$common_prefix" && ${#common_prefix} -gt 5 ]]; then
+        # Suggest askloop for more complex queries
+        echo ""
+        echo "💡 LEARNING SUGGESTION:"
+        echo "   Files share common prefix: $common_prefix"
+        echo "   Try askloop for more precise queries:"
+        echo "   Example: askloop '(find $directory -name \"${common_prefix}*\")' <command>"
+        echo ""
+
+        # Create mapping
+        forloop_memory_map_create "$MODE" "askloop" "$pattern" "(find $directory -name \"${common_prefix}*\")"
+    fi
+
+    # Emit gluon for cross-learning (photon → askloop suggestion)
+    if declare -F gluon_exchange >/dev/null 2>&1; then
+        gluon_exchange "$MODE" "askloop" "pattern:$pattern|files:${#found_files[@]}" 2 2>/dev/null || true
+    fi
+}
+
+# ==============================================================================
+# V. SYMLINK MODE DETECTION
+# ==============================================================================
+
+detect_invocation_mode() {
+    local invoked_name
+    invoked_name=$(basename "$0")
+
+    case "$invoked_name" in
+        findloop*)
+            echo "findloop"
+            ;;
+        askloop*)
+            echo "askloop"
+            ;;
+        tagloop*)
+            echo "tagloop"
+            ;;
+        *)
+            echo "findloop"  # Default
+            ;;
+    esac
+}
+
+# ==============================================================================
+# VI. MAIN ENTRY POINT
+# ==============================================================================
+
+main() {
+    # Handle help
+    if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+        findloop_usage
+        exit 0
+    fi
+
+    # Handle stats
+    if [[ "$1" == "--stats" ]]; then
+        forloop_memory_stats "findloop"
+        exit 0
+    fi
+
+    # Handle memory clear
+    if [[ "$1" == "--clear-memory" ]]; then
+        forloop_memory_clear "findloop"
+        exit 0
+    fi
+
+    # Check invocation mode (in case called via symlink)
+    local invoked_mode
+    invoked_mode=$(detect_invocation_mode)
+
+    if [[ "$invoked_mode" != "findloop" ]]; then
+        echo "ERROR: This script ($0) is findloop, but was invoked as $invoked_mode" >&2
+        echo "Please use: findloop <directory> <pattern> <command>" >&2
+        exit 1
+    fi
+
+    # Execute findloop
+    findloop_execute "$@"
+}
+
+# Run main if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

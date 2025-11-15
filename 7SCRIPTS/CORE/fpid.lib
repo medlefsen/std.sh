@@ -1,0 +1,427 @@
+#!/bin/bash
+# fpid.lib - Bibliothèque de Gestion FPID (Functional Project Identifier)
+# Version: 1.0.0-phase-iA
+# Intégration avec système d'alias checkfix.3src
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔬 DÉFINITIONS FONDAMENTALES FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+readonly FPID_VERSION="1.0.0"
+readonly FPID_REGISTRY_FILE="${RDPATH:-$HOME/4liod}/PHASE_STATE/fpid_registry.db"
+
+# Structure FPID: FORMAT-PROJECT-VERSION-VARIANT
+# Exemple: 3SRC-CHECKFIX-2.1-STANDARD
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📋 GESTION REGISTRE FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fpid_init_registry() {
+    local registry_dir
+    registry_dir=$(dirname "$FPID_REGISTRY_FILE")
+    mkdir -p "$registry_dir"
+    
+    if [[ ! -f "$FPID_REGISTRY_FILE" ]]; then
+        cat > "$FPID_REGISTRY_FILE" <<'REGISTRY_INIT'
+# Registre FPID - Phase i.A
+# Format: FPID|FILE_PATH|VERSION|ALIAS|TIMESTAMP
+# Génération automatique lors de l'initialisation
+
+# Exemple d'entrées:
+# 3SRC-CHECKFIX-1.0-V1|/path/to/checkfix_v1.3src|1.0|checkfix.3src|2025-01-15T10:30:00Z
+# 3SRC-CHECKFIX-2.0-V2|/path/to/checkfix_v2.3src|2.0|checkfix_v2.3src|2025-01-20T14:45:00Z
+REGISTRY_INIT
+    fi
+}
+
+fpid_register() {
+    local fpid="$1"
+    local file_path="$2"
+    local version="$3"
+    local alias_name="$4"
+    
+    fpid_init_registry
+    
+    local timestamp
+    timestamp=$(date -Iseconds)
+    
+    # Vérification existence FPID
+    if fpid_exists "$fpid"; then
+        echo "⚠️  FPID déjà enregistré: $fpid"
+        return 1
+    fi
+    
+    # Ajout au registre
+    echo "$fpid|$file_path|$version|$alias_name|$timestamp" >> "$FPID_REGISTRY_FILE"
+    echo "✓ FPID enregistré: $fpid"
+    
+    return 0
+}
+
+fpid_exists() {
+    local fpid="$1"
+    
+    fpid_init_registry
+    
+    if grep -q "^$fpid|" "$FPID_REGISTRY_FILE" 2>/dev/null; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+fpid_query() {
+    local fpid="$1"
+    
+    fpid_init_registry
+    
+    if fpid_exists "$fpid"; then
+        grep "^$fpid|" "$FPID_REGISTRY_FILE" | head -1
+        return 0
+    else
+        echo "FPID non trouvé: $fpid" >&2
+        return 1
+    fi
+}
+
+fpid_list_all() {
+    fpid_init_registry
+    
+    echo "📋 Registre FPID complet:"
+    echo ""
+    printf "%-30s | %-40s | %-10s | %-20s\n" "FPID" "CHEMIN" "VERSION" "ALIAS"
+    printf "%s\n" "$(printf '─%.0s' {1..110})"
+    
+    while IFS='|' read -r fpid file_path version alias_name timestamp; do
+        [[ "$fpid" =~ ^#.*$ ]] && continue
+        [[ -z "$fpid" ]] && continue
+        
+        printf "%-30s | %-40s | %-10s | %-20s\n" \
+            "$fpid" \
+            "$(basename "$file_path")" \
+            "$version" \
+            "$alias_name"
+    done < "$FPID_REGISTRY_FILE"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔗 GESTION SÉRIES FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fpid_series_define() {
+    local series_name="$1"
+    local fpid_list="$2"
+    local version_mapping="$3"
+    local alias_pattern="$4"
+    
+    local series_file="${RDPATH:-$HOME/4liod}/PHASE_STATE/fpid_series.conf"
+    mkdir -p "$(dirname "$series_file")"
+    
+    # Format: SERIES_NAME|FPID_LIST|VERSION_MAPPING|ALIAS_PATTERN
+    echo "$series_name|$fpid_list|$version_mapping|$alias_pattern" >> "$series_file"
+    
+    echo "✓ Série FPID définie: $series_name"
+    return 0
+}
+
+fpid_series_list() {
+    local series_file="${RDPATH:-$HOME/4liod}/PHASE_STATE/fpid_series.conf"
+    
+    if [[ ! -f "$series_file" ]]; then
+        echo "Aucune série FPID définie"
+        return 0
+    fi
+    
+    echo "📚 Séries FPID configurées:"
+    echo ""
+    
+    while IFS='|' read -r series_name fpid_list version_mapping alias_pattern; do
+        [[ "$series_name" =~ ^#.*$ ]] && continue
+        [[ -z "$series_name" ]] && continue
+        
+        echo "  🔖 Série: $series_name"
+        echo "     FPIDs: $fpid_list"
+        echo "     Version: $version_mapping"
+        echo "     Pattern: $alias_pattern"
+        echo ""
+    done < "$series_file"
+}
+
+fpid_series_apply() {
+    local series_name="$1"
+    local installation_dir="${2:-${RDPATH:-$HOME/4liod}}"
+    
+    local series_file="${RDPATH:-$HOME/4liod}/PHASE_STATE/fpid_series.conf"
+    
+    if [[ ! -f "$series_file" ]]; then
+        echo "❌ Fichier séries FPID introuvable"
+        return 1
+    fi
+    
+    local series_found=false
+    
+    while IFS='|' read -r sname fpid_list version_mapping alias_pattern; do
+        [[ "$sname" =~ ^#.*$ ]] && continue
+        
+        if [[ "$sname" == "$series_name" ]]; then
+            series_found=true
+            echo "🔗 Application série FPID: $series_name"
+            
+            IFS=',' read -ra fpid_array <<< "$fpid_list"
+            for fpid in "${fpid_array[@]}"; do
+                # Recherche fichier correspondant au FPID
+                local fpid_info
+                fpid_info=$(fpid_query "$fpid")
+                
+                if [[ -n "$fpid_info" ]]; then
+                    IFS='|' read -r _ file_path _ suggested_alias _ <<< "$fpid_info"
+                    
+                    local expanded_alias
+                    expanded_alias=$(echo "$alias_pattern" | sed "s/{FPID}/$fpid/g")
+                    
+                    # Utilisation fonction create_checkfix_alias du wrapper
+                    if declare -f create_checkfix_alias &>/dev/null; then
+                        create_checkfix_alias "$(basename "$file_path")" "$expanded_alias" "$installation_dir"
+                    else
+                        echo "  ⚠️  Fonction create_checkfix_alias indisponible"
+                    fi
+                fi
+            done
+            
+            break
+        fi
+    done < "$series_file"
+    
+    if [[ "$series_found" == false ]]; then
+        echo "❌ Série FPID non trouvée: $series_name"
+        return 1
+    fi
+    
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔍 VALIDATION ET VÉRIFICATION FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fpid_validate_format() {
+    local fpid="$1"
+    
+    # Format attendu: FORMAT-PROJECT-VERSION-VARIANT
+    # Exemple: 3SRC-CHECKFIX-2.1-STANDARD
+    
+    if [[ ! "$fpid" =~ ^[A-Z0-9]+-[A-Z0-9]+-[0-9]+\.[0-9]+-[A-Z0-9]+$ ]]; then
+        echo "❌ Format FPID invalide: $fpid"
+        echo "   Format attendu: FORMAT-PROJECT-VERSION-VARIANT"
+        echo "   Exemple: 3SRC-CHECKFIX-2.1-STANDARD"
+        return 1
+    fi
+    
+    return 0
+}
+
+fpid_verify_integrity() {
+    local fpid="$1"
+    
+    fpid_init_registry
+    
+    if ! fpid_exists "$fpid"; then
+        echo "❌ FPID non enregistré: $fpid"
+        return 1
+    fi
+    
+    local fpid_info
+    fpid_info=$(fpid_query "$fpid")
+    
+    IFS='|' read -r _ file_path _ _ _ <<< "$fpid_info"
+    
+    if [[ ! -f "$file_path" ]]; then
+        echo "❌ Fichier associé introuvable: $file_path"
+        return 1
+    fi
+    
+    echo "✓ Intégrité FPID validée: $fpid"
+    return 0
+}
+
+fpid_health_check() {
+    fpid_init_registry
+    
+    echo "🏥 Vérification santé registre FPID..."
+    echo ""
+    
+    local total=0
+    local valid=0
+    local invalid=0
+    
+    while IFS='|' read -r fpid file_path version alias_name timestamp; do
+        [[ "$fpid" =~ ^#.*$ ]] && continue
+        [[ -z "$fpid" ]] && continue
+        
+        ((total++))
+        
+        if fpid_validate_format "$fpid" &>/dev/null && [[ -f "$file_path" ]]; then
+            ((valid++))
+            echo "  ✓ $fpid"
+        else
+            ((invalid++))
+            echo "  ✗ $fpid (problème détecté)"
+        fi
+    done < "$FPID_REGISTRY_FILE"
+    
+    echo ""
+    echo "📊 Résumé:"
+    echo "  Total: $total"
+    echo "  Valides: $valid"
+    echo "  Invalides: $invalid"
+    
+    if [[ $invalid -eq 0 ]]; then
+        echo ""
+        echo "✅ Registre FPID en bonne santé"
+        return 0
+    else
+        echo ""
+        echo "⚠️  Problèmes détectés dans le registre FPID"
+        return 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔄 MIGRATION ET ÉVOLUTION FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fpid_migrate_version() {
+    local old_fpid="$1"
+    local new_version="$2"
+    
+    if ! fpid_exists "$old_fpid"; then
+        echo "❌ FPID source introuvable: $old_fpid"
+        return 1
+    fi
+    
+    local old_info
+    old_info=$(fpid_query "$old_fpid")
+    
+    IFS='|' read -r _ file_path old_version alias_name _ <<< "$old_info"
+    
+    # Construction nouveau FPID avec nouvelle version
+    local new_fpid
+    new_fpid=$(echo "$old_fpid" | sed "s/-${old_version}-/-${new_version}-/")
+    
+    echo "🔄 Migration FPID:"
+    echo "  Ancien: $old_fpid (v$old_version)"
+    echo "  Nouveau: $new_fpid (v$new_version)"
+    
+    # Enregistrement nouveau FPID
+    fpid_register "$new_fpid" "$file_path" "$new_version" "$alias_name"
+    
+    # Marquage ancien comme deprecated
+    sed -i.backup "s/^$old_fpid|/#DEPRECATED# $old_fpid|/" "$FPID_REGISTRY_FILE"
+    
+    echo "✅ Migration FPID terminée"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 RAPPORTS ET STATISTIQUES FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fpid_generate_report() {
+    local output_file="${1:-${RDPATH:-$HOME/4liod}/PHASE_STATE/MANIFESTS/fpid_report.txt}"
+    
+    fpid_init_registry
+    
+    {
+        echo "═══════════════════════════════════════════════════════════════════════════════"
+        echo "                    RAPPORT FPID - Phase i.A"
+        echo "                    Génération: $(date -Iseconds)"
+        echo "═══════════════════════════════════════════════════════════════════════════════"
+        echo ""
+        
+        echo "📊 STATISTIQUES GLOBALES:"
+        local total_fpids
+        total_fpids=$(grep -v "^#" "$FPID_REGISTRY_FILE" | grep -c "^" || echo 0)
+        echo "  Total FPIDs enregistrés: $total_fpids"
+        
+        local deprecated_count
+        deprecated_count=$(grep -c "^#DEPRECATED#" "$FPID_REGISTRY_FILE" || echo 0)
+        echo "  FPIDs dépréciés: $deprecated_count"
+        
+        local active_count=$((total_fpids - deprecated_count))
+        echo "  FPIDs actifs: $active_count"
+        
+        echo ""
+        echo "📋 LISTE COMPLÈTE DES FPIDS:"
+        echo ""
+        
+        fpid_list_all
+        
+        echo ""
+        echo "🔗 SÉRIES FPID CONFIGURÉES:"
+        echo ""
+        
+        fpid_series_list
+        
+        echo ""
+        echo "═══════════════════════════════════════════════════════════════════════════════"
+        
+    } > "$output_file"
+    
+    echo "✅ Rapport FPID généré: $output_file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎯 UTILITAIRES FPID
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fpid_search() {
+    local search_term="$1"
+    
+    fpid_init_registry
+    
+    echo "🔍 Recherche FPID: '$search_term'"
+    echo ""
+    
+    grep -i "$search_term" "$FPID_REGISTRY_FILE" | while IFS='|' read -r fpid file_path version alias_name timestamp; do
+        [[ "$fpid" =~ ^#.*$ ]] && continue
+        
+        echo "  🔖 FPID: $fpid"
+        echo "     Fichier: $file_path"
+        echo "     Version: $version"
+        echo "     Alias: $alias_name"
+        echo "     Date: $timestamp"
+        echo ""
+    done
+}
+
+fpid_cleanup_deprecated() {
+    fpid_init_registry
+    
+    echo "🧹 Nettoyage FPIDs dépréciés..."
+    
+    local backup_file="${FPID_REGISTRY_FILE}.backup_$(date +%Y%m%d_%H%M%S)"
+    cp "$FPID_REGISTRY_FILE" "$backup_file"
+    
+    grep -v "^#DEPRECATED#" "$FPID_REGISTRY_FILE" > "${FPID_REGISTRY_FILE}.tmp"
+    mv "${FPID_REGISTRY_FILE}.tmp" "$FPID_REGISTRY_FILE"
+    
+    echo "✅ Nettoyage terminé (backup: $backup_file)"
+}
+
+# Export des fonctions pour utilisation externe
+export -f fpid_init_registry
+export -f fpid_register
+export -f fpid_exists
+export -f fpid_query
+export -f fpid_list_all
+export -f fpid_series_define
+export -f fpid_series_list
+export -f fpid_series_apply
+export -f fpid_validate_format
+export -f fpid_verify_integrity
+export -f fpid_health_check
+export -f fpid_migrate_version
+export -f fpid_generate_report
+export -f fpid_search
+export -f fpid_cleanup_deprecated

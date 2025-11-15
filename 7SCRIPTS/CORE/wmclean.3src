@@ -1,0 +1,188 @@
+#!/bin/bash
+
+# Statut intelligent qui adapte ses recommandations
+safe_clean() {
+echo "ðŸ§  STATUT INTELLIGENT WMATRIX"
+echo ""
+
+# Fonction pour analyser l'Ã©tat du systÃ¨me
+analyze_system_state() {
+    local state=""
+    local processes=""
+    local queue_items=""
+    local temp_scripts=""
+    
+    # DÃ©tecte les processus
+    processes=$(pgrep -f "matrix" 2>/dev/null | wc -w)
+    
+    # DÃ©tecte la file d'attente
+    if [[ -f "/tmp/wmatrix_queue/queue.list" ]]; then
+        queue_items=$(wc -l < "/tmp/wmatrix_queue/queue.list" 2>/dev/null || echo "0")
+    else
+        queue_items=0
+    fi
+    
+    # DÃ©tecte les scripts temporaires
+    temp_scripts=$(ls /tmp/matrix_temp.*.sh 2>/dev/null | wc -w)
+    
+    # DÃ©termine l'Ã©tat global
+    if [[ $processes -eq 0 && $queue_items -eq 0 && $temp_scripts -eq 0 ]]; then
+        state="CLEAN"
+    elif [[ $processes -eq 0 && $temp_scripts -eq 0 ]]; then
+        state="IDLE"  # File d'attente prÃ©sente mais pas de processus
+    elif [[ $processes -gt 0 && $queue_items -gt 0 ]]; then
+        state="ACTIVE"  # SystÃ¨me en fonctionnement normal
+    elif [[ $processes -gt 0 && $queue_items -eq 0 ]]; then
+        state="PROCESSING"  # En train de traiter les derniers Ã©lÃ©ments
+    else
+        state="MIXED"  # Ã‰tat intermÃ©diaire
+    fi
+    
+    echo "$state|$processes|$queue_items|$temp_scripts"
+}
+
+# Analyse l'Ã©tat
+system_info=$(analyze_system_state)
+IFS='|' read -r state processes queue_items temp_scripts <<< "$system_info"
+
+echo "ðŸ“Š ANALYSE DU SYSTÃˆME:"
+echo "   Ã‰tat: $state"
+echo "   Processus Matrix: $processes"
+echo "   File d'attente: $queue_items Ã©lÃ©ments"
+echo "   Scripts temporaires: $temp_scripts"
+echo ""
+
+# Recommandations adaptÃ©es selon l'Ã©tat
+case "$state" in
+    "CLEAN")
+        echo "ðŸŽ‰ SYSTÃˆME PARFAITEMENT PROPRE !"
+        echo ""
+        echo "âœ… Statut optimal atteint:"
+        echo "   â€¢ Aucun processus Matrix actif"
+        echo "   â€¢ File d'attente vide"
+        echo "   â€¢ Aucun script temporaire"
+        echo ""
+        echo "ðŸš€ PrÃªt pour:"
+        echo "   â€¢ Nouveaux tests: source wmatrix.3src"
+        echo "   â€¢ DÃ©monstrations: ./wmatrix.1a"
+        echo "   â€¢ Utilisation normale: ./wmatrix.2rl 'code'"
+        ;;
+        
+    "IDLE")
+        echo "ðŸ˜´ SYSTÃˆME EN VEILLE"
+        echo ""
+        echo "â„¹ï¸  Ã‰tat stable:"
+        echo "   â€¢ Aucun processus actif"
+        echo "   â€¢ File d'attente: $queue_items Ã©lÃ©ments en attente"
+        echo ""
+        echo "ðŸ”„ Actions possibles:"
+        echo "   â€¢ Traiter la file: source wmatrix.3src && wmatrix_process_master_queue"
+        echo "   â€¢ Vider la file: source wmatrix.3src && wmatrix_clear_queue"
+        echo "   â€¢ Ajouter du contenu: wmatrix_start 'nouveau_code'"
+        ;;
+        
+    "ACTIVE")
+        echo "ðŸ”¥ SYSTÃˆME TRÃˆS ACTIF !"
+        echo ""
+        echo "âš¡ ActivitÃ© intense dÃ©tectÃ©e:"
+        echo "   â€¢ $processes processus Matrix en cours"
+        echo "   â€¢ $queue_items Ã©lÃ©ments en file d'attente"
+        if [[ $temp_scripts -gt 0 ]]; then
+            echo "   â€¢ $temp_scripts scripts temporaires actifs"
+        fi
+        echo ""
+        echo "ðŸ‘€ Surveillance recommandÃ©e:"
+        echo "   â€¢ ./wmcheck.3src --status (monitoring)"
+        echo "   â€¢ source wmatrix.3src && wmatrix_master_status (vue admin)"
+        echo "   â€¢ ./wmclean.3src (nettoyage si nÃ©cessaire)"
+        ;;
+        
+    "PROCESSING")
+        echo "âš™ï¸  SYSTÃˆME EN TRAITEMENT"
+        echo ""
+        echo "ðŸ”„ Traitement en cours:"
+        echo "   â€¢ $processes processus actifs"
+        echo "   â€¢ File d'attente vide (traitement des derniers Ã©lÃ©ments)"
+        echo ""
+        echo "â³ Recommandations:"
+        echo "   â€¢ Attendre la fin naturelle du traitement"
+        echo "   â€¢ Surveiller: ./wmcheck.3src --status"
+        echo "   â€¢ Si bloquÃ©: ./wmclean.3src (option 2 - nettoyage modÃ©rÃ©)"
+        ;;
+        
+    "MIXED")
+        echo "ðŸ”„ SYSTÃˆME EN Ã‰TAT INTERMÃ‰DIAIRE"
+        echo ""
+        echo "âš ï¸  Ã‰tat non standard dÃ©tectÃ©:"
+        echo "   â€¢ $processes processus"
+        echo "   â€¢ $queue_items Ã©lÃ©ments en file"
+        echo "   â€¢ $temp_scripts scripts temporaires"
+        echo ""
+        echo "ðŸ› ï¸  Actions recommandÃ©es:"
+        echo "   â€¢ Diagnostic: ./wmcheck.3src"
+        echo "   â€¢ Nettoyage intelligent: ./wmclean.3src"
+        echo "   â€¢ Si problÃ¨me: ./wmcheck.3src --force"
+        ;;
+esac
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ“‹ ACTIONS RAPIDES"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+echo ""
+echo "Que voulez-vous faire maintenant ?"
+echo "  1. Diagnostic complet (wmcheck)"
+echo "  2. Nettoyage intelligent (wmclean)"
+echo "  3. DÃ©marrer nouveau Matrix"
+echo "  4. Traiter la file d'attente"
+echo "  5. Rien - juste le statut"
+echo ""
+
+read -p "Votre choix (1-5, EntrÃ©e=5): " quick_choice
+
+case "${quick_choice:-5}" in
+    1)
+        echo ""
+        echo "ðŸ” Lancement du diagnostic complet..."
+        ./wmcheck.3src
+        ;;
+    2)
+        echo ""
+        echo "ðŸ§¹ Lancement du nettoyage intelligent..."
+        ./wmclean.3src
+        ;;
+    3)
+        echo ""
+        echo "ðŸš€ DÃ©marrage d'un nouveau Matrix..."
+        read -p "Entrez votre code: " new_code
+        if [[ -n "$new_code" ]]; then
+            echo "Chargement de wmatrix.3src..."
+            source wmatrix.3src >/dev/null 2>&1
+            wmatrix_start "$new_code"
+        fi
+        ;;
+    4)
+        echo ""
+        echo "ðŸ”„ Traitement de la file d'attente..."
+        if [[ $queue_items -gt 0 ]]; then
+            source wmatrix.3src >/dev/null 2>&1
+            wmatrix_process_master_queue
+        else
+            echo "File d'attente vide - rien Ã  traiter"
+        fi
+        ;;
+    5)
+        echo ""
+        echo "ðŸ“Š Statut affichÃ© uniquement"
+        ;;
+    *)
+        echo "Choix invalide"
+        ;;
+esac
+
+echo ""
+echo "âœ¨ Statut intelligent terminÃ©"
+}
+
+safe_clean "@"

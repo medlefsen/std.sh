@@ -1,0 +1,596 @@
+#!/bin/bash
+# wmqueue.3src - Queue management system for WMatrix Crownstrand
+# Version: 2.0.0
+# Description: Gestion de file d'attente partagée entre consoles multiples
+# Dependencies: wmcore.3src
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         PROTECTION ET INITIALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source wmqueue.3src"
+    exit 1
+fi
+
+# Source les dépendances
+if [[ -f "wmcore.3src" ]]; then
+    source wmcore.3src
+else
+    echo "ERROR: wmcore.3src required but not found" >&2
+    return 1
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         VARIABLES DE FILE D'ATTENTE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Structure de la file d'attente
+declare -g WMATRIX_QUEUE=()
+declare -g WMATRIX_QUEUE_ACTIVE=false
+declare -g WMATRIX_QUEUE_PROCESSOR_PID=""
+declare -g WMATRIX_QUEUE_MAX_SIZE="${WMATRIX_QUEUE_MAX_SIZE:-100}"
+declare -g WMATRIX_QUEUE_TIMEOUT="${WMATRIX_QUEUE_TIMEOUT:-3600}"
+
+# Fichiers de persistance
+declare -g WMATRIX_QUEUE_FILE="$WMATRIX_QUEUE_DIR/queue.list"
+declare -g WMATRIX_QUEUE_LOCK="$WMATRIX_QUEUE_DIR/queue.lock"
+declare -g WMATRIX_QUEUE_CURRENT="$WMATRIX_QUEUE_DIR/current.task"
+declare -g WMATRIX_QUEUE_HISTORY="$WMATRIX_QUEUE_DIR/history.log"
+
+# Priorités de file
+readonly QUEUE_PRIORITY_CRITICAL=1
+readonly QUEUE_PRIORITY_HIGH=3
+readonly QUEUE_PRIORITY_NORMAL=5
+readonly QUEUE_PRIORITY_LOW=7
+readonly QUEUE_PRIORITY_IDLE=9
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                    FONCTIONS PRINCIPALES DE GESTION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Initialiser la file d'attente
+_wmatrix_queue_init() {
+    mkdir -p "$WMATRIX_QUEUE_DIR"
+    
+    # Créer les fichiers nécessaires
+    touch "$WMATRIX_QUEUE_FILE"
+    touch "$WMATRIX_QUEUE_CURRENT"
+    touch "$WMATRIX_QUEUE_HISTORY"
+    
+    # Nettoyer les entrées expirées
+    _wmatrix_queue_cleanup
+    
+    _wmatrix_log "INFO" "Queue system initialized"
+}
+
+# Ajouter une tâche à la file
+_wmatrix_queue_add() {
+    local console_id="${1:-$WMATRIX_CONSOLE_ID}"
+    local code="$2"
+    local priority="${3:-$QUEUE_PRIORITY_NORMAL}"
+    local metadata="${4:-}"
+    
+    # Validation
+    if [[ -z "$console_id" ]] || [[ -z "$code" ]]; then
+        _wmatrix_log "ERROR" "Queue add: missing console_id or code"
+        return 1
+    fi
+    
+    # Vérifier la taille de la file
+    local queue_size=$(wc -l < "$WMATRIX_QUEUE_FILE")
+    if [[ $queue_size -ge $WMATRIX_QUEUE_MAX_SIZE ]]; then
+        _wmatrix_log "ERROR" "Queue full: $queue_size/$WMATRIX_QUEUE_MAX_SIZE"
+        return 1
+    fi
+    
+    # Acquérir le verrou
+    if ! _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+        _wmatrix_log "ERROR" "Failed to acquire queue lock"
+        return 1
+    fi
+    
+    # Générer un ID unique pour la tâche
+    local task_id=$(_wmatrix_generate_id "task")
+    local timestamp=$(date +%s)
+    
+    # Encoder le code en base64 pour éviter les problèmes de délimiteurs
+    local encoded_code=$(echo "$code" | base64 -w0)
+    
+    # Format: task_id|console_id|priority|timestamp|metadata|encoded_code
+    local queue_entry="${task_id}|${console_id}|${priority}|${timestamp}|${metadata}|${encoded_code}"
+    
+    # Ajouter à la file
+    echo "$queue_entry" >> "$WMATRIX_QUEUE_FILE"
+    
+    # Libérer le verrou
+    _wmatrix_release_lock 200
+    
+    _wmatrix_log "INFO" "Added to queue: $task_id (priority: $priority)"
+    
+    # Démarrer le processeur si inactif
+    _wmatrix_queue_start_processor
+    
+    echo "$task_id"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      TRAITEMENT DE LA FILE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Obtenir la prochaine tâche
+_wmatrix_queue_next() {
+    if ! _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+        return 1
+    fi
+    
+    # Nettoyer les entrées expirées d'abord
+    _wmatrix_queue_cleanup_locked
+    
+    # Trier par priorité puis par timestamp
+    local next_task=$(sort -t'|' -k3,3n -k4,4n "$WMATRIX_QUEUE_FILE" 2>/dev/null | head -1)
+    
+    if [[ -n "$next_task" ]]; then
+        # Retirer de la file
+        local temp_file=$(mktemp)
+        grep -v "^${next_task%%|*}|" "$WMATRIX_QUEUE_FILE" > "$temp_file"
+        mv "$temp_file" "$WMATRIX_QUEUE_FILE"
+        
+        # Marquer comme tâche courante
+        echo "$next_task" > "$WMATRIX_QUEUE_CURRENT"
+        
+        # Ajouter à l'historique
+        echo "$(date +%s)|DEQUEUE|$next_task" >> "$WMATRIX_QUEUE_HISTORY"
+    fi
+    
+    _wmatrix_release_lock 200
+    
+    echo "$next_task"
+}
+
+# Processeur de file d'attente
+_wmatrix_queue_processor() {
+    _wmatrix_log "INFO" "Queue processor started (PID: $$)"
+    
+    while true; do
+        # Obtenir la prochaine tâche
+        local task=$(_wmatrix_queue_next)
+        
+        if [[ -z "$task" ]]; then
+            # File vide, attendre
+            sleep 2
+            
+            # Vérifier si on doit continuer
+            if [[ ! -f "$WMATRIX_QUEUE_DIR/processor.active" ]]; then
+                break
+            fi
+            
+            continue
+        fi
+        
+        # Parser la tâche
+        IFS='|' read -r task_id console_id priority timestamp metadata encoded_code <<< "$task"
+        
+        # Décoder le code
+        local code=$(echo "$encoded_code" | base64 -d)
+        
+        _wmatrix_log "INFO" "Processing task: $task_id from console: $console_id"
+        
+        # Notifier la console
+        _wmatrix_queue_notify_console "$console_id" "PROCESSING" "$task_id"
+        
+        # Exécuter le code (déléguer à wmatrix)
+        if [[ -f "wmatrix.3src" ]]; then
+            # Créer un sous-shell pour l'exécution
+            (
+                export WMATRIX_QUEUE_TASK_ID="$task_id"
+                export WMATRIX_QUEUE_CONSOLE_ID="$console_id"
+                
+                # Source wmatrix et exécuter
+                source wmatrix.3src
+                wmatrix_start "$code"
+            )
+            local result=$?
+        else
+            _wmatrix_log "ERROR" "wmatrix.3src not found for task execution"
+            local result=1
+        fi
+        
+        # Marquer comme complété
+        echo "$(date +%s)|COMPLETE|$task_id|$result" >> "$WMATRIX_QUEUE_HISTORY"
+        > "$WMATRIX_QUEUE_CURRENT"
+        
+        # Notifier la console
+        _wmatrix_queue_notify_console "$console_id" "COMPLETE" "$task_id" "$result"
+        
+        _wmatrix_log "INFO" "Task completed: $task_id (result: $result)"
+    done
+    
+    _wmatrix_log "INFO" "Queue processor stopped"
+}
+
+# Démarrer le processeur de file
+_wmatrix_queue_start_processor() {
+    # Vérifier si déjà actif
+    if [[ -n "$WMATRIX_QUEUE_PROCESSOR_PID" ]] && \
+       _wmatrix_process_exists "$WMATRIX_QUEUE_PROCESSOR_PID"; then
+        return 0
+    fi
+    
+    # Marquer comme actif
+    touch "$WMATRIX_QUEUE_DIR/processor.active"
+    
+    # Démarrer en arrière-plan
+    _wmatrix_queue_processor &
+    WMATRIX_QUEUE_PROCESSOR_PID=$!
+    WMATRIX_QUEUE_ACTIVE=true
+    
+    _wmatrix_log "INFO" "Queue processor started with PID: $WMATRIX_QUEUE_PROCESSOR_PID"
+}
+
+# Arrêter le processeur
+_wmatrix_queue_stop_processor() {
+    rm -f "$WMATRIX_QUEUE_DIR/processor.active"
+    
+    if [[ -n "$WMATRIX_QUEUE_PROCESSOR_PID" ]]; then
+        _wmatrix_kill_process "$WMATRIX_QUEUE_PROCESSOR_PID"
+        WMATRIX_QUEUE_PROCESSOR_PID=""
+        WMATRIX_QUEUE_ACTIVE=false
+        
+        _wmatrix_log "INFO" "Queue processor stopped"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                    FONCTIONS DE REQUÊTE ET STATUT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Obtenir la position dans la file
+_wmatrix_queue_position() {
+    local console_id="${1:-$WMATRIX_CONSOLE_ID}"
+    local task_id="${2:-}"
+    
+    if ! _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+        echo "0"
+        return 1
+    fi
+    
+    local position=0
+    local found=false
+    
+    # Parcourir la file triée
+    sort -t'|' -k3,3n -k4,4n "$WMATRIX_QUEUE_FILE" 2>/dev/null | \
+    while IFS='|' read -r t_id c_id rest; do
+        ((position++))
+        
+        if [[ -n "$task_id" ]]; then
+            [[ "$t_id" == "$task_id" ]] && found=true && break
+        else
+            [[ "$c_id" == "$console_id" ]] && found=true && break
+        fi
+    done
+    
+    _wmatrix_release_lock 200
+    
+    if [[ "$found" == "true" ]]; then
+        echo "$position"
+    else
+        echo "0"
+    fi
+}
+
+# Obtenir le statut de la file
+wmatrix_queue_status() {
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo "                        État de la File d'Attente                      "
+    echo "═══════════════════════════════════════════════════════════════════════"
+    
+    # Statistiques générales
+    local queue_size=$(wc -l < "$WMATRIX_QUEUE_FILE" 2>/dev/null || echo "0")
+    local processor_status="Inactif"
+    
+    if [[ -n "$WMATRIX_QUEUE_PROCESSOR_PID" ]] && \
+       _wmatrix_process_exists "$WMATRIX_QUEUE_PROCESSOR_PID"; then
+        processor_status="Actif (PID: $WMATRIX_QUEUE_PROCESSOR_PID)"
+    fi
+    
+    echo "  Taille de la file: $queue_size/$WMATRIX_QUEUE_MAX_SIZE"
+    echo "  Processeur: $processor_status"
+    
+    # Tâche courante
+    if [[ -s "$WMATRIX_QUEUE_CURRENT" ]]; then
+        local current_task=$(cat "$WMATRIX_QUEUE_CURRENT")
+        IFS='|' read -r task_id console_id priority rest <<< "$current_task"
+        echo "  Tâche en cours: $task_id (Console: $console_id)"
+    else
+        echo "  Tâche en cours: Aucune"
+    fi
+    
+    echo ""
+    
+    # Liste des tâches en attente
+    if [[ $queue_size -gt 0 ]]; then
+        echo "  Tâches en attente:"
+        echo "  ─────────────────────────────────────────────────────────────────"
+        echo "  Pos | ID Tâche              | Console      | Priorité | Âge"
+        echo "  ─────────────────────────────────────────────────────────────────"
+        
+        local position=1
+        local current_time=$(date +%s)
+        
+        sort -t'|' -k3,3n -k4,4n "$WMATRIX_QUEUE_FILE" 2>/dev/null | \
+        while IFS='|' read -r task_id console_id priority timestamp rest; do
+            local age=$((current_time - timestamp))
+            local age_str=$(_wmatrix_format_duration $age)
+            local priority_str=""
+            
+            case $priority in
+                1) priority_str="CRITIQUE" ;;
+                3) priority_str="HAUTE" ;;
+                5) priority_str="NORMALE" ;;
+                7) priority_str="BASSE" ;;
+                9) priority_str="IDLE" ;;
+                *) priority_str="$priority" ;;
+            esac
+            
+            printf "  %3d | %-21s | %-12s | %-8s | %s\n" \
+                   $position "$task_id" "$console_id" "$priority_str" "$age_str"
+            
+            ((position++))
+            [[ $position -gt 10 ]] && echo "  ... et $((queue_size - 10)) autres" && break
+        done
+    else
+        echo "  File vide"
+    fi
+    
+    echo "═══════════════════════════════════════════════════════════════════════"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      GESTION DES PRIORITÉS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Changer la priorité d'une tâche
+_wmatrix_queue_set_priority() {
+    local task_id="$1"
+    local new_priority="$2"
+    
+    if ! _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+        return 1
+    fi
+    
+    local temp_file=$(mktemp)
+    local found=false
+    
+    while IFS='|' read -r t_id console_id priority timestamp metadata encoded_code; do
+        if [[ "$t_id" == "$task_id" ]]; then
+            echo "${t_id}|${console_id}|${new_priority}|${timestamp}|${metadata}|${encoded_code}" >> "$temp_file"
+            found=true
+            _wmatrix_log "INFO" "Changed priority of $task_id to $new_priority"
+        else
+            echo "${t_id}|${console_id}|${priority}|${timestamp}|${metadata}|${encoded_code}" >> "$temp_file"
+        fi
+    done < "$WMATRIX_QUEUE_FILE"
+    
+    if [[ "$found" == "true" ]]; then
+        mv "$temp_file" "$WMATRIX_QUEUE_FILE"
+    else
+        rm "$temp_file"
+    fi
+    
+    _wmatrix_release_lock 200
+    
+    [[ "$found" == "true" ]]
+}
+
+# Promouvoir une tâche (augmenter sa priorité)
+wmatrix_queue_promote() {
+    local task_id="$1"
+    
+    if [[ -z "$task_id" ]]; then
+        echo "Usage: wmatrix_queue_promote <task_id>"
+        return 1
+    fi
+    
+    if _wmatrix_queue_set_priority "$task_id" "$QUEUE_PRIORITY_HIGH"; then
+        echo "Tâche $task_id promue en priorité haute"
+    else
+        echo "Impossible de promouvoir la tâche $task_id"
+        return 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      NOTIFICATIONS ET COMMUNICATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Notifier une console
+_wmatrix_queue_notify_console() {
+    local console_id="$1"
+    local event="$2"
+    local task_id="$3"
+    local data="${4:-}"
+    
+    local notify_file="$WMATRIX_CONSOLE_DIR/${console_id}.notify"
+    local timestamp=$(date +%s)
+    
+    echo "${timestamp}|${event}|${task_id}|${data}" >> "$notify_file"
+    
+    _wmatrix_log "DEBUG" "Notified console $console_id: $event for task $task_id"
+}
+
+# Lire les notifications pour une console
+_wmatrix_queue_read_notifications() {
+    local console_id="${1:-$WMATRIX_CONSOLE_ID}"
+    local notify_file="$WMATRIX_CONSOLE_DIR/${console_id}.notify"
+    
+    if [[ -f "$notify_file" ]]; then
+        cat "$notify_file"
+        > "$notify_file"  # Vider après lecture
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                        NETTOYAGE ET MAINTENANCE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Nettoyer les entrées expirées (avec verrou)
+_wmatrix_queue_cleanup_locked() {
+    local current_time=$(date +%s)
+    local temp_file=$(mktemp)
+    local cleaned=0
+    
+    while IFS='|' read -r task_id console_id priority timestamp metadata encoded_code; do
+        local age=$((current_time - timestamp))
+        
+        if [[ $age -lt $WMATRIX_QUEUE_TIMEOUT ]]; then
+            echo "${task_id}|${console_id}|${priority}|${timestamp}|${metadata}|${encoded_code}" >> "$temp_file"
+        else
+            ((cleaned++))
+            _wmatrix_log "INFO" "Removed expired task: $task_id (age: ${age}s)"
+        fi
+    done < "$WMATRIX_QUEUE_FILE"
+    
+    mv "$temp_file" "$WMATRIX_QUEUE_FILE"
+    
+    [[ $cleaned -gt 0 ]] && _wmatrix_log "INFO" "Cleaned $cleaned expired queue entries"
+}
+
+# Nettoyer les entrées expirées (public)
+_wmatrix_queue_cleanup() {
+    if _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+        _wmatrix_queue_cleanup_locked
+        _wmatrix_release_lock 200
+    fi
+}
+
+# Vider complètement la file
+wmatrix_queue_clear() {
+    if wmatrix_prompt_confirm "Vider complètement la file d'attente?"; then
+        if _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+            > "$WMATRIX_QUEUE_FILE"
+            > "$WMATRIX_QUEUE_CURRENT"
+            echo "$(date +%s)|CLEAR|manual" >> "$WMATRIX_QUEUE_HISTORY"
+            _wmatrix_release_lock 200
+            
+            echo "File d'attente vidée"
+            _wmatrix_log "INFO" "Queue cleared manually"
+        fi
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      FONCTIONS D'INTERFACE UTILISATEUR
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Ajouter une tâche interactive
+wmatrix_queue_add_interactive() {
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo "                   Ajouter une Tâche à la File                         "
+    echo "═══════════════════════════════════════════════════════════════════════"
+    
+    # Demander le code
+    echo "Entrez le code à exécuter (Ctrl+D pour terminer):"
+    local code=$(cat)
+    
+    if [[ -z "$code" ]]; then
+        echo "Code vide, annulation"
+        return 1
+    fi
+    
+    # Demander la priorité
+    echo ""
+    echo "Sélectionnez la priorité:"
+    echo "  1. Critique"
+    echo "  2. Haute"
+    echo "  3. Normale (défaut)"
+    echo "  4. Basse"
+    echo "  5. Idle"
+    
+    read -p "Priorité (1-5) [3]: " priority_choice
+    priority_choice=${priority_choice:-3}
+    
+    local priority=$QUEUE_PRIORITY_NORMAL
+    case $priority_choice in
+        1) priority=$QUEUE_PRIORITY_CRITICAL ;;
+        2) priority=$QUEUE_PRIORITY_HIGH ;;
+        3) priority=$QUEUE_PRIORITY_NORMAL ;;
+        4) priority=$QUEUE_PRIORITY_LOW ;;
+        5) priority=$QUEUE_PRIORITY_IDLE ;;
+    esac
+    
+    # Ajouter à la file
+    local task_id=$(_wmatrix_queue_add "$WMATRIX_CONSOLE_ID" "$code" "$priority")
+    
+    if [[ -n "$task_id" ]]; then
+        echo ""
+        echo "✅ Tâche ajoutée avec succès"
+        echo "   ID: $task_id"
+        echo "   Position: $(_wmatrix_queue_position '' "$task_id")"
+    else
+        echo "❌ Erreur lors de l'ajout à la file"
+        return 1
+    fi
+}
+
+# Supprimer une tâche de la file
+wmatrix_queue_remove() {
+    local task_id="$1"
+    
+    if [[ -z "$task_id" ]]; then
+        echo "Usage: wmatrix_queue_remove <task_id>"
+        return 1
+    fi
+    
+    if _wmatrix_acquire_lock "$WMATRIX_QUEUE_LOCK"; then
+        local temp_file=$(mktemp)
+        local found=false
+        
+        grep -v "^${task_id}|" "$WMATRIX_QUEUE_FILE" > "$temp_file"
+        
+        if [[ $(wc -l < "$temp_file") -lt $(wc -l < "$WMATRIX_QUEUE_FILE") ]]; then
+            found=true
+            mv "$temp_file" "$WMATRIX_QUEUE_FILE"
+            echo "$(date +%s)|REMOVE|$task_id|manual" >> "$WMATRIX_QUEUE_HISTORY"
+        else
+            rm "$temp_file"
+        fi
+        
+        _wmatrix_release_lock 200
+        
+        if [[ "$found" == "true" ]]; then
+            echo "Tâche $task_id supprimée de la file"
+            _wmatrix_log "INFO" "Task removed from queue: $task_id"
+        else
+            echo "Tâche $task_id non trouvée dans la file"
+            return 1
+        fi
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      INITIALISATION ET EXPORT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Initialiser au chargement
+_wmatrix_queue_init
+
+# Export des fonctions publiques
+export -f _wmatrix_queue_add
+export -f _wmatrix_queue_next
+export -f _wmatrix_queue_position
+export -f _wmatrix_queue_cleanup
+export -f _wmatrix_queue_start_processor
+export -f _wmatrix_queue_stop_processor
+export -f wmatrix_queue_status
+export -f wmatrix_queue_promote
+export -f wmatrix_queue_clear
+export -f wmatrix_queue_add_interactive
+export -f wmatrix_queue_remove
+
+# Message de chargement
+if [[ -t 1 ]]; then
+    echo "✅ wmqueue.3src loaded (Queue Management System)"
+fi

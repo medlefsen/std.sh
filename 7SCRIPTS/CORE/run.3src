@@ -1,0 +1,121 @@
+#!/bin/bash
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:/var/www/3src/src/vendor/bin/:/usr/local/bin:/home/cam:/var/www/3src/src/vendor/bin:/var/www/3src/src/web/sites:$PATH"
+source color.inc
+clear
+function program() {
+
+trap - SIGINT
+read -p "Quit [Y/n]" Y
+if [[ $Y = Y ]]
+  then
+	exit
+else
+return
+fi
+
+}
+
+function handle_ctrlc() {
+echo ""
+echo "End of Program"
+rm $GRUN
+#program
+tmux send-keys -t $SESSION:0 "exit" Enter &
+sleep 2
+3src clean
+exit
+}
+
+trap handle_ctrlc SIGINT
+while true
+do
+3src go go&
+pid=$$
+GRUN=".${pid}_gorun"
+echo "fichier temporaire $GRUN créé."
+touch $GRUN
+RUN="3src" bash watchdog.3src $GRUN $pid &
+BNAME=$1
+if [ ! -z $BNAME ] && [ -z "`echo $BNAME|grep "\."`" ];then
+
+if [ -e ".config.$BNAME" ];then 
+echo "Fichier de configuration trouvé pour $BNAME"
+source .config.$BNAME #BNAME=, DOMAIN=, EXT=, DBROOT=, [PASSF=]
+fi
+if [[ ! -z "$TRUST_MAP" ]]; then
+  PERM_KEY=$(echo "$TRUST_MAP" | sed 's/|/_/g' | tr -d '⋇Δ')  # simplification logique
+  export PERM_KEY
+  echo -e "${On_IWhite}${BBlack}🔑 PERM_KEY dérivée de TRUST_MAP : $PERM_KEY ${Color_Off}"
+else
+  echo -e "${On_IRed}${BWhite}⚠️  TRUST_MAP non défini dans .config.$BNAME ${Color_Off}"
+  exit 1
+fi
+fi
+
+if [ -z $PASSF ] && [ ! -z $BNAME ];then
+echo -e "${On_IRed}${BBlack}Chaîne de protection pour cette session, il est la racine du mot de passe de 3src ${Color_Off} "  
+read -p "$(echo -e ${On_IBlack}${BBlack}"PASSWORD >"${On_IWhite}${BWhite})>" PASSF
+echo -e "${Color_Off}"
+fi
+
+if [ ! -z $BNAME ];then
+ if [ ! -z $DOMAIN ] && [ ! -z $EXT ];then
+   GRUN=$GRUN deploy.3src $BNAME "$DOMAIN.$EXT" "$PASSF"
+   rm $GRUN
+   exit
+ else
+   echo -e "${On_IGreen}${BBlack}Création de quel Domaine (sans l'extension) ? ${Color_Off} "  
+read -p "$(echo -e ${On_IBlack}${BWhite}"DOMAIN >"${On_IWhite}${BBlack})" DOMAINAME
+echo -e "${Color_Off}"
+   sed -i '/DOMAINAME=/d' .config.$BNAME
+   echo "DOMAIN=$DOMAINAME"  >> .config.$BNAME
+ fi
+
+ if [[ -z $EXT ]];then
+   echo -e "${On_IBlue}${BBlack}Création pour quelle extension ? ${Color_Off} "  
+   read -p "EXT>" EXTENSION
+read -p "$(echo -e ${On_IBlack}${BWhite}"EXTENSION >"${On_IWhite}${BBlack})" EXTENSION
+echo -e "${Color_Off}"
+   sed -i '/EXT=/d' .config.$BNAME
+   echo "EXT=$EXTENSION"  >> .config.$BNAME
+ fi
+else
+echo -e "${On_IYellow}${BBlack}Nom de la nouvelle instance de projet 3src ${Color_Off} " 
+echo -e "${On_IBlack}${BWhite}"
+read -e -p "$(echo -e ${On_IBlack}${BWhite}"BASENAME >"${On_IWhite}${BBlack})" -i "$BNAME" BASENAME
+echo -e "${Color_Off}"
+sed -i '/BNAME=/d' .config.$BASENAME
+echo "BNAME=$BASENAME"  >> .config.$BASENAME
+#   echo "BNAME=$BASENAME" >> .config.$BNAME
+source .config.$BASENAME #BNAME=, DOMAIN=, EXT=, DBROOT=, [PASSF=]
+PASSF="$PASSF" $0 $BNAME "$DOMAIN.$EXT"
+rm $GRUN
+exit
+fi
+
+if [ -e ".config.$BNAME" ];then
+echo "BNAME=$BNAME" >> .config.$BNAME
+if [ -z "`echo $BNAME|grep "."`" ];then
+source .config.$BNAME #BNAME=, DOMAIN=, EXT=, DBROOT=, [PASSF=]
+PASSF="$PASSF" $0 $BNAME "$DOMAIN.$EXT"
+rm $GRUN
+else
+echo "Le nom de Projet ne doit pas contenir de . ou aucun instance est actuellement choisi, alors on recommence."
+rm $GRUN
+exit
+fi
+exit
+else
+echo "#DOMAIN=, EXT=, [PASSF=]" >> .config.$BNAME
+echo "BNAME=$BNAME" >> .config.$BNAME
+nano .config.$BNAME
+
+PASSF="$PASSF" $0 $BNAME "$DOMAIN.$EXT"
+rm $GRUN
+exit
+fi
+source .config.$BNAME #BNAME=, DOMAIN=, EXT=, DBROOT=, [PASSF=]
+PASSF="$PASSF" $0 $BNAME "$DOMAIN.$EXT"
+rm $GRUN
+done
+

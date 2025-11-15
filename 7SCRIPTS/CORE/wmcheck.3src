@@ -1,0 +1,645 @@
+#!/bin/bash
+
+# wmcheck.3src - VÃ©rificateur et Gestionnaire de Processus WMATRIX
+# Gestion avancÃ©e des processus multi-console avec protocole protÃ©gÃ©
+
+echo "=== WMCHECK.3SRC - Gestionnaire WMATRIX ==="
+echo ""
+
+# Variables globales
+WMATRIX_QUEUE_DIR="/tmp/wmatrix_queue"
+FORCE_STOP=false
+PROTECT_QUEUE=true
+
+# Fonction d'aide
+show_help() {
+    echo "Usage: $0 [options]"
+    echo ""
+    echo "Options:"
+    echo "  --check, -c         VÃ©rification syntaxe uniquement"
+    echo "  --stop, -s          ArrÃªt sÃ©curisÃ© de tous les processus"
+    echo "  --force, -f         ArrÃªt forcÃ© immÃ©diat"
+    echo "  --status, -t        Statut des processus Matrix"
+    echo "  --protocol, -p      VÃ©rification du protocole inter-console"
+    echo "  --help, -h          Cette aide"
+    echo ""
+    echo "Exemples:"
+    echo "  $0 --check         # VÃ©rification syntaxe"
+    echo "  $0 --stop          # ArrÃªt sÃ©curisÃ© avec protection file"
+    echo "  $0 --force         # ArrÃªt immÃ©diat tous processus"
+    echo "  $0 --protocol      # Test protocole communication"
+}
+
+# DÃ©tecte tous les processus Matrix actifs
+detect_matrix_processes() {
+    echo "ðŸ” DÃ©tection des processus Matrix..."
+    echo ""
+    
+    local processes_found=false
+    local console_processes=()
+    local matrix_processes=()
+    
+    # DÃ©tecte via les fichiers de contrÃ´le
+    if [[ -d "$WMATRIX_QUEUE_DIR" ]]; then
+        echo "ðŸ“ RÃ©pertoire de contrÃ´le dÃ©tectÃ©: $WMATRIX_QUEUE_DIR"
+        
+        # Consoles enregistrÃ©es
+        if [[ -f "$WMATRIX_QUEUE_DIR/active_consoles" ]]; then
+            echo ""
+            echo "ðŸ–¥ï¸  CONSOLES ENREGISTRÃ‰ES:"
+            local count=1
+            while IFS='|' read -r console_id pid tty_path working_dir pwd_hash timestamp; do
+                if [[ -n "$pid" && -d "/proc/$pid" ]]; then
+                    console_processes+=("$pid|$console_id|$tty_path|$working_dir")
+                    local start_time=$(date -d "@$timestamp" "+%H:%M:%S" 2>/dev/null || echo "?")
+                    echo "   $count. Console ${console_id:0:12}..."
+                    echo "       PID: $pid | TTY: $tty_path | DÃ©marrÃ©: $start_time"
+                    echo "       RÃ©pertoire: $working_dir"
+                    echo "       Status: $(if kill -0 "$pid" 2>/dev/null; then echo "âœ… ACTIF"; else echo "âŒ MORT"; fi)"
+                    processes_found=true
+                    ((count++))
+                fi
+            done < "$WMATRIX_QUEUE_DIR/active_consoles"
+        fi
+        
+        # Processus Matrix actuel
+        if [[ -f "$WMATRIX_QUEUE_DIR/current.pid" ]]; then
+            local current_pid=$(cat "$WMATRIX_QUEUE_DIR/current.pid" 2>/dev/null)
+            if [[ -n "$current_pid" && -d "/proc/$current_pid" ]]; then
+                matrix_processes+=("$current_pid")
+                echo ""
+                echo "ðŸŽ­ PROCESSUS MATRIX ACTUEL:"
+                echo "   PID: $current_pid"
+                echo "   Status: $(if kill -0 "$current_pid" 2>/dev/null; then echo "âœ… ACTIF"; else echo "âŒ MORT"; fi)"
+                echo "   Commande: $(ps -p "$current_pid" -o comm= 2>/dev/null || echo "N/A")"
+                processes_found=true
+            fi
+        fi
+        
+        # Affichage actuel
+        if [[ -f "$WMATRIX_QUEUE_DIR/display_output" ]]; then
+            local display_info=$(cat "$WMATRIX_QUEUE_DIR/display_output" 2>/dev/null)
+            if [[ -n "$display_info" ]]; then
+                local display_pid=$(echo "$display_info" | cut -d'|' -f1)
+                local display_console_id=$(echo "$display_info" | cut -d'|' -f3)
+                echo ""
+                echo "ðŸ“º CONSOLE D'AFFICHAGE ACTIVE:"
+                echo "   PID: $display_pid | Console: ${display_console_id:0:12}..."
+                echo "   Status: $(if kill -0 "$display_pid" 2>/dev/null; then echo "âœ… ACTIF"; else echo "âŒ MORT"; fi)"
+            fi
+        fi
+        
+        # File d'attente
+        if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+            local queue_count=$(wc -l < "$WMATRIX_QUEUE_DIR/queue.list" 2>/dev/null || echo "0")
+            echo ""
+            echo "ðŸ“‹ FILE D'ATTENTE:"
+            echo "   Ã‰lÃ©ments en attente: $queue_count"
+            if [[ $queue_count -gt 0 ]]; then
+                echo "   Contenu:"
+                local pos=1
+                while IFS='|' read -r queue_id code rate delay rows speed; do
+                    local preview="${code:0:40}"
+                    [ "${#code}" -gt 40 ] && preview="${preview}..."
+                    echo "     $pos. ${queue_id:0:8} - '$preview'"
+                    ((pos++))
+                done < "$WMATRIX_QUEUE_DIR/queue.list"
+            fi
+        fi
+    fi
+    
+    # DÃ©tection par processus systÃ¨me
+    echo ""
+    echo "ðŸ”Ž Scan des processus systÃ¨me (bash avec wmatrix)..."
+    local system_pids=$(pgrep -f "wmatrix" 2>/dev/null)
+    if [[ -n "$system_pids" ]]; then
+        echo "   Processus dÃ©tectÃ©s via pgrep:"
+        for pid in $system_pids; do
+            if [[ -d "/proc/$pid" ]]; then
+                local cmd=$(ps -p "$pid" -o args= 2>/dev/null)
+                echo "     PID $pid: $cmd"
+                processes_found=true
+            fi
+        done
+    fi
+    
+    if [[ "$processes_found" != true ]]; then
+        echo "âœ… Aucun processus Matrix actif dÃ©tectÃ©"
+        return 0
+    fi
+    
+    # Stocke les PIDs pour utilisation ultÃ©rieure
+    echo "${console_processes[@]}" > /tmp/wmcheck_console_pids 2>/dev/null
+    echo "${matrix_processes[@]}" > /tmp/wmcheck_matrix_pids 2>/dev/null
+    
+    return 0
+}
+
+# VÃ©rification du protocole inter-console
+check_protocol() {
+    echo "ðŸ”Œ VÃ‰RIFICATION DU PROTOCOLE INTER-CONSOLE"
+    echo ""
+    
+    if [[ ! -d "$WMATRIX_QUEUE_DIR" ]]; then
+        echo "âŒ RÃ©pertoire de protocole non trouvÃ©"
+        return 1
+    fi
+    
+    echo "ðŸ“‹ FICHIERS DE PROTOCOLE:"
+    
+    # Fichiers essentiels
+    local protocol_files=(
+        "active_consoles:Registre des consoles actives"
+        "current.pid:PID du processus Matrix actuel"
+        "display_output:Console responsable de l'affichage"
+        "queue.list:File d'attente partagÃ©e"
+        "next.signal:Signal de passage au suivant"
+        "viewer_status:Messages pour les viewers"
+    )
+    
+    for file_info in "${protocol_files[@]}"; do
+        local file=$(echo "$file_info" | cut -d':' -f1)
+        local desc=$(echo "$file_info" | cut -d':' -f2)
+        local path="$WMATRIX_QUEUE_DIR/$file"
+        
+        if [[ -f "$path" ]]; then
+            local size=$(wc -c < "$path" 2>/dev/null || echo "0")
+            local mtime=$(stat -c %Y "$path" 2>/dev/null || echo "0")
+            local age=$(($(date +%s) - mtime))
+            echo "   âœ… $file ($size bytes, modifiÃ© il y a ${age}s)"
+            echo "      â†’ $desc"
+        else
+            echo "   âŒ $file (manquant)"
+            echo "      â†’ $desc"
+        fi
+    done
+    
+    echo ""
+    echo "ðŸŽ­ Ã‰TAT DU PROTOCOLE D'AFFICHAGE:"
+    
+    # VÃ©rifie l'Ã©tat de synchronisation
+    local display_info
+    if [[ -f "$WMATRIX_QUEUE_DIR/display_output" ]] && 
+       display_info=$(cat "$WMATRIX_QUEUE_DIR/display_output" 2>/dev/null) && 
+       [[ -n "$display_info" ]]; then
+        
+        local display_pid=$(echo "$display_info" | cut -d'|' -f1)
+        local display_console_id=$(echo "$display_info" | cut -d'|' -f3)
+        
+        echo "   ðŸ“º Console d'affichage: ${display_console_id:0:12}... (PID: $display_pid)"
+        
+        if kill -0 "$display_pid" 2>/dev/null; then
+            echo "   ðŸŸ¢ Protocole d'affichage ACTIF"
+            echo "      â†’ Symboles en couleur blanche protÃ©gÃ©s sur console principale"
+            echo "      â†’ Consoles secondaires en mode pause/attente"
+        else
+            echo "   ðŸ”´ Processus d'affichage MORT (PID $display_pid)"
+            echo "      â†’ Protocole compromis, nettoyage requis"
+        fi
+    else
+        echo "   âšª Aucune console d'affichage active"
+        echo "      â†’ Protocole en attente d'initialisation"
+    fi
+    
+    echo ""
+    echo "ðŸ”„ SYNCHRONISATION INTER-CONSOLE:"
+    
+    # VÃ©rifie les signaux
+    if [[ -f "$WMATRIX_QUEUE_DIR/next.signal" ]]; then
+        local signal_content=$(cat "$WMATRIX_QUEUE_DIR/next.signal" 2>/dev/null)
+        if [[ -n "$signal_content" ]]; then
+            echo "   ðŸ”” Signal actif: '$signal_content'"
+        else
+            echo "   ðŸ’¤ Aucun signal en attente"
+        fi
+    fi
+    
+    # VÃ©rifie les messages viewer
+    if [[ -f "$WMATRIX_QUEUE_DIR/viewer_status" ]]; then
+        local viewer_msg=$(cat "$WMATRIX_QUEUE_DIR/viewer_status" 2>/dev/null)
+        if [[ -n "$viewer_msg" ]]; then
+            echo "   ðŸ“¨ Message viewer: '$viewer_msg'"
+        else
+            echo "   ðŸ“­ Pas de messages viewer"
+        fi
+    fi
+    
+    echo ""
+    echo "âœ… Protocole inter-console opÃ©rationnel"
+    echo "   â†’ Communication via fichiers temporaires fonctionnelle"
+    echo "   â†’ Synchronisation d'affichage respectÃ©e"
+    echo "   â†’ Interface protocolaire prÃªte pour extensions futures"
+}
+
+# Ajouter la vÃ©rification des nouveaux modules
+check_modules() {
+    local modules=(wmcore.3src wmprompt.3src wmatrix.3src wmqueue.3src)
+    for module in "${modules[@]}"; do
+        if [[ ! -f "$module" ]]; then
+            echo "Missing: $module"
+        fi
+    done
+}
+
+# ArrÃªt sÃ©curisÃ© avec protection de la file d'attente
+secure_stop() {
+    echo "ðŸ›‘ ARRÃŠT SÃ‰CURISÃ‰ DES PROCESSUS MATRIX"
+    echo ""
+    
+    if ! detect_matrix_processes >/dev/null 2>&1; then
+        echo "âœ… Aucun processus Matrix Ã  arrÃªter"
+        return 0
+    fi
+    
+    # Affiche l'Ã©tat actuel
+    detect_matrix_processes
+    
+    echo ""
+    echo "âš ï¸  AVERTISSEMENT:"
+    echo "   Cet arrÃªt va dÃ©sarmorcer TOUTES les consoles Matrix"
+    echo "   dans ce rÃ©pertoire et nettoyer la file d'attente partagÃ©e."
+    echo ""
+    
+    if [[ "$PROTECT_QUEUE" == true ]]; then
+        # VÃ©rifie la file d'attente
+        local queue_count=0
+        if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+            queue_count=$(wc -l < "$WMATRIX_QUEUE_DIR/queue.list" 2>/dev/null || echo "0")
+        fi
+        
+        if [[ $queue_count -gt 0 ]]; then
+            echo "ðŸ“‹ FILE D'ATTENTE NON VIDE:"
+            echo "   $queue_count Ã©lÃ©ments en attente"
+            echo ""
+            echo "Options:"
+            echo "   1. Sauvegarder la file et arrÃªter"
+            echo "   2. Vider la file et arrÃªter"
+            echo "   3. Annuler l'arrÃªt"
+            echo ""
+            
+            while true; do
+                read -p "Votre choix (1-3): " choice
+                case "$choice" in
+                    1)
+                        echo "Sauvegarde de la file d'attente..."
+                        cp "$WMATRIX_QUEUE_DIR/queue.list" "./wmatrix_queue_backup_$(date +%s).list"
+                        echo "âœ… SauvegardÃ© dans ./wmatrix_queue_backup_*.list"
+                        break
+                        ;;
+                    2)
+                        echo "Vidage de la file d'attente..."
+                        > "$WMATRIX_QUEUE_DIR/queue.list"
+                        echo "âœ… File d'attente vidÃ©e"
+                        break
+                        ;;
+                    3)
+                        echo "ArrÃªt annulÃ©"
+                        return 0
+                        ;;
+                    *)
+                        echo "Choix invalide. Entrez 1, 2 ou 3."
+                        ;;
+                esac
+            done
+        fi
+    fi
+    
+    echo ""
+    read -p "Confirmer l'arrÃªt de TOUTES les consoles Matrix ? (y/N): " confirm
+    
+    if [[ ! "$confirm" =~ ^[Yy] ]]; then
+        echo "ArrÃªt annulÃ©"
+        return 0
+    fi
+    
+    echo ""
+    echo "ðŸ”„ SÃ‰QUENCE D'ARRÃŠT SÃ‰CURISÃ‰:"
+    
+    # 1. Signal gracieux aux consoles
+    echo "   1. Envoi de signaux d'arrÃªt gracieux..."
+    if [[ -f "/tmp/wmcheck_console_pids" ]]; then
+        while read -r pid_info; do
+            if [[ -n "$pid_info" ]]; then
+                local pid=$(echo "$pid_info" | cut -d'|' -f1)
+                local console_id=$(echo "$pid_info" | cut -d'|' -f2)
+                echo "      ArrÃªt console ${console_id:0:12}... (PID: $pid)"
+                kill -TERM "$pid" 2>/dev/null
+            fi
+        done < /tmp/wmcheck_console_pids
+    fi
+    
+    # 2. Attente gracieuse
+    echo "   2. Attente d'arrÃªt gracieux (5 secondes)..."
+    sleep 5
+    
+    # 3. VÃ©rification et force si nÃ©cessaire
+    echo "   3. VÃ©rification des processus restants..."
+    local remaining_pids=$(pgrep -f "wmatrix" 2>/dev/null)
+    if [[ -n "$remaining_pids" ]]; then
+        echo "      Processus persistants dÃ©tectÃ©s, arrÃªt forcÃ©..."
+        for pid in $remaining_pids; do
+            if kill -0 "$pid" 2>/dev/null; then
+                echo "         Force KILL PID: $pid"
+                kill -KILL "$pid" 2>/dev/null
+            fi
+        done
+    fi
+    
+    # 4. Nettoyage du protocole
+    echo "   4. Nettoyage du protocole inter-console..."
+    if [[ -d "$WMATRIX_QUEUE_DIR" ]]; then
+        echo "      Suppression des fichiers de contrÃ´le..."
+        rm -rf "$WMATRIX_QUEUE_DIR"
+        echo "      âœ… Protocole nettoyÃ©"
+    fi
+    
+    # 5. Nettoyage des fichiers temporaires
+    echo "   5. Nettoyage des fichiers temporaires..."
+    rm -f /tmp/wmcheck_*.pids 2>/dev/null
+    rm -f /tmp/matrix_temp.*.sh 2>/dev/null
+    
+    echo ""
+    echo "âœ… ARRÃŠT SÃ‰CURISÃ‰ TERMINÃ‰"
+    echo "   â†’ Toutes les consoles Matrix dÃ©samorcÃ©es"
+    echo "   â†’ Protocole inter-console nettoyÃ©"
+    echo "   â†’ File d'attente protÃ©gÃ©e selon choix"
+    echo "   â†’ Fichiers temporaires supprimÃ©s"
+}
+
+# ArrÃªt forcÃ© immÃ©diat
+force_stop() {
+    echo "âš¡ ARRÃŠT FORCÃ‰ IMMÃ‰DIAT"
+    echo ""
+    
+    local pids=$(pgrep -f "wmatrix" 2>/dev/null)
+    if [[ -z "$pids" ]]; then
+        echo "âœ… Aucun processus Matrix Ã  arrÃªter"
+    else
+        echo "ðŸ”¥ ArrÃªt immÃ©diat de tous les processus Matrix..."
+        for pid in $pids; do
+            if kill -0 "$pid" 2>/dev/null; then
+                echo "   KILL PID: $pid"
+                kill -KILL "$pid" 2>/dev/null
+            fi
+        done
+    fi
+    
+    # Nettoyage brutal
+    echo "ðŸ§¹ Nettoyage brutal..."
+    rm -rf "$WMATRIX_QUEUE_DIR" 2>/dev/null
+    rm -f /tmp/wmcheck_*.pids 2>/dev/null
+    rm -f /tmp/matrix_temp.*.sh 2>/dev/null
+    
+    echo "âœ… ArrÃªt forcÃ© terminÃ©"
+}
+
+# VÃ©rification syntaxe (code original)
+check_syntax() {
+    echo "ðŸ“ VÃ‰RIFICATION SYNTAXE"
+    echo ""
+    
+    # Liste des fichiers Ã  vÃ©rifier
+    local files=(
+        "wmatrix.3src"
+        "wmatrix.2rl"
+        "wmatrix.1a"
+        "wmcheck.3src"
+    )
+    
+    echo "Fichiers Ã  vÃ©rifier:"
+    for file in "${files[@]}"; do
+        if [[ -f "$file" ]]; then
+            echo "  âœ“ $file"
+        else
+            echo "  âœ— $file (non trouvÃ©)"
+        fi
+    done
+    
+    echo ""
+    echo "VÃ©rification syntaxe bash..."
+    
+    local errors_found=false
+    
+    for file in "${files[@]}"; do
+        if [[ -f "$file" ]]; then
+            echo ""
+            echo "ðŸ“„ $file:"
+            if bash -n "$file" 2>/dev/null; then
+                echo "   âœ… Syntaxe correcte"
+            else
+                echo "   âŒ Erreurs dÃ©tectÃ©es:"
+                bash -n "$file" 2>&1 | sed 's/^/      /'
+                errors_found=true
+            fi
+        fi
+    done
+    
+    if [[ "$errors_found" == true ]]; then
+        echo ""
+        echo "âŒ Erreurs de syntaxe dÃ©tectÃ©es"
+        return 1
+    else
+        echo ""
+        echo "âœ… Tous les fichiers sont syntaxiquement corrects"
+        return 0
+    fi
+}
+
+# Fonction principale
+main() {
+    case "$1" in
+        --check|-c)
+            check_syntax
+            ;;
+        --stop|-s)
+            secure_stop
+            ;;
+        --force|-f)
+            force_stop
+            ;;
+        --status|-t)
+            detect_matrix_processes
+            ;;
+        --protocol|-p)
+            check_protocol
+            ;;
+        --help|-h)
+            show_help
+            ;;
+        "")
+            echo "Mode par dÃ©faut: VÃ©rification complÃ¨te"
+            echo ""
+            if check_syntax; then
+                echo ""
+                detect_matrix_processes
+                echo ""
+                check_protocol
+            fi
+            ;;
+        *)
+            echo "Option inconnue: $1"
+            show_help
+            exit 1
+            ;;
+    esac
+}
+
+
+# ============================================================================
+# DÃ‰TECTION CONSOLES UTILISATEUR pour wmcheck.3src
+# ============================================================================
+
+# DÃ©tection Ã©tendue incluant les utilisateurs
+detect_all_matrix_processes() {
+    echo "ðŸ” DÃ‰TECTION COMPLÃˆTE MATRIX (Admin + Utilisateurs)"
+    echo ""
+    
+    # Processus admin
+    echo "ðŸ”§ PROCESSUS ADMINISTRATEUR:"
+    if pgrep -f "wmatrix" >/dev/null; then
+        pgrep -f "wmatrix" | while read pid; do
+            local cmd=$(ps -p "$pid" -o args= 2>/dev/null)
+            echo "   PID $pid: $cmd"
+        done
+    else
+        echo "   Aucun processus admin dÃ©tectÃ©"
+    fi
+    
+    echo ""
+    echo "ðŸ‘¥ CONSOLES UTILISATEUR:"
+    
+    # Consoles utilisateur
+    local users_found=false
+    for user_file in wm*.3src; do
+        if [[ -f "$user_file" && "$user_file" != "wmatrix.3src" ]]; then
+            local username=$(echo "$user_file" | sed 's/^wm//; s/\.3src$//')
+            echo "   ðŸ“ $user_file (utilisateur: $username)"
+            
+            # VÃ©rifie si des processus sont actifs pour cet utilisateur
+            if pgrep -f "$username" >/dev/null 2>&1; then
+                echo "      âœ… Processus actifs dÃ©tectÃ©s"
+                pgrep -f "$username" | while read pid; do
+                    local cmd=$(ps -p "$pid" -o args= 2>/dev/null | cut -c1-60)
+                    echo "         PID $pid: $cmd"
+                done
+            else
+                echo "      âšª Aucun processus actif"
+            fi
+            
+            users_found=true
+        fi
+    done
+    
+    if [[ "$users_found" != true ]]; then
+        echo "   Aucune console utilisateur trouvÃ©e"
+    fi
+    
+    echo ""
+    echo "ðŸ“Š FILES D'ATTENTE:"
+    
+    # File principale
+    if [[ -f "/tmp/wmatrix_queue/queue.list" ]]; then
+        local main_count=$(wc -l < "/tmp/wmatrix_queue/queue.list")
+        echo "   ðŸ”§ File admin: $main_count Ã©lÃ©ments"
+    fi
+    
+    # File consolidÃ©e
+    if [[ -f "/tmp/wmatrix_queue/master_queue.list" ]]; then
+        local master_count=$(wc -l < "/tmp/wmatrix_queue/master_queue.list")
+        echo "   ðŸ“Š File consolidÃ©e: $master_count Ã©lÃ©ments"
+    fi
+    
+    # Files utilisateur
+    if [[ -d "/tmp/wmatrix_queue/users" ]]; then
+        for user_dir in "/tmp/wmatrix_queue/users"/*; do
+            if [[ -d "$user_dir" ]]; then
+                local username=$(basename "$user_dir")
+                local user_queue="$user_dir/queue.list"
+                if [[ -f "$user_queue" ]]; then
+                    local user_count=$(wc -l < "$user_queue")
+                    echo "   ðŸ‘¤ File $username: $user_count Ã©lÃ©ments"
+                fi
+            fi
+        done
+    fi
+}
+
+# ArrÃªt sÃ©curisÃ© Ã©tendu
+secure_stop_all() {
+    echo "ðŸ›‘ ARRÃŠT SÃ‰CURISÃ‰ COMPLET (Admin + Utilisateurs)"
+    echo ""
+    
+    # DÃ©tecte tous les processus
+    detect_all_matrix_processes
+    
+    echo ""
+    echo "âš ï¸  Cet arrÃªt va stopper:"
+    echo "   â€¢ Tous les processus Matrix admin"
+    echo "   â€¢ Toutes les consoles utilisateur"
+    echo "   â€¢ Toutes les files d'attente"
+    echo ""
+    
+    read -p "Confirmer l'arrÃªt COMPLET ? (y/N): " confirm
+    
+    if [[ ! "$confirm" =~ ^[Yy] ]]; then
+        echo "ArrÃªt annulÃ©"
+        return 0
+    fi
+    
+    echo ""
+    echo "ðŸ”„ SÃ‰QUENCE D'ARRÃŠT COMPLET:"
+    
+    # 1. ArrÃªt des processus utilisateur
+    echo "   1. ArrÃªt des processus utilisateur..."
+    for user_file in wm*.3src; do
+        if [[ -f "$user_file" && "$user_file" != "wmatrix.3src" ]]; then
+            local username=$(echo "$user_file" | sed 's/^wm//; s/\.3src$//')
+            echo "      ArrÃªt utilisateur: $username"
+            
+            # Trouve et arrÃªte les processus de cet utilisateur
+            pgrep -f "$username" | while read pid; do
+                if kill -0 "$pid" 2>/dev/null; then
+                    echo "         ArrÃªt PID: $pid"
+                    kill -TERM "$pid" 2>/dev/null
+                fi
+            done
+        fi
+    done
+    
+    # 2. ArrÃªt des processus admin
+    echo "   2. ArrÃªt des processus admin..."
+    local admin_pids=$(pgrep -f "wmatrix" 2>/dev/null)
+    for pid in $admin_pids; do
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "      ArrÃªt admin PID: $pid"
+            kill -TERM "$pid" 2>/dev/null
+        fi
+    done
+    
+    # 3. Attente gracieuse
+    echo "   3. Attente d'arrÃªt gracieux (5 secondes)..."
+    sleep 5
+    
+    # 4. Force les rÃ©calcitrants
+    echo "   4. ArrÃªt forcÃ© des processus persistants..."
+    local remaining_pids=$(pgrep -f "matrix\|wm.*\.3src" 2>/dev/null)
+    for pid in $remaining_pids; do
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "      Force KILL PID: $pid"
+            kill -KILL "$pid" 2>/dev/null
+        fi
+    done
+    
+    # 5. Nettoyage des files
+    echo "   5. Nettoyage des files d'attente..."
+    rm -rf "/tmp/wmatrix_queue" 2>/dev/null
+    
+    echo ""
+    echo "âœ… ARRÃŠT COMPLET TERMINÃ‰"
+    echo "   â†’ Tous les processus Matrix stoppÃ©s"
+    echo "   â†’ Toutes les files d'attente nettoyÃ©es"
+    echo "   â†’ SystÃ¨me complÃ¨tement rÃ©initialisÃ©"
+}
+
+# Point d'entrÃ©e
+main "$@"

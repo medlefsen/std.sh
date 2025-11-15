@@ -1,0 +1,556 @@
+#!/bin/bash
+# nestboot.3src - Système Atomique de Bootstrap Tétraédrique
+# Architecture TETROM avec 8 modes × 4 surjectifs × 3 bijectifs
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    CONFIGURATION ATOMIQUE COMPRESSÉE                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# État quantique du bootstrap (bitcode 3 bits)
+declare -g BOOT_MODE=""
+declare -g BOOT_CONTEXT=""
+declare -g TETROM_STATE="000"  # xyz pour les 8 tétraèdres
+
+# Matrice des modes d'exécution
+declare -gA EXEC_MODES=(
+    ["000"]="internal:normal:prime"      # 6: Premier normal
+    ["001"]="internal:normal:post"       # 8: Relance normale
+    ["010"]="external:normal:prime"      # 2: Appel direct
+    ["011"]="external:reinit:post"       # 4: Depuis extérieur après chroot
+    ["100"]="internal:reinit:prime"      # 5: Premier dans chroot
+    ["101"]="internal:reinit:post"       # 7: Relance dans chroot
+    ["110"]="external:reinit:prime"      # 3: Pour créer chroot
+    ["111"]="source"                     # 1: Mode source
+)
+
+# Modes surjectifs et bijectifs
+declare -gA SURJECTIVE=(["A"]="transform" ["B"]="replicate" ["C"]="propagate" ["D"]="intussuscept")
+declare -gA BIJECTIVE=(["i"]="intussuscept" ["ii"]="stabilize" ["iii"]="externalize")
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         DÉTECTION CONTEXTUELLE                            ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+detect_execution_context() {
+    local bitcode="000"
+    
+    # Bit 0: Source vs Exécution
+    [[ "${BASH_SOURCE[0]}" != "${0}" ]] && bitcode="111" && echo "$bitcode" && return
+    
+    # Bit 2: Internal vs External
+    [[ -f /.dockerenv || -f /var/www/*/chroot.marker ]] && bitcode="${bitcode:0:1}${bitcode:1:1}0" || bitcode="${bitcode:0:1}${bitcode:1:1}1"
+    
+    # Bit 1: Reinit vs Normal  
+    [[ -f "$PWD/.boot_initialized" ]] && bitcode="${bitcode:0:1}0${bitcode:2:1}" || bitcode="${bitcode:0:1}1${bitcode:2:1}"
+    
+    # Bit 0: Prime vs Post
+    [[ -f "$PWD/.boot_state" ]] && bitcode="1${bitcode:1:2}" || bitcode="0${bitcode:1:2}"
+    
+    echo "$bitcode"
+}
+
+# Source de la configuration centralisée des chemins 
+((nestbooting++))
+DOCK=( "$RDPATH" "." ${DOCK[@]:$nestbooting} )
+[[ -f "./conductor_config.3src" ]] && source ${DOCK[$nestbooting]}/conductor_config.3src  || {     echo "❌ conductor_config.3src manquant";exit 1 ;     }
+
+# FIX: Définition de RDPATH si non défini
+if [[ -z "$RDPATH" ]]; then
+RDPATH="$PWD"
+    echo "🔧 RDPATH défini: $RDPATH"
+     if [[ ! -f "$RDPATH/telomere.3src" ]]; then
+        echo "#!/bin/bash" >"$RDPATH"/telomere.3src
+	echo "local_bridge() { declare -g RDPATH ; source $RDPATH/color.inc; if [[ -z \"\$RDPATH\" ]]; then export RDPATH=\"$PWD\"; fi; }; local_bridge" >> "$RDPATH"/telomere.3src
+     fi
+fi
+
+
+# Vérifier la cohérence avant de continuer
+check_quantum_coherence() {
+    if [[ -f "$CONDUCTOR_BASE/global.state" ]]; then
+        local avg_coherence=$(jq -r '[.strands[].coherence] | add / length' "$CONDUCTOR_BASE/global.state" 2>/dev/null || echo "0")
+        
+        if [[ $(echo "$avg_coherence < 0.5" | bc -l) -eq 1 ]]; then
+            echo "⚠️ Cohérence quantique faible: $avg_coherence"
+            echo "🔄 Tentative de resynchronisation..."
+            source ./sync_quantum_state.3src
+        fi
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    STRUCTURE TÉTRAÉDRIQUE (TETROM)                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Représentation ASCII du cube avec 8 tétraèdres
+show_tetrom_state() {
+    local lambda="${1:-0.5}"  # Paramètre de position sur les arêtes
+    local M="${2:-1.0}"       # Taille des tétraèdres
+    
+    cat << 'TETROM'
+    
+         7 ●━━━━━━━━━━━━━━━━━━━━━━━━━━━● 6
+         ╱│                             ╱│
+        ╱ │      ◆ CENTRE (λ/2,λ/2,λ/2) │
+       ╱  │       8 tétraèdres          │
+      ╱   │      convergent ici         │
+     4 ●━━━━━━━━━━━━━━━━━━━━━━━━━━━● 5  │
+     │    │                         │   │
+     │    3 ●━━━━━━━━━━━━━━━━━━━━━━┃━━━● 2
+     │   ╱                          │  ╱
+     │  ╱   λ = position sur arête  │ ╱
+     │ ╱    M = taille tétraèdre    │╱
+     0 ●━━━━━━━━━━━━━━━━━━━━━━━━━━━● 1
+     
+     Tétraèdre 0: Base en (λ,0,0), (0,λ,0), (0,0,λ) → Pointe vers 7
+     Convergence: Tous se touchent en (0.5,0.5,0.5) si λ=0.5, M=1.0
+     
+TETROM
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      SYSTÈME DE CHROOT MINIMAL                           ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+create_minimal_chroot() {
+    local organe="${1:-bootstrap}"
+    local chroot_dir="/var/www/$organe"
+    
+    echo "🔧 Création chroot minimal dans $chroot_dir..."
+    
+    # Structure de base
+    mkdir -p "$chroot_dir"/{bin,lib,lib64,dev,proc,sys,tmp,var/www,src/vendor/$organe}
+    
+    # Copie busybox
+    if command -v busybox >/dev/null; then
+        cp "$(which busybox)" "$chroot_dir/bin/"
+        for cmd in sh bash ls cp mv rm mkdir cat echo sed awk grep; do
+            ln -sf busybox "$chroot_dir/bin/$cmd" 2>/dev/null
+        done
+    fi
+    
+    # Copie des bibliothèques essentielles
+    for lib in $(ldd "$(which busybox)" 2>/dev/null | grep -o '/lib[^ ]*'); do
+        [[ -f "$lib" ]] && cp -L "$lib" "$chroot_dir$lib" 2>/dev/null
+    done
+    
+    # Devices minimaux
+    mknod -m 666 "$chroot_dir/dev/null" c 1 3 2>/dev/null
+    mknod -m 666 "$chroot_dir/dev/zero" c 1 5 2>/dev/null
+    mknod -m 666 "$chroot_dir/dev/random" c 1 8 2>/dev/null
+    
+    # Marqueur de chroot
+    echo "CHROOT_ORGANE=$organe" > "$chroot_dir/chroot.marker"
+    
+    # Copie des strands et fichiers essentiels
+    local vendor_dir="$chroot_dir/src/vendor/$organe"
+    for strand in {1..7}; do
+        [[ -f "strand${strand}.conductor.3src" ]] && cp "strand${strand}.conductor.3src" "$vendor_dir/"
+    done
+    
+    # Copie des fichiers critiques
+    for file in forloop.3src molecular.3src strand_interface.3src init.3src; do
+        [[ -f "$file" ]] && cp "$file" "$vendor_dir/"
+    done
+    
+    # Bootstrap lui-même (protégé)
+    cp "${BASH_SOURCE[0]}" "$vendor_dir/bootstrap.3src"
+    chmod 400 "$vendor_dir/bootstrap.3src"  # Lecture seule
+    
+    echo "✅ Chroot créé dans $chroot_dir"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                   INTÉGRATION FORLOOP TOKENISÉE                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+deploy_strands_with_forloop() {
+    local mode="${1:-replicate}"
+    local target="${2:-$PWD}"
+    
+    # Configuration des tokens pour forloop
+    export dim="strand1 strand2 strand3 strand4 strand5 strand6 strand7"
+    export spin="${spin:-1}"
+    export braids="conductor"
+    export organe="${3:-bootstrap}"
+    
+    # Patterns tokenisés pour différents modes
+    case "$mode" in
+        "replicate")
+            # Réplication simple des strands
+            ./forloop.3src . "strand[spin].${braids}.3src" "cp -v" "$target"
+            ;;
+            
+        "propagate")
+            # Propagation avec transformation
+            for s in $dim; do
+                export current_strand="$s"
+                ./forloop.3src . "[current_strand].${braids}.3src" "bash -c" \
+                    'source "$1" && ${1%.3src}_main init' "$target"
+            done
+            ;;
+            
+        "intussuscept")
+            # Intussusception avec molecular.3src
+            source molecular.3src
+            molecular_forloop_v2 . "strand[spin].[braids].[organe]" \
+                "process_for_intussusception" "$target"
+            ;;
+    esac
+}
+
+# Fonction de traitement pour intussusception
+process_for_intussusception() {
+    local file="$1"
+    local target="$2"
+    
+    # Extraction de l'essence du strand
+    local strand_essence=$(grep -E "^(STRAND_|export STRAND)" "$file" | \
+        sed 's/export //' | tr '\n' ';')
+    
+    # Création d'une version intussusceptée
+    cat > "$target/$(basename "$file").intussuscept" << EOF
+#!/bin/bash
+# Intussuscepted version of $(basename "$file")
+# Essence: $strand_essence
+
+# Auto-référence récursive
+source "\${BASH_SOURCE[0]}.original" 2>/dev/null || {
+    # Bootstrap minimal si original manquant
+    $strand_essence
+}
+
+# Boucle d'intussusception
+while true; do
+    # État interne se replie sur lui-même
+    fold_internal_state
+    [[ "\$?" -eq 0 ]] && break
+done
+EOF
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                        ORCHESTRATION PRINCIPALE                           ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+nestboot_main() {
+    local bitcode=$(detect_execution_context)
+    local mode="${EXEC_MODES[$bitcode]}"
+    
+    echo "🧬 Bootstrap.3src - Mode: $mode (bitcode: $bitcode)"
+    
+    # Traitement selon le mode
+    case "$mode" in
+        "source")
+            echo "📚 Mode source - Fonctions disponibles"
+            show_tetrom_state
+            return 0
+            ;;
+            
+        "external:reinit:prime")
+            echo "🏗️ Création du chroot..."
+            create_minimal_chroot "${1:-bootstrap}"
+            ;;
+            
+        "internal:reinit:prime")
+            echo "🌱 Premier lancement dans chroot"
+            touch "$PWD/.boot_initialized"
+            deploy_strands_with_forloop "replicate" "$PWD"
+            ;;
+            
+        "internal:normal:post"|"internal:reinit:post")
+            echo "🔄 Mode wrapper forloop"
+            # Bootstrap devient wrapper de forloop
+            shift  # Enlève le premier argument
+            exec ./forloop.3src "$@"
+            ;;
+            
+        *)
+            echo "🚀 Lancement standard"
+            # Vérifie la configuration système
+            check_system_configuration || {
+                echo "❌ Configuration incorrecte, tentative de correction..."
+                self_heal_configuration
+            }
+            
+            # Initialise les strands
+            init_all_strands
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    VÉRIFICATION ET AUTO-RÉPARATION                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+check_system_configuration() {
+    local errors=0
+    
+    # Vérifie la présence des strands
+    for i in {1..7}; do
+        [[ ! -f "strand${i}.conductor.3src" ]] && ((errors++))
+    done
+    
+    # Vérifie les dépendances critiques
+    for dep in forloop.3src molecular.3src init.3src; do
+        [[ ! -f "$dep" ]] && ((errors++))
+    done
+    
+    [[ $errors -eq 0 ]]
+}
+
+self_heal_configuration() {
+    echo "🔧 Auto-réparation en cours..."
+    
+    # Tente de recréer les fichiers manquants
+    for i in {1..7}; do
+        if [[ ! -f "strand${i}.conductor.3src" ]]; then
+            create_minimal_strand "$i"
+        fi
+    done
+}
+
+create_minimal_strand() {
+    local n="$1"
+    local torsion=$([[ $((n % 2)) -eq 1 ]] && echo "dextrogyre" || echo "levogyre")
+    
+    cat > "strand${n}.conductor.3src" << EOF
+#!/bin/bash
+# Strand$n minimal auto-généré
+export STRAND_LEVEL=$n
+export STRAND_TORSION="$torsion"
+
+strand${n}_main() {
+    echo "Strand$n initialisé (minimal)"
+}
+
+[[ "\${BASH_SOURCE[0]}" == "\${0}" ]] && strand${n}_main "\$@"
+EOF
+    chmod +x "strand${n}.conductor.3src"
+}
+
+init_all_strands() {
+    echo "🧬 Initialisation de la tresse ADN computationnelle..."
+    
+    # Valider les chemins AVANT toute utilisation
+    validate_conductor_path
+    
+    # Source init.3src pour l'environnement de base
+    [[ -f "init.3src" ]] && source init.3src
+    
+    # Maintenant init_quantum_field utilisera le bon chemin
+    init_quantum_field
+    
+    # Initialise chaque strand en séquence
+    for i in {1..7}; do
+        if [[ -f "strand${i}.conductor.3src" ]]; then
+            source "strand${i}.conductor.3src"
+            strand${i}_main init
+        fi
+    done
+    
+    # Active la boucle récursive strand7→strand1
+    echo "♾️ Boucle récursive activée"
+}
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    GESTION DES ARGUMENTS AVANCÉS                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Parsing des options complexes
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --loop)
+            shift
+            LOOP_MODE="$1"
+            ;;
+        --surjective)
+            shift
+            SURJ_MODE="${SURJECTIVE[$1]}"
+            ;;
+        --bijective)
+            shift
+            BIJ_MODE="${BIJECTIVE[$1]}"
+            ;;
+        --tetrom)
+            show_tetrom_state "$2" "$3"
+            exit 0
+            ;;
+        *)
+            break
+            ;;
+    esac
+    shift
+done
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    VUE EXPLOSIVE ASCII SOPHISTIQUÉE                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+if [[ "$1" == "--explode" ]]; then
+    cat << 'EXPLOSION'
+    
+    ╔════════════════════════════════════════════════════════════════╗
+    ║         BOOTSTRAP.3SRC - CHAÎNE D'EXÉCUTION EXPLOSIVE         ║
+    ╚════════════════════════════════════════════════════════════════╝
+    
+                            ┌─────────────┐
+                            │   SOURCE    │
+                            │  (bitcode)  │
+                            │    111      │
+                            └──────┬──────┘
+                                   │
+                ┌──────────────────┼──────────────────┐
+                │                  │                  │
+         ┌──────▼──────┐    ┌──────▼──────┐   ┌──────▼──────┐
+         │  EXTERNAL   │    │  INTERNAL   │   │   CHROOT    │
+         │   NORMAL    │    │   NORMAL    │   │   CREATE    │
+         │    010      │    │  000/001    │   │    110      │
+         └──────┬──────┘    └──────┬──────┘   └──────┬──────┘
+                │                  │                  │
+                │           ┌──────▼──────┐           │
+                │           │   STRANDS   │           │
+                │           │  1→2→3→4→   │           │
+                │           │  5→6→7→1    │           │
+                │           └──────┬──────┘           │
+                │                  │                  │
+         ┌──────▼──────────────────▼──────────────────▼──────┐
+         │              FORLOOP TOKENIZATION                  │
+         │                                                    │
+         │  ./forloop.3src . "[dim][spin].[braids][organe]" │
+         │                                                    │
+         │  Tokens:  dim=[strand1..7]  spin=[1-7]           │
+         │          braids=conductor   organe=$context       │
+         └──────────────────────┬─────────────────────────────┘
+                                │
+                         ┌──────▼──────┐
+                         │  MOLECULAR  │
+                         │  BEHAVIORS  │
+                         │  ◆◆◆◆◆◆◆◆  │
+                         └─────────────┘
+    
+    MODES SURJECTIFS:               MODES BIJECTIFS:
+    A: Transform ──┐              i:  Intussuscept ◄─┐
+    B: Replicate ──┼─► CORE ◄──  ii: Stabilize ◄───┼─► LOOP
+    C: Propagate ──┤              iii:Externalize ◄─┘
+    D: Intussuscept┘
+    
+    EXEMPLE DE CHAÎNE COMPLÈTE:
+    ═══════════════════════════════════════════════════════════════
+    
+    $ ./bootstrap.3src --loop internal:reinit:post --surjective B \
+        --bijective ii --organe "quantum" --tetrom 0.5 1.0
+    
+    1. Détection: bitcode=101 → "internal:reinit:post"
+    2. Mode wrapper forloop activé
+    3. Surjectif B (Replicate) + Bijectif ii (Stabilize)
+    4. Token expansion:
+       dim="strand1 strand2 strand3 strand4 strand5 strand6 strand7"
+       spin=1→2→3→4→5→6→7→1
+       braids="conductor"
+       organe="quantum"
+    5. Exécution:
+       forloop.3src . "strand[spin].conductor.quantum" "replicate_stable"
+    6. Chaque strand:
+       - Répliqué dans /var/www/quantum/
+       - Stabilisé via molecular behaviors
+       - Boucle 7→1 maintient cohérence
+    
+    ═══════════════════════════════════════════════════════════════
+    
+EXPLOSION
+    exit 0
+fi
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                          EXÉCUTION PRINCIPALE                             ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Protection contre la récursion infinie
+[[ "${BOOTSTRAP_DEPTH:-0}" -gt 3 ]] && {
+    echo "❌ Profondeur de bootstrap excessive"
+    exit 1
+}
+export BOOTSTRAP_DEPTH=$((${BOOTSTRAP_DEPTH:-0} + 1))
+
+# Fonction pour nettoyer et valider les chemins
+validate_conductor_path() {
+    # Si CONDUCTOR_BASE n'est pas défini, le définir
+    if [[ -z "$CONDUCTOR_BASE" ]] || [[ -z "$RDPATH" ]]; then
+        if [[ -f "/.dockerenv" || -f "/var/www/*/chroot.marker" ]]; then
+	  RDPATH="${DOCK[0]}"
+        else
+	  echo "❌ État système inconnu : <${RDPATH} ${DOCK[@]}>"
+	declare -g RDPATH
+	declare -g DOCK
+        fi
+    elif [[ -z "${DOCK}" ]]; then
+	DOCK=( "$RDPATH" "|" "$CONDUCTOR_BASE" )
+	  echo "❌ État système inconnu"
+    else
+	DOCK=( "$RDPATH" "${DOCK[1]}" "$CONDUCTOR_BASE" )
+    fi
+    
+    
+    # S'assurer que CONDUCTOR_BASE n'est pas un chemin absolu répété
+    if [[ "$CONDUCTOR_BASE" =~ ^/ ]]; then
+        # C'est un chemin absolu, l'utiliser tel quel
+        export CONDUCTOR_BASE="$CONDUCTOR_BASE"
+    else
+        # C'est un chemin relatif, ne pas préfixer avec RDPATH si déjà présent
+        if [[ ! "$CONDUCTOR_BASE" =~ ^$RDPATH ]]; then
+            export CONDUCTOR_BASE="$RDPATH/$CONDUCTOR_BASE"
+        fi
+    fi
+    
+    # Nettoyer les doubles slashes
+    CONDUCTOR_BASE=$(echo "$CONDUCTOR_BASE" | sed 's|//|/|g' | sed 's|/$||')
+    
+    export CONDUCTOR_BASE
+    echo "🔧 CONDUCTOR_BASE validé: $CONDUCTOR_BASE"
+}
+
+init_quantum_field() {
+    echo -e "${BBlack}⚛️ Activation du champ quantique...${Color_Off}"
+    
+    # S'assurer que CONDUCTOR_BASE existe
+    mkdir -p "$CONDUCTOR_BASE"
+    
+    for i in {0..2}; do
+        for j in {0..2}; do
+            for k in {0..2}; do
+                # Construire le chemin correctement
+                local quantum_state="$CONDUCTOR_BASE/quantum_${i}${j}${k}.state"
+                
+                # Calculer une énergie initiale basée sur la position
+                local energy=$(echo "scale=4; sqrt($i^2 + $j^2 + $k^2) / sqrt(3)" | bc -l)
+                local spin=$(echo "scale=2; 0.5 + ($i + $j + $k) * 0.1" | bc -l)
+                
+                # Créer le fichier d'état quantique
+                cat > "$quantum_state" <<EOF
+{
+    "position": [$i, $j, $k],
+    "state": "initialized",
+    "energy": $energy,
+    "spin": $spin,
+    "connections": [],
+    "timestamp": "$(date -Iseconds)"
+}
+EOF
+            done
+        done
+    done
+    
+    export QUANTUM_FIELD_ACTIVE=true
+}
+
+## Réaction préparée par nestboot
+##K (owns.3src:4s1) + Cl (divert.3src:3s23p5) → KCl (divertown)
+# Lance la fonction principale
+nestboot_main "$@"
+
+
+# Donne des état d'énergie de départ 
+init_quantum_field
+
+# Nettoyage
+export BOOTSTRAP_DEPTH=$((BOOTSTRAP_DEPTH - 1))

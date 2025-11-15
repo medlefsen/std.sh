@@ -1,0 +1,873 @@
+#!/bin/bash
+# wmconfig.3src - Configuration management for WMatrix Crownstrand system
+# Version: 2.0.0
+# Description: Gestion centralisée de la configuration avec persistance
+# Dependencies: wmcore.3src, wmprompt.3src
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         PROTECTION ET INITIALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source wmconfig.3src"
+    exit 1
+fi
+
+# Source les dépendances
+for dep in wmcore.3src wmprompt.3src; do
+    if [[ -f "$dep" ]]; then
+        source "$dep"
+    else
+        echo "ERROR: $dep required but not found" >&2
+        return 1
+    fi
+done
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         STRUCTURE DE CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fichiers de configuration
+declare -g WMATRIX_CONFIG_FILE="$WMATRIX_CONFIG_DIR/wmatrix.conf"
+declare -g WMATRIX_CONFIG_BACKUP="$WMATRIX_CONFIG_DIR/wmatrix.conf.backup"
+declare -g WMATRIX_CONFIG_DEFAULTS="$WMATRIX_CONFIG_DIR/defaults.conf"
+declare -g WMATRIX_CONFIG_USER="$HOME/.wmatrixrc"
+declare -g WMATRIX_CONFIG_PRESETS="$WMATRIX_CONFIG_DIR/presets"
+
+# Configuration version pour migration
+declare -g WMATRIX_CONFIG_VERSION="2.0.0"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         DÉFINITION DES PARAMÈTRES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Structure de configuration avec valeurs par défaut
+declare -Ag WMATRIX_CONFIG=(
+    # Paramètres système
+    ["system.version"]="$WMATRIX_VERSION"
+    ["system.home"]="$WMATRIX_HOME"
+    ["system.log_level"]="INFO"
+    ["system.debug"]="false"
+    ["system.max_processes"]="50"
+    ["system.cache_size"]="100"
+    
+    # Paramètres Crownstrand
+    ["crownstrand.enabled"]="true"
+    ["crownstrand.threads"]="7"
+    ["crownstrand.mode"]="quantum"
+    ["crownstrand.auto_evolve"]="true"
+    ["crownstrand.harmony_threshold"]="0.8"
+    ["crownstrand.singularity_limit"]="10000"
+    
+    # Configuration des 7 Strands
+    ["strand1.mode"]="auto"
+    ["strand1.frequency"]="432.0"
+    ["strand1.torsion"]="dextrogyre"
+    ["strand1.enabled"]="true"
+    
+    ["strand2.mode"]="auto"
+    ["strand2.frequency"]="432.2"
+    ["strand2.torsion"]="levogyre"
+    ["strand2.enabled"]="true"
+    
+    ["strand3.mode"]="auto"
+    ["strand3.frequency"]="432.4"
+    ["strand3.torsion"]="dextrogyre"
+    ["strand3.enabled"]="true"
+    
+    ["strand4.mode"]="auto"
+    ["strand4.frequency"]="432.6"
+    ["strand4.torsion"]="levogyre"
+    ["strand4.enabled"]="true"
+    
+    ["strand5.mode"]="auto"
+    ["strand5.frequency"]="432.8"
+    ["strand5.torsion"]="dextrogyre"
+    ["strand5.enabled"]="true"
+    
+    ["strand6.mode"]="auto"
+    ["strand6.frequency"]="433.0"
+    ["strand6.torsion"]="levogyre"
+    ["strand6.enabled"]="true"
+    
+    ["strand7.mode"]="auto"
+    ["strand7.frequency"]="433.2"
+    ["strand7.torsion"]="neutral"
+    ["strand7.enabled"]="true"
+    
+    # Paramètres Matrix
+    ["matrix.rate"]="5"
+    ["matrix.delay"]="2"
+    ["matrix.rows"]="10"
+    ["matrix.speed"]="0.05"
+    ["matrix.colors"]="true"
+    ["matrix.characters"]="default"
+    ["matrix.theme"]="classic"
+    
+    # Paramètres Queue
+    ["queue.max_size"]="100"
+    ["queue.timeout"]="3600"
+    ["queue.processor_enabled"]="true"
+    ["queue.priority_boost"]="true"
+    
+    # Paramètres Viewer
+    ["viewer.buffer_size"]="1000"
+    ["viewer.refresh_rate"]="0.1"
+    ["viewer.record_sessions"]="false"
+    ["viewer.max_connections"]="5"
+    
+    # Paramètres Console
+    ["console.multi_mode"]="true"
+    ["console.auto_cleanup"]="true"
+    ["console.share_directory"]="true"
+    ["console.notification"]="true"
+    
+    # Paramètres Performance
+    ["performance.cpu_limit"]="80"
+    ["performance.memory_limit"]="500"
+    ["performance.io_priority"]="normal"
+    ["performance.nice_level"]="10"
+)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      FONCTIONS DE CHARGEMENT/SAUVEGARDE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Charger la configuration depuis un fichier
+_wmatrix_config_load() {
+    local config_file="${1:-$WMATRIX_CONFIG_FILE}"
+    
+    if [[ ! -f "$config_file" ]]; then
+        _wmatrix_log "WARN" "Config file not found: $config_file"
+        return 1
+    fi
+    
+    _wmatrix_log "INFO" "Loading configuration from: $config_file"
+    
+    # Lire le fichier ligne par ligne
+    while IFS='=' read -r key value; do
+        # Ignorer les lignes vides et les commentaires
+        [[ -z "$key" ]] || [[ "$key" =~ ^[[:space:]]*# ]] && continue
+        
+        # Nettoyer les espaces
+        key=$(echo "$key" | xargs)
+        value=$(echo "$value" | xargs)
+        
+        # Charger dans le tableau associatif
+        if [[ -n "$key" ]] && [[ -n "$value" ]]; then
+            WMATRIX_CONFIG["$key"]="$value"
+            _wmatrix_log "TRACE" "Loaded config: $key = $value"
+        fi
+    done < "$config_file"
+    
+    # Appliquer la configuration aux variables globales
+    _wmatrix_config_apply
+    
+    _wmatrix_log "INFO" "Configuration loaded successfully"
+    return 0
+}
+
+# Sauvegarder la configuration dans un fichier
+_wmatrix_config_save() {
+    local config_file="${1:-$WMATRIX_CONFIG_FILE}"
+    
+    # Créer une sauvegarde si le fichier existe
+    if [[ -f "$config_file" ]]; then
+        cp "$config_file" "${config_file}.$(date +%Y%m%d_%H%M%S)"
+        _wmatrix_log "INFO" "Backup created for existing config"
+    fi
+    
+    # Créer le répertoire si nécessaire
+    mkdir -p "$(dirname "$config_file")"
+    
+    # Écrire l'en-tête
+    cat > "$config_file" << EOF
+# WMatrix Crownstrand Configuration File
+# Version: $WMATRIX_CONFIG_VERSION
+# Generated: $(date)
+# ═══════════════════════════════════════════════════════════════════════
+
+EOF
+    
+    # Grouper et écrire les paramètres par catégorie
+    local categories=(system crownstrand strand matrix queue viewer console performance)
+    
+    for category in "${categories[@]}"; do
+        echo "# --- $category Configuration ---" >> "$config_file"
+        
+        # Écrire les paramètres de cette catégorie
+        for key in "${!WMATRIX_CONFIG[@]}"; do
+            if [[ "$key" =~ ^$category\. ]] || [[ "$key" =~ ^strand[0-9]\. && "$category" == "strand" ]]; then
+                echo "$key=${WMATRIX_CONFIG[$key]}" >> "$config_file"
+            fi
+        done | sort >> "$config_file"
+        
+        echo "" >> "$config_file"
+    done
+    
+    _wmatrix_log "INFO" "Configuration saved to: $config_file"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                    APPLICATION DE LA CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Appliquer la configuration aux variables globales
+_wmatrix_config_apply() {
+    # Paramètres système
+    WMATRIX_LOG_LEVEL="${WMATRIX_CONFIG[system.log_level]}"
+    WMATRIX_DEBUG="${WMATRIX_CONFIG[system.debug]}"
+    WMATRIX_MAX_PROCESSES="${WMATRIX_CONFIG[system.max_processes]}"
+    WMATRIX_CACHE_SIZE="${WMATRIX_CONFIG[system.cache_size]}"
+    
+    # Paramètres Crownstrand
+    CROWNSTRAND_ENABLED="${WMATRIX_CONFIG[crownstrand.enabled]}"
+    CROWNSTRAND_THREADS="${WMATRIX_CONFIG[crownstrand.threads]}"
+    CROWNSTRAND_MODE="${WMATRIX_CONFIG[crownstrand.mode]}"
+    
+    # Paramètres des strands
+    for i in {1..7}; do
+        export "CROWNSTRAND_STRAND${i}_MODE=${WMATRIX_CONFIG[strand${i}.mode]}"
+        export "CROWNSTRAND_STRAND${i}_ENABLED=${WMATRIX_CONFIG[strand${i}.enabled]}"
+    done
+    
+    # Paramètres Matrix
+    WMATRIX_RATE="${WMATRIX_CONFIG[matrix.rate]}"
+    WMATRIX_DELAY="${WMATRIX_CONFIG[matrix.delay]}"
+    WMATRIX_ROWS="${WMATRIX_CONFIG[matrix.rows]}"
+    WMATRIX_SPEED="${WMATRIX_CONFIG[matrix.speed]}"
+    WMATRIX_COLORS="${WMATRIX_CONFIG[matrix.colors]}"
+    
+    # Paramètres Queue
+    WMATRIX_QUEUE_MAX_SIZE="${WMATRIX_CONFIG[queue.max_size]}"
+    WMATRIX_QUEUE_TIMEOUT="${WMATRIX_CONFIG[queue.timeout]}"
+    
+    # Paramètres Viewer
+    WMATRIX_VIEWER_BUFFER_SIZE="${WMATRIX_CONFIG[viewer.buffer_size]}"
+    WMATRIX_VIEWER_REFRESH_RATE="${WMATRIX_CONFIG[viewer.refresh_rate]}"
+    
+    _wmatrix_log "DEBUG" "Configuration applied to global variables"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         GESTION DES PRESETS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Charger un preset de configuration
+_wmatrix_config_load_preset() {
+    local preset_name="$1"
+    
+    case "$preset_name" in
+        performance)
+            _wmatrix_config_preset_performance
+            ;;
+        economic)
+            _wmatrix_config_preset_economic
+            ;;
+        balanced)
+            _wmatrix_config_preset_balanced
+            ;;
+        development)
+            _wmatrix_config_preset_development
+            ;;
+        production)
+            _wmatrix_config_preset_production
+            ;;
+        quantum)
+            _wmatrix_config_preset_quantum
+            ;;
+        minimal)
+            _wmatrix_config_preset_minimal
+            ;;
+        *)
+            # Chercher un preset personnalisé
+            local preset_file="$WMATRIX_CONFIG_PRESETS/${preset_name}.preset"
+            if [[ -f "$preset_file" ]]; then
+                _wmatrix_config_load "$preset_file"
+            else
+                _wmatrix_log "ERROR" "Unknown preset: $preset_name"
+                return 1
+            fi
+            ;;
+    esac
+    
+    _wmatrix_log "INFO" "Preset loaded: $preset_name"
+    return 0
+}
+
+# Preset Performance
+_wmatrix_config_preset_performance() {
+    WMATRIX_CONFIG["crownstrand.threads"]="7"
+    WMATRIX_CONFIG["crownstrand.mode"]="quantum"
+    WMATRIX_CONFIG["matrix.rate"]="20"
+    WMATRIX_CONFIG["matrix.speed"]="0.01"
+    WMATRIX_CONFIG["queue.max_size"]="200"
+    WMATRIX_CONFIG["viewer.refresh_rate"]="0.05"
+    WMATRIX_CONFIG["performance.cpu_limit"]="100"
+    WMATRIX_CONFIG["performance.memory_limit"]="1000"
+    
+    _wmatrix_config_apply
+}
+
+# Preset Économique
+_wmatrix_config_preset_economic() {
+    WMATRIX_CONFIG["crownstrand.threads"]="3"
+    WMATRIX_CONFIG["crownstrand.mode"]="classic"
+    WMATRIX_CONFIG["matrix.rate"]="5"
+    WMATRIX_CONFIG["matrix.speed"]="0.1"
+    WMATRIX_CONFIG["queue.max_size"]="50"
+    WMATRIX_CONFIG["viewer.refresh_rate"]="0.2"
+    WMATRIX_CONFIG["performance.cpu_limit"]="50"
+    WMATRIX_CONFIG["performance.memory_limit"]="200"
+    WMATRIX_CONFIG["performance.nice_level"]="19"
+    
+    _wmatrix_config_apply
+}
+
+# Preset Équilibré
+_wmatrix_config_preset_balanced() {
+    WMATRIX_CONFIG["crownstrand.threads"]="5"
+    WMATRIX_CONFIG["crownstrand.mode"]="hybrid"
+    WMATRIX_CONFIG["matrix.rate"]="10"
+    WMATRIX_CONFIG["matrix.speed"]="0.05"
+    WMATRIX_CONFIG["queue.max_size"]="100"
+    WMATRIX_CONFIG["viewer.refresh_rate"]="0.1"
+    WMATRIX_CONFIG["performance.cpu_limit"]="80"
+    WMATRIX_CONFIG["performance.memory_limit"]="500"
+    
+    _wmatrix_config_apply
+}
+
+# Preset Développement
+_wmatrix_config_preset_development() {
+    WMATRIX_CONFIG["system.log_level"]="DEBUG"
+    WMATRIX_CONFIG["system.debug"]="true"
+    WMATRIX_CONFIG["crownstrand.auto_evolve"]="false"
+    WMATRIX_CONFIG["viewer.record_sessions"]="true"
+    WMATRIX_CONFIG["console.notification"]="true"
+    
+    _wmatrix_config_apply
+}
+
+# Preset Production
+_wmatrix_config_preset_production() {
+    WMATRIX_CONFIG["system.log_level"]="WARN"
+    WMATRIX_CONFIG["system.debug"]="false"
+    WMATRIX_CONFIG["crownstrand.auto_evolve"]="true"
+    WMATRIX_CONFIG["console.auto_cleanup"]="true"
+    WMATRIX_CONFIG["performance.io_priority"]="best-effort"
+    
+    _wmatrix_config_apply
+}
+
+# Preset Quantum
+_wmatrix_config_preset_quantum() {
+    WMATRIX_CONFIG["crownstrand.mode"]="quantum"
+    WMATRIX_CONFIG["crownstrand.threads"]="7"
+    
+    # Activer tous les strands en mode quantum
+    for i in {1..7}; do
+        WMATRIX_CONFIG["strand${i}.mode"]="quantum"
+        WMATRIX_CONFIG["strand${i}.enabled"]="true"
+    done
+    
+    WMATRIX_CONFIG["crownstrand.harmony_threshold"]="0.95"
+    WMATRIX_CONFIG["crownstrand.singularity_limit"]="50000"
+    
+    _wmatrix_config_apply
+}
+
+# Preset Minimal
+_wmatrix_config_preset_minimal() {
+    WMATRIX_CONFIG["crownstrand.threads"]="1"
+    WMATRIX_CONFIG["crownstrand.mode"]="classic"
+    
+    # Désactiver la plupart des strands
+    for i in {2..7}; do
+        WMATRIX_CONFIG["strand${i}.enabled"]="false"
+    done
+    
+    WMATRIX_CONFIG["matrix.colors"]="false"
+    WMATRIX_CONFIG["queue.processor_enabled"]="false"
+    WMATRIX_CONFIG["console.multi_mode"]="false"
+    
+    _wmatrix_config_apply
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      INTERFACE DE CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Menu de configuration interactif
+wmatrix_config() {
+    local choice=""
+    
+    while [[ "$choice" != "q" ]]; do
+        clear
+        echo "═══════════════════════════════════════════════════════════════════════"
+        echo "                  Configuration WMatrix Crownstrand                     "
+        echo "═══════════════════════════════════════════════════════════════════════"
+        echo ""
+        echo "  1. Afficher la configuration actuelle"
+        echo "  2. Modifier un paramètre"
+        echo "  3. Charger un preset"
+        echo "  4. Sauvegarder la configuration"
+        echo "  5. Charger une configuration"
+        echo "  6. Réinitialiser aux valeurs par défaut"
+        echo "  7. Exporter la configuration"
+        echo "  8. Importer une configuration"
+        echo "  9. Gérer les strands"
+        echo "  0. Configuration avancée"
+        echo "  q. Quitter"
+        echo ""
+        read -p "Votre choix: " choice
+        
+        case "$choice" in
+            1) _wmatrix_config_show ;;
+            2) _wmatrix_config_edit ;;
+            3) _wmatrix_config_preset_menu ;;
+            4) _wmatrix_config_save && echo "Configuration sauvegardée" ;;
+            5) _wmatrix_config_load_menu ;;
+            6) _wmatrix_config_reset ;;
+            7) _wmatrix_config_export ;;
+            8) _wmatrix_config_import ;;
+            9) _wmatrix_config_strands_menu ;;
+            0) _wmatrix_config_advanced ;;
+            q) echo "Configuration terminée" ;;
+            *) echo "Option invalide" ;;
+        esac
+        
+        [[ "$choice" != "q" ]] && read -p "Appuyez sur Entrée pour continuer..."
+    done
+}
+
+# Afficher la configuration actuelle
+_wmatrix_config_show() {
+    echo "Configuration actuelle:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    
+    # Trier et afficher par catégorie
+    local last_category=""
+    
+    for key in $(printf '%s\n' "${!WMATRIX_CONFIG[@]}" | sort); do
+        local category="${key%%.*}"
+        
+        # Gérer les strands spécialement
+        if [[ "$key" =~ ^strand[0-9]\. ]]; then
+            category="strand"
+        fi
+        
+        if [[ "$category" != "$last_category" ]]; then
+            echo ""
+            echo "[$category]"
+            last_category="$category"
+        fi
+        
+        printf "  %-30s = %s\n" "$key" "${WMATRIX_CONFIG[$key]}"
+    done
+}
+
+# Modifier un paramètre
+_wmatrix_config_edit() {
+    echo "Paramètres disponibles:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    
+    local index=1
+    declare -a keys=()
+    
+    for key in $(printf '%s\n' "${!WMATRIX_CONFIG[@]}" | sort); do
+        keys+=("$key")
+        printf "  %3d. %-30s = %s\n" $index "$key" "${WMATRIX_CONFIG[$key]}"
+        ((index++))
+    done
+    
+    echo ""
+    read -p "Numéro du paramètre à modifier (0 pour annuler): " param_num
+    
+    if [[ "$param_num" -gt 0 ]] && [[ "$param_num" -le ${#keys[@]} ]]; then
+        local key="${keys[$((param_num-1))]}"
+        local current="${WMATRIX_CONFIG[$key]}"
+        
+        echo "Paramètre: $key"
+        echo "Valeur actuelle: $current"
+        read -p "Nouvelle valeur: " new_value
+        
+        if [[ -n "$new_value" ]]; then
+            WMATRIX_CONFIG["$key"]="$new_value"
+            _wmatrix_config_apply
+            echo "Paramètre mis à jour: $key = $new_value"
+        fi
+    fi
+}
+
+# Menu des presets
+_wmatrix_config_preset_menu() {
+    echo "Presets disponibles:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    echo "  1. Performance   - Maximum de puissance"
+    echo "  2. Économique    - Consommation minimale"
+    echo "  3. Équilibré     - Usage normal"
+    echo "  4. Développement - Debug et logs détaillés"
+    echo "  5. Production    - Optimisé pour production"
+    echo "  6. Quantum       - Mode quantique complet"
+    echo "  7. Minimal       - Configuration minimale"
+    echo ""
+    read -p "Sélectionner un preset (0 pour annuler): " preset_choice
+    
+    case "$preset_choice" in
+        1) _wmatrix_config_load_preset "performance" ;;
+        2) _wmatrix_config_load_preset "economic" ;;
+        3) _wmatrix_config_load_preset "balanced" ;;
+        4) _wmatrix_config_load_preset "development" ;;
+        5) _wmatrix_config_load_preset "production" ;;
+        6) _wmatrix_config_load_preset "quantum" ;;
+        7) _wmatrix_config_load_preset "minimal" ;;
+        0) return ;;
+        *) echo "Option invalide" ;;
+    esac
+}
+
+# Menu de chargement
+_wmatrix_config_load_menu() {
+    echo "Charger une configuration:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    echo "  1. Configuration système ($WMATRIX_CONFIG_FILE)"
+    echo "  2. Configuration utilisateur ($WMATRIX_CONFIG_USER)"
+    echo "  3. Fichier personnalisé"
+    echo ""
+    read -p "Votre choix (0 pour annuler): " load_choice
+    
+    case "$load_choice" in
+        1) _wmatrix_config_load "$WMATRIX_CONFIG_FILE" ;;
+        2) _wmatrix_config_load "$WMATRIX_CONFIG_USER" ;;
+        3) 
+            read -p "Chemin du fichier: " custom_file
+            _wmatrix_config_load "$custom_file"
+            ;;
+        0) return ;;
+    esac
+}
+
+# Réinitialiser la configuration
+_wmatrix_config_reset() {
+    if wmatrix_prompt_confirm "Réinitialiser toute la configuration aux valeurs par défaut?"; then
+        # Recharger les valeurs par défaut
+        source wmconfig.3src
+        echo "Configuration réinitialisée aux valeurs par défaut"
+    fi
+}
+
+# Exporter la configuration
+_wmatrix_config_export() {
+    local export_file="${1:-wmatrix_config_export_$(date +%Y%m%d_%H%M%S).conf}"
+    
+    _wmatrix_config_save "$export_file"
+    echo "Configuration exportée vers: $export_file"
+}
+
+# Importer une configuration
+_wmatrix_config_import() {
+    read -p "Fichier à importer: " import_file
+    
+    if [[ -f "$import_file" ]]; then
+        if _wmatrix_config_load "$import_file"; then
+            echo "Configuration importée avec succès"
+        else
+            echo "Erreur lors de l'importation"
+        fi
+    else
+        echo "Fichier non trouvé: $import_file"
+    fi
+}
+
+# Configuration des strands
+_wmatrix_config_strands_menu() {
+    echo "Configuration des 7 Strands Crownstrand:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    
+    for i in {1..7}; do
+        local name="${CROWNSTRAND_NAMES[$((i-1))]}"
+        local enabled="${WMATRIX_CONFIG[strand${i}.enabled]}"
+        local mode="${WMATRIX_CONFIG[strand${i}.mode]}"
+        local freq="${WMATRIX_CONFIG[strand${i}.frequency]}"
+        
+        local status="[ACTIF]"
+        [[ "$enabled" != "true" ]] && status="[INACTIF]"
+        
+        printf "  Strand %d %-10s %s - Mode: %-8s - Freq: %s Hz\n" \
+               $i "($name)" "$status" "$mode" "$freq"
+    done
+    
+    echo ""
+    echo "Options:"
+    echo "  1. Activer/Désactiver un strand"
+    echo "  2. Changer le mode d'un strand"
+    echo "  3. Ajuster les fréquences"
+    echo "  4. Réinitialiser tous les strands"
+    echo "  0. Retour"
+    
+    read -p "Votre choix: " strand_choice
+    
+    case "$strand_choice" in
+        1) _wmatrix_config_toggle_strand ;;
+        2) _wmatrix_config_strand_mode ;;
+        3) _wmatrix_config_strand_frequency ;;
+        4) _wmatrix_config_reset_strands ;;
+    esac
+}
+
+# Activer/Désactiver un strand
+_wmatrix_config_toggle_strand() {
+    read -p "Numéro du strand (1-7): " strand_num
+    
+    if [[ $strand_num -ge 1 ]] && [[ $strand_num -le 7 ]]; then
+        local current="${WMATRIX_CONFIG[strand${strand_num}.enabled]}"
+        local new_value="false"
+        [[ "$current" == "false" ]] && new_value="true"
+        
+        WMATRIX_CONFIG["strand${strand_num}.enabled"]="$new_value"
+        _wmatrix_config_apply
+        
+        echo "Strand $strand_num maintenant: $new_value"
+    fi
+}
+
+# Changer le mode d'un strand
+_wmatrix_config_strand_mode() {
+    read -p "Numéro du strand (1-7): " strand_num
+    
+    if [[ $strand_num -ge 1 ]] && [[ $strand_num -le 7 ]]; then
+        echo "Modes disponibles:"
+        echo "  1. auto"
+        echo "  2. quantum"
+        echo "  3. classic"
+        echo "  4. hybrid"
+        echo "  5. dormant"
+        
+        read -p "Sélectionner le mode: " mode_choice
+        
+        local new_mode="auto"
+        case "$mode_choice" in
+            1) new_mode="auto" ;;
+            2) new_mode="quantum" ;;
+            3) new_mode="classic" ;;
+            4) new_mode="hybrid" ;;
+            5) new_mode="dormant" ;;
+        esac
+        
+        WMATRIX_CONFIG["strand${strand_num}.mode"]="$new_mode"
+        _wmatrix_config_apply
+        
+        echo "Strand $strand_num mode: $new_mode"
+    fi
+}
+
+# Ajuster les fréquences des strands
+_wmatrix_config_strand_frequency() {
+    echo "Ajustement des fréquences (432.0 - 433.2 Hz recommandé)"
+    
+    for i in {1..7}; do
+        local current="${WMATRIX_CONFIG[strand${i}.frequency]}"
+        read -p "Strand $i (actuel: $current Hz): " new_freq
+        
+        if [[ -n "$new_freq" ]]; then
+            WMATRIX_CONFIG["strand${i}.frequency"]="$new_freq"
+        fi
+    done
+    
+    _wmatrix_config_apply
+    echo "Fréquences mises à jour"
+}
+
+# Réinitialiser les strands
+_wmatrix_config_reset_strands() {
+    local frequencies=(432.0 432.2 432.4 432.6 432.8 433.0 433.2)
+    local torsions=(dextrogyre levogyre dextrogyre levogyre dextrogyre levogyre neutral)
+    
+    for i in {1..7}; do
+        WMATRIX_CONFIG["strand${i}.mode"]="auto"
+        WMATRIX_CONFIG["strand${i}.enabled"]="true"
+        WMATRIX_CONFIG["strand${i}.frequency"]="${frequencies[$((i-1))]}"
+        WMATRIX_CONFIG["strand${i}.torsion"]="${torsions[$((i-1))]}"
+    done
+    
+    _wmatrix_config_apply
+    echo "Strands réinitialisés aux valeurs par défaut"
+}
+
+# Configuration avancée
+_wmatrix_config_advanced() {
+    echo "Configuration Avancée:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    echo "  1. Éditer le fichier de configuration directement"
+    echo "  2. Valider la configuration"
+    echo "  3. Migrer une ancienne configuration"
+    echo "  4. Créer un preset personnalisé"
+    echo "  5. Afficher les variables d'environnement"
+    echo "  0. Retour"
+    
+    read -p "Votre choix: " adv_choice
+    
+    case "$adv_choice" in
+        1) ${EDITOR:-nano} "$WMATRIX_CONFIG_FILE" ;;
+        2) _wmatrix_config_validate && echo "Configuration valide" || echo "Configuration invalide" ;;
+        3) 
+            read -p "Fichier ancien format: " old_config
+            _wmatrix_config_migrate "$old_config"
+            ;;
+        4) _wmatrix_config_create_preset ;;
+        5) _wmatrix_config_show_env ;;
+    esac
+}
+
+# Créer un preset personnalisé
+_wmatrix_config_create_preset() {
+    read -p "Nom du preset: " preset_name
+    
+    if [[ -z "$preset_name" ]]; then
+        echo "Nom invalide"
+        return 1
+    fi
+    
+    local preset_file="$WMATRIX_CONFIG_PRESETS/${preset_name}.preset"
+    
+    _wmatrix_config_save "$preset_file"
+    echo "Preset créé: $preset_file"
+}
+
+# Afficher les variables d'environnement
+_wmatrix_config_show_env() {
+    echo "Variables d'environnement WMatrix:"
+    echo "───────────────────────────────────────────────────────────────────────"
+    
+    env | grep -E "^(WMATRIX|CROWNSTRAND)" | sort
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         VALIDATION ET MIGRATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Valider la configuration
+_wmatrix_config_validate() {
+    local valid=true
+    
+    # Vérifier les valeurs numériques
+    for key in matrix.rate matrix.delay matrix.rows matrix.speed \
+               queue.max_size queue.timeout viewer.buffer_size \
+               viewer.refresh_rate performance.cpu_limit \
+               performance.memory_limit; do
+        
+        local value="${WMATRIX_CONFIG[$key]}"
+        if ! [[ "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+            _wmatrix_log "ERROR" "Invalid numeric value for $key: $value"
+            valid=false
+        fi
+    done
+    
+    # Vérifier les booléens
+    for key in system.debug crownstrand.enabled matrix.colors \
+               console.multi_mode queue.processor_enabled; do
+        
+        local value="${WMATRIX_CONFIG[$key]}"
+        if [[ "$value" != "true" ]] && [[ "$value" != "false" ]]; then
+            _wmatrix_log "ERROR" "Invalid boolean value for $key: $value"
+            valid=false
+        fi
+    done
+    
+    # Vérifier les modes
+    local valid_modes="auto quantum classic hybrid dormant"
+    for i in {1..7}; do
+        local mode="${WMATRIX_CONFIG[strand${i}.mode]}"
+        if ! [[ " $valid_modes " =~ " $mode " ]]; then
+            _wmatrix_log "ERROR" "Invalid strand mode for strand$i: $mode"
+            valid=false
+        fi
+    done
+    
+    [[ "$valid" == "true" ]]
+}
+
+# Migrer une ancienne configuration
+_wmatrix_config_migrate() {
+    local old_config="$1"
+    
+    _wmatrix_log "INFO" "Migrating old configuration format"
+    
+    # Mapper les anciennes clés vers les nouvelles
+    declare -A migration_map=(
+        ["MATRIX_RATE"]="matrix.rate"
+        ["MATRIX_DELAY"]="matrix.delay"
+        ["MATRIX_ROWS"]="matrix.rows"
+        ["MATRIX_SPEED"]="matrix.speed"
+        ["CROWNSTRAND_ENABLED"]="crownstrand.enabled"
+        ["CROWNSTRAND_THREADS"]="crownstrand.threads"
+        ["CROWNSTRAND_MODE"]="crownstrand.mode"
+    )
+    
+    # Lire l'ancienne configuration
+    while IFS='=' read -r key value; do
+        [[ -z "$key" ]] || [[ "$key" =~ ^[[:space:]]*# ]] && continue
+        
+        key=$(echo "$key" | xargs)
+        value=$(echo "$value" | xargs)
+        
+        # Mapper vers la nouvelle clé si elle existe
+        if [[ -n "${migration_map[$key]}" ]]; then
+            local new_key="${migration_map[$key]}"
+            WMATRIX_CONFIG["$new_key"]="$value"
+            _wmatrix_log "DEBUG" "Migrated: $key -> $new_key = $value"
+        fi
+    done < "$old_config"
+    
+    _wmatrix_log "INFO" "Migration completed"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      INITIALISATION ET EXPORT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Initialiser la configuration
+_wmatrix_config_init() {
+    # Créer le répertoire de configuration
+    mkdir -p "$WMATRIX_CONFIG_DIR"
+    mkdir -p "$WMATRIX_CONFIG_PRESETS"
+    
+    # Charger la configuration utilisateur si elle existe
+    if [[ -f "$WMATRIX_CONFIG_USER" ]]; then
+        _wmatrix_config_load "$WMATRIX_CONFIG_USER"
+    # Sinon charger la configuration système
+    elif [[ -f "$WMATRIX_CONFIG_FILE" ]]; then
+        _wmatrix_config_load "$WMATRIX_CONFIG_FILE"
+    else
+        # Créer une configuration par défaut
+        _wmatrix_config_save "$WMATRIX_CONFIG_FILE"
+    fi
+    
+    # Valider la configuration
+    if ! _wmatrix_config_validate; then
+        _wmatrix_log "WARN" "Configuration validation failed, using defaults"
+    fi
+    
+    _wmatrix_log "INFO" "Configuration system initialized"
+}
+
+# Export des fonctions publiques
+export -f wmatrix_config
+export -f _wmatrix_config_load
+export -f _wmatrix_config_save
+export -f _wmatrix_config_apply
+export -f _wmatrix_config_load_preset
+export -f _wmatrix_config_validate
+export -f _wmatrix_config_init
+
+# Initialiser au chargement
+_wmatrix_config_init
+
+# Message de chargement
+if [[ -t 1 ]]; then
+    echo "✅ wmconfig.3src loaded (Configuration Management System)"
+fi

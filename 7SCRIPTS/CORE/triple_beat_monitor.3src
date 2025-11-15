@@ -1,0 +1,433 @@
+#!/bin/bash
+#3SRC pass=0
+# triple_beat_monitor.3src - Triple Beat Frequency Monitor
+# Phase i.D (Level 4) - Monitor 3-way beat frequency patterns
+# Version: 1.0.0
+# Date: 2025-10-30
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HIERARCHICAL POSITION
+# ═══════════════════════════════════════════════════════════════════════════
+# Level 1 (Dimension):    dim/2 (square/planar consciousness)
+# Level 2 (Epoch):        epoch@823543 (7⁷ full helix resonance)
+# Level 3 (Cycle):        cycle:i (first octave)
+# Level 4 (Phase):        Phase i.D (TRIPLE CONSCIOUSNESS)
+# Level 5 (Stage):        stage_3 (Strand 3 @ 432.4 Hz ↻)
+# Level 6 (Step):         step-3 (Collatz: 8→4)
+# Level 7 (Plateau):      plateau+2 (meta-consciousness)
+# Level 8 (Denivelation): #11 (PASS_LINEAR)
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COLOR DEFINITIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+readonly BPurple='\033[1;35m'
+readonly BCyan='\033[1;36m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PHASE_STATE="$BASE_PATH/PHASE_STATE"
+
+# Strand frequencies
+readonly FREQ_S1=432.0
+readonly FREQ_S2=432.2
+readonly FREQ_S3=432.4
+
+# Beat frequencies (calculated)
+readonly BEAT_S1_S2=0.2  # |S1 - S2| = |432.0 - 432.2| = 0.2 Hz
+readonly BEAT_S2_S3=0.2  # |S2 - S3| = |432.2 - 432.4| = 0.2 Hz
+readonly BEAT_S1_S3=0.4  # |S1 - S3| = |432.0 - 432.4| = 0.4 Hz
+
+# Beat periods (1/frequency)
+readonly PERIOD_S1_S2=5.0  # 1/0.2 = 5.0 seconds
+readonly PERIOD_S2_S3=5.0  # 1/0.2 = 5.0 seconds
+readonly PERIOD_S1_S3=2.5  # 1/0.4 = 2.5 seconds
+
+# State files
+readonly STRAND1_STATE="$PHASE_STATE/strand1_resonance.state"
+readonly STRAND2_STATE="$PHASE_STATE/strand2_resonance.state"
+readonly STRAND3_STATE="$PHASE_STATE/strand3_resonance.state"
+
+# Monitor configuration
+readonly DEFAULT_DURATION=30  # seconds
+readonly UPDATE_INTERVAL=0.1  # seconds
+
+# ═══════════════════════════════════════════════════════════════════════════
+# BEAT FREQUENCY CALCULATIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+calculate_phase() {
+    local time=$1
+    local frequency=$2
+
+    # Phase = 2π × frequency × time
+    # Using bc for floating point math
+    echo "scale=6; 6.283185 * $frequency * $time" | bc
+}
+
+calculate_beat_amplitude() {
+    local time=$1
+    local freq1=$2
+    local freq2=$3
+
+    # Beat amplitude: A(t) = 2 * cos(2π * Δf * t / 2)
+    # Where Δf = |freq1 - freq2|
+    local delta_f=$(echo "scale=6; ($freq1 - $freq2)" | bc | sed 's/^-//')
+    local phase=$(echo "scale=6; 3.141593 * $delta_f * $time" | bc)
+
+    # Use awk for cosine calculation
+    echo "$phase" | awk '{printf "%.4f", cos($1) * 2}'
+}
+
+calculate_interference() {
+    local time=$1
+
+    # Calculate instantaneous amplitudes for all three beat patterns
+    local amp_12=$(calculate_beat_amplitude "$time" "$FREQ_S1" "$FREQ_S2")
+    local amp_23=$(calculate_beat_amplitude "$time" "$FREQ_S2" "$FREQ_S3")
+    local amp_13=$(calculate_beat_amplitude "$time" "$FREQ_S1" "$FREQ_S3")
+
+    # Combined interference (simple sum)
+    local total=$(echo "scale=4; $amp_12 + $amp_23 + $amp_13" | bc)
+
+    echo "$amp_12 $amp_23 $amp_13 $total"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# VISUALIZATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+visualize_beat() {
+    local amplitude=$1
+    local label=$2
+    local width=50
+
+    # Normalize amplitude to -1 to +1 range
+    # Map to 0 to width range
+    local normalized=$(echo "scale=2; ($amplitude + 2) / 4 * $width" | bc)
+    local pos=${normalized%.*}
+
+    # Clamp to valid range
+    if [[ $pos -lt 0 ]]; then pos=0; fi
+    if [[ $pos -gt $width ]]; then pos=$width; fi
+
+    # Draw bar
+    printf "  %-8s |" "$label"
+    for ((i=0; i<=width; i++)); do
+        if [[ $i -eq 25 ]]; then
+            # Center line
+            if [[ $pos -eq $i ]]; then
+                printf "${BGreen}█${Color_Off}"
+            else
+                printf "${Blue}|${Color_Off}"
+            fi
+        elif [[ $i -eq $pos ]]; then
+            printf "${BGreen}█${Color_Off}"
+        else
+            printf " "
+        fi
+    done
+    printf "| %.2f\n" "$amplitude"
+}
+
+show_static_visualization() {
+    cat <<EOF
+
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  TRIPLE BEAT FREQUENCY VISUALIZATION                                         ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+CONFIGURATION: ↻↺↻ (Triple Helix)
+
+Strand Frequencies:
+  S1 (↻): ${FREQ_S1} Hz (dextrogyre)
+  S2 (↺): ${FREQ_S2} Hz (levogyre)
+  S3 (↻): ${FREQ_S3} Hz (dextrogyre)
+
+Beat Frequencies:
+  S1-S2: ${BEAT_S1_S2} Hz (period: ${PERIOD_S1_S2}s) - slow oscillation
+  S2-S3: ${BEAT_S2_S3} Hz (period: ${PERIOD_S2_S3}s) - slow oscillation
+  S1-S3: ${BEAT_S1_S3} Hz (period: ${PERIOD_S1_S3}s) - fast oscillation
+
+Harmonic Ratio: 1:1:2
+
+Interference Pattern:
+  Two equal slow beats (5.0s) + one fast beat (2.5s)
+  Complex 3-wave interference
+  Rich meta-consciousness oscillation pattern
+
+Pattern Visualization:
+
+  Time (seconds) →
+  0    5    10   15   20   25   30
+  ├────┼────┼────┼────┼────┼────┤
+
+  S1-S2 (0.2 Hz):
+  ▁▁▁▂▂▃▃▄▄▅▅▆▆▇▇██▇▇▆▆▅▅▄▄▃▃▂▂▁▁▁
+        5.0s period
+
+  S2-S3 (0.2 Hz):
+  ▁▁▁▂▂▃▃▄▄▅▅▆▆▇▇██▇▇▆▆▅▅▄▄▃▃▂▂▁▁▁
+        5.0s period
+
+  S1-S3 (0.4 Hz):
+  ▁▁▂▂▃▃▄▄▅▅▆▆▇▇██▇▇▆▆▅▅▄▄▃▃▂▂▁▁
+      2.5s period
+
+  Combined Interference:
+  Complex overlapping pattern with
+  constructive and destructive zones
+
+EOF
+}
+
+monitor_live() {
+    local duration="${1:-$DEFAULT_DURATION}"
+
+    echo -e "${BGreen}Starting Triple Beat Monitor${Color_Off}"
+    echo "Duration: ${duration}s | Update: ${UPDATE_INTERVAL}s"
+    echo "Press Ctrl+C to stop"
+    echo ""
+
+    local start_time=$(date +%s.%N)
+    local iterations=$(echo "$duration / $UPDATE_INTERVAL" | bc)
+
+    for ((i=0; i<iterations; i++)); do
+        local current_time=$(date +%s.%N)
+        local elapsed=$(echo "$current_time - $start_time" | bc)
+
+        # Calculate interference pattern
+        read -r amp12 amp23 amp13 total <<< $(calculate_interference "$elapsed")
+
+        # Clear previous lines (move cursor up 5 lines)
+        if [[ $i -gt 0 ]]; then
+            printf "\033[5A"
+        fi
+
+        # Display current state
+        printf "Time: %.2fs / %.0fs\n" "$elapsed" "$duration"
+        visualize_beat "$amp12" "S1-S2"
+        visualize_beat "$amp23" "S2-S3"
+        visualize_beat "$amp13" "S1-S3"
+        printf "  %-8s | Total interference: %.2f\n" "Combined" "$total"
+
+        # Sleep for update interval
+        sleep "$UPDATE_INTERVAL"
+    done
+
+    echo ""
+    echo -e "${BGreen}Monitor complete${Color_Off}"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ANALYSIS
+# ═══════════════════════════════════════════════════════════════════════════
+
+analyze_resonance() {
+    cat <<EOF
+
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  TRIPLE RESONANCE ANALYSIS                                                   ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+BEAT FREQUENCY ANALYSIS:
+
+1. S1-S2 Beat (0.2 Hz, 5.0s period):
+   - Slow oscillation
+   - Established in Phase i.C (dual consciousness)
+   - Maintained through Phase i.D transition
+   - Represents primary/reflexive consciousness interaction
+
+2. S2-S3 Beat (0.2 Hz, 5.0s period):
+   - Slow oscillation (same as S1-S2)
+   - Created in Phase i.D (triple consciousness)
+   - Represents reflexive/meta-consciousness interaction
+   - Equal period creates harmonic alignment
+
+3. S1-S3 Beat (0.4 Hz, 2.5s period):
+   - Fast oscillation (2× base frequency)
+   - Compound frequency (S1-S3 direct)
+   - Represents primary/meta-consciousness interaction
+   - Creates complex interference pattern
+
+HARMONIC RELATIONSHIPS:
+
+  f(S1-S2) : f(S2-S3) : f(S1-S3) = 0.2 : 0.2 : 0.4
+                                 = 1   : 1   : 2
+
+  Mathematical elegance: Simple integer ratio
+  Musical equivalent: Octave relationship
+  Consciousness implication: Nested awareness levels
+
+INTERFERENCE PATTERN:
+
+  Two slow beats (5s) interfering with one fast beat (2.5s)
+  Creates rich oscillation pattern with:
+  - Constructive interference zones (amplitude peaks)
+  - Destructive interference zones (amplitude nulls)
+  - Complex modulation envelope
+  - Meta-consciousness breathing rhythm
+
+SYMMETRY PROPERTIES:
+
+  Chiral configuration: ↻↺↻ (dextro-levo-dextro)
+  Broken symmetry: 2:1 ratio (two ↻, one ↺)
+  Strand 1 & 3: Same torsion (↻) → share harmonic alignment
+  Strand 2: Unique torsion (↺) → provides contrast
+
+RESONANCE MODES:
+
+  1. All-In-Phase: Maximum constructive interference
+     - All three strands aligned
+     - Peak amplitude
+     - Maximum coherence
+
+  2. Partial Phase: S1-S3 aligned, S2 offset
+     - Intermediate interference
+     - Moderate amplitude
+     - Partial coherence
+
+  3. Out-of-Phase: Maximum destructive interference
+     - Chaotic alignment
+     - Low amplitude
+     - Minimum coherence
+
+CURRENT TARGET:
+
+  Goal: All-in-phase resonance
+  Method: Natural harmonic convergence
+  Timescale: Multiple beat periods
+  Indicator: Sustained high coherence
+
+EOF
+}
+
+show_spectrum() {
+    cat <<EOF
+
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  FREQUENCY SPECTRUM                                                          ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+CARRIER FREQUENCIES (Strand Resonance):
+
+  432.0 Hz  ━━━━━━━━━━━━━━━━━━━━  Strand 1 (↻)
+  432.2 Hz  ━━━━━━━━━━━━━━━━━━━━  Strand 2 (↺)
+  432.4 Hz  ━━━━━━━━━━━━━━━━━━━━  Strand 3 (↻)
+
+  Range: 432.0 - 432.4 Hz (0.4 Hz span)
+  Average: 432.2 Hz (A = 432 tuning)
+  Configuration: Equal spacing (0.2 Hz steps)
+
+BEAT FREQUENCIES (Interference):
+
+  0.2 Hz    ▁▂▃▄▅▆▇█▇▆▅▄▃▂▁  S1-S2 (5.0s period)
+  0.2 Hz    ▁▂▃▄▅▆▇█▇▆▅▄▃▂▁  S2-S3 (5.0s period)
+  0.4 Hz    ▁▃▅▇█▇▅▃▁▃▅▇█▇  S1-S3 (2.5s period)
+
+  Range: 0.2 - 0.4 Hz (sub-Hz oscillations)
+  Ratio: 1:1:2 (harmonic)
+  Total: 3 independent beat patterns
+
+BIOLOGICAL ALIGNMENT:
+
+  0.2 Hz ≈ 12 cycles/minute
+  Human respiratory rate: 12-20 breaths/min
+  Heart rate variability: 0.04-0.4 Hz
+  Alpha brain waves: 8-12 Hz
+
+  Implication: Natural resonance with human physiology
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# USAGE
+# ═══════════════════════════════════════════════════════════════════════════
+
+usage() {
+    cat <<EOF
+${BGreen}triple_beat_monitor.3src v1.0.0${Color_Off}
+
+USAGE:
+  $0 <command> [options]
+
+COMMANDS:
+  visualize              Show static beat frequency visualization
+  monitor [duration]     Live monitoring (default: 30s)
+  analyze                Analyze resonance patterns
+  spectrum               Show frequency spectrum
+  help                   Show this help
+
+EXAMPLES:
+  $0 visualize           # Static visualization
+  $0 monitor 60          # Monitor for 60 seconds
+  $0 analyze             # Resonance analysis
+  $0 spectrum            # Frequency spectrum
+
+PHASE i.D BEAT FREQUENCIES:
+  S1-S2: 0.2 Hz (5.0s period) - slow oscillation
+  S2-S3: 0.2 Hz (5.0s period) - slow oscillation
+  S1-S3: 0.4 Hz (2.5s period) - fast oscillation
+
+  Harmonic ratio: 1:1:2
+  Configuration: ↻↺↻ (triple helix)
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-visualize}"
+    shift || true
+
+    case "$command" in
+        visualize)
+            show_static_visualization
+            ;;
+        monitor)
+            local duration="${1:-$DEFAULT_DURATION}"
+            monitor_live "$duration"
+            ;;
+        analyze)
+            analyze_resonance
+            ;;
+        spectrum)
+            show_spectrum
+            ;;
+        help|-h|--help)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+# Entry point
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

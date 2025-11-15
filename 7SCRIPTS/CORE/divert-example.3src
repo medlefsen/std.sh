@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# example.sh - Exemples d'utilisation du nouveau systÃ¨me divert
+# =============================================================================
+
+# Configuration de l'environnement de test
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Couleurs pour l'affichage
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+YELLOW='\033[0;33m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+echo -e "${BLUE}=====================================${NC}"
+echo -e "${BLUE}  Exemples d'utilisation de divert   ${NC}"
+echo -e "${BLUE}=====================================${NC}"
+echo
+
+# =============================================================================
+# 1. CRÃ‰ATION D'UN FICHIER DE CONFIGURATION PROJET
+# =============================================================================
+
+echo -e "${GREEN}1. CrÃ©ation d'un fichier de configuration projet${NC}"
+echo
+
+cat > .config.exemple << 'EOF'
+# Configuration inter-machine 3SRC
+BNAME=exemple
+DOMAIN=example
+EXT=com
+DBROOT=root
+SOCLE="â˜¥_seeded"
+
+# Mot de passe pour authentification
+PASSF=motdepasse123
+
+# ðŸ§¿ Permutation canonique pour la communication entre hÃ´tes
+TRUST_MAP="Î”7-2BH|TK148|â‹‡13SRC|user@example.com:/data/|S1"
+
+# ðŸ—ï¸ Clef de permutation codÃ©e
+PERM_KEY="148TK_Î”7â‹‡root13SRC_S1"
+
+# â›“ Mode de liaison entre machines
+PERM_MODE="linked-snowflake"  # autres: isolated, sync-master, seed-slave
+
+# ðŸŽ¯ Signature du partenaire attendu
+PARTNER_SIGNATURE="example.com|3src|gate01"
+EOF
+
+echo "Fichier .config.exemple crÃ©Ã©"
+echo
+
+# =============================================================================
+# 2. EXEMPLES DE COMMANDES BASIQUES
+# =============================================================================
+
+echo -e "${GREEN}2. Exemples de commandes basiques${NC}"
+echo
+
+echo -e "${YELLOW}# Upload d'un fichier${NC}"
+echo "./divert.3src user@example.com put local_file.txt"
+echo
+
+echo -e "${YELLOW}# Download d'un fichier${NC}"
+echo "./divert.3src user@example.com get remote_file.txt"
+echo
+
+echo -e "${YELLOW}# Commandes mixtes SFTP et SSH${NC}"
+echo "./divert.3src user@example.com lcd /tmp get backup.tar.gz [tar] -xzf backup.tar.gz"
+echo
+
+# =============================================================================
+# 3. UTILISATION AVEC PROJET
+# =============================================================================
+
+echo -e "${GREEN}3. Utilisation avec dÃ©tection de projet${NC}"
+echo
+
+echo -e "${YELLOW}# Connexion avec projet spÃ©cifique${NC}"
+echo "./divert.3src exemple:user@example.com put file.txt"
+echo
+
+echo -e "${YELLOW}# Auto-dÃ©tection du projet depuis le domaine${NC}"
+echo "./divert.3src user@example.com get file.txt"
+echo "  (dÃ©tectera automatiquement le projet 'exemple' depuis example.com)"
+echo
+
+# =============================================================================
+# 4. EXEMPLES AVANCÃ‰S
+# =============================================================================
+
+echo -e "${GREEN}4. Exemples avancÃ©s${NC}"
+echo
+
+echo -e "${YELLOW}# DÃ©ploiement d'application${NC}"
+cat << 'DEPLOY'
+./divert.3src deploy@prod.example.com \
+  lcd /build \
+  put app.tar.gz \
+  [cd] /opt/app \
+  [tar] -xzf app.tar.gz \
+  [rm] app.tar.gz \
+  [systemctl] restart myapp \
+  [systemctl] status myapp
+DEPLOY
+echo
+
+echo -e "${YELLOW}# Backup avec compression${NC}"
+cat << 'BACKUP'
+./divert.3src backup@server \
+  [tar] -czf /tmp/backup-$(date +%Y%m%d).tar.gz /var/www /etc \
+  get /tmp/backup-$(date +%Y%m%d).tar.gz \
+  [rm] /tmp/backup-$(date +%Y%m%d).tar.gz
+BACKUP
+echo
+
+echo -e "${YELLOW}# Synchronisation de rÃ©pertoires${NC}"
+cat << 'SYNC'
+./divert.3src sync@server \
+  lcd /local/data \
+  put -r * \
+  [find] /remote/data -type f -mtime +30 -delete
+SYNC
+echo
+
+# =============================================================================
+# 5. MIGRATION DEPUIS L'ANCIENNE VERSION
+# =============================================================================
+
+echo -e "${GREEN}5. Migration depuis l'ancienne version${NC}"
+echo
+
+echo -e "${YELLOW}Principales diffÃ©rences:${NC}"
+echo "- Architecture modulaire (divert.inc, divert.lib, divert-auth.lib)"
+echo "- Meilleure gestion de l'authentification (multi-mÃ©thodes)"
+echo "- DÃ©tection automatique des projets"
+echo "- Syntaxe SFTP corrigÃ©e"
+echo "- Pas de dÃ©pendance absolue Ã  sshpass"
+echo
+
+echo -e "${YELLOW}Migration des commandes:${NC}"
+echo
+echo "Ancienne syntaxe:"
+echo "  ./divert.3src root@server lcd /tmp [wget] file.txt"
+echo
+echo "Nouvelle syntaxe (identique mais plus robuste):"
+echo "  ./divert.3src root@server lcd /tmp [wget] file.txt"
+echo
+echo "Avec projet:"
+echo "  ./divert.3src monprojet:root@server lcd /tmp [wget] file.txt"
+echo
+
+# =============================================================================
+# 6. OPTIONS DE LIGNE DE COMMANDE
+# =============================================================================
+
+echo -e "${GREEN}6. Options de ligne de commande${NC}"
+echo
+
+echo -e "${YELLOW}# Mode dry-run (affiche sans exÃ©cuter)${NC}"
+echo "./divert.3src --dry-run user@server put file.txt"
+echo
+
+echo -e "${YELLOW}# Mode debug${NC}"
+echo "./divert.3src --debug user@server get file.txt"
+echo
+
+echo -e "${YELLOW}# DÃ©sactiver la synchronisation des journaux${NC}"
+echo "./divert.3src --no-sync user@server [ls] -la"
+echo
+
+# =============================================================================
+# 7. GESTION DES ERREURS
+# =============================================================================
+
+echo -e "${GREEN}7. Gestion des erreurs communes${NC}"
+echo
+
+echo -e "${YELLOW}Erreur: sshpass introuvable${NC}"
+echo "Solutions:"
+echo "1. Installer sshpass: sudo apt-get install sshpass"
+echo "2. Utiliser des clÃ©s SSH: ssh-keygen && ssh-copy-id user@server"
+echo "3. Le systÃ¨me utilisera automatiquement une mÃ©thode alternative"
+echo
+
+echo -e "${YELLOW}Erreur: Permission denied${NC}"
+echo "Solutions:"
+echo "1. VÃ©rifier le mot de passe dans .config.projet"
+echo "2. VÃ©rifier les permissions SSH sur le serveur"
+echo "3. Utiliser --debug pour plus d'informations"
+echo
+
+# =============================================================================
+# 8. TEST INTERACTIF
+# =============================================================================
+
+echo -e "${GREEN}8. Test interactif${NC}"
+echo
+
+read -p "Voulez-vous exÃ©cuter un test interactif? [o/N] " -n 1 -r
+echo
+
+if [[ $REPLY =~ ^[Oo]$ ]]; then
+    echo -e "${BLUE}Configuration du test...${NC}"
+    
+    read -p "Serveur (user@host): " test_server
+    read -p "Fichier local Ã  uploader: " test_file
+    
+    if [[ -f "$test_file" ]]; then
+        echo -e "${BLUE}ExÃ©cution du test...${NC}"
+        echo "./divert.3src --dry-run $test_server put $test_file"
+        
+        # ExÃ©cution en mode dry-run pour la sÃ©curitÃ©
+        "$SCRIPT_DIR/divert.3src" --dry-run "$test_server" put "$test_file"
+    else
+        echo -e "${RED}Fichier introuvable: $test_file${NC}"
+    fi
+fi
+
+# =============================================================================
+# 9. VÃ‰RIFICATION DE L'INSTALLATION
+# =============================================================================
+
+echo
+echo -e "${GREEN}9. VÃ©rification de l'installation${NC}"
+echo
+
+check_file() {
+    local file="$1"
+    if [[ -f "$SCRIPT_DIR/$file" ]]; then
+        echo -e "  âœ“ $file ${GREEN}OK${NC}"
+    else
+        echo -e "  âœ— $file ${RED}MANQUANT${NC}"
+    fi
+}
+
+echo "Fichiers requis:"
+check_file "divert.3src"
+check_file "divert.inc"
+check_file "divert.lib"
+check_file "divert-auth.lib"
+check_file "divert-perm.lib"
+
+echo
+echo "Outils d'authentification disponibles:"
+for tool in ssh sshpass expect ssh-add kinit; do
+    if command -v "$tool" &>/dev/null; then
+        echo -e "  âœ“ $tool ${GREEN}disponible${NC}"
+    else
+        echo -e "  âœ— $tool ${YELLOW}non installÃ©${NC}"
+    fi
+done
+
+echo
+echo -e "${BLUE}=====================================${NC}"
+echo -e "${BLUE}        Fin des exemples             ${NC}"
+echo -e "${BLUE}=====================================${NC}"

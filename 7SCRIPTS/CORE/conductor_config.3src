@@ -1,0 +1,366 @@
+#!/bin/bash -x
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# conductor_config.3src - Configuration centralisée avec self-awareness multi-univers
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                  CONFIGURATION UNIFIÉE MULTI-UNIVERS                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Univers reconnus
+declare -a UNIVERSES=(
+    "ROMiii"
+    "ALIOD"
+    "TETROM"
+    "PACROM"
+    "Tentacle"
+    "linux.locker"
+    "3src.com"
+    "pastamp.com"
+    "3src.club"
+    "3src.cloud"
+    "4liod.com"
+    "reparez.ca"
+    "explorez.ca"
+)
+
+# Détection self-aware du contexte et de l'univers
+detect_self_aware_context() {
+    local context="unknown"
+    local universe="unknown"
+    local entry_point="unknown"
+    
+    # 1. Détection du point d'entrée
+    if [[ -n "${DOCK}" ]]; then
+        entry_point="DOCK"
+        echo "🎯 Point d'entrée: DOCK (${DOCK[@]})"
+    elif [[ -n "${SOURCE}" ]]; then
+        entry_point="SOURCE"
+        echo "🎯 Point d'entrée: SOURCE ($SOURCE)"
+    elif [[ -f "./pyramid_compressed.3src" ]]; then
+        entry_point="PYRAMID"
+        echo "🎯 Point d'entrée: PYRAMID (local)"
+    elif [[ -f "./.config.*" ]]; then
+        entry_point="CONFIG_MANAGER"
+        echo "🎯 Point d'entrée: CONFIG_MANAGER"
+    else
+        entry_point="DIRECT"
+        echo "🎯 Point d'entrée: DIRECT"
+    fi
+    
+    # 2. Détection de l'univers actuel
+    local current_path="$PWD"
+    for uni in "${UNIVERSES[@]}"; do
+        if [[ "$current_path" =~ $uni ]] || [[ -f ".universe.$uni" ]]; then
+            universe="$uni"
+            break
+        fi
+    done
+    
+    # 3. Détection de la structure 1R/3SRC
+    local structure_depth=0
+    if [[ -d "1R/3SRC" ]]; then
+        structure_depth=2
+    elif [[ "$PWD" =~ 1R/3SRC$ ]]; then
+        structure_depth=0
+    elif [[ "$PWD" =~ 1R$ ]]; then
+        structure_depth=1
+    fi
+    
+    # 4. Détection des conflits d'univers
+    local conflicts=()
+    for dir in */; do
+        if [[ -f "$dir/.universe."* ]]; then
+            local other_universe=$(ls "$dir"/.universe.* | head -1 | sed 's/.*\.universe\.//')
+            if [[ "$other_universe" != "$universe" ]]; then
+                conflicts+=("$other_universe:$dir")
+            fi
+        fi
+    done
+    
+    # 5. Détection du contexte système
+    if [[ -f "/.dockerenv" ]]; then
+        context="docker"
+    elif [[ -f "/var/www/*/chroot.marker" ]]; then
+        context="chroot"
+    elif [[ -n "${CHROOT_TARGET}" ]]; then
+        context="chroot-building"
+    elif [[ "$PWD" =~ ^/var/www ]]; then
+        context="webroot"
+    elif [[ -n "${CONFIG_MANAGER_INITIALIZED}" ]]; then
+        context="managed"
+    else
+        context="local"
+    fi
+    
+    # Export des variables de self-awareness
+    export CONDUCTOR_CONTEXT="$context"
+    export CONDUCTOR_UNIVERSE="$universe"
+    export CONDUCTOR_ENTRY_POINT="$entry_point"
+    export CONDUCTOR_STRUCTURE_DEPTH="$structure_depth"
+    export CONDUCTOR_CONFLICTS="${conflicts[@]}"
+    
+    echo "🌌 Univers: $universe"
+    echo "🔧 Contexte: $context"
+    echo "📊 Profondeur structure: $structure_depth"
+    [[ ${#conflicts[@]} -gt 0 ]] && echo "⚠️ Conflits détectés: ${conflicts[@]}"
+}
+
+# Dans conductor_config.3src, ajouter après detect_self_aware_context()
+
+# Récupérer les fonctionnalités legacy
+legacy_conductor_support() {
+    # Préserver la compatibilité avec l'ancien système
+    if [[ -n "$LEGACY_CONDUCTOR_MODE" ]]; then
+        echo "🔄 Mode legacy activé"
+    fi
+}
+
+# Intégration avec dna.3src pour les disques NBD
+integrate_dna_nbd() {
+    if [[ -f "./dna.3src" ]]; then
+        echo "🧬 Intégration ADN computationnel"
+        # Créer les structures pour NBD
+        mkdir -p "$CONDUCTOR_BASE/nbd/{images,mounts,configs}"
+        
+        # Préparer les mensurations ADN
+        cat > "$CONDUCTOR_BASE/nbd/adn_metrics.json" <<EOF
+{
+    "universes": $(printf '%s\n' "${UNIVERSES[@]}" | jq -R . | jq -s .),
+    "dimensions": {
+        "x": $PYRAMID_X,
+        "y": $PYRAMID_Y,
+        "z": $PYRAMID_Z,
+        "t": $PYRAMID_T
+    }
+}
+EOF
+    fi
+}
+
+# Configuration des chemins selon le contexte self-aware
+setup_conductor_paths() {
+    # D'abord, détection self-aware
+    detect_self_aware_context
+    
+    echo "🔧 Configuration des chemins (contexte: $CONDUCTOR_CONTEXT, univers: $CONDUCTOR_UNIVERSE)"
+    
+    # Configuration selon le point d'entrée
+    case "$CONDUCTOR_ENTRY_POINT" in
+        "DOCK")
+            # Utiliser DOCK comme base
+            export RDPATH="${DOCK[0]}"
+            export CONDUCTOR_BASE="${DOCK[2]:-$RDPATH/conductor}"
+            echo "  📁 Configuration DOCK détectée"
+	    integrate_dna_nbd
+            ;;
+            
+        "SOURCE")
+            # Utiliser SOURCE pour déterminer les chemins
+            local source_base="${SOURCE%/}"
+            export RDPATH="${source_base:-$PWD}"
+            export CONDUCTOR_BASE="$RDPATH/conductor"
+            echo "  📁 Configuration SOURCE détectée"
+            ;;
+            
+        "PYRAMID")
+            # Configuration pyramidale
+            if [[ -f "./pyramid_compressed.3src" ]]; then
+                #vérification nécessaire avant de décompresser les fichiers
+                #source ./pyramid_compressed.3src
+                export RDPATH="${PYRAMID_BASE:-$PWD}"
+                export CONDUCTOR_BASE="$RDPATH/conductor"
+                echo "  🔺 Configuration PYRAMID chargée"
+            fi
+            ;;
+            
+        "CONFIG_MANAGER")
+            # Environnement surveillé
+            local config_file=$(find . -name ".config.*" -type f | head -1)
+            if [[ -f "$config_file" ]]; then
+                source "$config_file"
+                export RDPATH="${PWD}"
+                export CONDUCTOR_BASE="$RDPATH/conductor/$BNAME"
+                echo "  📋 Configuration managée: $BNAME"
+            fi
+            ;;
+            
+        *)
+            # Configuration par défaut selon le contexte
+            case "$CONDUCTOR_CONTEXT" in
+                "docker"|"chroot")
+                    export CONDUCTOR_BASE="/conductor"
+                    export RDPATH="/"
+                    ;;
+                "chroot-building")
+                    export CONDUCTOR_BASE="${CHROOT_TARGET}/conductor"
+                    export RDPATH="${CHROOT_TARGET}"
+                    ;;
+                "webroot")
+                    export CONDUCTOR_BASE="/var/www/conductor"
+                    export RDPATH="/var/www"
+                    ;;
+                "managed")
+                    export RDPATH="${RDPATH:-$PWD}"
+                    export CONDUCTOR_BASE="${CONDUCTOR_BASE:-$RDPATH/conductor}"
+                    ;;
+                *)
+                    export RDPATH="${RDPATH:-$PWD}"
+                    export CONDUCTOR_BASE="${CONDUCTOR_BASE:-$RDPATH/conductor}"
+                    ;;
+            esac
+            ;;
+    esac
+    
+    # Ajustement selon la profondeur de structure
+    if [[ "$CONDUCTOR_STRUCTURE_DEPTH" -eq 2 ]]; then
+        # Nous sommes au-dessus de 1R/3SRC
+        export CONDUCTOR_BASE="$RDPATH/1R/3SRC/conductor"
+    elif [[ "$CONDUCTOR_STRUCTURE_DEPTH" -eq 1 ]]; then
+        # Nous sommes dans 1R
+        export CONDUCTOR_BASE="$RDPATH/3SRC/conductor"
+    fi
+    
+    # Gestion des univers multiples
+    if [[ "$CONDUCTOR_UNIVERSE" != "unknown" ]]; then
+        export CONDUCTOR_BASE="$CONDUCTOR_BASE/$CONDUCTOR_UNIVERSE"
+        # Créer un marqueur d'univers
+        mkdir -p "$CONDUCTOR_BASE"
+        echo "$CONDUCTOR_UNIVERSE" > "$CONDUCTOR_BASE/.universe"
+    fi
+    
+    # Normaliser les chemins
+    export CONDUCTOR_BASE=$(echo "$CONDUCTOR_BASE" | sed 's|//|/|g' | sed 's|/$||')
+    export RDPATH=$(echo "$RDPATH" | sed 's|//|/|g' | sed 's|/$||')
+    
+    # Créer la structure nécessaire
+    mkdir -p "$CONDUCTOR_BASE"/{quantum,bridges,connections,nexus,cache,logs,strands,universes}
+    
+    # Si des conflits sont détectés, créer des liens
+    if [[ -n "$CONDUCTOR_CONFLICTS" ]]; then
+        for conflict in $CONDUCTOR_CONFLICTS; do
+            local other_universe="${conflict%%:*}"
+            local other_path="${conflict##*:}"
+            mkdir -p "$CONDUCTOR_BASE/universes/$other_universe"
+            ln -sf "$PWD/$other_path" "$CONDUCTOR_BASE/universes/$other_universe/link" 2>/dev/null
+        done
+    fi
+    
+    echo "  📁 RDPATH: $RDPATH"
+    echo "  📁 CONDUCTOR_BASE: $CONDUCTOR_BASE"
+}
+
+# Validation des chemins avec self-awareness
+validate_paths() {
+    local errors=0
+    
+    # Vérification de base
+    if [[ ! -d "$RDPATH" ]]; then
+        echo "❌ RDPATH n'existe pas: $RDPATH"
+        ((errors++))
+    fi
+    
+    if [[ ! -d "$CONDUCTOR_BASE" ]]; then
+        echo "⚠️ CONDUCTOR_BASE n'existe pas, création..."
+        mkdir -p "$CONDUCTOR_BASE" || ((errors++))
+    fi
+    
+    # Vérification spécifique selon le contexte
+    case "$CONDUCTOR_ENTRY_POINT" in
+        "DOCK")
+            # Vérifier que les éléments DOCK sont cohérents
+            if [[ ! -d "${DOCK[0]}" ]]; then
+                echo "❌ DOCK[0] invalide: ${DOCK[0]}"
+                ((errors++))
+            fi
+            ;;
+            
+        "PYRAMID")
+            # Vérifier la présence du fichier pyramid
+            if [[ ! -f "./pyramid_compressed.3src" && ! -f "$RDPATH/pyramid_compressed.3src" ]]; then
+                echo "⚠️ pyramid_compressed.3src non trouvé"
+            fi
+            ;;
+    esac
+    
+    # Vérifier les permissions
+    if [[ ! -w "$CONDUCTOR_BASE" ]]; then
+        echo "❌ Pas de permission d'écriture sur CONDUCTOR_BASE"
+        ((errors++))
+    fi
+    
+    return $errors
+}
+
+# Fonction pour créer un telomere dynamique (comme nestboot)
+create_dynamic_telomere() {
+    local telomere_path="${1:-$RDPATH/telomere.3src}"
+    
+    if [[ ! -f "$telomere_path" ]]; then
+        echo "🧬 Création telomere dynamique: $telomere_path"
+        cat > "$telomere_path" << 'TELOMERE_EOF'
+#!/bin/bash
+# telomere.3src - Généré dynamiquement
+local_bridge() { 
+    declare -g RDPATH
+    [[ -f "$RDPATH/color.inc" ]] && source "$RDPATH/color.inc"
+    if [[ -z "$RDPATH" ]]; then 
+        export RDPATH="$PWD"
+    fi
+    
+    # Self-awareness check
+    if declare -f detect_self_aware_context >/dev/null; then
+        detect_self_aware_context
+    fi
+}
+local_bridge
+TELOMERE_EOF
+        chmod +x "$telomere_path"
+    fi
+}
+
+# Fonction principale d'initialisation avec self-awareness
+init_conductor_config() {
+    echo "🧠 Initialisation avec self-awareness..."
+    
+    # Configuration des chemins
+    setup_conductor_paths
+    
+    # Validation
+    if ! validate_paths; then
+        echo "❌ Erreur de configuration des chemins"
+        return 1
+    fi
+    
+    # Créer telomere si nécessaire
+    if [[ "$CONDUCTOR_ENTRY_POINT" == "DOCK" ]] || [[ -n "${CREATE_TELOMERE}" ]]; then
+        create_dynamic_telomere
+    fi
+    
+    # Enregistrer l'état
+    cat > "$CONDUCTOR_BASE/.conductor_state" << EOF
+{
+    "initialized": "$(date -Iseconds)",
+    "context": "$CONDUCTOR_CONTEXT",
+    "universe": "$CONDUCTOR_UNIVERSE",
+    "entry_point": "$CONDUCTOR_ENTRY_POINT",
+    "structure_depth": $CONDUCTOR_STRUCTURE_DEPTH,
+    "rdpath": "$RDPATH",
+    "conductor_base": "$CONDUCTOR_BASE",
+    "conflicts": "$CONDUCTOR_CONFLICTS"
+}
+EOF
+    
+    echo "✅ Configuration self-aware réussie"
+    export CONDUCTOR_CONFIG_INITIALIZED=true
+    return 0
+}
+
+# Protection contre les redéfinitions
+if [[ -z "$CONDUCTOR_CONFIG_LOADED" ]]; then
+    export CONDUCTOR_CONFIG_LOADED=true
+    
+    # Auto-initialisation si exécuté directement
+    if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+        init_conductor_config
+    fi
+fi

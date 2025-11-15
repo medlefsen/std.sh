@@ -1,0 +1,33 @@
+#!/bin/bash
+# knotwatch.sh — Détecteur de lignes logiques Bash et annotation géométrique ROMiii
+INPUT="$1"
+[ ! -f "$INPUT" ] && echo "Usage: $0 script.sh" && exit 1
+
+echo "Analyzing: $INPUT"
+
+declare -A COUNTERS
+declare -A TAGS
+
+detect_type() {
+  local line="$1"
+  case "$line" in
+    if*|while*|for*|until*|case*) echo "NODE=stevedore";;
+    echo*|read*|printf*|cat*|touch*) echo "NODE=string";;
+    cd*|ls*|pwd*|mkdir*|rmdir*) echo "NODE=filesystem";;
+    bg*|fg*|kill*|jobs*) echo "NODE=process";;
+    export*|alias*|let*|eval*|test*|exit*) echo "NODE=builtin";;
+    *) echo "NODE=unknown";;
+  esac
+}
+
+while IFS= read -r line || [ -n "$line" ]; do
+  tag=$(detect_type "$line")
+  COUNTERS["$tag"]=$((COUNTERS["$tag"]+1))
+  echo "$tag :: $line"
+done < "$INPUT"
+
+echo
+echo "Résumé:"
+for key in "${!COUNTERS[@]}"; do
+  echo "$key = ${COUNTERS[$key]}"
+done

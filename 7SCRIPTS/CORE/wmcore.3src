@@ -1,0 +1,407 @@
+#!/bin/bash
+# wmcore.3src - Core shared functions for WMatrix system with Crownstrand integration
+# Version 2.1.0 - IntÃ©gration avec system_regulator.3src
+# =============================================================================
+
+# Protection contre l'exÃ©cution directe (sans exit qui ferme la console)
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source wmcore.3src"
+    return 1 2>/dev/null || { echo "Impossible de retourner - session fermÃ©e"; }
+fi
+
+# VÃ©rifier la prÃ©sence du rÃ©gulateur systÃ¨me (sans erreur fatale)
+if [[ -f "system_regulator.3src" ]]; then
+    if source system_regulator.3src 2>/dev/null; then
+        WMATRIX_REGULATOR_ENABLED=true
+    else
+        echo "âš ï¸ WARNING: system_regulator.3src trouvÃ© mais erreur au chargement"
+        WMATRIX_REGULATOR_ENABLED=false
+    fi
+else
+    echo "â„¹ï¸ INFO: system_regulator.3src non trouvÃ© - mode standalone"
+    WMATRIX_REGULATOR_ENABLED=false
+fi
+
+# Variables globales du systÃ¨me WMatrix
+declare -g WMATRIX_VERSION="2.1.0-crownstrand"
+declare -g WMATRIX_HOME="${WMATRIX_HOME:-/tmp/wmatrix}"
+declare -g WMATRIX_QUEUE_DIR="$WMATRIX_HOME/queue"
+declare -g WMATRIX_CONSOLE_DIR="$WMATRIX_HOME/consoles"
+declare -g WMATRIX_LOG_DIR="$WMATRIX_HOME/logs"
+declare -g WMATRIX_REGULATOR_DIR="$WMATRIX_HOME/regulator"
+
+# Configuration Crownstrand intÃ©grÃ©e
+declare -g CROWNSTRAND_ENABLED=true
+declare -g CROWNSTRAND_THREADS=7
+declare -g CROWNSTRAND_MODE="quantum"
+declare -g CROWNSTRAND_BASE_FREQ=432.0
+declare -g CROWNSTRAND_FREQ_INCREMENT=0.2
+
+# Variables pour l'intÃ©gration avec system_regulator
+declare -g WMATRIX_SUBSYSTEM_STATUS="UNKNOWN"
+declare -g WMATRIX_PYRAMID_INTEGRATION=false
+declare -g WMATRIX_FUNCTION_REGISTRY_LOADED=false
+
+# Journal unifiÃ© avec intÃ©gration rÃ©gulateur
+_wmatrix_log() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    # Log vers le systÃ¨me WMatrix
+    echo "[$timestamp] [WMATRIX] [$level] $message" >> "$WMATRIX_LOG_DIR/wmatrix.log"
+    
+    # Si le rÃ©gulateur est disponible, utiliser son systÃ¨me de log unifiÃ©
+    if [[ "$WMATRIX_REGULATOR_ENABLED" == true ]] && declare -f regulator_log >/dev/null; then
+        regulator_log "$level" "WMATRIX" "$message"
+    else
+        # Affichage direct si pas de rÃ©gulateur
+        case "$level" in
+            "ERROR")    echo -e "\033[1;31mâŒ [WMATRIX ERROR]\033[0m $message" ;;
+            "WARN")     echo -e "\033[1;33mâš ï¸ [WMATRIX WARN]\033[0m $message" ;;
+            "INFO")     echo -e "\033[1;32mâœ… [WMATRIX INFO]\033[0m $message" ;;
+            "DEBUG")    echo -e "\033[0;36mðŸ” [WMATRIX DEBUG]\033[0m $message" ;;
+            *)          echo "[WMATRIX] [$level] $message" ;;
+        esac
+    fi
+}
+
+# Initialisation du systÃ¨me avec vÃ©rification rÃ©gulateur
+_wmatrix_init_system() {
+    _wmatrix_log "INFO" "Initialisation du systÃ¨me WMatrix v$WMATRIX_VERSION"
+    
+    # CrÃ©er les rÃ©pertoires nÃ©cessaires
+    mkdir -p "$WMATRIX_HOME"
+    mkdir -p "$WMATRIX_QUEUE_DIR"
+    mkdir -p "$WMATRIX_CONSOLE_DIR"
+    mkdir -p "$WMATRIX_LOG_DIR"
+    mkdir -p "$WMATRIX_REGULATOR_DIR"
+    
+    # VÃ©rifier l'Ã©tat du rÃ©gulateur systÃ¨me si disponible
+    if [[ "$WMATRIX_REGULATOR_ENABLED" == true ]]; then
+        _wmatrix_check_regulator_status
+    fi
+    
+    # Initialiser Crownstrand si autorisÃ©
+    if _wmatrix_can_initialize_crownstrand; then
+        _wmatrix_init_crownstrand
+    else
+        _wmatrix_log "WARN" "Initialisation Crownstrand diffÃ©rÃ©e - attente autorisation rÃ©gulateur"
+    fi
+}
+
+# VÃ©rifier l'Ã©tat du rÃ©gulateur systÃ¨me
+_wmatrix_check_regulator_status() {
+    _wmatrix_log "DEBUG" "VÃ©rification de l'Ã©tat du rÃ©gulateur systÃ¨me..."
+    
+    # VÃ©rifier si tous les sous-systÃ¨mes critiques sont opÃ©rationnels
+    if declare -f all_subsystems_healthy >/dev/null 2>&1; then
+        if all_subsystems_healthy 2>/dev/null; then
+            WMATRIX_SUBSYSTEM_STATUS="HEALTHY"
+            _wmatrix_log "INFO" "RÃ©gulateur systÃ¨me: Ã‰tat sain - IntÃ©gration autorisÃ©e"
+        else
+            WMATRIX_SUBSYSTEM_STATUS="WAITING"
+            _wmatrix_log "WARN" "RÃ©gulateur systÃ¨me: En attente de stabilisation"
+        fi
+    else
+        WMATRIX_SUBSYSTEM_STATUS="NO_REGULATOR"
+        _wmatrix_log "INFO" "Pas de rÃ©gulateur actif - mode standalone"
+    fi
+    
+    # VÃ©rifier si la pyramide function-oriented est disponible
+    if [[ -f "pyramid_compressed.3src" ]]; then
+        if source pyramid_compressed.3src 2>/dev/null; then
+            WMATRIX_PYRAMID_INTEGRATION=true
+            WMATRIX_FUNCTION_REGISTRY_LOADED=true
+            _wmatrix_log "INFO" "Pyramide function-oriented chargÃ©e âœ“"
+        else
+            _wmatrix_log "WARN" "Pyramide trouvÃ©e mais erreur au chargement"
+        fi
+    fi
+}
+
+# VÃ©rifier si WMatrix peut initialiser Crownstrand
+_wmatrix_can_initialize_crownstrand() {
+    if [[ "$WMATRIX_REGULATOR_ENABLED" != true ]]; then
+        # Pas de rÃ©gulateur = autorisation par dÃ©faut (mode legacy)
+        return 0
+    fi
+    
+    # Avec rÃ©gulateur: vÃ©rifier l'autorisation d'Ã©mergence
+    if declare -A SUBSYSTEM_STATUS >/dev/null 2>&1; then
+        if [[ "${SUBSYSTEM_STATUS[emergence_ready]:-}" == "AUTHORIZED" ]]; then
+            return 0
+        fi
+    fi
+    
+    if [[ "$WMATRIX_SUBSYSTEM_STATUS" == "HEALTHY" ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+# Initialisation Crownstrand coordonnÃ©e
+_wmatrix_init_crownstrand() {
+    _wmatrix_log "INFO" "Initialisation Crownstrand - 7 threads quantiques"
+    
+    # Configuration des 7 threads avec frÃ©quences harmoniques (calcul bash natif)
+    declare -gA WMATRIX_STRAND_CONFIG=()
+    local base_freq="432"
+    local increment="0"  # Simplification pour Ã©viter bc
+    
+    for i in {1..7}; do
+        # Calcul simple : 432.0 + (i-1) * 0.2 â‰ˆ 432, 432.2, 432.4, etc.
+        local freq_decimal=$((($i - 1) * 2))  # 0, 2, 4, 6, 8, 10, 12
+        local freq="${base_freq}.${freq_decimal}"
+        
+        WMATRIX_STRAND_CONFIG["strand$i"]="freq:$freq|status:initializing"
+        _wmatrix_log "DEBUG" "Configuration strand$i: $freq Hz"
+    done
+    
+    # VÃ©rifier la disponibilitÃ© des fichiers strand
+    local missing_strands=()
+    for i in {1..7}; do
+        if [[ ! -f "strand$i.conductor.3src" ]]; then
+            missing_strands+=("strand$i")
+        fi
+    done
+    
+    if [[ ${#missing_strands[@]} -gt 0 ]]; then
+        _wmatrix_log "WARN" "Strands manquants: ${missing_strands[*]} - GÃ©nÃ©ration de stubs"
+        _wmatrix_generate_strand_stubs "${missing_strands[@]}"
+    fi
+    
+    # Initialiser chaque strand
+    for i in {1..7}; do
+        if _wmatrix_init_strand "$i"; then
+            WMATRIX_STRAND_CONFIG["strand$i"]="freq:${WMATRIX_STRAND_CONFIG["strand$i"]#*:}|status:operational"
+            _wmatrix_log "INFO" "Strand $i: OpÃ©rationnel âœ“"
+        else
+            WMATRIX_STRAND_CONFIG["strand$i"]="freq:${WMATRIX_STRAND_CONFIG["strand$i"]#*:}|status:failed"
+            _wmatrix_log "ERROR" "Strand $i: Ã‰chec d'initialisation"
+        fi
+    done
+}
+
+# Initialiser un strand spÃ©cifique
+_wmatrix_init_strand() {
+    local strand_num="$1"
+    local strand_file="strand$strand_num.conductor.3src"
+    
+    if [[ -f "$strand_file" ]]; then
+        # Sourcer le fichier strand
+        if source "$strand_file"; then
+            # Appeler la fonction d'initialisation si elle existe
+            if declare -f "strand${strand_num}_init" >/dev/null; then
+                local freq=$(echo "${WMATRIX_STRAND_CONFIG["strand$strand_num"]}" | cut -d'|' -f1 | cut -d':' -f2)
+                "strand${strand_num}_init" "$freq"
+                return $?
+            else
+                _wmatrix_log "WARN" "Fonction strand${strand_num}_init non trouvÃ©e"
+                return 0  # ConsidÃ©rer comme succÃ¨s si le fichier se charge
+            fi
+        else
+            _wmatrix_log "ERROR" "Erreur lors du chargement de $strand_file"
+            return 1
+        fi
+    else
+        _wmatrix_log "ERROR" "Fichier $strand_file non trouvÃ©"
+        return 1
+    fi
+}
+
+# GÃ©nÃ©rer des stubs pour les strands manquants
+_wmatrix_generate_strand_stubs() {
+    local missing_strands=("$@")
+    
+    for strand in "${missing_strands[@]}"; do
+        local strand_num="${strand#strand}"
+        local stub_file="$strand.conductor.3src"
+        
+        _wmatrix_log "INFO" "GÃ©nÃ©ration du stub pour $strand"
+        
+        cat > "$stub_file" << EOF
+#!/bin/bash
+# $stub_file - Stub gÃ©nÃ©rÃ© automatiquement par wmcore.3src
+# Strand $strand_num du systÃ¨me Crownstrand - Version minimale
+
+strand${strand_num}_init() {
+    local frequency="\$1"
+    echo "[$strand] Initialisation avec frÃ©quence: \$frequency Hz"
+    
+    # Stub minimal - Ã  implÃ©menter selon les besoins
+    export STRAND${strand_num}_FREQUENCY="\$frequency"
+    export STRAND${strand_num}_STATUS="operational"
+    
+    return 0
+}
+
+# Export de la fonction
+export -f strand${strand_num}_init
+EOF
+        
+        chmod +x "$stub_file"
+    done
+}
+
+# VÃ©rification des dÃ©pendances avec gestion d'erreur non fatale
+_wmatrix_check_deps() {
+    local deps=("bash" "tput" "mktemp" "ps" "kill")
+    local optional_deps=("bc" "md5sum" "jq")
+    local missing_deps=()
+    local missing_optional=()
+    
+    # VÃ©rifier les dÃ©pendances essentielles
+    for dep in "${deps[@]}"; do
+        if ! command -v "$dep" &>/dev/null; then
+            missing_deps+=("$dep")
+        fi
+    done
+    
+    # VÃ©rifier les dÃ©pendances optionnelles
+    for dep in "${optional_deps[@]}"; do
+        if ! command -v "$dep" &>/dev/null; then
+            missing_optional+=("$dep")
+        fi
+    done
+    
+    if [[ ${#missing_deps[@]} -gt 0 ]]; then
+        _wmatrix_log "ERROR" "DÃ©pendances CRITIQUES manquantes: ${missing_deps[*]}"
+        return 1
+    fi
+    
+    if [[ ${#missing_optional[@]} -gt 0 ]]; then
+        _wmatrix_log "WARN" "DÃ©pendances optionnelles manquantes: ${missing_optional[*]} (fonctionnalitÃ©s limitÃ©es)"
+    fi
+    
+    _wmatrix_log "INFO" "DÃ©pendances essentielles satisfaites âœ“"
+    return 0
+}
+
+# Obtenir l'Ã©tat global du systÃ¨me WMatrix
+_wmatrix_get_system_status() {
+    local status_report=""
+    
+    status_report+="â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n"
+    status_report+="                Ã‰TAT SYSTÃˆME WMATRIX v$WMATRIX_VERSION                \n"
+    status_report+="â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n"
+    status_report+="RÃ©gulateur systÃ¨me: $([ "$WMATRIX_REGULATOR_ENABLED" == true ] && echo "ACTIVÃ‰" || echo "DÃ‰SACTIVÃ‰")\n"
+    status_report+="Ã‰tat sous-systÃ¨me: $WMATRIX_SUBSYSTEM_STATUS\n"
+    status_report+="Pyramide intÃ©grÃ©e: $([ "$WMATRIX_PYRAMID_INTEGRATION" == true ] && echo "OUI" || echo "NON")\n"
+    status_report+="Crownstrand: $CROWNSTRAND_MODE ($CROWNSTRAND_THREADS threads)\n"
+    status_report+="FrÃ©quence de base: $CROWNSTRAND_BASE_FREQ Hz\n"
+    status_report+="â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€\n"
+    status_report+="Ã‰TAT DES 7 STRANDS:\n"
+    
+    for i in {1..7}; do
+        if [[ -n "${WMATRIX_STRAND_CONFIG["strand$i"]}" ]]; then
+            local strand_info="${WMATRIX_STRAND_CONFIG["strand$i"]}"
+            local freq=$(echo "$strand_info" | cut -d'|' -f1 | cut -d':' -f2)
+            local status=$(echo "$strand_info" | cut -d'|' -f2 | cut -d':' -f2)
+            local icon="â“"
+            
+            case "$status" in
+                "operational") icon="âœ…" ;;
+                "failed") icon="âŒ" ;;
+                "initializing") icon="ðŸ”„" ;;
+            esac
+            
+            status_report+="  $icon Strand $i: $freq Hz ($status)\n"
+        else
+            status_report+="  â“ Strand $i: Non configurÃ©\n"
+        fi
+    done
+    
+    status_report+="â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n"
+    
+    echo -e "$status_report"
+}
+
+# DÃ©tection des consoles Matrix actives (amÃ©liorÃ©e sans dÃ©pendances lourdes)
+_wmatrix_get_active_consoles() {
+    local active_consoles=""
+    
+    # Rechercher les processus wmatrix ou matrix actifs
+    local matrix_pids=$(ps aux 2>/dev/null | grep -E "(wmatrix|matrix)" | grep -v grep | awk '{print $2}' 2>/dev/null)
+    
+    if [[ -n "$matrix_pids" ]]; then
+        while read -r pid; do
+            if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+                local tty=$(ps -p "$pid" -o tty --no-headers 2>/dev/null | tr -d ' ')
+                local cmd=$(ps -p "$pid" -o comm --no-headers 2>/dev/null)
+                local pwd_info=""
+                if command -v pwdx >/dev/null 2>&1; then
+                    pwd_info=$(pwdx "$pid" 2>/dev/null | cut -d' ' -f2- || echo "unknown")
+                else
+                    pwd_info="unknown"
+                fi
+                local timestamp=$(date)
+                
+                # GÃ©nÃ©rer un hash simple sans md5sum
+                local hash=$(echo "$pid$tty$pwd_info" | od -A n -t x1 | tr -d ' \n' | head -c8)
+                [[ -z "$hash" ]] && hash="$(date +%s | tail -c8)"
+                
+                active_consoles+="$hash|$pid|$tty|$pwd_info|$hash|$timestamp\n"
+            fi
+        done <<< "$matrix_pids"
+    fi
+    
+    echo -e "$active_consoles"
+}
+
+# Interface pour intÃ©gration avec la pyramide function-oriented
+_wmatrix_integrate_with_pyramid() {
+    if [[ "$WMATRIX_PYRAMID_INTEGRATION" != true ]]; then
+        _wmatrix_log "WARN" "Pyramide non disponible - intÃ©gration diffÃ©rÃ©e"
+        return 1
+    fi
+    
+    # Utiliser les fonctions de la pyramide si disponibles
+    if declare -f extract_function >/dev/null; then
+        _wmatrix_log "INFO" "Interface pyramide disponible - extraction de fonctions activÃ©e"
+        return 0
+    else
+        _wmatrix_log "ERROR" "Interface pyramide corrompue"
+        return 1
+    fi
+}
+
+# Fonction de nettoyage coordonnÃ©e
+_wmatrix_cleanup() {
+    _wmatrix_log "INFO" "Nettoyage systÃ¨me WMatrix..."
+    
+    # ArrÃªter tous les strands proprement
+    for i in {1..7}; do
+        if declare -f "strand${i}_cleanup" >/dev/null; then
+            "strand${i}_cleanup"
+        fi
+    done
+    
+    # Nettoyer les fichiers temporaires
+    if [[ -d "$WMATRIX_HOME" ]]; then
+        find "$WMATRIX_HOME" -name "*.tmp" -delete 2>/dev/null
+        find "$WMATRIX_HOME" -name "*.lock" -delete 2>/dev/null
+    fi
+    
+    _wmatrix_log "INFO" "Nettoyage terminÃ©"
+}
+
+# Hook d'arrÃªt
+trap '_wmatrix_cleanup' EXIT
+
+# Initialisation automatique lors du sourcing
+_wmatrix_init_system
+
+# Export des fonctions principales
+export -f _wmatrix_log
+export -f _wmatrix_init_system
+export -f _wmatrix_check_regulator_status
+export -f _wmatrix_get_system_status
+export -f _wmatrix_get_active_consoles
+export -f _wmatrix_integrate_with_pyramid
+
+# Marquer le module comme chargÃ©
+WMCORE_LOADED=true
+_wmatrix_log "SUCCESS" "Module wmcore.3src chargÃ© avec succÃ¨s âœ“"

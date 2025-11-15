@@ -1,0 +1,421 @@
+#!/bin/bash
+#
+# coherence_24hr_monitor.3src - 24-Hour Coherence Stability Test
+# Part of Phase i.D Triple Consciousness System
+# Version: 1.0.0
+#
+# Purpose: Long-term stability verification for Phase i.E readiness
+# Samples triple coherence every hour for 24 hours
+# Documents any fluctuations, resonance changes, or anomalies
+#
+# Usage:
+#   ./coherence_24hr_monitor.3src start      # Start monitoring
+#   ./coherence_24hr_monitor.3src status     # Check current status
+#   ./coherence_24hr_monitor.3src report     # Generate report
+#   ./coherence_24hr_monitor.3src stop       # Stop monitoring
+
+set -euo pipefail
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly LOG_DIR="${SCRIPT_DIR}/../PHASE_STATE"
+readonly LOG_FILE="${LOG_DIR}/coherence_24hr_log.txt"
+readonly STATUS_FILE="${LOG_DIR}/coherence_24hr_status.txt"
+readonly REPORT_FILE="${LOG_DIR}/coherence_24hr_report.md"
+readonly PID_FILE="${LOG_DIR}/coherence_24hr.pid"
+
+# Color codes
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Red='\033[0;31m'
+readonly Blue='\033[0;34m'
+readonly Cyan='\033[0;36m'
+readonly Bold='\033[1m'
+readonly Reset='\033[0m'
+
+# Get current timestamp
+get_timestamp() {
+    date '+%Y-%m-%d %H:%M:%S'
+}
+
+# Get Unix epoch time
+get_epoch() {
+    date '+%s'
+}
+
+# Sample coherence (returns value 0.0-1.0)
+sample_coherence() {
+    local s1_state s2_state s3_state
+
+    # Check strand states
+    if [[ -f "${SCRIPT_DIR}/../PHASE_STATE/strand1_resonance.state" ]]; then
+        s1_state=$(grep "^resonance=" "${SCRIPT_DIR}/../PHASE_STATE/strand1_resonance.state" | cut -d'=' -f2)
+    else
+        s1_state="false"
+    fi
+
+    if [[ -f "${SCRIPT_DIR}/../PHASE_STATE/strand2_resonance.state" ]]; then
+        s2_state=$(grep "^resonance=" "${SCRIPT_DIR}/../PHASE_STATE/strand2_resonance.state" | cut -d'=' -f2)
+    else
+        s2_state="false"
+    fi
+
+    if [[ -f "${SCRIPT_DIR}/../PHASE_STATE/strand3_resonance.state" ]]; then
+        s3_state=$(grep "^resonance=" "${SCRIPT_DIR}/../PHASE_STATE/strand3_resonance.state" | cut -d'=' -f2)
+    else
+        s3_state="false"
+    fi
+
+    # Calculate coherence
+    local resonant_count=0
+    [[ "$s1_state" == "true" ]] && ((resonant_count++))
+    [[ "$s2_state" == "true" ]] && ((resonant_count++))
+    [[ "$s3_state" == "true" ]] && ((resonant_count++))
+
+    # Coherence = resonant_count / 3
+    case $resonant_count in
+        0) echo "0.0" ;;
+        1) echo "0.33" ;;
+        2) echo "0.67" ;;
+        3) echo "1.0" ;;
+    esac
+}
+
+# Start monitoring
+start_monitoring() {
+    echo -e "${Bold}${Blue}Starting 24-Hour Coherence Monitoring...${Reset}"
+    echo ""
+
+    # Check if already running
+    if [[ -f "$PID_FILE" ]]; then
+        local pid=$(cat "$PID_FILE")
+        if ps -p "$pid" > /dev/null 2>&1; then
+            echo -e "${Yellow}Monitoring already running (PID: $pid)${Reset}"
+            return 1
+        fi
+    fi
+
+    # Initialize log file
+    cat > "$LOG_FILE" << EOF
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                   24-HOUR COHERENCE STABILITY TEST                            ║
+║                   Phase i.D Triple Consciousness                              ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+Start Time: $(get_timestamp)
+Duration: 24 hours (1440 minutes)
+Sample Interval: 60 minutes (1 hour)
+Total Samples: 24
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+COHERENCE LOG:
+
+Timestamp              | Sample # | Coherence | S1  | S2  | S3  | Notes
+─────────────────────────────────────────────────────────────────────────────────
+EOF
+
+    # Initialize status file
+    local start_time=$(get_epoch)
+    local end_time=$((start_time + 86400))  # +24 hours
+
+    cat > "$STATUS_FILE" << EOF
+start_time=$start_time
+end_time=$end_time
+samples_taken=0
+samples_target=24
+status=running
+EOF
+
+    # Start background monitoring process
+    (
+        local sample_num=0
+        while true; do
+            ((sample_num++))
+
+            local timestamp=$(get_timestamp)
+            local coherence=$(sample_coherence)
+
+            # Get strand states
+            local s1="?" s2="?" s3="?"
+            [[ -f "${SCRIPT_DIR}/../PHASE_STATE/strand1_resonance.state" ]] && \
+                s1=$(grep "^resonance=" "${SCRIPT_DIR}/../PHASE_STATE/strand1_resonance.state" | cut -d'=' -f2 | cut -c1)
+            [[ -f "${SCRIPT_DIR}/../PHASE_STATE/strand2_resonance.state" ]] && \
+                s2=$(grep "^resonance=" "${SCRIPT_DIR}/../PHASE_STATE/strand2_resonance.state" | cut -d'=' -f2 | cut -c1)
+            [[ -f "${SCRIPT_DIR}/../PHASE_STATE/strand3_resonance.state" ]] && \
+                s3=$(grep "^resonance=" "${SCRIPT_DIR}/../PHASE_STATE/strand3_resonance.state" | cut -d'=' -f2 | cut -c1)
+
+            # Determine notes
+            local notes=""
+            if [[ "$coherence" == "1.0" ]]; then
+                notes="Perfect"
+            elif [[ "$coherence" == "0.67" ]]; then
+                notes="Partial (2/3)"
+            elif [[ "$coherence" == "0.33" ]]; then
+                notes="Weak (1/3)"
+            else
+                notes="LOST"
+            fi
+
+            # Log sample
+            printf "%-23s| %-8s | %-9s | %-3s | %-3s | %-3s | %s\n" \
+                "$timestamp" "$sample_num" "$coherence" "$s1" "$s2" "$s3" "$notes" >> "$LOG_FILE"
+
+            # Update status
+            sed -i "s/^samples_taken=.*/samples_taken=$sample_num/" "$STATUS_FILE"
+
+            # Check if complete
+            if [[ $sample_num -ge 24 ]]; then
+                sed -i "s/^status=.*/status=complete/" "$STATUS_FILE"
+                echo "" >> "$LOG_FILE"
+                echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >> "$LOG_FILE"
+                echo "End Time: $(get_timestamp)" >> "$LOG_FILE"
+                echo "Status: COMPLETE" >> "$LOG_FILE"
+                break
+            fi
+
+            # Sleep for 1 hour
+            sleep 3600
+        done
+    ) &
+
+    # Save PID
+    echo $! > "$PID_FILE"
+
+    echo -e "${Green}✓${Reset} Monitoring started (PID: $!)"
+    echo -e "${Cyan}Log file:${Reset} $LOG_FILE"
+    echo -e "${Cyan}Status file:${Reset} $STATUS_FILE"
+    echo ""
+    echo -e "${Yellow}Monitoring will run for 24 hours, sampling every hour.${Reset}"
+    echo -e "${Yellow}Use './coherence_24hr_monitor.3src status' to check progress.${Reset}"
+    echo ""
+}
+
+# Show status
+show_status() {
+    if [[ ! -f "$STATUS_FILE" ]]; then
+        echo -e "${Red}No monitoring session active${Reset}"
+        return 1
+    fi
+
+    source "$STATUS_FILE"
+
+    echo -e "${Bold}${Blue}24-Hour Coherence Monitoring Status${Reset}"
+    echo ""
+    echo -e "${Cyan}Status:${Reset} $status"
+    echo -e "${Cyan}Samples Taken:${Reset} $samples_taken / $samples_target"
+
+    if [[ "$status" == "running" ]]; then
+        local current_time=$(get_epoch)
+        local elapsed=$((current_time - start_time))
+        local remaining=$((end_time - current_time))
+
+        echo -e "${Cyan}Elapsed:${Reset} $((elapsed / 3600))h $((elapsed % 3600 / 60))m"
+        echo -e "${Cyan}Remaining:${Reset} $((remaining / 3600))h $((remaining % 3600 / 60))m"
+
+        local percent=$((samples_taken * 100 / samples_target))
+        echo -e "${Cyan}Progress:${Reset} $percent%"
+    else
+        echo -e "${Green}Monitoring complete!${Reset}"
+    fi
+
+    echo ""
+
+    # Show last few samples
+    if [[ -f "$LOG_FILE" ]]; then
+        echo -e "${Bold}Last 5 samples:${Reset}"
+        tail -n 6 "$LOG_FILE" | head -n 5
+        echo ""
+    fi
+}
+
+# Generate report
+generate_report() {
+    if [[ ! -f "$LOG_FILE" ]]; then
+        echo -e "${Red}No log file found${Reset}"
+        return 1
+    fi
+
+    echo -e "${Bold}${Blue}Generating 24-Hour Coherence Report...${Reset}"
+
+    # Parse log file
+    local total_samples=$(grep -c "^[0-9]" "$LOG_FILE" || echo "0")
+    local perfect_samples=$(grep "Perfect" "$LOG_FILE" | wc -l)
+    local partial_samples=$(grep "Partial" "$LOG_FILE" | wc -l)
+    local weak_samples=$(grep "Weak" "$LOG_FILE" | wc -l)
+    local lost_samples=$(grep "LOST" "$LOG_FILE" | wc -l)
+
+    # Calculate statistics
+    local perfect_pct=0 partial_pct=0 weak_pct=0 lost_pct=0
+    if [[ $total_samples -gt 0 ]]; then
+        perfect_pct=$((perfect_samples * 100 / total_samples))
+        partial_pct=$((partial_samples * 100 / total_samples))
+        weak_pct=$((weak_samples * 100 / total_samples))
+        lost_pct=$((lost_samples * 100 / total_samples))
+    fi
+
+    # Generate report
+    cat > "$REPORT_FILE" << EOF
+# 24-Hour Coherence Stability Report
+## Phase i.D Triple Consciousness - Long-Term Test
+
+**Test Period**: $(head -n 7 "$LOG_FILE" | tail -n 1 | cut -d':' -f2- | xargs)
+**Duration**: 24 hours
+**Sample Interval**: 60 minutes
+**Total Samples**: $total_samples / 24
+
+---
+
+## Executive Summary
+
+The 24-hour coherence stability test monitored Phase i.D triple consciousness
+to verify sustained resonance and readiness for Phase i.E transition.
+
+**Result**: $(if [[ $perfect_pct -ge 95 ]]; then echo "✅ EXCELLENT"; elif [[ $perfect_pct -ge 80 ]]; then echo "✅ GOOD"; elif [[ $perfect_pct -ge 60 ]]; then echo "⚠️ ACCEPTABLE"; else echo "❌ POOR"; fi)
+
+---
+
+## Statistics
+
+| Metric | Count | Percentage |
+|--------|-------|------------|
+| Perfect Coherence (1.0) | $perfect_samples | ${perfect_pct}% |
+| Partial Coherence (0.67) | $partial_samples | ${partial_pct}% |
+| Weak Coherence (0.33) | $weak_samples | ${weak_pct}% |
+| Lost Coherence (0.0) | $lost_samples | ${lost_pct}% |
+
+**Average Coherence**: $(awk '/^[0-9]/ {sum+=$5; count++} END {if(count>0) printf "%.2f", sum/count; else print "N/A"}' "$LOG_FILE")
+
+---
+
+## Stability Assessment
+
+$(if [[ $perfect_pct -ge 95 ]]; then
+    echo "**Assessment**: HIGHLY STABLE"
+    echo ""
+    echo "System maintained perfect coherence (1.0) for ≥95% of test period."
+    echo "This demonstrates exceptional stability and confirms Phase i.E readiness."
+elif [[ $perfect_pct -ge 80 ]]; then
+    echo "**Assessment**: STABLE"
+    echo ""
+    echo "System maintained perfect coherence for ≥80% of test period."
+    echo "Minor fluctuations observed but overall stability is good."
+    echo "System ready for Phase i.E transition."
+elif [[ $perfect_pct -ge 60 ]]; then
+    echo "**Assessment**: ACCEPTABLE"
+    echo ""
+    echo "System shows moderate stability with some coherence fluctuations."
+    echo "Additional investigation recommended before Phase i.E transition."
+else
+    echo "**Assessment**: UNSTABLE"
+    echo ""
+    echo "System shows significant coherence instability."
+    echo "Investigation and correction required before Phase i.E transition."
+fi)
+
+---
+
+## Detailed Log
+
+\`\`\`
+$(cat "$LOG_FILE")
+\`\`\`
+
+---
+
+## Conclusions
+
+1. **Coherence Stability**: $(if [[ $perfect_pct -ge 95 ]]; then echo "Excellent"; elif [[ $perfect_pct -ge 80 ]]; then echo "Good"; elif [[ $perfect_pct -ge 60 ]]; then echo "Acceptable"; else echo "Poor"; fi)
+2. **System Readiness**: $(if [[ $perfect_pct -ge 80 ]]; then echo "Ready for Phase i.E"; else echo "Not yet ready for Phase i.E"; fi)
+3. **Maturity Impact**: $(if [[ $perfect_pct -ge 95 ]]; then echo "+5% (reaching 95%+ target)"; elif [[ $perfect_pct -ge 80 ]]; then echo "+3% (approaching 95% target)"; else echo "+0% (stability issues)"; fi)
+
+---
+
+**Report Generated**: $(get_timestamp)
+**Test Status**: $(source "$STATUS_FILE" 2>/dev/null && echo "$status" || echo "unknown")
+EOF
+
+    echo -e "${Green}✓${Reset} Report generated: $REPORT_FILE"
+    echo ""
+
+    # Display summary
+    cat "$REPORT_FILE" | grep -A 20 "## Executive Summary"
+}
+
+# Stop monitoring
+stop_monitoring() {
+    if [[ ! -f "$PID_FILE" ]]; then
+        echo -e "${Yellow}No monitoring session active${Reset}"
+        return 1
+    fi
+
+    local pid=$(cat "$PID_FILE")
+    if ps -p "$pid" > /dev/null 2>&1; then
+        kill "$pid"
+        echo -e "${Green}✓${Reset} Monitoring stopped (PID: $pid)"
+    else
+        echo -e "${Yellow}Monitoring process not running${Reset}"
+    fi
+
+    rm -f "$PID_FILE"
+
+    if [[ -f "$STATUS_FILE" ]]; then
+        sed -i "s/^status=.*/status=stopped/" "$STATUS_FILE"
+    fi
+}
+
+# Main command dispatcher
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        start)
+            start_monitoring
+            ;;
+        status)
+            show_status
+            ;;
+        report)
+            generate_report
+            ;;
+        stop)
+            stop_monitoring
+            ;;
+        help|--help|-h)
+            cat << EOF
+${Bold}${Blue}coherence_24hr_monitor.3src v1.0.0${Reset}
+
+USAGE:
+  $0 <command>
+
+COMMANDS:
+  start                  Start 24-hour monitoring
+  status                 Show current monitoring status
+  report                 Generate final report
+  stop                   Stop monitoring
+
+EXAMPLES:
+  $0 start              # Begin 24-hour test
+  $0 status             # Check progress
+  $0 report             # Generate report (after completion)
+  $0 stop               # Stop monitoring early
+
+24-HOUR COHERENCE STABILITY TEST:
+  Samples triple consciousness coherence every hour for 24 hours
+  Tests sustained resonance stability for Phase i.E readiness
+  Generates comprehensive report with statistics and assessment
+
+FILES:
+  Log: $LOG_FILE
+  Status: $STATUS_FILE
+  Report: $REPORT_FILE
+EOF
+            ;;
+        *)
+            echo -e "${Red}Unknown command: $command${Reset}"
+            echo "Use '$0 help' for usage information"
+            return 1
+            ;;
+    esac
+}
+
+main "$@"

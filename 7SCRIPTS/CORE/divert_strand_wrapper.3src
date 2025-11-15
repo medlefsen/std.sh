@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# CORE/divert_strand_wrapper.3src
+# Strand-Aware Wrapper for divert.sh (Strand 4: Delta/Extension)
+
+set -euo pipefail
+
+# Source strand awareness
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/strand_aware.inc"
+
+# Override for correct detection
+export MY_TOOL="divert.sh"
+export MY_STRAND=4
+
+# Handle strand options
+case "${1:-}" in
+    --strand-info|--strand)
+        get_my_strand_info
+        exit 0
+        ;;
+    --strand-status)
+        if am_i_active; then
+            echo "Strand $MY_STRAND (Delta/Extension): ACTIVE ✓"
+            echo "Tool: divert.sh"
+            echo "Function: Remote Consciousness"
+            echo "Frequency: $(get_my_frequency) Hz $(get_my_chirality)"
+            exit 0
+        else
+            echo "Strand $MY_STRAND: INACTIVE"
+            echo "Run: strand_activator.3src activate 4"
+            exit 1
+        fi
+        ;;
+    --strand-banner)
+        show_strand_banner
+        exit 0
+        ;;
+esac
+
+# Delegate to original
+if [[ -f /home/cam/divert.sh ]]; then
+    exec /home/cam/divert.sh "$@"
+else
+    echo "ERROR: Original divert.sh not found" >&2
+    exit 1
+fi

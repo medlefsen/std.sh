@@ -1,0 +1,1225 @@
+#!/bin/bash
+# pyramid_sets.3src (v3) - Système de Configuration Pyramidale pour Fonctions Communes
+# Un système auto-configurable qui peut s'initialiser lui-même et configurer
+# les scripts pour utiliser les bibliothèques de fonctions communes.
+
+# Protection contre l'exécution source
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Mode d'exécution directe - traiter les arguments
+    PYRAMID_SELF_EXECUTE=true
+else
+    # Mode source - initialiser mais ne pas exécuter
+    PYRAMID_SELF_EXECUTE=false
+fi
+
+# ============================================================================
+# INITIALISATION ET AUTO-DÉTECTION
+# ============================================================================
+
+# Fonction d'auto-initialisation, s'exécute automatiquement quand sourcée
+pyramid_initialize() {
+    # Vérifier si nous sommes déjà initialisés
+    if [[ -n "$PYRAMID_INITIALIZED" ]]; then
+        return 0
+    fi
+    
+    # Localiser le répertoire du script
+    PYRAMID_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    
+    # Vérifier si common_functions.lib existe déjà
+    if [[ -f "$PYRAMID_DIR/common_functions.lib" ]]; then
+        # Charger les fonctions communes existantes
+        source "$PYRAMID_DIR/common_functions.lib"
+        COMMON_LOADED=true
+    else
+        # Fonction minimale de journal pour démarrer
+        journal() {
+            local level="$1"
+            shift
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $*"
+        }
+        
+        # Tenter de générer common_functions.lib
+        if [[ -f "$PYRAMID_DIR/crowns.3src" && -f "$PYRAMID_DIR/cleqc.3src" ]]; then
+            journal INFO "Tentative d'extraction des fonctions communes..."
+            extract_common_functions
+            
+            # Vérifier si l'extraction a réussi
+            if [[ -f "$PYRAMID_DIR/common_functions.lib" ]]; then
+                source "$PYRAMID_DIR/common_functions.lib"
+                COMMON_LOADED=true
+                journal INFO "Extraction et chargement des fonctions communes réussis"
+            else
+                journal WARN "Échec de l'extraction automatique des fonctions communes"
+            fi
+        else
+            journal WARN "Fichiers source non trouvés pour extraction automatique"
+        fi
+    fi
+    
+    # Tenter de charger/générer adaptive_bootstrap si common_functions est disponible
+    if [[ "$COMMON_LOADED" == "true" ]]; then
+        if [[ -f "$PYRAMID_DIR/adaptive_bootstrap.3src" ]]; then
+            source "$PYRAMID_DIR/adaptive_bootstrap.3src"
+            BOOTSTRAP_LOADED=true
+        else
+            # Tenter de générer adaptive_bootstrap.3src
+            generate_adaptive_bootstrap
+            
+            if [[ -f "$PYRAMID_DIR/adaptive_bootstrap.3src" ]]; then
+                source "$PYRAMID_DIR/adaptive_bootstrap.3src"
+                BOOTSTRAP_LOADED=true
+                journal INFO "Génération et chargement du bootstrap adaptatif réussis"
+            else
+                journal WARN "Échec de la génération du bootstrap adaptatif"
+            fi
+        fi
+    fi
+    
+    # Marquer comme initialisé
+    PYRAMID_INITIALIZED=true
+    journal INFO "Système de configuration pyramidale initialisé"
+    
+    # Ajouter la fonction d'initialisation du bootstrap à common_functions.lib
+    if [[ "$COMMON_LOADED" == "true" && ! -f "$PYRAMID_DIR/.bootstrap_added" ]]; then
+        add_initialize_bootstrap_function
+        touch "$PYRAMID_DIR/.bootstrap_added"
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# FONCTIONS D'EXTRACTION
+# ============================================================================
+
+# Extrait les fonctions communes de crowns.3src et cleqc.3src
+extract_common_functions() {
+    local target_file="$PYRAMID_DIR/common_functions.lib"
+    local extraction_mode="${1:-merge}"  # Modes: merge, converge, diverge
+    
+    # Créer l'en-tête du fichier
+    cat > "$target_file" << 'EOF'
+#!/bin/bash
+# common_functions.lib - Bibliothèque de fonctions communes extraites automatiquement
+# Source: crowns.3src et cleqc.3src
+
+# Empêcher le chargement multiple
+if [[ -n "$COMMON_FUNCTIONS_LOADED" ]]; then
+  return 0
+fi
+
+EOF
+    
+    # Liste des fonctions à extraire avec leur ordre de dépendance
+    local functions=(
+        "journal"
+        "processus"
+        "datefile"
+        "index_function"
+        "buildX"
+        "menu"
+        "menu_wrapper"
+        "instances"
+        "inittab"
+        "work"
+        "commands"
+        "machine"
+        "database"
+        "codes"
+        "modules"
+        "functions"
+        "functions_compare"
+        "init_functions"
+        "X"
+    )
+    
+    # Journaliser le mode d'extraction
+    echo "# Mode d'extraction: $extraction_mode" >> "$target_file"
+    echo "" >> "$target_file"
+    
+    # Extraire chaque fonction
+    for func in "${functions[@]}"; do
+        # Vérifier si la fonction existe dans chaque fichier
+        local exists_in_owns=false
+        local exists_in_cleqc=false
+        
+        if grep -q "^$func() {" "$PYRAMID_DIR/crowns.3src" 2>/dev/null; then
+            exists_in_owns=true
+        fi
+        
+        if grep -q "^$func() {" "$PYRAMID_DIR/cleqc.3src" 2>/dev/null; then
+            exists_in_cleqc=true
+        fi
+        
+        # Décider quoi faire selon le mode d'extraction et l'existence
+        case "$extraction_mode" in
+            "converge")
+                # Uniquement les fonctions présentes dans les deux fichiers
+                if $exists_in_owns && $exists_in_cleqc; then
+                    if function_is_identical "$func"; then
+                        extract_function_from_file "$func" "crowns.3src" >> "$target_file"
+                    else
+                        create_conditional_function "$func" >> "$target_file"
+                    fi
+                fi
+                ;;
+            
+            "diverge")
+                # Uniquement les fonctions présentes dans un seul des deux fichiers
+                if $exists_in_owns && ! $exists_in_cleqc; then
+                    extract_function_from_file "$func" "crowns.3src" >> "$target_file"
+                elif ! $exists_in_owns && $exists_in_cleqc; then
+                    extract_function_from_file "$func" "cleqc.3src" >> "$target_file"
+                fi
+                ;;
+            
+            "merge"|*)
+                # Toutes les fonctions (par défaut)
+                if $exists_in_owns && $exists_in_cleqc; then
+                    # Fonction existe dans les deux fichiers
+                    if function_is_identical "$func"; then
+                        extract_function_from_file "$func" "crowns.3src" >> "$target_file"
+                    else
+                        create_conditional_function "$func" >> "$target_file"
+                    fi
+                elif $exists_in_owns; then
+                    # Fonction existe uniquement dans crowns.3src
+                    extract_function_from_file "$func" "crowns.3src" >> "$target_file"
+                    create_warning_function "$func" "cleqc.3src" >> "$target_file"
+                elif $exists_in_cleqc; then
+                    # Fonction existe uniquement dans cleqc.3src
+                    extract_function_from_file "$func" "cleqc.3src" >> "$target_file"
+                    create_warning_function "$func" "crowns.3src" >> "$target_file"
+                else
+                    # Fonction n'existe dans aucun fichier
+                    echo "# Fonction '$func' non trouvée dans les fichiers source" >> "$target_file"
+                fi
+                ;;
+        esac
+    done
+    
+    # Ajouter la fonction initialize_bootstrap
+    cat >> "$target_file" << 'EOF'
+
+# Initialisation tardive du bootstrap adaptatif
+initialize_bootstrap() {
+    local caller_func="${1:-${FUNCNAME[1]}}"
+    
+    if [[ -n "$BOOTSTRAP_MODE" ]] && declare -f bootstrap_adaptive >/dev/null; then
+        bootstrap_adaptive "$BOOTSTRAP_MODE" "$BOOTSTRAP_CONTEXT" "$caller_func"
+        return $?
+    fi
+    return 0
+}
+
+# Définir le drapeau indiquant que la bibliothèque est chargée
+COMMON_FUNCTIONS_LOADED=true
+
+# Journal de démarrage
+journal INFO "Bibliothèque de fonctions communes chargée avec succès"
+EOF
+    
+    # Vérifier et corriger les duplications potentielles
+    fix_function_duplications "$target_file"
+    
+    # Rendre exécutable
+    chmod +x "$target_file"
+    
+    return 0
+}
+
+# Vérifie si une fonction est identique dans les deux fichiers
+function_is_identical() {
+    local func_name="$1"
+    local temp_dir="/tmp/pyramid_config"
+    
+    mkdir -p "$temp_dir"
+    
+    # Extraire la fonction de chaque fichier
+    extract_function_to_file "$func_name" "crowns.3src" "$temp_dir/${func_name}.owns"
+    extract_function_to_file "$func_name" "cleqc.3src" "$temp_dir/${func_name}.cleqc"
+    
+    # Comparer les fichiers (ignorer les espaces)
+    if diff -w "$temp_dir/${func_name}.owns" "$temp_dir/${func_name}.cleqc" >/dev/null; then
+        return 0  # Identiques
+    else
+        return 1  # Différentes
+    fi
+}
+
+# Extrait une fonction complète d'un fichier
+extract_function_from_file() {
+    local func_name="$1"
+    local source_file="$2"
+    
+    echo "# Fonction: $func_name - Extraite de $source_file"
+    awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "$PYRAMID_DIR/$source_file"
+    echo ""
+}
+
+# Extrait uniquement le corps d'une fonction (sans la déclaration et l'accolade fermante)
+extract_function_body() {
+    local func_name="$1"
+    local source_file="$2"
+    
+    awk "/^$func_name\(\)/ { flag=1; next; } flag && /^}/ { flag=0; next; } flag { print; }" "$PYRAMID_DIR/$source_file"
+}
+
+# Extrait une fonction complète vers un fichier
+extract_function_to_file() {
+    local func_name="$1"
+    local source_file="$2"
+    local target_file="$3"
+    
+    awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "$PYRAMID_DIR/$source_file" > "$target_file"
+}
+
+# Crée une fonction conditionnelle qui choisit entre les versions crowns.3src et cleqc.3src
+create_conditional_function() {
+    local func_name="$1"
+    
+    echo "# Fonction: $func_name - Versions différentes détectées" 
+    echo "$func_name() {"
+    echo "    # Déterminer quelle version utiliser selon le contexte"
+    echo "    if [[ \"\$PYRAMID_CONTEXT\" == \"owns\" ]]; then"
+    echo "        # Version de crowns.3src"
+    
+    # Vérifier si la fonction existe avant d'extraire
+    if grep -q "^$func_name() {" "$PYRAMID_DIR/crowns.3src" 2>/dev/null; then
+        extract_function_body "$func_name" "crowns.3src" | sed 's/^/        /'
+    else
+        echo "        # Fonction non trouvée dans crowns.3src"
+        echo "        echo \"[AVERTISSEMENT] Fonction $func_name non disponible dans le contexte owns\""
+        echo "        return 1"
+    fi
+    
+    echo "    else"
+    echo "        # Version de cleqc.3src"
+    
+    # Vérifier si la fonction existe avant d'extraire
+    if grep -q "^$func_name() {" "$PYRAMID_DIR/cleqc.3src" 2>/dev/null; then
+        extract_function_body "$func_name" "cleqc.3src" | sed 's/^/        /'
+    else
+        echo "        # Fonction non trouvée dans cleqc.3src"
+        echo "        echo \"[AVERTISSEMENT] Fonction $func_name non disponible dans le contexte cleqc\""
+        echo "        return 1"
+    fi
+    
+    echo "    fi"
+    echo "}"
+    echo ""
+}
+
+# Crée une fonction d'avertissement pour une fonction manquante
+create_warning_function() {
+    local func_name="$1"
+    local missing_from="$2"
+    
+    echo "# Note: La fonction $func_name n'existe pas dans $missing_from"
+    echo "# Une version d'avertissement est utilisée en mode ${PYRAMID_CONTEXT:-standard}"
+    echo "if [[ \"\$PYRAMID_CONTEXT\" == \"${missing_from%%.*}\" ]]; then"
+    echo "    $func_name() {"
+    echo "        echo \"[AVERTISSEMENT] La fonction $func_name n'est pas disponible dans $missing_from\""
+    echo "        echo \"Cette fonction n'existe que dans l'autre fichier source.\""
+    echo "        return 1"
+    echo "    }"
+    echo "fi"
+    echo ""
+}
+
+# Vérifie et corrige les problèmes de duplication dans les déclarations de fonctions
+fix_function_duplications() {
+    local file="$1"
+    local temp_file="${file}.tmp"
+    
+    # Rechercher et corriger les duplications de déclaration de fonction
+    grep -n "() {" "$file" | sort -n | while read -r line; do
+        local line_num=$(echo "$line" | cut -d: -f1)
+        local func_decl=$(echo "$line" | cut -d: -f2-)
+        
+        # Vérifier s'il y a une autre déclaration de fonction sur la même ligne
+        if [[ $(echo "$func_decl" | grep -o "() {" | wc -l) -gt 1 ]]; then
+            # Extraire le nom de la fonction
+            local func_name=$(echo "$func_decl" | grep -o "[a-zA-Z0-9_]\+() {" | head -1 | sed 's/() {//')
+            
+            # Corriger la ligne en conservant uniquement la première déclaration
+            sed -i "${line_num}s/\(${func_name}() {\)[^}]*\($func_name() {\)/\1/" "$file"
+            
+            echo "Duplication corrigée pour la fonction $func_name à la ligne $line_num"
+        fi
+    done
+    
+    return 0
+}
+
+# Ajoute la fonction initialize_bootstrap à common_functions.lib
+add_initialize_bootstrap_function() {
+    local lib_file="$PYRAMID_DIR/common_functions.lib"
+    
+    # Vérifier si la fonction existe déjà
+    if grep -q "initialize_bootstrap()" "$lib_file"; then
+        return 0
+    fi
+    
+    # Ajouter la fonction avant la définition du drapeau COMMON_FUNCTIONS_LOADED
+    sed -i '/COMMON_FUNCTIONS_LOADED=true/i \
+# Initialisation tardive du bootstrap adaptatif\
+initialize_bootstrap() {\
+    local caller_func="${1:-${FUNCNAME[1]}}"\
+    \
+    if [[ -n "$BOOTSTRAP_MODE" ]] && declare -f bootstrap_adaptive >/dev/null; then\
+        bootstrap_adaptive "$BOOTSTRAP_MODE" "$BOOTSTRAP_CONTEXT" "$caller_func"\
+        return $?\
+    fi\
+    return 0\
+}\
+\
+' "$lib_file"
+}
+
+# Génère adaptive_bootstrap.3src
+generate_adaptive_bootstrap() {
+    # Cette fonction est un placeholder pour la génération complète
+    # du bootstrap adaptatif basé sur le code existant
+    
+    # Pour l'instant, elle crée une version simplifiée
+    local target_file="$PYRAMID_DIR/adaptive_bootstrap.3src"
+    
+    cat > "$target_file" << 'EOF'
+#!/bin/bash
+# adaptive_bootstrap.3src - Version simplifiée et automatiquement générée
+
+# Empêcher le chargement multiple
+if [[ -n "$BOOTSTRAP_ADAPTIVE_LOADED" ]]; then
+  return 0
+fi
+
+# Fonction bootstrap principale
+bootstrap_adaptive() {
+    local mode="${1:-auto}"
+    local context="${2:-default}"
+    local function_to_load="$3"
+    
+    # Définir les variables globales pour le contexte
+    BOOTSTRAP_MODE="$mode"
+    BOOTSTRAP_CONTEXT="$context"
+    PYRAMID_CONTEXT="$context"
+    
+    # Journaliser l'initialisation
+    journal INFO "Bootstrap adaptatif initialisé (mode: $mode, contexte: $context, fonction: $function_to_load)"
+    
+    return 0
+}
+
+# Marquer comme chargé
+BOOTSTRAP_ADAPTIVE_LOADED=true
+EOF
+    
+    chmod +x "$target_file"
+    
+    return 0
+}
+
+# ============================================================================
+# SYSTÈME DE CONFIGURATION PYRAMIDALE
+# ============================================================================
+
+# Génère les 8 ensembles de fonctions basés sur le modèle pyramidal
+generate_pyramid_config() {
+    local config_file="$PYRAMID_DIR/pyramid_config.json"
+    
+    # Liste des 19 fonctions communes
+    local all_functions=(
+        "processus" "instances" "menu_wrapper" "inittab" 
+        "index_function" "datefile" "buildX" "init_functions" 
+        "X" "menu" "journal" "work" 
+        "functions" "codes" "modules" "functions_compare" 
+        "commands" "machine" "database"
+    )
+    
+    # Définir les 8 modèles d'organisation
+    local -A pyramid_sets
+    
+    # Ensemble 1: Un seul ensemble de 19 fonctions
+    pyramid_sets["set1"]="${all_functions[*]}"
+    
+    # Ensemble 2: Deux ensembles de fonctions
+    pyramid_sets["set2_execution"]="processus instances menu_wrapper inittab journal X menu buildX work commands machine database"
+    pyramid_sets["set2_indexation"]="index_function datefile init_functions functions codes modules functions_compare"
+    
+    # Ensemble 3: Trois ensembles de fonctions
+    pyramid_sets["set3_nexe"]="processus instances menu_wrapper inittab machine database commands"
+    pyramid_sets["set3_indx"]="index_function datefile init_functions functions codes modules functions_compare work"
+    pyramid_sets["set3_iusr"]="X menu journal buildX"
+    
+    # Ensemble 4: Quatre ensembles de fonctions
+    pyramid_sets["set4_gpro"]="processus instances menu_wrapper inittab"
+    pyramid_sets["set4_sidx"]="index_function datefile init_functions work functions_compare"
+    pyramid_sets["set4_intj"]="X menu journal buildX"
+    pyramid_sets["set4_anmc"]="functions codes modules commands machine database"
+    
+    # Ensemble 5: Cinq ensembles de fonctions
+    pyramid_sets["set5_cexe"]="processus instances menu_wrapper inittab"
+    pyramid_sets["set5_ifnc"]="index_function datefile work"
+    pyramid_sets["set5_iusr"]="X menu buildX"
+    pyramid_sets["set5_acod"]="functions codes modules functions_compare"
+    pyramid_sets["set5_ssys"]="journal commands machine database init_functions"
+    
+    # Ensemble 6: Six ensembles de fonctions
+    pyramid_sets["set6_gpro"]="processus instances menu_wrapper"
+    pyramid_sets["set6_init"]="inittab init_functions machine"
+    pyramid_sets["set6_indx"]="index_function datefile work"
+    pyramid_sets["set6_intf"]="X menu buildX"
+    pyramid_sets["set6_acod"]="functions codes modules functions_compare"
+    pyramid_sets["set6_srvb"]="journal commands database"
+    
+    # Ensemble 7: Sept ensembles de fonctions
+    pyramid_sets["set7_gpro"]="processus instances menu_wrapper"
+    pyramid_sets["set7_init"]="inittab init_functions"
+    pyramid_sets["set7_indx"]="index_function datefile"
+    pyramid_sets["set7_iusr"]="X menu buildX"
+    pyramid_sets["set7_acod"]="functions codes functions_compare"
+    pyramid_sets["set7_gmod"]="modules work"
+    pyramid_sets["set7_ssys"]="journal commands machine database"
+    
+    # Ensemble 8: Huit ensembles de fonctions
+    pyramid_sets["set8_spro"]="processus instances"
+    pyramid_sets["set8_gmnu"]="menu_wrapper menu buildX"
+    pyramid_sets["set8_init"]="inittab init_functions"
+    pyramid_sets["set8_indx"]="index_function datefile"
+    pyramid_sets["set8_intf"]="X journal"
+    pyramid_sets["set8_asyn"]="functions functions_compare"
+    pyramid_sets["set8_gmod"]="modules codes work"
+    pyramid_sets["set8_sfnd"]="commands machine database"
+    
+    # Ensemble 9: Noyau fondamental partagé
+    pyramid_sets["set9_core"]="processus journal datefile index_function buildX"
+    
+    # Couples de fonctions toujours ensemble
+    pyramid_sets["couple1"]="index_function datefile"
+    pyramid_sets["couple2"]="menu buildX"
+    pyramid_sets["couple3"]="processus instances"
+    pyramid_sets["couple4"]="machine database"
+    
+    # Triplets de fonctions souvent ensemble
+    pyramid_sets["triplet1"]="processus instances menu_wrapper"
+    pyramid_sets["triplet2"]="index_function datefile work"
+    pyramid_sets["triplet3"]="functions codes modules"
+    pyramid_sets["triplet4"]="X menu buildX"
+    pyramid_sets["triplet5"]="journal commands database"
+    
+    # Générer le fichier de configuration JSON
+    echo "{" > "$config_file"
+    echo '  "all_functions": [' >> "$config_file"
+    for ((i=0; i<${#all_functions[@]}; i++)); do
+        if [[ $i -eq $((${#all_functions[@]}-1)) ]]; then
+            echo "    \"${all_functions[$i]}\"" >> "$config_file"
+        else
+            echo "    \"${all_functions[$i]}\"," >> "$config_file"
+        fi
+    done
+    echo '  ],' >> "$config_file"
+    
+    echo '  "pyramid_sets": {' >> "$config_file"
+    local first=true
+    for set_name in "${!pyramid_sets[@]}"; do
+        if [[ "$first" == "true" ]]; then
+            first=false
+        else
+            echo "    ," >> "$config_file"
+        fi
+        echo "    \"$set_name\": [" >> "$config_file"
+        
+        # Convertir l'espace en tableau
+        local funcs=( ${pyramid_sets[$set_name]} )
+        for ((i=0; i<${#funcs[@]}; i++)); do
+            if [[ $i -eq $((${#funcs[@]}-1)) ]]; then
+                echo "      \"${funcs[$i]}\"" >> "$config_file"
+            else
+                echo "      \"${funcs[$i]}\"," >> "$config_file"
+            fi
+        done
+        
+        echo -n "    ]" >> "$config_file"
+    done
+    echo "" >> "$config_file"
+    echo '  },' >> "$config_file"
+    
+    # Ajouter les mappings fuzzy (vide au début)
+    echo '  "fuzzy_mappings": {}' >> "$config_file"
+    echo "}" >> "$config_file"
+    
+    journal INFO "Configuration pyramidale générée dans $config_file"
+    
+    return 0
+}
+
+# Configure un script pour utiliser le système pyramidal
+configure_script() {
+    local script_file="$1"
+    local mode="${2:-surjectif_intussusception}"
+    local context="${3:-$(basename "$script_file")}"
+    
+    # Vérifier que le script existe
+    if [[ ! -f "$script_file" ]]; then
+        journal ERROR "Script non trouvé: $script_file"
+        return 1
+    fi
+    
+    # Créer une sauvegarde
+    cp "$script_file" "${script_file}.backup-$(date +%s)"
+    
+    # Supprimer les fonctions communes
+    sed -i '/^menu() {/,/^}/d' "$script_file"
+    sed -i '/^menu_wrapper() {/,/^}/d' "$script_file"
+    sed -i '/^journal() {/,/^}/d' "$script_file"
+    
+    # Ajouter la source du système pyramidal au début du fichier
+    sed -i '1a\
+# Source du système pyramidal\
+if [ -f "$(dirname "$0")/pyramid_config.3src" ]; then\
+  source "$(dirname "$0")/pyramid_config.3src"\
+  PYRAMID_CONTEXT="'"$context"'"\
+  BOOTSTRAP_MODE="'"$mode"'"\
+  BOOTSTRAP_CONTEXT="'"$context"'"\
+elif [ -f "$(dirname "$0")/common_functions.lib" ]; then\
+  source "$(dirname "$0")/common_functions.lib"\
+  PYRAMID_CONTEXT="'"$context"'"\
+  BOOTSTRAP_MODE="'"$mode"'"\
+  BOOTSTRAP_CONTEXT="'"$context"'"\
+fi' "$script_file"
+    
+    journal INFO "Script configuré avec succès: $script_file (mode: $mode, contexte: $context)"
+    
+    return 0
+}
+
+# ============================================================================
+# NAVIGATEUR DE CONFIGURATION PYRAMIDALE
+# ============================================================================
+
+# Interface pour naviguer et configurer les ensembles de fonctions
+pyramid_navigator() {
+    local config_file="$PYRAMID_DIR/pyramid_config.json"
+    
+    # Vérifier que la configuration existe
+    if [[ ! -f "$config_file" ]]; then
+        generate_pyramid_config
+    fi
+    
+    # Charger la configuration
+    local config=$(cat "$config_file")
+    
+    # État initial
+    local current_level=1
+    local selected_sets=()
+    local eliminated_configs=0
+    local total_configs=40320  # 8!
+    local done=false
+    
+    # Boucle principale
+    while [[ "$done" == "false" ]]; do
+        clear
+        echo "==== NAVIGATEUR DE CONFIGURATION PYRAMIDALE ===="
+        echo "Niveau actuel: $current_level/8"
+        echo "Configurations éliminées: $eliminated_configs/$total_configs"
+        echo "Ensembles sélectionnés: ${selected_sets[*]}"
+        echo ""
+        
+        # Afficher les options disponibles
+        echo "Options disponibles pour le niveau $current_level:"
+        
+        case $current_level in
+            1)
+                echo "1) Un seul ensemble (19 fonctions)"
+                echo "2) Deux ensembles (Exécution et Indexation)"
+                echo "3) Trois ensembles (Noyau, Indexation, Interface)"
+                echo "4) Quatre ensembles (Processus, Indexation, Interface, Analyse)"
+                echo "5) Cinq ensembles (Exécution, Indexation, Interface, Analyse, Système)"
+                echo "6) Six ensembles (Processus, Init, Indexation, Interface, Analyse, Services)"
+                echo "7) Sept ensembles (Processus, Init, Indexation, Interface, Analyse, Modules, Système)"
+                echo "8) Huit ensembles (Processus, Menu, Init, Indexation, Interface, Analyse, Modules, Fondation)"
+                echo "9) Noyau fondamental (5 fonctions de base identiques)"
+                ;;
+            2)
+                echo "Sélection des couples de fonctions:"
+                echo "1) index_function et datefile"
+                echo "2) menu et buildX"
+                echo "3) processus et instances"
+                echo "4) machine et database"
+                ;;
+            3)
+                echo "Sélection des triplets de fonctions:"
+                echo "1) processus, instances, et menu_wrapper"
+                echo "2) index_function, datefile, et work"
+                echo "3) functions, codes, et modules"
+                echo "4) X, menu, et buildX"
+                echo "5) journal, commands, et database"
+                ;;
+            4)
+                echo "Configuration du contexte:"
+                echo "1) crowns.3src"
+                echo "2) cleqc.3src"
+                echo "3) perm.inc"
+                echo "4) config_manager.3src"
+                echo "5) custom..."
+                ;;
+            5)
+                echo "Configuration du mode d'opération:"
+                echo "1) surjectif_intussusception"
+                echo "2) bijectif_intussusception"
+                echo "3) surjectif_replication"
+                echo "4) bijectif_stabilisation"
+                ;;
+            6)
+                echo "Création de mappings fuzzy:"
+                echo "1) Ajouter un mapping"
+                echo "2) Voir les mappings existants"
+                echo "3) Supprimer un mapping"
+                echo "4) Continuer sans ajouter de mappings"
+                ;;
+            7)
+                echo "Application de la configuration:"
+                echo "1) Configurer crowns.3src"
+                echo "2) Configurer cleqc.3src"
+                echo "3) Configurer un autre script..."
+                echo "4) Sauvegarder la configuration sans l'appliquer"
+                ;;
+            8)
+                echo "Configuration terminée!"
+                echo "1) Voir le résumé de la configuration"
+                echo "2) Revenir au début pour une nouvelle configuration"
+                echo "3) Quitter"
+                ;;
+        esac
+        
+        # Obtenir le choix de l'utilisateur
+        read -p "Entrez votre choix: " choice
+        
+        # Traiter le choix
+        case $current_level in
+            1)
+                case $choice in
+                    1|2|3|4|5|6|7|8|9)
+                        selected_sets+=("level1_$choice")
+                        eliminated_configs=$((eliminated_configs + (total_configs * 7/8)))
+                        current_level=2
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        ;;
+                esac
+                ;;
+            2)
+                case $choice in
+                    1|2|3|4)
+                        selected_sets+=("couple$choice")
+                        eliminated_configs=$((eliminated_configs + (total_configs * 3/4)))
+                        current_level=3
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        ;;
+                esac
+                ;;
+            3)
+                case $choice in
+                    1|2|3|4|5)
+                        selected_sets+=("triplet$choice")
+                        eliminated_configs=$((eliminated_configs + (total_configs * 4/5)))
+                        current_level=4
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        ;;
+                esac
+                ;;
+            4)
+                case $choice in
+                    1)
+                        context="owns"
+                        ;;
+                    2)
+                        context="cleqc"
+                        ;;
+                    3)
+                        context="perm"
+                        ;;
+                    4)
+                        context="config_manager"
+                        ;;
+                    5)
+                        read -p "Entrez le nom du contexte personnalisé: " context
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        continue
+                        ;;
+                esac
+                selected_sets+=("context_$context")
+                current_level=5
+                ;;
+            5)
+                case $choice in
+                    1)
+                        mode="surjectif_intussusception"
+                        ;;
+                    2)
+                        mode="bijectif_intussusception"
+                        ;;
+                    3)
+                        mode="surjectif_replication"
+                        ;;
+                    4)
+                        mode="bijectif_stabilisation"
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        continue
+                        ;;
+                esac
+                selected_sets+=("mode_$mode")
+                current_level=6
+                ;;
+            6)
+                case $choice in
+                    1)
+                        add_fuzzy_mapping
+                        ;;
+                    2)
+                        view_fuzzy_mappings
+                        read -p "Appuyez sur Entrée pour continuer..."
+                        ;;
+                    3)
+                        remove_fuzzy_mapping
+                        ;;
+                    4)
+                        current_level=7
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        ;;
+                esac
+                ;;
+            7)
+                case $choice in
+                    1)
+                        configure_script "$PYRAMID_DIR/crowns.3src" "$mode" "$context"
+                        current_level=8
+                        ;;
+                    2)
+                        configure_script "$PYRAMID_DIR/cleqc.3src" "$mode" "$context"
+                        current_level=8
+                        ;;
+                    3)
+                        read -p "Entrez le chemin complet du script: " script_path
+                        if [[ -f "$script_path" ]]; then
+                            configure_script "$script_path" "$mode" "$context"
+                            current_level=8
+                        else
+                            echo "Script non trouvé: $script_path"
+                            read -p "Appuyez sur Entrée pour continuer..."
+                        fi
+                        ;;
+                    4)
+                        save_pyramid_config "$mode" "$context"
+                        current_level=8
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        ;;
+                esac
+                ;;
+            8)
+                case $choice in
+                    1)
+                        show_config_summary
+                        read -p "Appuyez sur Entrée pour continuer..."
+                        ;;
+                    2)
+                        current_level=1
+                        selected_sets=()
+                        eliminated_configs=0
+                        ;;
+                    3)
+                        done=true
+                        ;;
+                    *)
+                        echo "Choix invalide!"
+                        ;;
+                esac
+                ;;
+        esac
+    done
+    
+    return 0
+}
+
+# Ajoute un mapping fuzzy
+add_fuzzy_mapping() {
+    read -p "Entrez un nom convivial pour le mapping: " fuzzy_name
+    read -p "Entrez l'ensemble correspondant (e.g. set3_nexe): " set_name
+    read -p "Entrez les fonctions associées (séparées par des espaces): " functions
+    
+    # Mettre à jour le fichier de configuration
+    local config_file="$PYRAMID_DIR/pyramid_config.json"
+    
+    # Lire le fichier JSON actuel
+    local config=$(cat "$config_file")
+    
+    # Créer le nouveau mapping
+    local new_mapping='"'"$fuzzy_name"'": {"set": "'"$set_name"'", "functions": ['"$(echo "$functions" | sed 's/ /", "/g')"']}'
+    
+    # Ajouter le mapping au fichier JSON
+    # Cette manipulation est simplifiée et pourrait nécessiter un outil JSON plus robuste
+    if grep -q '"fuzzy_mappings": {}' "$config_file"; then
+        # Premier mapping
+        sed -i 's/"fuzzy_mappings": {}/\"fuzzy_mappings": {\n    '"$new_mapping"'\n  }/g' "$config_file"
+    else
+        # Ajouter à la liste existante
+        sed -i '/"fuzzy_mappings": {/,/}/{s/}/,\n    '"$new_mapping"'\n  }/}' "$config_file"
+    fi
+    
+    journal INFO "Mapping fuzzy ajouté: $fuzzy_name -> $set_name [$functions]"
+}
+
+# Affiche les mappings fuzzy existants
+view_fuzzy_mappings() {
+    local config_file="$PYRAMID_DIR/pyramid_config.json"
+    
+    echo "=== Mappings Fuzzy Existants ==="
+    # Extraire et afficher la section fuzzy_mappings
+    awk '/"fuzzy_mappings": {/,/}/{print}' "$config_file" | grep -v '"fuzzy_mappings"' | sed 's/^  //g'
+    echo "=================================="
+}
+
+# Supprime un mapping fuzzy
+remove_fuzzy_mapping() {
+    local config_file="$PYRAMID_DIR/pyramid_config.json"
+    
+    # Afficher les mappings existants
+    view_fuzzy_mappings
+    
+    read -p "Entrez le nom du mapping à supprimer: " fuzzy_name
+    
+    # Vérifier si le mapping existe
+    if ! grep -q "\"$fuzzy_name\":" "$config_file"; then
+        echo "Mapping non trouvé: $fuzzy_name"
+        read -p "Appuyez sur Entrée pour continuer..."
+        return 1
+    fi
+    
+    # Supprimer le mapping
+    # Cette manipulation est simplifiée et pourrait nécessiter un outil JSON plus robuste
+    sed -i '/\"'"$fuzzy_name"'\": {/,/}/d' "$config_file"
+    
+    # Nettoyer les virgules orphelines
+    sed -i 's/,\s*}/}/g' "$config_file"
+    sed -i 's/,\s*,/,/g' "$config_file"
+    
+    journal INFO "Mapping fuzzy supprimé: $fuzzy_name"
+}
+
+# Sauvegarde la configuration pyramidale actuelle
+save_pyramid_config() {
+    local mode="$1"
+    local context="$2"
+    local config_file="$PYRAMID_DIR/pyramid_config.json"
+    
+    # Créer un répertoire pour les configurations sauvegardées
+    mkdir -p "$PYRAMID_DIR/configs"
+    
+    # Nom du fichier de configuration
+    local save_file="$PYRAMID_DIR/configs/${context}_${mode}_$(date +%s).json"
+    
+    # Copier la configuration
+    cp "$config_file" "$save_file"
+    
+    # Ajouter les métadonnées
+    local meta_temp="/tmp/pyramid_meta.json"
+    cat > "$meta_temp" << EOF
+{
+  "metadata": {
+    "created": "$(date +%Y-%m-%d\ %H:%M:%S)",
+    "mode": "$mode",
+    "context": "$context",
+    "selected_sets": [
+EOF
+
+    # Ajouter les ensembles sélectionnés
+    for ((i=0; i<${#selected_sets[@]}; i++)); do
+        if [[ $i -eq $((${#selected_sets[@]}-1)) ]]; then
+            echo "      \"${selected_sets[$i]}\"" >> "$meta_temp"
+        else
+            echo "      \"${selected_sets[$i]}\"," >> "$meta_temp"
+        fi
+    done
+
+    echo "    ]" >> "$meta_temp"
+    echo "  }," >> "$meta_temp"
+    
+    # Fusionner les fichiers
+    sed -i '1d' "$save_file"  # Supprimer la première accolade
+    cat "$meta_temp" "$save_file" > "${save_file}.tmp"
+    mv "${save_file}.tmp" "$save_file"
+    
+    journal INFO "Configuration sauvegardée dans $save_file"
+}
+
+# Affiche un résumé de la configuration
+show_config_summary() {
+    echo "=== RÉSUMÉ DE LA CONFIGURATION ==="
+    echo "Mode: $mode"
+    echo "Contexte: $context"
+    echo ""
+    echo "Ensembles sélectionnés:"
+    for set in "${selected_sets[@]}"; do
+        echo "- $set"
+    done
+    echo ""
+    echo "Mappings Fuzzy:"
+    view_fuzzy_mappings
+    echo ""
+    echo "Cette configuration a éliminé $eliminated_configs sur $total_configs configurations possibles."
+}
+
+# ============================================================================
+# INTÉGRATION DE STRIP.3SRC
+# ============================================================================
+
+# Configure un script pour utiliser le bootstrap adaptatif (basé sur strip.3src)
+strip_and_configure() {
+    local script_file="$1"
+    local mode="${2:-surjectif_intussusception}"
+    local context="${3:-$(basename "$script_file")}"
+    
+    # Vérifier que le script existe
+    if [[ ! -f "$script_file" ]]; then
+        journal ERROR "Script non trouvé: $script_file"
+        return 1
+    fi
+    
+    # Créer une sauvegarde
+    cp "$script_file" "${script_file}.backup-$(date +%s)"
+    
+    # Supprimer les fonctions
+    sed -i '/^menu() {/,/^}/d' "$script_file"
+    sed -i '/^menu_wrapper() {/,/^}/d' "$script_file"
+    sed -i '/^journal() {/,/^}/d' "$script_file"
+    
+    # Ajouter la source du bootstrap au début du fichier, après le shebang
+    sed -i '1a\
+# Source du bootstrap adaptatif\
+if [ -f "$(dirname "$0")/adaptive_bootstrap.3src" ]; then\
+  source "$(dirname "$0")/adaptive_bootstrap.3src"\
+  bootstrap_adaptive "'"$mode"'" "'"$context"'" "journal"\
+elif [ -f "$(dirname "$0")/common_functions.lib" ]; then\
+  source "$(dirname "$0")/common_functions.lib"\
+  PYRAMID_CONTEXT="'"$context"'"\
+  BOOTSTRAP_MODE="'"$mode"'"\
+  BOOTSTRAP_CONTEXT="'"$context"'"\
+fi' "$script_file"
+    
+    journal INFO "Script configuré avec succès: $script_file (mode: $mode, contexte: $context)"
+    
+    return 0
+}
+
+# ============================================================================
+# COMPRESSION ET AUTO-EXTRACTION
+# ============================================================================
+
+# Compresse le système pyramidal en un script auto-extractible
+create_compressed_system() {
+    local output_file="$PYRAMID_DIR/pyramid_compressed.3src"
+    local temp_dir="/tmp/pyramid_compress"
+    
+    # Créer un répertoire temporaire
+    mkdir -p "$temp_dir"
+    
+    # Copier les fichiers essentiels
+    cp "$PYRAMID_DIR/pyramid_config.3src" "$temp_dir/"
+    
+    # Vérifier et copier les fichiers existants
+    if [[ -f "$PYRAMID_DIR/common_functions.lib" ]]; then
+        cp "$PYRAMID_DIR/common_functions.lib" "$temp_dir/"
+    fi
+    
+    if [[ -f "$PYRAMID_DIR/adaptive_bootstrap.3src" ]]; then
+        cp "$PYRAMID_DIR/adaptive_bootstrap.3src" "$temp_dir/"
+    fi
+    
+    # Créer le script auto-extractible
+    cat > "$output_file" << 'EOF'
+#!/bin/bash
+# pyramid_compressed.3src - Système Pyramidal Auto-Extractible
+
+# Détecter si on est sourcé ou exécuté
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    PYRAMID_SELF_EXECUTE=true
+else
+    PYRAMID_SELF_EXECUTE=false
+fi
+
+# Fonction d'extraction
+extract_pyramid_system() {
+    local target_dir="${1:-$(dirname "$0")}"
+    
+    # Créer le répertoire cible
+    mkdir -p "$target_dir"
+    
+    # Extraire les fichiers
+    echo "Extraction du système pyramidal dans $target_dir..."
+    
+    # Marqueur de début des données
+    local start_line=$(grep -n "^# --- BEGIN COMPRESSED DATA ---" "$0" | cut -d: -f1)
+    local end_line=$(grep -n "^# --- END COMPRESSED DATA ---" "$0" | cut -d: -f1)
+    
+    # Extraire et décoder
+    tail -n+"$((start_line+1))" "$0" | head -n"$((end_line-start_line-1))" | base64 -d | tar xz -C "$target_dir"
+    
+    echo "Extraction terminée avec succès."
+    echo "Fichiers extraits dans $target_dir:"
+    ls -la "$target_dir"
+    
+    return 0
+}
+
+# Fonction principale
+main() {
+    if [[ "$PYRAMID_SELF_EXECUTE" == "true" ]]; then
+        # Si exécuté directement, traiter les arguments
+        case "$1" in
+            "extract")
+                extract_pyramid_system "$2"
+                ;;
+            "help"|*)
+                echo "Usage: $(basename "$0") [command] [arguments...]"
+                echo ""
+                echo "Commands:"
+                echo "  extract [directory]    Extraire le système dans le répertoire spécifié"
+                echo "  help                   Afficher cette aide"
+                ;;
+        esac
+    else
+        # Si sourcé, extraire dans un répertoire temporaire et charger
+        local temp_dir="/tmp/pyramid_system_$(date +%s)"
+        extract_pyramid_system "$temp_dir"
+        
+        # Charger les fichiers extraits
+        if [[ -f "$temp_dir/common_functions.lib" ]]; then
+            source "$temp_dir/common_functions.lib"
+        fi
+        
+        if [[ -f "$temp_dir/adaptive_bootstrap.3src" ]]; then
+            source "$temp_dir/adaptive_bootstrap.3src"
+        fi
+        
+        if [[ -f "$temp_dir/pyramid_config.3src" ]]; then
+            source "$temp_dir/pyramid_config.3src"
+        fi
+        
+        echo "Système pyramidal chargé depuis l'archive compressée."
+    fi
+}
+
+# Exécuter la fonction principale
+main "$@"
+exit 0
+
+# --- BEGIN COMPRESSED DATA ---
+EOF
+    
+    # Compresser et encoder les fichiers
+    tar czf - -C "$temp_dir" . | base64 >> "$output_file"
+    
+    # Ajouter le marqueur de fin
+    echo "# --- END COMPRESSED DATA ---" >> "$output_file"
+    
+    # Rendre exécutable
+    chmod +x "$output_file"
+    
+    journal INFO "Système pyramidal compressé créé: $output_file"
+    
+    # Nettoyer
+    rm -rf "$temp_dir"
+    
+    return 0
+}
+
+# ============================================================================
+# FONCTIONS PRINCIPALES
+# ============================================================================
+
+# Fonction principale
+pyramid_main() {
+    local command="${1:-help}"
+    shift || true
+    
+    case "$command" in
+        "extract")
+            # Extraire les fonctions communes avec mode optionnel
+            local mode="${1:-merge}"
+            if [[ "$mode" != "merge" && "$mode" != "converge" && "$mode" != "diverge" ]]; then
+                echo "Mode d'extraction invalide: $mode"
+                echo "Modes valides: merge, converge, diverge"
+                return 1
+            fi
+            extract_common_functions "$mode"
+            ;;
+        "configure")
+            # Configurer un script
+            configure_script "$1" "$2" "$3"
+            ;;
+        "strip")
+            # Utiliser la méthode strip.3src
+            strip_and_configure "$1" "$2" "$3"
+            ;;
+        "generate")
+            # Générer la configuration pyramidale
+            generate_pyramid_config
+            ;;
+        "navigate")
+            # Naviguer dans la configuration
+            pyramid_navigator
+            ;;
+        "compress")
+            # Créer un script compressé auto-extractible
+            create_compressed_system
+            ;;
+        "help"|*)
+            # Afficher l'aide
+            echo "Usage: $(basename "$0") [command] [arguments...]"
+            echo ""
+            echo "Commands:"
+            echo "  extract [mode]             Extraire les fonctions communes"
+            echo "                             Modes: merge (défaut), converge, diverge"
+            echo "  configure <script> [mode] [context]  Configurer un script"
+            echo "  strip <script> [mode] [context]      Utiliser la méthode strip.3src"
+            echo "  generate                   Générer la configuration pyramidale"
+            echo "  navigate                   Naviguer dans la configuration (interface)"
+            echo "  compress                   Créer un script compressé auto-extractible"
+            echo "  help                       Afficher cette aide"
+            echo ""
+            echo "Modes d'extraction:"
+            echo "  merge                      Toutes les fonctions (par défaut)"
+            echo "  converge                   Uniquement les fonctions présentes dans les deux fichiers"
+            echo "  diverge                    Uniquement les fonctions présentes dans un seul des fichiers"
+            echo ""
+            echo "Modes d'opération:"
+            echo "  surjectif_intussusception  Mode surjectif d'intussusception"
+            echo "  bijectif_intussusception   Mode bijectif d'intussusception"
+            echo "  surjectif_replication      Mode surjectif de réplication"
+            echo "  bijectif_stabilisation     Mode bijectif de stabilisation"
+            ;;
+    esac
+}
+
+# Auto-initialisation
+pyramid_initialize
+
+# Exécution automatique si ce script est appelé directement
+if [[ "$PYRAMID_SELF_EXECUTE" == "true" ]]; then
+    pyramid_main "$@"
+fi

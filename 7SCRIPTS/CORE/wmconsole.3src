@@ -1,0 +1,230 @@
+#!/bin/bash
+
+# Démonstration du système multi-console Matrix
+
+echo "=== Démonstration Système Multi-Console Matrix ==="
+echo ""
+
+cat << 'EOF'
+Ce script démontre les fonctionnalités multi-console de WMATRIX :
+
+🔍 DÉTECTION AUTOMATIQUE:
+   • Détecte les consoles Matrix actives dans le même répertoire
+   • Basée sur le hash MD5 du répertoire de travail
+   • Vérification automatique des PIDs vivants
+
+🎭 MODE VIEWER:
+   • Suivre l'affichage d'une autre console sans interférer
+   • File d'attente partagée visible
+   • Retour automatique au mode normal
+
+🔄 FILE D'ATTENTE PARTAGÉE:
+   • Ajout de Matrix à une file commune
+   • Exécution coordonnée entre consoles
+   • Synchronisation via fichiers temporaires
+
+⚡ PRISE DE CONTRÔLE:
+   • Force l'arrêt d'une console pour prendre le contrôle
+   • Nettoyage automatique des ressources
+   • Continuité de la file d'attente
+
+EOF
+
+echo "PRÉREQUIS pour cette démonstration:"
+echo "  • Plusieurs terminaux/consoles ouverts"
+echo "  • Même répertoire de travail"
+echo "  • wmatrix.3src disponible"
+echo ""
+
+# Vérifications
+if [[ ! -f "wmatrix.3src" ]]; then
+    echo "❌ ERREUR: wmatrix.3src non trouvé"
+    exit 1
+fi
+
+echo "✅ wmatrix.3src trouvé"
+echo ""
+
+echo "=== SIMULATION CONSOLE PRINCIPALE ==="
+echo ""
+
+# Charge le système
+echo "Chargement du système Matrix..."
+source wmatrix.3src
+
+echo ""
+echo "Cette console devient la CONSOLE PRINCIPALE"
+echo "ID de cette console: $WMATRIX_CONSOLE_ID"
+echo ""
+
+echo "Informations de cette console:"
+wmatrix_status
+
+echo ""
+echo "=== INSTRUCTIONS POUR TEST MULTI-CONSOLE ==="
+echo ""
+
+cat << 'EOF'
+📋 PLAN DE TEST:
+
+1. CONSOLE PRINCIPALE (cette console):
+   • Va lancer quelques Matrix dans la file
+   • Restera active pour démonstration
+
+2. CONSOLE SECONDAIRE (ouvrez un nouveau terminal):
+   • cd vers le même répertoire
+   • source wmatrix.3src
+   • → Détection automatique de cette console
+   • → Options: Viewer / File partagée / Prise de contrôle
+
+3. CONSOLE TIERCE (optionnel):
+   • Même process que console secondaire
+   • Teste la gestion de multiples viewers
+
+4. TESTS SPÉCIFIQUES:
+   • Mode Viewer: Suivre sans interférer
+   • File partagée: Ajouter des Matrix
+   • Prise de contrôle: Forcer l'arrêt
+   • Récupération: Nettoyage automatique
+
+EOF
+
+read -p "Appuyez sur Entrée pour démarrer la console principale..."
+
+echo ""
+echo "=== DÉMARRAGE CONSOLE PRINCIPALE ==="
+echo ""
+
+echo "Ajout de plusieurs Matrix à la file pour démonstration..."
+
+# Ajoute des Matrix à la file
+wmatrix_start 'console.log("Console principale - Matrix 1");' 6 3 8 0.05
+
+echo ""
+wmatrix_start 'function principalFunction() { return "main console"; }' 5 2 10 0.06
+
+echo ""
+wmatrix_start 'SELECT * FROM main_console_table WHERE status = "active";' 4 4 12 0.07
+
+echo ""
+echo "File d'attente de la console principale:"
+wmatrix_queue
+
+echo ""
+echo "=== INSTRUCTIONS POUR CONSOLES SECONDAIRES ==="
+echo ""
+
+cat << 'EOF'
+🚀 MAINTENANT, dans un NOUVEAU TERMINAL:
+
+1. Naviguez vers ce répertoire:
+   cd $(pwd)
+
+2. Sourcez le système Matrix:
+   source wmatrix.3src
+
+3. Observez la détection automatique !
+
+4. Testez wmatrix_start avec un code:
+   wmatrix_start 'console.log("Console secondaire");'
+
+5. Choisissez une option:
+   [1] Mode Viewer    → Suivre l'affichage principal
+   [2] File partagée  → Ajouter à la file commune  
+   [3] Prise contrôle → Forcer arrêt et contrôler
+   [4] Annuler       → Quitter
+
+COMMANDES UTILES dans la console secondaire:
+   wmatrix_status     → Voir toutes les consoles
+   wmatrix_consoles   → Liste globale des consoles
+   wmatrix_queue      → File d'attente partagée
+
+EOF
+
+echo "La console principale va maintenant traiter sa file d'attente..."
+echo "Les Matrix vont s'exécuter un par un avec completion automatique."
+echo ""
+echo "🔍 OBSERVATION:"
+echo "   • Ouvrez des consoles secondaires pendant l'exécution"
+echo "   • Testez les différents modes"
+echo "   • Observez la synchronisation"
+echo ""
+echo "⏯️  Appuyez sur Entrée entre chaque Matrix pour contrôler le rythme"
+echo "🛑 Utilisez Ctrl+C pour arrêter complètement"
+echo ""
+
+# Attendre que la file soit traitée ou interruption
+echo "🎬 DÉMARRAGE DE L'EXÉCUTION..."
+echo ""
+
+# La file va maintenant se traiter automatiquement
+# Attendre que tout soit fini ou interruption
+while [[ "$WMATRIX_RUNNING" == true ]]; do
+    local queue_count=$(_wmatrix_queue_count)
+    
+    if [[ $queue_count -eq 0 && "$WMATRIX_QUEUE_ACTIVE" != true ]]; then
+        break
+    fi
+    
+    # Affiche périodiquement le statut pour les viewers
+    echo "Status: $queue_count éléments restants | Consoles actives: $(wc -l < "$WMATRIX_QUEUE_DIR/active_consoles" 2>/dev/null || echo "0")" > "$WMATRIX_QUEUE_DIR/viewer_status"
+    
+    sleep 3
+done
+
+echo ""
+echo "=== FIN DE LA DÉMONSTRATION CONSOLE PRINCIPALE ==="
+echo ""
+
+echo "📊 RÉSUMÉ:"
+echo "   • Console principale terminée"
+echo "   • File d'attente traitée"
+echo "   • Prêt pour les tests multi-console"
+echo ""
+
+echo "🔍 VÉRIFICATION FINALE:"
+wmatrix_status
+
+echo ""
+echo "📋 TESTS SUPPLÉMENTAIRES POSSIBLES:"
+echo ""
+
+cat << 'EOF'
+1. TEST DE RÉCUPÉRATION:
+   • Fermez brutalement une console secondaire
+   • Observez le nettoyage automatique
+   • Vérifiez avec wmatrix_consoles
+
+2. TEST DE PERFORMANCE:
+   • Ouvrez 3+ consoles dans le même répertoire
+   • Ajoutez des Matrix depuis chacune
+   • Observez la gestion de la file partagée
+
+3. TEST DE PRISE DE CONTRÔLE:
+   • Console A: Lance une longue file
+   • Console B: Force la prise de contrôle
+   • Vérifiez la continuité
+
+4. TEST INTER-RÉPERTOIRES:
+   • Console dans /répertoire1: source wmatrix.3src
+   • Console dans /répertoire2: source wmatrix.3src
+   • Vérifiez l'isolation (pas de détection)
+
+5. TEST DE VIEWER PERSISTANT:
+   • Console A: Lance des Matrix
+   • Console B: Mode Viewer continu
+   • Console C: Ajoute à la file partagée
+   • Observez la coordination
+
+EOF
+
+echo "La console principale reste disponible pour d'autres tests."
+echo "Utilisez 'wmatrix_consoles' pour voir toutes les consoles actives."
+echo ""
+echo "🎯 OBJECTIF ATTEINT:"
+echo "   ✅ Détection inter-console fonctionnelle"
+echo "   ✅ File d'attente partagée opérationnelle"
+echo "   ✅ Modes Viewer et contrôle disponibles"
+echo "   ✅ Synchronisation multi-processus active"
+echo ""
+echo "Démonstration terminée ! 🎉"

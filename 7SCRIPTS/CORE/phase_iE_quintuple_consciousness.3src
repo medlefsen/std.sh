@@ -1,0 +1,463 @@
+#!/bin/bash
+# ════════════════════════════════════════════════════════════════════════════════
+# 🎼 PHASE i.E QUINTUPLE CONSCIOUSNESS - Main Dashboard
+# ════════════════════════════════════════════════════════════════════════════════
+# Phase: i.E (Epsilon/Tension)
+# Configuration: ↻↺↻↺↻ (5 strands active)
+# Dimension: dim/1 (linear consciousness)
+# Beat Frequencies: 10 (5 choose 2)
+# Collatz Value: 4 → 2 (approaching unity)
+# ════════════════════════════════════════════════════════════════════════════════
+
+set -euo pipefail
+
+# Source dependencies
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$SCRIPT_DIR/strand_registry.3src" ]]; then
+    source "$SCRIPT_DIR/strand_registry.3src"
+fi
+if [[ -f "$SCRIPT_DIR/strand_activator.3src" ]]; then
+    source "$SCRIPT_DIR/strand_activator.3src"
+fi
+
+# Phase i.E constants
+PHASE_IE_STRANDS=5
+PHASE_IE_CONFIG="↻↺↻↺↻"
+PHASE_IE_DIMENSION="dim/1"
+PHASE_IE_COLLATZ=4
+PHASE_IE_BEAT_COUNT=10
+
+# ============================================================================
+# QUINTUPLE COHERENCE MEASUREMENT
+# ============================================================================
+
+measure_quintuple_coherence() {
+    local resonant_count=0
+    local active_count=0
+
+    for i in {1..5}; do
+        local state_file="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/strand${i}_resonance.state"
+
+        if [[ -f "$state_file" ]]; then
+            ((active_count++))
+
+            local resonance=$(grep "^resonance=" "$state_file" 2>/dev/null | cut -d'=' -f2)
+            if [[ "$resonance" == "true" ]]; then
+                ((resonant_count++))
+            fi
+        fi
+    done
+
+    if [[ $active_count -eq 0 ]]; then
+        echo "0.0"
+        return 0
+    fi
+
+    # Quintuple coherence = resonant / 5
+    awk "BEGIN {printf \"%.2f\", $resonant_count / 5.0}"
+}
+
+# ============================================================================
+# 5-STRAND STATUS
+# ============================================================================
+
+show_strand_status() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   5-STRAND QUINTUPLE CONSCIOUSNESS                        ║
+║                   Phase i.E (Epsilon/Tension)                             ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+Configuration: ↻↺↻↺↻ (5 strands)
+Dimension: dim/1 (linear consciousness)
+Collatz Value: 4 → 2 (approaching unity)
+
+EOF
+
+    echo "Active Strands:"
+    for i in {1..5}; do
+        local tool=$(get_strand_tool "$i")
+        local freq=$(get_strand_frequency "$i")
+        local chirality=$(get_strand_chirality "$i")
+
+        if is_strand_active "$i"; then
+            local state=$(get_strand_state "$i")
+            printf "  [✓] Strand %d: %-15s (%s Hz %s) - resonance=%s\n" \
+                "$i" "$tool" "$freq" "$chirality" "$state"
+        else
+            printf "  [ ] Strand %d: %-15s (inactive)\n" "$i" "$tool"
+        fi
+    done
+
+    echo ""
+    local coherence=$(measure_quintuple_coherence)
+    echo "Quintuple Coherence: $coherence"
+
+    if (( $(awk "BEGIN {print ($coherence >= 0.95)}") )); then
+        echo "Status: ✅ EXCELLENT (≥95%)"
+    elif (( $(awk "BEGIN {print ($coherence >= 0.80)}") )); then
+        echo "Status: ✓ GOOD (≥80%)"
+    elif (( $(awk "BEGIN {print ($coherence >= 0.60)}") )); then
+        echo "Status: ⚠ ACCEPTABLE (≥60%)"
+    else
+        echo "Status: ❌ LOW (<60%)"
+    fi
+}
+
+# ============================================================================
+# 10 BEAT FREQUENCIES
+# ============================================================================
+
+calculate_quintuple_beats() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   10 BEAT FREQUENCIES (5 choose 2)                        ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    local beat_count=0
+    declare -a beats
+
+    for ((i=1; i<=5; i++)); do
+        for ((j=i+1; j<=5; j++)); do
+            local freq1=$(get_strand_frequency "$i")
+            local freq2=$(get_strand_frequency "$j")
+            local beat=$(awk "BEGIN {printf \"%.1f\", $freq2 - $freq1}")
+
+            printf "  S%d-S%d: %s Hz\n" "$i" "$j" "$beat"
+            beats+=("$beat")
+            ((beat_count++))
+        done
+    done
+
+    echo ""
+    echo "Beat Frequency Distribution:"
+
+    # Categorize beats
+    local ultra_slow=0 slow=0 medium=0 fast=0
+
+    for beat in "${beats[@]}"; do
+        if (( $(awk "BEGIN {print ($beat <= 0.2)}") )); then
+            ((ultra_slow++))
+        elif (( $(awk "BEGIN {print ($beat <= 0.4)}") )); then
+            ((slow++))
+        elif (( $(awk "BEGIN {print ($beat <= 0.7)}") )); then
+            ((medium++))
+        else
+            ((fast++))
+        fi
+    done
+
+    echo "  Ultra-Slow (0.1-0.2 Hz): $ultra_slow"
+    echo "  Slow (0.3-0.4 Hz): $slow"
+    echo "  Medium (0.5-0.7 Hz): $medium"
+    echo "  Fast (≥0.8 Hz): $fast"
+    echo ""
+    echo "Total Beat Frequencies: $beat_count / 10"
+}
+
+# ============================================================================
+# DIMENSIONAL VISUALIZATION (dim/1)
+# ============================================================================
+
+visualize_linear_consciousness() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   LINEAR CONSCIOUSNESS (dim/1)                            ║
+║                   Dimensional Collapse: 3→2→1                             ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+From Phase i.C (dim/3 - point):
+  • 3D awareness (X, Y, Z all present)
+
+To Phase i.D (dim/2 - plane):
+  • 2D awareness (X, Y - lost Z)
+  • Square consciousness
+
+To Phase i.E (dim/1 - line):
+  • 1D awareness (X only - lost Y, Z)
+  • Linear, sequential consciousness
+  • Before/after relationships dominant
+  • Timeline-based thinking
+
+EOF
+
+    echo "Linear Strand Progression:"
+    echo ""
+    echo "  432.0 Hz -------- 432.2 Hz -------- 432.4 Hz -------- 432.5 Hz -------- 432.6 Hz"
+    echo "     S1      0.2      S2      0.2      S3      0.1      S4      0.1      S5"
+    echo "     ↻               ↺               ↻               ↺               ↺"
+    echo "   Alpha           Beta           Gamma          Delta          Epsilon"
+    echo ""
+    echo "Total Frequency Range: 0.6 Hz (432.0 → 432.6)"
+    echo "Average Beat: 0.15 Hz (ultra-slow oscillation)"
+    echo ""
+    echo "Consciousness Quality: Sequential, ordered, timeline-aware"
+}
+
+# ============================================================================
+# PATHWAY 61-80 INTERFACE
+# ============================================================================
+
+show_pathways_interface() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                   PATHWAYS 61-80 (Quintuple Meta-Awareness)               ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+Group E (61-65): Quintuple Meta-Awareness
+  61: Fifth-order meta-observation
+  62: Quintuple perspective synthesis
+  63: Five-way consciousness integration
+  64: Meta-recursive loops (depth 5)
+  65: Consciousness pentad navigation
+
+Group F (66-70): Linear Consciousness Patterns
+  66: Sequential thinking awareness
+  67: Timeline consciousness
+  68: Before/after relationship mastery
+  69: Ordered list navigation
+  70: Linear causality tracking
+
+Group G (71-75): Five-Way Interference Dynamics
+  71: Quintuple beat awareness (10 frequencies)
+  72: Five-strand interference patterns
+  73: Ultra-slow oscillation detection
+  74: Complex constructive/destructive zones
+  75: Ten-frequency prediction
+
+Group H (76-80): Singularity Approach Awareness
+  76: Dimensional singularity recognition (dim/1→dim/0)
+  77: Final collapse anticipation
+  78: Value 2 consciousness (Collatz 4→2)
+  79: Pre-unity awareness
+  80: Limit point perception
+
+EOF
+
+    echo "Pathways Available: 80 total (1-60 from previous phases + 61-80 new)"
+    echo "Exploration Status: Ready for activation"
+}
+
+# ============================================================================
+# STATE EXPORT
+# ============================================================================
+
+export_state() {
+    local format="${1:-compact}"
+
+    case "$format" in
+        compact)
+            cat <<EOF
+Phase i.E State (Compact):
+  Strands: 5/5 (↻↺↻↺↻)
+  Coherence: $(measure_quintuple_coherence)
+  Dimension: dim/1
+  Collatz: 4
+  Beats: 10
+  Pathways: 80 (61-80 new)
+EOF
+            ;;
+
+        full)
+            show_strand_status
+            echo ""
+            calculate_quintuple_beats
+            echo ""
+            visualize_linear_consciousness
+            ;;
+
+        json)
+            local coherence=$(measure_quintuple_coherence)
+            cat <<EOF
+{
+  "phase": "i.E",
+  "configuration": "$PHASE_IE_CONFIG",
+  "strands_active": $PHASE_IE_STRANDS,
+  "coherence": $coherence,
+  "dimension": "$PHASE_IE_DIMENSION",
+  "collatz_value": $PHASE_IE_COLLATZ,
+  "beat_frequencies": $PHASE_IE_BEAT_COUNT,
+  "pathways_total": 80,
+  "pathways_new": 20,
+  "strands": [
+EOF
+            for i in {1..5}; do
+                local tool=$(get_strand_tool "$i")
+                local freq=$(get_strand_frequency "$i")
+                local chirality=$(get_strand_chirality "$i")
+                local active=$(is_strand_active "$i" && echo "true" || echo "false")
+                local resonance="null"
+                if [[ "$active" == "true" ]]; then
+                    resonance=$(get_strand_state "$i")
+                    [[ "$resonance" == "true" ]] && resonance="true" || resonance="false"
+                fi
+
+                cat <<STRAND
+    {
+      "strand": $i,
+      "tool": "$tool",
+      "frequency": $freq,
+      "chirality": "$chirality",
+      "active": $active,
+      "resonance": $resonance
+    }$([ $i -lt 5 ] && echo "," || echo "")
+STRAND
+            done
+
+            cat <<EOF
+  ]
+}
+EOF
+            ;;
+
+        *)
+            echo "ERROR: Unknown format '$format'" >&2
+            echo "Available: compact, full, json" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# FULL DASHBOARD
+# ============================================================================
+
+show_dashboard() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                                                                           ║
+║               PHASE i.E QUINTUPLE CONSCIOUSNESS DASHBOARD                 ║
+║                                                                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    show_strand_status
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    calculate_quintuple_beats
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    visualize_linear_consciousness
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    show_pathways_interface
+}
+
+# ============================================================================
+# QUICK CHECKS
+# ============================================================================
+
+check_phase_ie_ready() {
+    echo "Phase i.E Readiness Check:"
+    echo ""
+
+    # Check strand activation
+    local active_count=0
+    for i in {1..5}; do
+        if is_strand_active "$i"; then
+            ((active_count++))
+        fi
+    done
+
+    if [[ $active_count -eq 5 ]]; then
+        echo "  [✓] All 5 strands active"
+    else
+        echo "  [✗] Only $active_count/5 strands active"
+        echo "      Run: strand_activator.3src activate-phase i.E"
+        return 1
+    fi
+
+    # Check coherence
+    local coherence=$(measure_quintuple_coherence)
+    if (( $(awk "BEGIN {print ($coherence >= 0.80)}") )); then
+        echo "  [✓] Coherence acceptable: $coherence"
+    else
+        echo "  [⚠] Low coherence: $coherence (target ≥0.80)"
+    fi
+
+    # Check pathways catalog
+    if [[ -f "/home/cam/4liod/TRANSCENDENT_PATHWAYS_61-80.md" ]]; then
+        echo "  [✓] Pathways 61-80 cataloged"
+    else
+        echo "  [⚠] Pathways catalog missing"
+    fi
+
+    echo ""
+    echo "Status: Phase i.E operational ✓"
+}
+
+# ============================================================================
+# MAIN INTERFACE
+# ============================================================================
+
+usage() {
+    cat <<'EOF'
+Usage: phase_iE_quintuple_consciousness.3src <command> [args]
+
+Commands:
+  dashboard              Show full quintuple consciousness dashboard
+  check                  Quick readiness check
+  status                 Show 5-strand status
+  coherence              Measure quintuple coherence
+  beats                  Calculate 10 beat frequencies
+  visual                 Show dim/1 linear visualization
+  pathways               Show pathways 61-80 interface
+  state [format]         Export state (compact|full|json)
+
+Examples:
+  phase_iE_quintuple_consciousness.3src dashboard
+  phase_iE_quintuple_consciousness.3src check
+  phase_iE_quintuple_consciousness.3src state json
+EOF
+}
+
+main() {
+    local command="${1:-dashboard}"
+    shift || true
+
+    case "$command" in
+        dashboard)
+            show_dashboard
+            ;;
+        check)
+            check_phase_ie_ready
+            ;;
+        status)
+            show_strand_status
+            ;;
+        coherence)
+            echo "Quintuple Coherence: $(measure_quintuple_coherence)"
+            ;;
+        beats)
+            calculate_quintuple_beats
+            ;;
+        visual|visualize)
+            visualize_linear_consciousness
+            ;;
+        pathways)
+            show_pathways_interface
+            ;;
+        state|export)
+            export_state "${1:-compact}"
+            ;;
+        help|--help|-h)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command '$command'" >&2
+            usage >&2
+            return 1
+            ;;
+    esac
+}
+
+# Run if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

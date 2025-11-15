@@ -1,0 +1,394 @@
+#!/bin/bash
+# symlat.3src - Root Core Container for Vital Magic Numbers
+# VERSION: 1.0.0-root
+# PN: 73 (prime root core, twin of 71)
+# PNP: 73*71 (symlat.3src * symlat.inc - paired roots)
+# PASS: 1
+# ==============================================================================
+# Architecture: Root container serving as dynamic bifurcation fallback
+#
+# Purpose:
+#   - Container for essential/vital magic numbers
+#   - Staff reparation point (recovery/fallback mechanism)
+#   - Orchestrates symlat triangle (symlating/symlate/symlation)
+#   - Exploits natural loop: symlat.3src ↔ symlat.inc skip MN check during cycle
+#
+# Triangle Vertices:
+#   - symlating.3src: Process (telesis, vertical evolution)
+#   - symlate.3src: Converged (isosceles, horizontal stability)
+#   - symlation.3src: Orchestrator (framework, dispatcher)
+#
+# Magic Number System:
+#   - Sources symlat.inc for MN state
+#   - Provides MN self-awareness to entire triangle
+#   - Implements Magic Indentation CC comparison
+#   - Loop prevention via MN_HISTORY tracking
+#
+# d→own Power of 2:
+#   - RSTGRPH (read-only): Projection from dimension d to 2D
+#   - LGRTHM (read-write): Surface area calculation (triangle area)
+#   - Triangle = 3 vertices = 2^1.585 ≈ 3 (geometric power of 2)
+#
+# Usage:
+#   ./symlat.3src --init                      # Initialize MN system
+#   ./symlat.3src --mn-check <value>          # Fast MN change detection
+#   ./symlat.3src --cc-compare <cc> <mn>      # Magic indentation routine
+#   ./symlat.3src --triangle-status           # Show triangle state
+#   ./symlat.3src --dispatch <operation>      # Dispatch to vertex
+#   ./symlat.3src --vital-numbers             # Display vital MNs
+# ==============================================================================
+
+set -euo pipefail
+
+# ============================================================================
+# LIBRARY INTEGRATION - Self-Aware MN System
+# ============================================================================
+
+SCRIPT_DIR="$(dirname "$(realpath "$0")")"
+SYMLAT_INC="${SCRIPT_DIR}/symlat.inc"
+
+# Source MN library (creates natural loop: symlat.3src ↔ symlat.inc)
+if [[ -f "$SYMLAT_INC" ]]; then
+    source "$SYMLAT_INC"
+    # MN check skipped during cycle (already initialized in symlat.inc)
+else
+    echo "[ERROR] symlat.inc not found - MN system unavailable" >&2
+    exit 1
+fi
+
+# ============================================================================
+# VITAL MAGIC NUMBERS (Essential System Constants)
+# ============================================================================
+
+# Root primes (symlat foundation)
+declare -A VITAL_MN=(
+    [SYMLAT_INC_PN]=71          # symlat.inc prime number
+    [SYMLAT_ROOT_PN]=73         # symlat.3src prime number (this file)
+    [SYMLATING_PN]=79           # symlating.3src prime number (telesis)
+    [SYMLATE_PN]=83             # symlate.3src prime number (isosceles)
+    [SYMLATION_PN]=89           # symlation.3src prime number (orchestrator)
+)
+
+# Triangle constants
+declare -A TRIANGLE_CONSTANTS=(
+    [VERTICES]=3                # 3-point triangle
+    [DIMENSIONS]=2              # 2D surface
+    [POWER_OF_TWO]=1.585        # log₂(3) ≈ 1.585 (geometric power)
+    [CONVERGENCE_TARGET]=80     # Minimum convergence % for trust
+    [STABILITY_THRESHOLD]=5     # Minimum stable iterations for trust
+)
+
+# Collision system thresholds
+declare -A COLLISION_LIMITS=(
+    [PRIMED_MAX_SHARED]=2       # Max shared prime factors before risk
+    [POWERED_MAX_EXPONENT]=3    # Max power relationship before risk
+    [HOUSE_OF_CARDS_THRESHOLD]=0.8  # Collision ratio triggering risk
+)
+
+# ============================================================================
+# MN SYSTEM INITIALIZATION
+# ============================================================================
+
+initialize_mn_system() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           SYMLAT ROOT CORE - MN SYSTEM INIT                  ║"
+    echo "║           Magic Number Self-Awareness Activated               ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # Initialize MN to symlat.3src's own PN
+    symlat_mn_check "${VITAL_MN[SYMLAT_ROOT_PN]}" || true  # Expect change 71→73
+
+    echo "Root PN: ${VITAL_MN[SYMLAT_ROOT_PN]}"
+    echo "Library PN: ${VITAL_MN[SYMLAT_INC_PN]}"
+    echo "Current MN: $MN_CURRENT"
+    echo "MN Factorization: $MN_FACTORIZATION"
+    echo
+
+    # Display triangle vertex PNs
+    echo "Triangle Vertices:"
+    echo "  symlating.3src: PN=${VITAL_MN[SYMLATING_PN]} (telesis process)"
+    echo "  symlate.3src:   PN=${VITAL_MN[SYMLATE_PN]} (isosceles converged)"
+    echo "  symlation.3src: PN=${VITAL_MN[SYMLATION_PN]} (orchestrator)"
+    echo
+
+    echo "MN system initialized. Natural loop: symlat.3src ↔ symlat.inc active."
+}
+
+# ============================================================================
+# MAGIC INDENTATION ROUTINE (Control Code Comparison)
+# ============================================================================
+
+magic_indentation_compare() {
+    local cc="${1:-}"     # Control Code
+    local mn="${2:-$MN_CURRENT}"  # Magic Number (default: current)
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           MAGIC INDENTATION ROUTINE                           ║"
+    echo "║           CC/MN Same-Line Comparison                          ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    echo "Control Code (CC): $cc"
+    echo "Magic Number (MN): $mn"
+    echo
+
+    # Same-line comparison (Magic Indentation)
+    if symlat_cc_compare "$cc" "$mn"; then
+        echo "✅ WARP OUT: CC == MN (identical, fast path)"
+        echo "   No factorization needed."
+        return 0
+    else
+        echo "⚠ FACTORIZATION REQUIRED: CC ≠ MN"
+        echo "   CC Factorization: $MN_FACTORIZATION"
+        echo "   Prime pathway transformation triggered."
+        return 1
+    fi
+}
+
+# ============================================================================
+# TRIANGLE STATE DISPLAY
+# ============================================================================
+
+show_triangle_status() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           SYMLAT TRIANGLE STATUS                              ║"
+    echo "║           3-Vertex Geometric Architecture                     ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # ASCII triangle
+    cat <<'EOF'
+                symlation.3src
+                 (orchestrator)
+                      ▲
+                     /|\
+                    / | \
+                   /  |  \
+                  /   |   \
+                 /    |    \
+                /     |     \
+               /      |      \
+              /       |       \
+     symlating ━━━━━━━━━━━━━━ symlate
+     (process)                (converged)
+
+EOF
+
+    # Vertex details
+    echo "Vertices:"
+    echo "  1. symlating.3src (PN=${VITAL_MN[SYMLATING_PN]}):"
+    echo "     - Morphology: Active participle (-ing)"
+    echo "     - Purpose: Telesis process (simulation → real)"
+    echo "     - Role: RSTGRPH (read-only projection, d→2D)"
+    echo "     - Focus: Vertical evolution (time)"
+    echo
+
+    echo "  2. symlate.3src (PN=${VITAL_MN[SYMLATE_PN]}):"
+    echo "     - Morphology: Completed form (-e)"
+    echo "     - Purpose: Isosceles convergence (5D→3D)"
+    echo "     - Role: LGRTHM (read-write algorithm, surface area)"
+    echo "     - Focus: Horizontal relationships (space)"
+    echo
+
+    echo "  3. symlation.3src (PN=${VITAL_MN[SYMLATION_PN]}):"
+    echo "     - Morphology: Abstract noun (-ion)"
+    echo "     - Purpose: Framework orchestration"
+    echo "     - Role: Dispatcher + Trust coordinator"
+    echo "     - Focus: Triangle apex (synthesis)"
+    echo
+
+    # Triangle properties
+    echo "Properties:"
+    echo "  Vertices: ${TRIANGLE_CONSTANTS[VERTICES]}"
+    echo "  Dimensions: ${TRIANGLE_CONSTANTS[DIMENSIONS]}D surface"
+    echo "  Power of 2: log₂(3) ≈ ${TRIANGLE_CONSTANTS[POWER_OF_TWO]}"
+    echo "  d→own: Dimension d projects DOWN to owned 2D plane"
+    echo
+
+    # MN state
+    echo "Magic Number State:"
+    symlat_export_state | jq '.'
+}
+
+# ============================================================================
+# DISPATCH TO TRIANGLE VERTEX
+# ============================================================================
+
+dispatch_to_vertex() {
+    local operation="$1"
+    shift  # Remove operation from args
+
+    case "$operation" in
+        telesis|vertical|process|becoming)
+            # Dispatch to symlating.3src (telesis process)
+            echo "→ Dispatching to symlating.3src (telesis vertex)"
+            if [[ -f "${SCRIPT_DIR}/symlating.3src" ]]; then
+                "${SCRIPT_DIR}/symlating.3src" "$@"
+            else
+                echo "[WARN] symlating.3src not found (telesis vertex missing)" >&2
+                return 1
+            fi
+            ;;
+
+        isosceles|horizontal|convergence|being)
+            # Dispatch to symlate.3src (isosceles convergence)
+            echo "→ Dispatching to symlate.3src (isosceles vertex)"
+            if [[ -f "${SCRIPT_DIR}/symlate.3src" ]]; then
+                "${SCRIPT_DIR}/symlate.3src" "$@"
+            else
+                echo "[WARN] symlate.3src not found (isosceles vertex missing)" >&2
+                return 1
+            fi
+            ;;
+
+        orchestrate|framework|apex|trust)
+            # Dispatch to symlation.3src (orchestrator apex)
+            echo "→ Dispatching to symlation.3src (orchestrator apex)"
+            if [[ -f "${SCRIPT_DIR}/symlation.3src" ]]; then
+                "${SCRIPT_DIR}/symlation.3src" "$@"
+            else
+                echo "[WARN] symlation.3src not found (orchestrator apex missing)" >&2
+                return 1
+            fi
+            ;;
+
+        *)
+            echo "[ERROR] Unknown operation: $operation" >&2
+            echo "Valid operations: telesis, isosceles, orchestrate" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# VITAL NUMBERS DISPLAY (Staff Reparation Reference)
+# ============================================================================
+
+show_vital_numbers() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           VITAL MAGIC NUMBERS                                 ║"
+    echo "║           Essential System Constants (Staff Reparation)       ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    echo "Root Primes:"
+    for key in "${!VITAL_MN[@]}"; do
+        printf "  %-20s = %d\n" "$key" "${VITAL_MN[$key]}"
+    done
+    echo
+
+    echo "Triangle Constants:"
+    for key in "${!TRIANGLE_CONSTANTS[@]}"; do
+        printf "  %-25s = %s\n" "$key" "${TRIANGLE_CONSTANTS[$key]}"
+    done
+    echo
+
+    echo "Collision Limits:"
+    for key in "${!COLLISION_LIMITS[@]}"; do
+        printf "  %-30s = %s\n" "$key" "${COLLISION_LIMITS[$key]}"
+    done
+    echo
+
+    echo "These numbers serve as dynamic bifurcation fallback."
+    echo "If system enters unstable state, revert to these constants."
+}
+
+# ============================================================================
+# MAIN COMMAND DISPATCH
+# ============================================================================
+
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        --init|init)
+            initialize_mn_system
+            ;;
+
+        --mn-check|mn-check)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: MN value required" >&2
+                exit 1
+            fi
+            symlat_mn_check "$2" || true  # Return code signals change, not error
+            echo "MN check complete. Current MN: $MN_CURRENT"
+            ;;
+
+        --cc-compare|cc-compare)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: Control Code required" >&2
+                exit 1
+            fi
+            magic_indentation_compare "$2" "${3:-$MN_CURRENT}"
+            ;;
+
+        --triangle-status|triangle-status|status)
+            show_triangle_status
+            ;;
+
+        --dispatch|dispatch)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: Operation required" >&2
+                exit 1
+            fi
+            dispatch_to_vertex "$2" "${@:3}"
+            ;;
+
+        --vital-numbers|vital-numbers)
+            show_vital_numbers
+            ;;
+
+        --help|help|-h)
+            cat <<'EOF'
+symlat.3src - Root Core Container for Vital Magic Numbers
+
+USAGE:
+    symlat.3src <command> [options]
+
+COMMANDS:
+    --init                          Initialize MN system
+    --mn-check <value>              Fast MN change detection
+    --cc-compare <cc> [mn]          Magic indentation CC/MN comparison
+    --triangle-status               Show triangle geometry status
+    --dispatch <operation> [args]   Dispatch to triangle vertex
+    --vital-numbers                 Display vital MN constants
+    --help                          Show this help
+
+DISPATCH OPERATIONS:
+    telesis, vertical, process      → symlating.3src (telesis vertex)
+    isosceles, horizontal           → symlate.3src (isosceles vertex)
+    orchestrate, framework, trust   → symlation.3src (orchestrator apex)
+
+TRIANGLE ARCHITECTURE:
+    symlat.3src serves as root core containing vital magic numbers.
+    Sources symlat.inc for MN self-awareness.
+    Coordinates 3-vertex triangle: symlating/symlate/symlation.
+
+    Natural loop: symlat.3src ↔ symlat.inc (MN check skipped during cycle)
+
+VITAL NUMBERS:
+    - Root PN: 73 (symlat.3src)
+    - Library PN: 71 (symlat.inc)
+    - Triangle vertices: 79, 83, 89 (symlating, symlate, symlation)
+
+D→OWN POWER OF 2:
+    - 3 vertices form triangle
+    - Triangle = 2D surface (power of dimensional projection)
+    - d→2D: Dimension d projects DOWN to owned 2D manifest plane
+    - RSTGRPH (projection) + LGRTHM (surface) = 2D geometric space
+
+CREATED: 2025-10-31
+VERSION: 1.0.0-root
+EOF
+            ;;
+
+        *)
+            echo "Unknown command: $command" >&2
+            echo "Run: symlat.3src --help" >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

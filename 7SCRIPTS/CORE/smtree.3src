@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Crownstrand smart-tree module – overrides first-run/initialize helpers when available.
+
+smtree_on_initialize_flag(){
+  CACHE_CLEAN=1
+  FORCE_FIRST_RUN=1
+  info "[smtree] Initialisation complète demandée (--initialize)"
+}
+
+smtree_configure_fast_initialize(){
+  FAST_INITIALIZE_MODE=0
+  if [ "$INITIALIZE" -eq 1 ] && [ "$STATE_BOOTSTRAP_PENDING" -eq 1 ] && \
+     [ -f "$CACHE_TARGET_PATH" ] && [ -f "$TARGET_MANIFEST_PATH" ] && \
+     [ -f "$FULL_MANIFEST_TARGET_PATH" ]; then
+    FAST_INITIALIZE_MODE=1
+    CACHE_CLEAN=0
+    CACHE_REPAIR=0
+    FORCE_FIRST_RUN=0
+    info "[smtree] Initialisation rapide (cache existant)"
+  fi
+}
+
+smtree_handle_first_run(){
+  local prompt="ATTENTION: --first-run va purger les manifestes et le squelette existants pour l'identité '$IDENTITY_TAG'. Continuer ? [yes/NO] "
+  local answer
+  printf "%s" "$prompt" >&2
+  if ! read -r answer < /dev/tty 2>/dev/null; then
+    read -r answer || answer=""
+  fi
+  answer=${answer,,}
+  if [ "$answer" != "yes" ]; then
+    echo "[info] --first-run annulé."
+    exit 0
+  fi
+  CACHE_CLEAN=1
+  FORCE_FIRST_RUN=1
+  info "[smtree] Purge des artefacts existants (manifeste + squelette)..."
+  vwarn "Purge en cours: interrompre ici peut laisser les manifestes/squelettes incomplets."
+  local path
+  for path in \
+    "$TARGET_MANIFEST_PATH" \
+    "$FULL_MANIFEST_TARGET_PATH" \
+    "$CACHE_TARGET_PATH" \
+    "$MANIFEST_DRY_TARGET_PATH" \
+    "$FULL_MANIFEST_DRY_TARGET_PATH" \
+    "$SCOPE_LOG_TARGET_PATH" \
+    "$SCOPE_LOG_DRY_TARGET_PATH"
+  do
+    [ -z "$path" ] && continue
+    rm -f "$path" 2>/dev/null || true
+    rm -f "${path}.partial" 2>/dev/null || true
+  done
+  FIRST_RUN_PURGED=1
+}

@@ -1,0 +1,64 @@
+#!/bin/bash
+# check_dependencies.3src - Analyse robuste des dépendances : fonctions, commandes, variables, inclusions
+source ./pile_structures.api  # pile_structures doit être présent
+source ./pile_commands.api  # si utilisé, sinon commenter
+
+MISSING_FUNCTIONS=()
+WARNING_MISSING=0
+
+log_status() {
+  local level="$1"
+  local message="$2"
+  printf "%s [%s] %s\n" "[$(date +"%Y-%m-%d %H:%M:%S")]" "$level" "$message"
+}
+
+analyze_file() {
+  local file="$1"
+  [[ ! -f "$file" ]] && return
+
+  local called_funcs=$(grep -oE '\b[a-zA-Z_][a-zA-Z0-9_]*\(' "$file" | sed 's/($//' | sort -u)
+  local defined_funcs=$(grep -oE '^([a-zA-Z_][a-zA-Z0-9_]*)\s*\(\)' "$file" | sed 's/()//' | sort -u)
+
+  while read -r func; do
+    [[ -z "$func" ]] && continue
+
+    # Vérifie pile de structure (ignore if/fi/etc.)
+    pile_detect_and_push "$func"
+    case "$func" in
+      if|fi|for|done|case|esac|while|then|else|elif|do|function|select|in|until|time|{|")") continue ;;  # structures
+    esac
+
+    if ! echo "$defined_funcs" | grep -q "^$func$" && \
+       ! command -v "$func" &>/dev/null && \
+       ! declare -f "$func" &>/dev/null; then
+        log_status "WARN" "$file: Fonction potentiellement manquante: $func"
+        MISSING_FUNCTIONS+=("$func (dans $file)")
+        ((WARNING_MISSING++))
+
+        # Optionnel : enregistrer commande dans .tok
+        register_missing_command "$func" "$file"
+    fi
+  done <<< "$called_funcs"
+
+  # Variables détectées
+  grep -oE '\$[a-zA-Z_][a-zA-Z0-9_]*' "$file" | tr -d '$' | sort -u | while read -r var; do
+    var_check_usage "$var"
+  done
+}
+
+# === Lancement principal ===
+script_files=$(find . -name "*.3src" 2>/dev/null)
+
+log_status "INFO" "🔗 Analyse des sources et inclusions dans les fichiers:"
+
+while read -r file; do
+  analyze_file "$file"
+  pile_detect_and_pop "fi"  # tentative de nettoyage post-analyse
+  pile_detect_and_pop "done"
+done <<< "$script_files"
+
+log_status "INFO" "🔍 Vérification des anomalies variables:"
+var_dump_anomalies
+
+log_status "INFO" "📦 Rapport des fonctions manquantes:"
+for f in "${MISSING_FUNCTIONS[@]}"; do echo "❌ $f"; done

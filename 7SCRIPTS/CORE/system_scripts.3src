@@ -1,0 +1,457 @@
+#!/bin/bash
+
+# Enhanced script for managing and executing system scripts
+# Sets up extensive debugging information
+PS4=':${BASH_SOURCE}:${LINENO}+ '
+#set -x
+
+# Create function to check if the 'wrap' directory exists, create if not
+ensure_wrap_dir() {
+    if [ ! -d "wrap" ]; then
+        mkdir -p wrap
+        echo "Created 'wrap' directory"
+    fi
+}
+
+# Function to check if a file is executable
+is_executable() {
+    if [ -x "$1" ]; then
+        return 0  # True (executable)
+    else
+        return 1  # False (not executable)
+    fi
+}
+
+# Enhanced commands function with script execution handling
+commands() {
+    local action="$1"
+    shift
+    case "$action" in
+        register_function)
+            local function_name="$2"
+            local function_file="$3"
+            echo "$function_name" >> "$function_file"
+            journal INFO "Registered function $function_name in $function_file"
+            ;;
+        authorizing_function)
+            local function_name="$2"
+            local function_file="$MODULEFILE"
+            echo "$function_name""()" "{" >> "$function_file"
+            journal INFO "Authorizing function $function_name in $function_file"
+            ;;
+        track_function_calls)
+            local script="$2"
+            grep -oP '^[a-zA-Z_][a-zA-Z0-9_]*\(\)' "$script" | sed 's/()//' | sort -u
+            ;;
+        run_script)
+            local script_path="$1"
+            local arguments="$2"
+            local script_name="$3"
+            local modified_call=""
+            local command_to_launch_script=""
+            
+            # Check if the script exists
+            if [ ! -f "$script_path" ]; then
+                echo "Script file not found: $script_path"
+                return 1
+            fi
+            
+            # Read the first line of the script to check for shebang
+            local shebang=$(head -n 1 "$script_path")
+            
+            if [[ "$shebang" =~ ^\#\! ]]; then
+                # Extract the interpreter path from the shebang
+                local interpreter_path=${shebang#\#\!}
+                interpreter_path=$(echo "$interpreter_path" | awk '{print $1}')
+                
+                # Extract any additional arguments from the shebang
+                local second_part_of_shebang_line=""
+                if [[ "$shebang" =~ ^\#\!.+[[:space:]]+(.+)$ ]]; then
+                    second_part_of_shebang_line="${BASH_REMATCH[1]}"
+                fi
+                
+                if [ -n "$second_part_of_shebang_line" ]; then
+                    # Try to find the command using 'which'
+                    local which_result=$(which "$second_part_of_shebang_line" 2>/dev/null)
+                    
+                    if [ -z "$which_result" ]; then
+                        # Try with wildcard
+                        which_result=$(which "$second_part_of_shebang_line"* 2>/dev/null | head -n 1)
+                    fi
+                    
+                    if [ -n "$which_result" ] && [ "$which_result" != "$script_path" ]; then
+                        command_to_launch_script="$which_result"
+                        echo "Found command: $command_to_launch_script"
+                        modified_call="$command_to_launch_script $script_path"
+                    else
+                        echo "Command not found or same as script path."
+                        echo "How do you want to execute the script?"
+                        echo "1) Use the script path directly: $script_path"
+                        echo "2) Use the second part of shebang: $second_part_of_shebang_line"
+                        echo "3) Use the full shebang command: ${interpreter_path} ${second_part_of_shebang_line}"
+                        echo "4) Use the first part of shebang: ${interpreter_path#/}"
+                        echo -n "Enter choice (1-4): "
+                        read choice
+                        
+                        case "$choice" in
+                            1) 
+                                command_to_launch_script=""
+                                modified_call="$script_path"
+                                ;;
+                            2) 
+                                command_to_launch_script="$second_part_of_shebang_line"
+                                modified_call="$command_to_launch_script $script_path"
+                                ;;
+                            3) 
+                                command_to_launch_script="$interpreter_path $second_part_of_shebang_line"
+                                modified_call="$command_to_launch_script $script_path"
+                                ;;
+                            4) 
+                                local program_to_launch_script=$(which "${interpreter_path#/}" 2>/dev/null)
+                                if [ -n "$program_to_launch_script" ]; then
+                                    command_to_launch_script="$program_to_launch_script"
+                                    modified_call="$command_to_launch_script $script_path"
+                                else
+                                    echo "Interpreter not found. Using script path directly."
+                                    command_to_launch_script=""
+                                    modified_call="$script_path"
+                                fi
+                                ;;
+                            *)
+                                echo "Invalid choice. Using script path directly."
+                                command_to_launch_script=""
+                                modified_call="$script_path"
+                                ;;
+                        esac
+                    fi
+                else
+                    # No second part, try to use the interpreter path
+                    local program_to_launch_script=$(which "${interpreter_path#/}" 2>/dev/null)
+                    if [ -n "$program_to_launch_script" ]; then
+                        command_to_launch_script="$program_to_launch_script"
+                        modified_call="$command_to_launch_script $script_path"
+                    else
+                        command_to_launch_script=""
+                        modified_call="$script_path"
+                    fi
+                fi
+            else
+                # No shebang, use the script path directly
+                command_to_launch_script=""
+                #modified_call="$script_path"
+                modified_call=""
+            fi
+            
+            # Verify that modified_call is not empty
+            if [ -z "$modified_call" ]; then
+                echo -n "Unable to run command as: "
+                read -e -i "$script_path" modified_call
+                
+                # Check if the user canceled
+                if [ -z "$modified_call" ]; then
+                    echo "Command execution canceled."
+                    return 1
+                fi
+            fi
+            
+            echo "Executing: $modified_call $arguments"
+            echo "Output will be logged to ${script_name}.log"
+            
+            # Run the script with logging
+            script -c "$modified_call $arguments" "${script_name}.log"
+            
+            local exit_code=$?
+            if [ $exit_code -ne 0 ]; then
+                echo "WARNING: Script exited with code $exit_code. Check ${script_name}.log for details."
+            else
+                echo "Script completed successfully. Log saved to ${script_name}.log"
+            fi
+            
+            # Call grow_operations if it exists
+            if declare -F grow_operations >/dev/null; then
+                grow_operations "$modified_call $arguments" "${script_name}.log"
+            fi
+            
+            return $exit_code
+            ;;
+        *)
+            echo "ERROR: Unknown command action: $action"
+            return 1
+            ;;
+    esac
+}
+
+# Function to log journal entries (placeholder - implement as needed)
+journal() {
+    local level="$1"
+    shift
+    local message="$*"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $message"
+}
+
+# Function to find scripts based on type and path
+find_scripts() {
+    local type="$1"
+    local search_path="$2"
+    local output_file="wrap/system_scripts.${type}"
+    
+    # Ensure the wrap directory exists
+    ensure_wrap_dir
+    
+    # Clear the output file
+    > "$output_file"
+    
+    case "$type" in
+        "bash")
+            echo "Searching for Bash scripts in $search_path..."
+            find "$search_path" -type f -name "*.sh" -o -name "*.bash" | sort > "$output_file"
+            ;;
+        "python")
+            echo "Searching for Python scripts in $search_path..."
+            find "$search_path" -type f -name "*.py" | sort > "$output_file"
+            ;;
+        "executable")
+            echo "Searching for executables in $search_path..."
+            find "$search_path" -type f -perm -0111 | grep -v "\.sh$\|\.bash$\|\.py$" | sort > "$output_file"
+            ;;
+        "all")
+            echo "Searching for all script types in $search_path..."
+            find "$search_path" -type f \( -name "*.sh" -o -name "*.bash" -o -name "*.py" -o -perm -0111 \) | sort > "$output_file"
+            ;;
+        *)
+            echo "Invalid type specified."
+            return 1
+            ;;
+    esac
+    
+    local count=$(wc -l < "$output_file")
+    echo "Found $count ${type} scripts/executables. Results saved to $output_file"
+    return 0
+}
+
+# Function to check if script files exist
+check_script_files() {
+    local files_exist=false
+    
+    if [ -f "wrap/system_scripts.new" ]; then
+        echo "Found: wrap/system_scripts.new"
+        files_exist=true
+    fi
+    
+    if [ -f "wrap/system_scripts.bash" ]; then
+        echo "Found: wrap/system_scripts.bash"
+        files_exist=true
+    fi
+    
+    if [ -f "wrap/system_scripts.python" ]; then
+        echo "Found: wrap/system_scripts.python"
+        files_exist=true
+    fi
+    
+    if [ -f "wrap/system_scripts.all" ]; then
+        echo "Found: wrap/system_scripts.all"
+        files_exist=true
+    fi
+    
+    if [ -f "wrap/system_scripts.executable" ]; then
+        echo "Found: wrap/system_scripts.executable"
+        files_exist=true
+    fi
+    
+    if [ -f "system_scripts.new" ]; then
+        echo "Found: system_scripts.new in current directory"
+        files_exist=true
+    fi
+    
+    if $files_exist; then
+        return 0
+    else
+        echo "No existing script files found."
+        return 1
+    fi
+}
+
+# Function to display and run a selected script
+display_and_run_script() {
+    local script_file="$1"
+    
+    if [ ! -f "$script_file" ]; then
+        echo "Script file not found: $script_file"
+        return 1
+    fi
+    
+    echo "Available scripts from $script_file:"
+    cat "$script_file" | nl |more
+    
+    echo -n "Enter number to select script (or 0 to return to main menu): "
+    read selection
+    
+    if [ "$selection" -eq 0 ]; then
+        return 0
+    fi
+    
+    # Get the selected script path
+    local script_path=$(sed -n "${selection}p" "$script_file")
+    
+    if [ -z "$script_path" ]; then
+        echo "Invalid selection."
+        return 1
+    fi
+    
+    local script_name=$(basename "$script_path")
+    
+    echo -n "Enter arguments or 'man' to try system help (default: '--help --version'): "
+    read arguments
+    
+    if [ "$arguments" = "man" ]; then
+        man "$script_name" 2>/dev/null || echo "No manual entry for $script_name"
+    else
+        # Use default arguments if none provided
+        if [ -z "$arguments" ]; then
+            arguments="--help --version"
+        fi
+        
+        # Call the commands function to handle script execution
+        commands run_script "$script_path" "$arguments" "$script_name"
+    fi
+    
+    return 0
+}
+
+# Function to create system_scripts.new from existing files
+create_combined_list() {
+    local output_file="system_scripts.new"
+    > "$output_file"
+    
+    if [ -f "wrap/system_scripts.bash" ]; then
+        cat "wrap/system_scripts.bash" >> "$output_file"
+    fi
+    
+    if [ -f "wrap/system_scripts.python" ]; then
+        cat "wrap/system_scripts.python" >> "$output_file"
+    fi
+    
+    if [ -f "wrap/system_scripts.executable" ]; then
+        cat "wrap/system_scripts.executable" >> "$output_file"
+    fi
+    
+    if [ -f "wrap/system_scripts.all" ]; then
+        cat "wrap/system_scripts.all" >> "$output_file"
+    fi
+    
+    # Sort and remove duplicates
+    sort -u "$output_file" -o "$output_file"
+    
+    local count=$(wc -l < "$output_file")
+    echo "Created combined list with $count entries in $output_file"
+    
+    return 0
+}
+
+# Main program loop
+while true; do
+    echo ""
+    echo "===== SYSTEM SCRIPTS MANAGER ====="
+    echo "Verification Step - Main Menu"
+    echo ""
+    
+    # Check for existing script files
+    check_script_files
+    
+    echo ""
+    echo "Choose an option:"
+    echo "1) Use existing script files (if available)"
+    echo "2) Search for Bash scripts"
+    echo "3) Search for Python scripts"
+    echo "4) Search for other executable files" 
+    echo "5) Search for all script types"
+    echo "6) Create combined list from existing files"
+    echo "0) Quit"
+    echo ""
+    echo -n "Enter choice: "
+    read choice
+    
+    case "$choice" in
+        0)
+            echo "Exiting..."
+            exit 0
+            ;;
+        1)
+            echo "Select script file to use:"
+            echo "1) wrap/system_scripts.bash"
+            echo "2) wrap/system_scripts.python"
+            echo "3) wrap/system_scripts.executable" 
+            echo "4) wrap/system_scripts.all"
+            echo "5) system_scripts.new (in current directory)"
+            echo "6) wrap/system_scripts.new"
+            echo "0) Return to main menu"
+            echo -n "Enter choice: "
+            read file_choice
+            
+            case "$file_choice" in
+                0) continue ;;
+                1) display_and_run_script "wrap/system_scripts.bash" ;;
+                2) display_and_run_script "wrap/system_scripts.python" ;;
+                3) display_and_run_script "wrap/system_scripts.executable" ;;
+                4) display_and_run_script "wrap/system_scripts.all" ;;
+                5) display_and_run_script "system_scripts.new" ;;
+                6) display_and_run_script "wrap/system_scripts.new" ;;
+                *) echo "Invalid choice." ;;
+            esac
+            ;;
+        2)
+            echo -n "Enter the path for Bash script search (default: current directory): "
+            read search_path
+            search_path=${search_path:-$(pwd)}
+            find_scripts "bash" "$search_path"
+            echo -n "Do you want to save results to system_scripts.new? (y/n): "
+            read save_choice
+            if [ "$save_choice" = "y" ] || [ "$save_choice" = "Y" ]; then
+                cp "wrap/system_scripts.bash" "system_scripts.new"
+                echo "Results saved to system_scripts.new"
+            fi
+            ;;
+        3)
+            echo -n "Enter the path for Python script search (default: current directory): "
+            read search_path
+            search_path=${search_path:-$(pwd)}
+            find_scripts "python" "$search_path"
+            echo -n "Do you want to save results to system_scripts.new? (y/n): "
+            read save_choice
+            if [ "$save_choice" = "y" ] || [ "$save_choice" = "Y" ]; then
+                cp "wrap/system_scripts.python" "system_scripts.new"
+                echo "Results saved to system_scripts.new"
+            fi
+            ;;
+        4)
+            echo -n "Enter the path for executable search (default: current directory): "
+            read search_path
+            search_path=${search_path:-$(pwd)}
+            find_scripts "executable" "$search_path"
+            echo -n "Do you want to save results to system_scripts.new? (y/n): "
+            read save_choice
+            if [ "$save_choice" = "y" ] || [ "$save_choice" = "Y" ]; then
+                cp "wrap/system_scripts.executable" "system_scripts.new"
+                echo "Results saved to system_scripts.new"
+            fi
+            ;;
+        5)
+            echo -n "Enter the path for all script types search (default: current directory): "
+            read search_path
+            search_path=${search_path:-$(pwd)}
+            find_scripts "all" "$search_path"
+            echo -n "Do you want to save results to system_scripts.new? (y/n): "
+            read save_choice
+            if [ "$save_choice" = "y" ] || [ "$save_choice" = "Y" ]; then
+                cp "wrap/system_scripts.all" "system_scripts.new"
+                echo "Results saved to system_scripts.new"
+            fi
+            ;;
+        6)
+            create_combined_list
+            ;;
+        *)
+            echo "Invalid choice."
+            ;;
+    esac
+done

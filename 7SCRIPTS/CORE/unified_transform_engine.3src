@@ -1,0 +1,499 @@
+#!/bin/bash
+# unified_transform_engine.3src - Moteur unifié de transformation de fonctions
+# Remplace et unifie les capacités de transformation de owns.3src et cleqc.sh
+
+# ============================================================================
+# VARIABLES GLOBALES ET STRUCTURES DE DONNÉES
+# ============================================================================
+
+# Table des fondeurs logiques bash et leurs propriétés
+declare -A BASH_DELIMITERS=(
+    # Délimiteurs de blocs
+    ['{']="block_open"
+    ['}']="block_close"
+    ['(']="subshell_open"
+    [')']="subshell_close"
+    ['[']="test_open"
+    [']']="test_close"
+    ['[[']="test_extended_open"
+    [']]']="test_extended_close"
+    
+    # Mots-clés de contrôle
+    ['if']="control_if"
+    ['then']="control_then"
+    ['else']="control_else"
+    ['elif']="control_elif"
+    ['fi']="control_fi"
+    ['for']="control_for"
+    ['while']="control_while"
+    ['do']="control_do"
+    ['done']="control_done"
+    ['case']="control_case"
+    ['esac']="control_esac"
+    [';;']="case_end"
+    
+    # Opérateurs
+    [';']="statement_separator"
+    ['&']="background"
+    ['&&']="logical_and"
+    ['||']="logical_or"
+    ['|']="pipe"
+    ['$']="variable"
+    ['${']="variable_complex"
+    ['$(']="command_substitution"
+    ['`)']="command_substitution_old"
+)
+
+# Stack pour gérer la profondeur de récursion
+declare -a RECURSION_STACK=()
+declare -a BLOCK_STACK=()
+declare -i CURRENT_DEPTH=0
+
+# États du parseur
+declare -A PARSER_STATE=(
+    [in_function]=0
+    [in_string]=0
+    [in_comment]=0
+    [quote_type]=""
+    [escape_next]=0
+)
+
+# Configuration du moteur
+declare -A ENGINE_CONFIG=(
+    [preserve_comments]=1
+    [preserve_inline_blocks]=1
+    [add_semicolons]=1
+    [validate_syntax]=1
+    [debug_mode]=0
+)
+
+# ============================================================================
+# FONCTIONS DE PARSING AVANCÉ
+# ============================================================================
+
+# Parse une ligne et identifie tous les tokens
+tokenize_line() {
+    local line="$1"
+    local -a tokens=()
+    local current_token=""
+    local i=0
+    local char=""
+    local next_char=""
+    
+    while (( i < ${#line} )); do
+        char="${line:i:1}"
+        next_char="${line:i+1:1}"
+        
+        # Gérer les échappements
+        if [[ ${PARSER_STATE[escape_next]} -eq 1 ]]; then
+            current_token+="$char"
+            PARSER_STATE[escape_next]=0
+            ((i++))
+            continue
+        fi
+        
+        # Gérer les chaînes de caractères
+        if [[ ${PARSER_STATE[in_string]} -eq 1 ]]; then
+            current_token+="$char"
+            if [[ "$char" == "${PARSER_STATE[quote_type]}" ]]; then
+                PARSER_STATE[in_string]=0
+                PARSER_STATE[quote_type]=""
+                tokens+=("STRING:$current_token")
+                current_token=""
+            elif [[ "$char" == "\\" ]]; then
+                PARSER_STATE[escape_next]=1
+            fi
+            ((i++))
+            continue
+        fi
+        
+        # Détecter le début des chaînes
+        if [[ "$char" =~ [\"\'\`] ]]; then
+            if [[ -n "$current_token" ]]; then
+                tokens+=("TOKEN:$current_token")
+                current_token=""
+            fi
+            PARSER_STATE[in_string]=1
+            PARSER_STATE[quote_type]="$char"
+            current_token="$char"
+            ((i++))
+            continue
+        fi
+        
+        # Détecter les commentaires
+        if [[ "$char" == "#" && ${PARSER_STATE[in_string]} -eq 0 ]]; then
+            if [[ -n "$current_token" ]]; then
+                tokens+=("TOKEN:$current_token")
+            fi
+            tokens+=("COMMENT:${line:i}")
+            break
+        fi
+        
+        # Détecter les opérateurs multi-caractères
+        local two_char="${char}${next_char}"
+        if [[ -n "${BASH_DELIMITERS[$two_char]}" ]]; then
+            if [[ -n "$current_token" ]]; then
+                tokens+=("TOKEN:$current_token")
+                current_token=""
+            fi
+            tokens+=("DELIMITER:$two_char:${BASH_DELIMITERS[$two_char]}")
+            ((i+=2))
+            continue
+        fi
+        
+        # Détecter les opérateurs simples
+        if [[ -n "${BASH_DELIMITERS[$char]}" ]]; then
+            if [[ -n "$current_token" ]]; then
+                tokens+=("TOKEN:$current_token")
+                current_token=""
+            fi
+            tokens+=("DELIMITER:$char:${BASH_DELIMITERS[$char]}")
+            ((i++))
+            continue
+        fi
+        
+        # Gérer les espaces
+        if [[ "$char" =~ [[:space:]] ]]; then
+            if [[ -n "$current_token" ]]; then
+                tokens+=("TOKEN:$current_token")
+                current_token=""
+            fi
+            tokens+=("SPACE")
+            ((i++))
+            continue
+        fi
+        
+        # Accumuler le token courant
+        current_token+="$char"
+        ((i++))
+    done
+    
+    # Ajouter le dernier token
+    if [[ -n "$current_token" ]]; then
+        tokens+=("TOKEN:$current_token")
+    fi
+    
+    printf '%s\n' "${tokens[@]}"
+}
+
+# ============================================================================
+# ANALYSEUR DE STRUCTURE DE FONCTION
+# ============================================================================
+
+analyze_function_structure() {
+    local file="$1"
+    local -A function_map=()
+    local current_function=""
+    local line_number=0
+    local in_function=0
+    local brace_count=0
+    
+    while IFS= read -r line; do
+        ((line_number++))
+        
+        # Détecter le début d'une fonction
+        if [[ "$line" =~ ^[[:space:]]*(function[[:space:]]+)?([a-zA-Z0-9_]+)[[:space:]]*\(\)[[:space:]]*\{? ]]; then
+            current_function="${BASH_REMATCH[2]}"
+            function_map[$current_function]="start:$line_number"
+            in_function=1
+            
+            # Compter les accolades sur la ligne de déclaration
+            local open_braces=$(echo "$line" | grep -o '{' | wc -l)
+            local close_braces=$(echo "$line" | grep -o '}' | wc -l)
+            brace_count=$((open_braces - close_braces))
+            
+            continue
+        fi
+        
+        # Si nous sommes dans une fonction, compter les accolades
+        if [[ $in_function -eq 1 ]]; then
+            local open_braces=$(echo "$line" | grep -o '{' | wc -l)
+            local close_braces=$(echo "$line" | grep -o '}' | wc -l)
+            brace_count=$((brace_count + open_braces - close_braces))
+            
+            # Fonction terminée
+            if [[ $brace_count -eq 0 ]]; then
+                function_map[$current_function]="${function_map[$current_function]}:end:$line_number"
+                in_function=0
+                current_function=""
+            fi
+        fi
+    done < "$file"
+    
+    # Retourner la map des fonctions
+    for func in "${!function_map[@]}"; do
+        echo "$func=${function_map[$func]}"
+    done
+}
+
+# ============================================================================
+# MOTEUR DE TRANSFORMATION PRINCIPAL
+# ============================================================================
+
+transform_function_to_oneline() {
+    local function_content="$1"
+    local result=""
+    local need_semicolon=0
+    local last_token_type=""
+    local in_case_pattern=0
+    
+    # Tokeniser le contenu ligne par ligne
+    while IFS= read -r line; do
+        # Ignorer les lignes vides
+        [[ -z "${line// }" ]] && continue
+        
+        # Tokeniser la ligne
+        local -a tokens=()
+        readarray -t tokens < <(tokenize_line "$line")
+        
+        for token in "${tokens[@]}"; do
+            local token_type="${token%%:*}"
+            local token_value="${token#*:}"
+            
+            case "$token_type" in
+                "TOKEN")
+                    # Ajouter un point-virgule si nécessaire avant le token
+                    if [[ $need_semicolon -eq 1 ]]; then
+                        result+=" ; "
+                        need_semicolon=0
+                    fi
+                    result+="$token_value"
+                    
+                    # Déterminer si le prochain token nécessite un point-virgule
+                    case "$token_value" in
+                        "then"|"do")
+                            need_semicolon=0
+                            ;;
+                        *)
+                            if [[ "$last_token_type" == "DELIMITER" ]]; then
+                                case "${last_delimiter_subtype}" in
+                                    "control_then"|"control_do"|"statement_separator")
+                                        need_semicolon=0
+                                        ;;
+                                    *)
+                                        need_semicolon=1
+                                        ;;
+                                esac
+                            fi
+                            ;;
+                    esac
+                    ;;
+                    
+                "DELIMITER")
+                    local delimiter="${token_value%%:*}"
+                    local delimiter_type="${token_value#*:}"
+                    last_delimiter_subtype="$delimiter_type"
+                    
+                    # Gérer les points-virgules avant certains délimiteurs
+                    case "$delimiter_type" in
+                        "block_close")
+                            if [[ $need_semicolon -eq 1 ]]; then
+                                result+=" ;"
+                                need_semicolon=0
+                            fi
+                            result+=" $delimiter"
+                            ;;
+                        "control_fi"|"control_done"|"control_esac")
+                            if [[ $need_semicolon -eq 1 ]]; then
+                                result+=" ;"
+                                need_semicolon=0
+                            fi
+                            result+=" $delimiter"
+                            need_semicolon=1
+                            ;;
+                        "statement_separator")
+                            result+=" $delimiter"
+                            need_semicolon=0
+                            ;;
+                        *)
+                            result+=" $delimiter"
+                            ;;
+                    esac
+                    ;;
+                    
+                "SPACE")
+                    # Conserver un seul espace entre les tokens
+                    if [[ "${result: -1}" != " " ]]; then
+                        result+=" "
+                    fi
+                    ;;
+                    
+                "STRING")
+                    result+="$token_value"
+                    ;;
+                    
+                "COMMENT")
+                    if [[ ${ENGINE_CONFIG[preserve_comments]} -eq 1 ]]; then
+                        result+=" $token_value"
+                    fi
+                    ;;
+            esac
+            
+            last_token_type="$token_type"
+        done
+        
+        # Marquer qu'on a besoin d'un point-virgule pour la prochaine ligne
+        if [[ -n "${tokens[@]}" ]]; then
+            need_semicolon=1
+        fi
+    done <<< "$function_content"
+    
+    # Nettoyer les espaces multiples
+    result=$(echo "$result" | sed 's/  \+/ /g' | sed 's/^ \+//;s/ \+$//')
+    
+    echo "$result"
+}
+
+# ============================================================================
+# FONCTION DE TRANSFORMATION COMPLÈTE DE FICHIER
+# ============================================================================
+
+transform_file_to_oneline() {
+    local input_file="$1"
+    local output_file="${2:-${input_file}.oneline}"
+    local temp_file="/tmp/transform_$$"
+    
+    # Analyser la structure du fichier
+    local -A functions=()
+    while IFS='=' read -r func_name func_info; do
+        functions[$func_name]="$func_info"
+    done < <(analyze_function_structure "$input_file")
+    
+    # Copier le fichier pour transformation
+    cp "$input_file" "$temp_file"
+    
+    # Transformer chaque fonction
+    for func_name in "${!functions[@]}"; do
+        local func_info="${functions[$func_name]}"
+        local start_line="${func_info%%:*}"
+        local end_line="${func_info##*:}"
+        
+        # Extraire le contenu de la fonction
+        local func_content=$(sed -n "${start_line#start:},${end_line}p" "$input_file")
+        
+        # Transformer en une ligne
+        local oneline_content=$(transform_function_to_oneline "$func_content")
+        
+        # Remplacer dans le fichier temporaire (utiliser une approche plus robuste)
+        # Cette partie nécessiterait une implémentation plus sophistiquée pour
+        # gérer correctement le remplacement dans le fichier
+        echo "Transformation de $func_name: lignes ${start_line#start:}-${end_line}"
+        echo "$oneline_content"
+        echo "---"
+    done
+    
+    rm -f "$temp_file"
+}
+
+# ============================================================================
+# VALIDATION ET TESTS
+# ============================================================================
+
+validate_transformation() {
+    local original="$1"
+    local transformed="$2"
+    
+    # Créer des fichiers temporaires pour test
+    local temp_orig="/tmp/validate_orig_$$"
+    local temp_trans="/tmp/validate_trans_$$"
+    
+    echo "$original" > "$temp_orig"
+    echo "$transformed" > "$temp_trans"
+    
+    # Vérifier la syntaxe
+    if bash -n "$temp_orig" 2>/dev/null && bash -n "$temp_trans" 2>/dev/null; then
+        echo "✓ Syntaxe valide pour les deux versions"
+        
+        # Comparer l'exécution (dans un environnement isolé)
+        # Note: Cette partie est simplifiée et devrait être plus robuste
+        if [[ ${ENGINE_CONFIG[validate_syntax]} -eq 1 ]]; then
+            echo "✓ Validation syntaxique réussie"
+        fi
+    else
+        echo "✗ Erreur de syntaxe détectée"
+        return 1
+    fi
+    
+    rm -f "$temp_orig" "$temp_trans"
+    return 0
+}
+
+# ============================================================================
+# INTERFACE PRINCIPALE
+# ============================================================================
+
+main() {
+    local operation="${1:-transform}"
+    shift
+    
+    case "$operation" in
+        "transform")
+            transform_file_to_oneline "$@"
+            ;;
+        "analyze")
+            analyze_function_structure "$@"
+            ;;
+        "validate")
+            validate_transformation "$@"
+            ;;
+        "test")
+            run_tests
+            ;;
+        *)
+            echo "Usage: $0 {transform|analyze|validate|test} [arguments]"
+            exit 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# TESTS UNITAIRES
+# ============================================================================
+
+run_tests() {
+    echo "=== Tests du moteur de transformation ==="
+    
+    # Test 1: Fonction simple
+    local test1_input='example() {
+    echo "Hello"
+}'
+    local test1_expected='example() { echo "Hello" ; }'
+    
+    echo "Test 1: Fonction simple"
+    local test1_result=$(transform_function_to_oneline "$test1_input")
+    echo "Entrée:   $test1_input"
+    echo "Résultat: $test1_result"
+    echo "Attendu:  $test1_expected"
+    echo
+    
+    # Test 2: Fonction avec if/then/fi
+    local test2_input='example() {
+    if [ -f "$file" ]; then
+        echo "File exists"
+    fi
+}'
+    
+    echo "Test 2: Fonction avec structure if/then/fi"
+    local test2_result=$(transform_function_to_oneline "$test2_input")
+    echo "Résultat: $test2_result"
+    echo
+    
+    # Test 3: Fonction imbriquée complexe (votre exemple)
+    local test3_input='example() { 
+    if declare -f transform_to_one_line >/dev/null; then
+        eval "transform_to_one_line_original() { $(declare -f transform_to_one_line | tail -n +2) }"
+        transform_to_one_line() {
+            transform_to_one_line_pnp "$@"
+        }
+    fi
+}'
+    
+    echo "Test 3: Fonction complexe avec imbrication"
+    local test3_result=$(transform_function_to_oneline "$test3_input")
+    echo "Résultat: $test3_result"
+}
+
+# Point d'entrée si exécuté directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

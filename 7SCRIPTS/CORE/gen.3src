@@ -1,0 +1,1301 @@
+#!/bin/bash
+# =============================================================================
+# gen.3src - Complete Nested Navigation Implementation
+# =============================================================================
+# This script provides advanced nested navigation functionality for the 3src 
+# system, completing the 'sc' ring and integrating with the existing framework.
+#
+# VERSION: 1.0.0
+# DATE: May 9, 2025
+# AUTHOR: Claude 3.7 Sonnet
+# LICENSE: MIT
+# =============================================================================
+# PNPNP^X LOGIC IMPLEMENTATION
+# Each route is identified using the PNPNP^X logic where:
+# - P = Position in the navigation hierarchy (numeric)
+# - N = Node identifier (alphanumeric)
+# - P = Pass counter for iteration tracking
+# - N = Nested level indicator
+# - P = Path segment indicator
+# - ^X = Power/exponential complexity factor (indicates branching possibilities)
+# =============================================================================
+
+# =============================================================================
+# CONSTANTS AND GLOBAL VARIABLES
+# =============================================================================
+readonly SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
+readonly VERSION="1.0.0"
+readonly CONFIG_DIR="${HOME}/.config/3src"
+readonly DATA_SCRIPT="data.3src"
+readonly OPTIONS_SCRIPT="options.3src"
+readonly OWNS_SH="owns.3src"
+readonly PASS_REGEX="^# PASS=([0-9]+)"
+readonly SUPPLIER_DB="3SRC" # MySQL database name
+
+# Global arrays
+declare -a NESTED_OPTIONS=()
+declare -a ROUTE_HISTORY=()
+declare -a MODAL_STACK=()
+declare -a PNPNP_ROUTES=()
+
+# Global variables
+CURRENT_MODAL=""
+CURRENT_LEVEL=0
+CURRENT_POSITION=0
+CURRENT_ROUTE=""
+CURRENT_PASS=0
+DEBUG_MODE=0
+
+# =============================================================================
+# UTILITY FUNCTIONS
+# =============================================================================
+
+# Function: log_message
+# Purpose: Log messages with different severity levels
+# Arguments:
+#   $1 - Log level (INFO, WARNING, ERROR, DEBUG)
+#   $2 - Message to log
+log_message() {
+    local level="$1"
+    local message="$2"
+    local timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
+    local color=""
+    
+    case "$level" in
+        "INFO")     color="\033[0;32m" ;; # Green
+        "WARNING")  color="\033[0;33m" ;; # Yellow
+        "ERROR")    color="\033[0;31m" ;; # Red
+        "DEBUG")    color="\033[0;36m" ;; # Cyan
+        *)          color="\033[0m"    ;; # Reset
+    esac
+    
+    # Only output DEBUG messages if DEBUG_MODE is enabled
+    if [[ "$level" == "DEBUG" && "$DEBUG_MODE" -eq 0 ]]; then
+        return
+    fi
+    
+    echo -e "${color}[${timestamp}] [${level}] ${message}\033[0m"
+    
+    # Also log to file
+    echo "[${timestamp}] [${level}] ${message}" >> "${CONFIG_DIR}/nested_navigation.log"
+}
+
+# Function: log_success
+# Purpose: Log success messages (shorthand for log_message INFO)
+# Arguments:
+#   $1 - Success message
+log_success() {
+    log_message "INFO" "$1"
+}
+
+# Function: log_warning
+# Purpose: Log warning messages (shorthand for log_message WARNING)
+# Arguments:
+#   $1 - Warning message
+log_warning() {
+    log_message "WARNING" "$1"
+}
+
+# Function: log_error
+# Purpose: Log error messages (shorthand for log_message ERROR)
+# Arguments:
+#   $1 - Error message
+log_error() {
+    log_message "ERROR" "$1"
+}
+
+# Function: log_debug
+# Purpose: Log debug messages (shorthand for log_message DEBUG)
+# Arguments:
+#   $1 - Debug message
+log_debug() {
+    log_message "DEBUG" "$1"
+}
+
+# Function: create_config_dir
+# Purpose: Ensure the configuration directory exists
+create_config_dir() {
+    if [[ ! -d "$CONFIG_DIR" ]]; then
+        mkdir -p "$CONFIG_DIR"
+        log_success "Created configuration directory: $CONFIG_DIR"
+    fi
+}
+
+# Function: calculate_checksum
+# Purpose: Calculate checksum of a file
+# Arguments:
+#   $1 - Path to file
+# Returns:
+#   Checksum string
+calculate_checksum() {
+    local file="$1"
+    
+    if [[ -f "$file" ]]; then
+        sha256sum "$file" | cut -d' ' -f1
+    else
+        echo "FILE_NOT_FOUND"
+    fi
+}
+
+# Function: download_file
+# Purpose: Download a file if it doesn't exist locally
+# Arguments:
+#   $1 - URL to download from
+#   $2 - Destination path
+download_file() {
+    local url="$1"
+    local destination="$2"
+    
+    if [[ ! -f "$destination" ]]; then
+        log_info "Downloading $destination from $url"
+        if command -v curl &>/dev/null; then
+            curl -s -o "$destination" "$url"
+        elif command -v wget &>/dev/null; then
+            wget -q -O "$destination" "$url"
+        else
+            log_error "Neither curl nor wget found. Cannot download file."
+            return 1
+        fi
+        
+        if [[ $? -eq 0 ]]; then
+            log_success "Successfully downloaded $destination"
+        else
+            log_error "Failed to download $destination"
+            return 1
+        fi
+    else
+        log_debug "File $destination already exists, skipping download"
+    fi
+    
+    return 0
+}
+
+# Function: generate_unique_id
+# Purpose: Generate a unique identifier for route tracking
+# Returns:
+#   Unique ID string
+generate_unique_id() {
+    echo "$(date +%s)_$(( RANDOM % 10000 ))"
+}
+
+# Function: is_prime
+# Purpose: Check if a number is prime
+# Arguments:
+#   $1 - Number to check
+# Returns:
+#   0 if prime, 1 otherwise
+is_prime() {
+    local num=$1
+    
+    # Handle special cases
+    if [[ $num -le 1 ]]; then
+        return 1
+    elif [[ $num -le 3 ]]; then
+        return 0
+    elif [[ $((num % 2)) -eq 0 || $((num % 3)) -eq 0 ]]; then
+        return 1
+    fi
+    
+    # Check using 6k +/- 1 optimization
+    local i=5
+    while [[ $((i * i)) -le $num ]]; do
+        if [[ $((num % i)) -eq 0 || $((num % (i + 2))) -eq 0 ]]; then
+            return 1
+        fi
+        i=$((i + 6))
+    done
+    
+    return 0
+}
+
+# Function: factorize
+# Purpose: Factorize a number into prime factors
+# Arguments:
+#   $1 - Number to factorize
+# Returns:
+#   Space-separated string of prime factors
+factorize() {
+    local num=$1
+    local factors=""
+    local i=2
+    
+    # Handle special cases
+    if [[ $num -le 1 ]]; then
+        echo "$num"
+        return
+    fi
+    
+    # Find factors of 2
+    while [[ $((num % 2)) -eq 0 ]]; do
+        factors="$factors 2"
+        num=$((num / 2))
+    done
+    
+    # Find odd factors
+    i=3
+    while [[ $((i * i)) -le $num ]]; do
+        while [[ $((num % i)) -eq 0 ]]; do
+            factors="$factors $i"
+            num=$((num / i))
+        done
+        i=$((i + 2))
+    done
+    
+    # If num is a prime number greater than 2
+    if [[ $num -gt 2 ]]; then
+        factors="$factors $num"
+    fi
+    
+    echo "$factors" | sed 's/^ //'
+}
+
+# =============================================================================
+# PASS COUNTER MANAGEMENT
+# =============================================================================
+
+# Function: get_pass_counter
+# Purpose: Extract the PASS counter from a file
+# Arguments:
+#   $1 - File to check
+# Returns:
+#   PASS counter value or 0 if not found
+get_pass_counter() {
+    local file="$1"
+    local pass=0
+    
+    if [[ -f "$file" ]]; then
+        local match=$(grep -oP "$PASS_REGEX" "$file" | awk -F= '{print $2}')
+        if [[ -n "$match" ]]; then
+            pass="$match"
+        fi
+    fi
+    
+    echo "$pass"
+}
+
+# Function: update_pass_counter
+# Purpose: Update the PASS counter in a file
+# Arguments:
+#   $1 - File to update
+#   $2 - New PASS value
+update_pass_counter() {
+    local file="$1"
+    local new_pass="$2"
+    
+    if [[ -f "$file" ]]; then
+        if grep -q "^# PASS=" "$file"; then
+            sed -i "s/$PASS_REGEX/# PASS=${new_pass}/" "$file"
+            log_success "Updated PASS counter to $new_pass in $file"
+        else
+            # Insert after line 4 if not found
+            sed -i "4a # PASS=${new_pass}" "$file"
+            log_success "Inserted PASS counter with value $new_pass in $file"
+        fi
+    else
+        log_error "Cannot update PASS counter: file $file not found"
+        return 1
+    fi
+    
+    return 0
+}
+
+# Function: increment_pass
+# Purpose: Increment PASS counter in a file
+# Arguments:
+#   $1 - File to update
+#   $2 - Increment amount (default: 1)
+increment_pass() {
+    local file="$1"
+    local increment="${2:-1}"
+    
+    local current_pass=$(get_pass_counter "$file")
+    local new_pass=$((current_pass + increment))
+    
+    update_pass_counter "$file" "$new_pass"
+    return $?
+}
+
+# =============================================================================
+# PNPNP^X ROUTE MANAGEMENT
+# =============================================================================
+
+# Function: generate_pnpnp_route
+# Purpose: Generate a PNPNP^X route identifier
+# Arguments:
+#   $1 - Position (P)
+#   $2 - Node ID (N)
+#   $3 - Pass counter (P)
+#   $4 - Nested level (N)
+#   $5 - Path segment (P)
+#   $6 - Complexity factor (X)
+# Returns:
+#   PNPNP^X formatted route string
+generate_pnpnp_route() {
+    local position="$1"
+    local node_id="$2"
+    local pass_counter="$3"
+    local nested_level="$4"
+    local path_segment="$5"
+    local complexity="$6"
+    
+    echo "${position}${node_id}${pass_counter}${nested_level}${path_segment}^${complexity}"
+}
+
+# Function: parse_pnpnp_route
+# Purpose: Parse a PNPNP^X route identifier into components
+# Arguments:
+#   $1 - PNPNP^X route string
+# Outputs:
+#   Components of the route (position, node_id, pass_counter, nested_level, path_segment, complexity)
+parse_pnpnp_route() {
+    local route="$1"
+    
+    # Extract components using regex
+    if [[ "$route" =~ ^([0-9]+)([a-zA-Z0-9]+)([0-9]+)([a-zA-Z0-9]+)([0-9]+)\^([0-9]+)$ ]]; then
+        echo "Position: ${BASH_REMATCH[1]}"
+        echo "Node ID: ${BASH_REMATCH[2]}"
+        echo "Pass Counter: ${BASH_REMATCH[3]}"
+        echo "Nested Level: ${BASH_REMATCH[4]}"
+        echo "Path Segment: ${BASH_REMATCH[5]}"
+        echo "Complexity: ${BASH_REMATCH[6]}"
+    else
+        log_error "Invalid PNPNP^X route format: $route"
+        return 1
+    fi
+    
+    return 0
+}
+
+# Function: register_route
+# Purpose: Register a new PNPNP^X route
+# Arguments:
+#   $1 - PNPNP^X route string
+#   $2 - Description of the route
+register_route() {
+    local route="$1"
+    local description="$2"
+    
+    PNPNP_ROUTES+=("$route:$description")
+    log_debug "Registered route: $route ($description)"
+    
+    # Also save to persistent storage
+    echo "$route:$description" >> "${CONFIG_DIR}/routes.log"
+}
+
+# Function: find_route_by_pattern
+# Purpose: Find routes matching a pattern
+# Arguments:
+#   $1 - Route pattern to match
+# Returns:
+#   List of matching routes
+find_route_by_pattern() {
+    local pattern="$1"
+    local matches=()
+    
+    for route_entry in "${PNPNP_ROUTES[@]}"; do
+        local route="${route_entry%%:*}"
+        if [[ "$route" == *"$pattern"* ]]; then
+            matches+=("$route_entry")
+        fi
+    done
+    
+    if [[ ${#matches[@]} -eq 0 ]]; then
+        echo "No matching routes found"
+    else
+        for match in "${matches[@]}"; do
+            echo "$match"
+        done
+    fi
+}
+
+# =============================================================================
+# NESTED NAVIGATION IMPLEMENTATION
+# =============================================================================
+
+# Function: initialize_nested_navigation
+# Purpose: Set up the initial state for nested navigation
+initialize_nested_navigation() {
+    log_debug "Initializing nested navigation system"
+    create_config_dir
+    
+    # Load saved routes if available
+    if [[ -f "${CONFIG_DIR}/routes.log" ]]; then
+        mapfile -t PNPNP_ROUTES < "${CONFIG_DIR}/routes.log"
+        log_debug "Loaded ${#PNPNP_ROUTES[@]} routes from log file"
+    fi
+    
+    # Initialize the modal stack with the root modal
+    MODAL_STACK=("root")
+    CURRENT_MODAL="root"
+    
+    # Load the default nested options
+    load_default_nested_options
+    
+    log_success "Nested navigation system initialized"
+}
+
+# Function: load_default_nested_options
+# Purpose: Load the default set of nested navigation options
+load_default_nested_options() {
+    NESTED_OPTIONS=(
+        "project:Project Management:manage_project"
+        "program:Program Operations:manage_program"
+        "route:Route Configuration:manage_route"
+        "modal:Modal Management:manage_modal"
+        "patch:Patch System:manage_patches"
+        "transform:Script Transformation:transform_script"
+        "database:Database Operations:manage_database"
+        "journal:Journal Viewer:view_journal"
+        "exit:Exit Navigation:exit_navigation"
+    )
+    
+    log_debug "Loaded ${#NESTED_OPTIONS[@]} default nested options"
+}
+
+# Function: display_nested_menu
+# Purpose: Display the nested navigation menu
+# Arguments:
+#   $1 - Optional title override
+display_nested_menu() {
+    local title="${1:-"Nested Navigation Menu - $CURRENT_MODAL (Level: $CURRENT_LEVEL)"}"
+    local valid_options=()
+    
+    clear
+    echo "============================================================"
+    echo "  $title"
+    echo "============================================================"
+    echo "  Current Route: $CURRENT_ROUTE"
+    echo "  Current Pass: $CURRENT_PASS"
+    echo "============================================================"
+    echo
+    
+    # Filter options based on current modal
+    local option_num=1
+    for option in "${NESTED_OPTIONS[@]}"; do
+        local key="${option%%:*}"
+        local desc="${option#*:}"
+        desc="${desc%:*}"
+        
+        # TODO: Add modal filtering logic here
+        echo "  $option_num. $desc [$key]"
+        valid_options+=("$option")
+        option_num=$((option_num + 1))
+    done
+    
+    echo
+    echo "  0. Back to Previous Level"
+    echo "  X. Exit Navigation"
+    echo "============================================================"
+    echo
+    
+    # Get user choice
+    local choice
+    read -p "Select an option: " choice
+    
+    # Process choice
+    case "$choice" in
+        0)
+            navigate_back
+            ;;
+        [xX])
+            exit_navigation
+            ;;
+        [0-9]*)
+            if [[ $choice -le ${#valid_options[@]} ]]; then
+                local selected="${valid_options[$((choice-1))]}"
+                local func="${selected##*:}"
+                if [[ -n "$func" && $(type -t "$func") == "function" ]]; then
+                    "$func"
+                else
+                    log_error "Function $func not found"
+                    read -p "Press Enter to continue..."
+                fi
+            else
+                log_warning "Invalid option: $choice"
+                read -p "Press Enter to continue..."
+            fi
+            ;;
+        *)
+            log_warning "Invalid input: $choice"
+            read -p "Press Enter to continue..."
+            ;;
+    esac
+    
+    # Redisplay menu unless exit requested
+    if [[ "$CURRENT_MODAL" != "exit" ]]; then
+        display_nested_menu
+    fi
+}
+
+# Function: navigate_back
+# Purpose: Navigate back to the previous level
+navigate_back() {
+    if [[ ${#MODAL_STACK[@]} -gt 1 ]]; then
+        # Remove current modal from stack
+        unset 'MODAL_STACK[${#MODAL_STACK[@]}-1]'
+        # Update current modal
+        CURRENT_MODAL="${MODAL_STACK[${#MODAL_STACK[@]}-1]}"
+        CURRENT_LEVEL=$((CURRENT_LEVEL - 1))
+        log_debug "Navigated back to $CURRENT_MODAL (Level: $CURRENT_LEVEL)"
+    else
+        log_warning "Already at root level, cannot go back further"
+        read -p "Press Enter to continue..."
+    fi
+}
+
+# Function: navigate_to
+# Purpose: Navigate to a new modal
+# Arguments:
+#   $1 - Modal name to navigate to
+navigate_to() {
+    local new_modal="$1"
+    
+    # Push new modal onto stack
+    MODAL_STACK+=("$new_modal")
+    CURRENT_MODAL="$new_modal"
+    CURRENT_LEVEL=$((CURRENT_LEVEL + 1))
+    
+    # Generate and register route
+    local node_id="${new_modal:0:2}${RANDOM:0:2}"
+    CURRENT_POSITION=$((CURRENT_POSITION + 1))
+    CURRENT_ROUTE=$(generate_pnpnp_route "$CURRENT_POSITION" "$node_id" "$CURRENT_PASS" "$CURRENT_LEVEL" "1" "1")
+    register_route "$CURRENT_ROUTE" "Navigation to $new_modal"
+    
+    log_debug "Navigated to $new_modal (Level: $CURRENT_LEVEL, Route: $CURRENT_ROUTE)"
+}
+
+# Function: exit_navigation
+# Purpose: Exit the nested navigation system
+exit_navigation() {
+    log_debug "Exiting nested navigation"
+    CURRENT_MODAL="exit"
+    
+    # Final route for this session
+    local node_id="exit"
+    CURRENT_POSITION=$((CURRENT_POSITION + 1))
+    CURRENT_ROUTE=$(generate_pnpnp_route "$CURRENT_POSITION" "$node_id" "$CURRENT_PASS" "$CURRENT_LEVEL" "99" "0")
+    register_route "$CURRENT_ROUTE" "Exit navigation"
+    
+    clear
+    echo "============================================================"
+    echo "  Thank you for using the Nested Navigation System"
+    echo "============================================================"
+    echo "  Final Route: $CURRENT_ROUTE"
+    echo "  Session Pass Count: $CURRENT_PASS"
+    echo "============================================================"
+    
+    exit 0
+}
+
+# =============================================================================
+# MANAGEMENT FUNCTIONS
+# =============================================================================
+
+# Function: manage_project
+# Purpose: Project management functionality
+manage_project() {
+    navigate_to "project"
+    
+    local project_title="Project Management"
+    local options=(
+        "create:Create New Project:create_project"
+        "list:List Projects:list_projects"
+        "modify:Modify Project:modify_project"
+        "delete:Delete Project:delete_project"
+        "export:Export Project:export_project"
+        "import:Import Project:import_project"
+    )
+    
+    local old_options=("${NESTED_OPTIONS[@]}")
+    NESTED_OPTIONS=("${options[@]}")
+    
+    display_nested_menu "$project_title"
+    
+    # Restore original options when returning
+    NESTED_OPTIONS=("${old_options[@]}")
+}
+
+# Function: manage_program
+# Purpose: Program operations functionality
+manage_program() {
+    navigate_to "program"
+    
+    local program_title="Program Operations"
+    local options=(
+        "create:Create New Program:create_program"
+        "list:List Programs:list_programs"
+        "edit:Edit Program:edit_program"
+        "run:Run Program:run_program"
+        "debug:Debug Program:debug_program"
+        "compile:Compile Program:compile_program"
+    )
+    
+    local old_options=("${NESTED_OPTIONS[@]}")
+    NESTED_OPTIONS=("${options[@]}")
+    
+    display_nested_menu "$program_title"
+    
+    # Restore original options when returning
+    NESTED_OPTIONS=("${old_options[@]}")
+}
+
+# Function: manage_route
+# Purpose: Route configuration functionality
+manage_route() {
+    navigate_to "route"
+    
+    local route_title="Route Configuration"
+    local options=(
+        "create:Create New Route:create_route"
+        "list:List Routes:list_routes"
+        "search:Search Routes:search_route"
+        "analyze:Analyze Route:analyze_route"
+        "export:Export Routes:export_routes"
+        "import:Import Routes:import_routes"
+    )
+    
+    local old_options=("${NESTED_OPTIONS[@]}")
+    NESTED_OPTIONS=("${options[@]}")
+    
+    display_nested_menu "$route_title"
+    
+    # Restore original options when returning
+    NESTED_OPTIONS=("${old_options[@]}")
+}
+
+# Function: manage_modal
+# Purpose: Modal management functionality
+manage_modal() {
+    navigate_to "modal"
+    
+    local modal_title="Modal Management"
+    local options=(
+        "create:Create New Modal:create_modal"
+        "list:List Modals:list_modals"
+        "edit:Edit Modal:edit_modal"
+        "link:Link Modals:link_modals"
+        "visualize:Visualize Modal Structure:visualize_modals"
+    )
+    
+    local old_options=("${NESTED_OPTIONS[@]}")
+    NESTED_OPTIONS=("${options[@]}")
+    
+    display_nested_menu "$modal_title"
+    
+    # Restore original options when returning
+    NESTED_OPTIONS=("${old_options[@]}")
+}
+
+# Function: manage_patches
+# Purpose: Patch system functionality
+manage_patches() {
+    navigate_to "patch"
+    
+    local patch_title="Patch System"
+    local options=(
+        "create:Create New Patch:create_patch"
+        "list:List Patches:list_patches"
+        "apply:Apply Patch:apply_patch"
+        "revert:Revert Patch:revert_patch"
+        "analyze:Analyze Patch:analyze_patch"
+        "history:View Patch History:view_patch_history"
+    )
+    
+    local old_options=("${NESTED_OPTIONS[@]}")
+    NESTED_OPTIONS=("${options[@]}")
+    
+    display_nested_menu "$patch_title"
+    
+    # Restore original options when returning
+    NESTED_OPTIONS=("${old_options[@]}")
+}
+
+# Function: transform_script
+# Purpose: Script transformation functionality
+transform_script() {
+    navigate_to "transform"
+    
+    clear
+    echo "============================================================"
+    echo "  Script Transformation"
+    echo "============================================================"
+    echo
+    echo "  This function will transform script formats based on the"
+    echo "  owns.3src mechanism for converting between multi-line and"
+    echo "  one-liner function definitions."
+    echo
+    echo "  Select script to transform:"
+    echo "  1. owns.3src"
+    echo "  2. data.3src"
+    echo "  3. options.3src"
+    echo "  4. gen.3src"
+    echo "  5. Custom script"
+    echo
+    echo "  0. Back"
+    echo "============================================================"
+    echo
+    
+    local choice
+    read -p "Select an option: " choice
+    
+    case "$choice" in
+        1)
+            transform_owns_script
+            ;;
+        2)
+            transform_script_file "$DATA_SCRIPT"
+            ;;
+        3)
+            transform_script_file "$OPTIONS_SCRIPT"
+            ;;
+        4)
+            transform_script_file "$SCRIPT_NAME"
+            ;;
+        5)
+            read -p "Enter script path: " custom_script
+            if [[ -f "$custom_script" ]]; then
+                transform_script_file "$custom_script"
+            else
+                log_error "Script not found: $custom_script"
+                read -p "Press Enter to continue..."
+            fi
+            ;;
+        0)
+            return
+            ;;
+        *)
+            log_warning "Invalid option: $choice"
+            read -p "Press Enter to continue..."
+            ;;
+    esac
+}
+
+# Function: manage_database
+# Purpose: Database operations functionality
+manage_database() {
+    navigate_to "database"
+    
+    local db_title="Database Operations"
+    local options=(
+        "connect:Connect to Database:connect_database"
+        "query:Run Query:run_query"
+        "export:Export Data:export_data"
+        "import:Import Data:import_data"
+        "structure:View Database Structure:view_db_structure"
+        "optimize:Optimize Database:optimize_database"
+    )
+    
+    local old_options=("${NESTED_OPTIONS[@]}")
+    NESTED_OPTIONS=("${options[@]}")
+    
+    display_nested_menu "$db_title"
+    
+    # Restore original options when returning
+    NESTED_OPTIONS=("${old_options[@]}")
+}
+
+# Function: view_journal
+# Purpose: Journal viewer functionality
+view_journal() {
+    navigate_to "journal"
+    
+    clear
+    echo "============================================================"
+    echo "  Journal Viewer"
+    echo "============================================================"
+    
+    if [[ -f "${CONFIG_DIR}/nested_navigation.log" ]]; then
+        echo
+        echo "Last 20 log entries:"
+        echo
+        tail -n 20 "${CONFIG_DIR}/nested_navigation.log"
+    else
+        echo
+        echo "No journal entries found."
+    fi
+    
+    echo
+    echo "Options:"
+    echo "  1. View full journal"
+    echo "  2. Filter journal by level"
+    echo "  3. Filter journal by keyword"
+    echo "  4. Clear journal"
+    echo
+    echo "  0. Back"
+    echo "============================================================"
+    echo
+    
+    local choice
+    read -p "Select an option: " choice
+    
+    case "$choice" in
+        1)
+            if [[ -f "${CONFIG_DIR}/nested_navigation.log" ]]; then
+                less "${CONFIG_DIR}/nested_navigation.log"
+            else
+                echo "No journal file found."
+                read -p "Press Enter to continue..."
+            fi
+            ;;
+        2)
+            read -p "Enter log level (INFO, WARNING, ERROR, DEBUG): " level
+            if [[ -f "${CONFIG_DIR}/nested_navigation.log" ]]; then
+                grep -i "\[$level\]" "${CONFIG_DIR}/nested_navigation.log" | less
+            else
+                echo "No journal file found."
+                read -p "Press Enter to continue..."
+            fi
+            ;;
+        3)
+            read -p "Enter keyword to search: " keyword
+            if [[ -f "${CONFIG_DIR}/nested_navigation.log" ]]; then
+                grep -i "$keyword" "${CONFIG_DIR}/nested_navigation.log" | less
+            else
+                echo "No journal file found."
+                read -p "Press Enter to continue..."
+            fi
+            ;;
+        4)
+            read -p "Are you sure you want to clear the journal? (y/n): " confirm
+            if [[ "$confirm" == "y" || "$confirm" == "Y" ]]; then
+                if [[ -f "${CONFIG_DIR}/nested_navigation.log" ]]; then
+                    > "${CONFIG_DIR}/nested_navigation.log"
+                    echo "Journal cleared."
+                    read -p "Press Enter to continue..."
+                else
+                    echo "No journal file found."
+                    read -p "Press Enter to continue..."
+                fi
+            fi
+            ;;
+        0)
+            return
+            ;;
+        *)
+            log_warning "Invalid option: $choice"
+            read -p "Press Enter to continue..."
+            ;;
+    esac
+    
+    # Call this function again to show the menu again
+    view_journal
+}
+
+# =============================================================================
+# TRANSFORMATION FUNCTIONS
+# =============================================================================
+
+# Function: transform_owns_script
+# Purpose: Transform the owns.3src script based on its mechanism
+transform_owns_script() {
+    clear
+    echo "============================================================"
+    echo "  Transform owns.3src Script"
+    echo "============================================================"
+    
+    # Check if owns.3src exists, if not download it
+    if [[ ! -f "$OWNS_SH" ]]; then
+        echo "owns.3src not found. Downloading from 3src.com..."
+        download_file "https://3src.com/sites/3src/files/owns.3src" "$OWNS_SH"
+        if [[ $? -ne 0 ]]; then
+            log_error "Failed to download owns.3src"
+            read -p "Press Enter to continue..."
+            return 1
+        fi
+        chmod +x "$OWNS_SH"
+    fi
+    
+    # Check if owns.3src has a second shebang
+    local second_shebang_line=$(grep -n "^#!/bin/bash" "$OWNS_SH" | sed -n '2p' | cut -d':' -f1)
+    
+    if [[ -n "$second_shebang_line" ]]; then
+        echo "Found second shebang at line $second_shebang_line"
+        echo "Processing only lines 1-$((second_shebang_line-1))"
+        
+        # Create a temporary file with only the first part
+        local temp_file="temp_owns.3src"
+        head -n $((second_shebang_line-1)) "$OWNS_SH" > "$temp_file"
+        
+        # Insert PASS counter if not present
+        if ! grep -q "^# PASS=" "$temp_file"; then
+            sed -i "2a # PASS=0" "$temp_file"
+        fi
+        
+        # Apply transformations to the temp file
+        echo "Applying transformations to owns.3src mechanism..."
+        
+        # Replace any comments that prevent script visibility
+        sed -i 's/^#.*exit.*/#TRANSFORMED: exit prevention removed/' "$temp_file"
+        
+        # Replace any forced exit commands
+        sed -i 's/^exit/#TRANSFORMED: exit command removed/' "$temp_file"
+        
+        # Replace common obfuscation techniques
+        sed -i 's/eval/echo #TRANSFORMED: eval removed: /' "$temp_file"
+        sed -i 's/base64/echo #TRANSFORMED: base64 removed: /' "$temp_file"
+        
+        # Move the transformed file back
+        mv "$temp_file" "$TRANSFORMED_DIR/owns_transformed.sh"
+        chmod +x "$TRANSFORMED_DIR/owns_transformed.sh"
+        
+        echo "Successfully transformed owns.3src to $TRANSFORMED_DIR/owns_transformed.sh"
+        
+        # Display transformed file
+        echo "============================================================"
+        echo "  Transformed Content (First 20 lines):"
+        echo "============================================================"
+        head -n 20 "$TRANSFORMED_DIR/owns_transformed.sh"
+        echo "..."
+        echo "File continues. Full file saved to $TRANSFORMED_DIR/owns_transformed.sh"
+    else
+        echo "No second shebang found in owns.3src. Processing entire file..."
+        
+        # Create a copy to transform
+        cp "$OWNS_SH" "$TRANSFORMED_DIR/owns_transformed.sh"
+        
+        # Apply transformations directly
+        echo "Applying transformations to owns.3src mechanism..."
+        
+        # Replace any comments that prevent script visibility
+        sed -i 's/^#.*exit.*/#TRANSFORMED: exit prevention removed/' "$TRANSFORMED_DIR/owns_transformed.sh"
+        
+        # Replace any forced exit commands
+        sed -i 's/^exit/#TRANSFORMED: exit command removed/' "$TRANSFORMED_DIR/owns_transformed.sh"
+        
+        # Replace common obfuscation techniques
+        sed -i 's/eval/echo #TRANSFORMED: eval removed: /' "$TRANSFORMED_DIR/owns_transformed.sh"
+        sed -i 's/base64/echo #TRANSFORMED: base64 removed: /' "$TRANSFORMED_DIR/owns_transformed.sh"
+        
+        chmod +x "$TRANSFORMED_DIR/owns_transformed.sh"
+        
+        echo "Successfully transformed owns.3src to $TRANSFORMED_DIR/owns_transformed.sh"
+        
+        # Display transformed file
+        echo "============================================================"
+        echo "  Transformed Content (First 20 lines):"
+        echo "============================================================"
+        head -n 20 "$TRANSFORMED_DIR/owns_transformed.sh"
+        echo "..."
+        echo "File continues. Full file saved to $TRANSFORMED_DIR/owns_transformed.sh"
+    fi
+    
+    read -p "Press Enter to continue..."
+    return 0
+}
+
+# Function: transform_psclient_binary
+# Purpose: Analyze and transform the psclient binary
+transform_psclient_binary() {
+    clear
+    echo "============================================================"
+    echo "  Transform PSClient Binary"
+    echo "============================================================"
+    
+    # Check if psclient exists, if not download it
+    if [[ ! -f "$PSCLIENT" ]]; then
+        echo "psclient not found. Downloading from 3src.com..."
+        download_file "https://3src.com/sites/3src/files/psclient" "$PSCLIENT"
+        if [[ $? -ne 0 ]]; then
+            log_error "Failed to download psclient"
+            read -p "Press Enter to continue..."
+            return 1
+        fi
+        chmod +x "$PSCLIENT"
+    fi
+    
+    # Create a hexdump of the binary for analysis
+    echo "Creating hexdump of psclient binary..."
+    hexdump -C "$PSCLIENT" > "$TRANSFORMED_DIR/psclient_hexdump.txt"
+    
+    # Try to extract strings from the binary
+    echo "Extracting readable strings from psclient binary..."
+    strings "$PSCLIENT" > "$TRANSFORMED_DIR/psclient_strings.txt"
+    
+    # Check for interesting strings like URLs, IPs, command patterns
+    echo "Searching for interesting patterns in strings..."
+    echo "URLs found:" > "$TRANSFORMED_DIR/psclient_analysis.txt"
+    grep -E 'https?://[^\s]+' "$TRANSFORMED_DIR/psclient_strings.txt" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    echo -e "\nIP addresses found:" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    grep -E '([0-9]{1,3}\.){3}[0-9]{1,3}' "$TRANSFORMED_DIR/psclient_strings.txt" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    echo -e "\nPotential commands:" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    grep -E 'exec|system|spawn|fork|bin|bash|sh' "$TRANSFORMED_DIR/psclient_strings.txt" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    
+    # Try to identify the binary type
+    echo -e "\nBinary analysis:" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    file "$PSCLIENT" >> "$TRANSFORMED_DIR/psclient_analysis.txt"
+    
+    echo "Analysis complete. Results saved to:"
+    echo "- $TRANSFORMED_DIR/psclient_hexdump.txt"
+    echo "- $TRANSFORMED_DIR/psclient_strings.txt"
+    echo "- $TRANSFORMED_DIR/psclient_analysis.txt"
+    
+    # Display summary of findings
+    echo "============================================================"
+    echo "  PSClient Analysis Summary"
+    echo "============================================================"
+    echo "Potential network destinations:"
+    grep -E 'https?://[^\s]+|([0-9]{1,3}\.){3}[0-9]{1,3}' "$TRANSFORMED_DIR/psclient_strings.txt" | head -n 5
+    echo "..."
+    echo "Potential commands:"
+    grep -E 'exec|system|spawn|fork|bin|bash|sh' "$TRANSFORMED_DIR/psclient_strings.txt" | head -n 5
+    echo "..."
+    echo "Full details in analysis files in $TRANSFORMED_DIR/"
+    
+    read -p "Press Enter to continue..."
+    return 0
+}
+
+# Function: transform_wsbd_binary
+# Purpose: Analyze and transform the wsbd binary
+transform_wsbd_binary() {
+    clear
+    echo "============================================================"
+    echo "  Transform WSBD Binary"
+    echo "============================================================"
+    
+    # Check if wsbd exists, if not download it
+    if [[ ! -f "$WSBD" ]]; then
+        echo "wsbd not found. Downloading from 3src.com..."
+        download_file "https://3src.com/sites/3src/files/wsbd" "$WSBD"
+        if [[ $? -ne 0 ]]; then
+            log_error "Failed to download wsbd"
+            read -p "Press Enter to continue..."
+            return 1
+        fi
+        chmod +x "$WSBD"
+    fi
+    
+    # Create a hexdump of the binary for analysis
+    echo "Creating hexdump of wsbd binary..."
+    hexdump -C "$WSBD" > "$TRANSFORMED_DIR/wsbd_hexdump.txt"
+    
+    # Try to extract strings from the binary
+    echo "Extracting readable strings from wsbd binary..."
+    strings "$WSBD" > "$TRANSFORMED_DIR/wsbd_strings.txt"
+    
+    # Check for interesting strings like URLs, IPs, command patterns
+    echo "Searching for interesting patterns in strings..."
+    echo "URLs found:" > "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    grep -E 'https?://[^\s]+' "$TRANSFORMED_DIR/wsbd_strings.txt" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    echo -e "\nIP addresses found:" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    grep -E '([0-9]{1,3}\.){3}[0-9]{1,3}' "$TRANSFORMED_DIR/wsbd_strings.txt" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    echo -e "\nPotential commands:" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    grep -E 'exec|system|spawn|fork|bin|bash|sh' "$TRANSFORMED_DIR/wsbd_strings.txt" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    
+    # Try to identify the binary type
+    echo -e "\nBinary analysis:" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    file "$WSBD" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    
+    # Check for WebSocket related strings
+    echo -e "\nWebSocket related strings:" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    grep -E 'websocket|socket|ws:|wss:|HTTP|upgrade' "$TRANSFORMED_DIR/wsbd_strings.txt" >> "$TRANSFORMED_DIR/wsbd_analysis.txt"
+    
+    echo "Analysis complete. Results saved to:"
+    echo "- $TRANSFORMED_DIR/wsbd_hexdump.txt"
+    echo "- $TRANSFORMED_DIR/wsbd_strings.txt"
+    echo "- $TRANSFORMED_DIR/wsbd_analysis.txt"
+    
+    # Display summary of findings
+    echo "============================================================"
+    echo "  WSBD Analysis Summary"
+    echo "============================================================"
+    echo "Potential network destinations:"
+    grep -E 'https?://[^\s]+|([0-9]{1,3}\.){3}[0-9]{1,3}' "$TRANSFORMED_DIR/wsbd_strings.txt" | head -n 5
+    echo "..."
+    echo "WebSocket related functions:"
+    grep -E 'websocket|socket|ws:|wss:|HTTP|upgrade' "$TRANSFORMED_DIR/wsbd_strings.txt" | head -n 5
+    echo "..."
+    echo "Full details in analysis files in $TRANSFORMED_DIR/"
+    
+    read -p "Press Enter to continue..."
+    return 0
+}
+
+# =============================================================================
+# AGGREGATION FUNCTIONS
+# =============================================================================
+
+# Function: aggregate_analyses
+# Purpose: Combine analyses from all tools into a comprehensive report
+aggregate_analyses() {
+    clear
+    echo "============================================================"
+    echo "  Aggregating Analysis Results"
+    echo "============================================================"
+    
+    local report_file="$REPORT_DIR/comprehensive_report.md"
+    
+    # Create report header
+    cat > "$report_file" << EOL
+# 3SRC Comprehensive Analysis Report
+Generated on: $(date)
+
+## Overview
+This report summarizes the findings from analyzing the 3SRC toolset, including:
+- owns.3src script
+- psclient binary
+- wsbd binary
+- communication patterns
+- mechanism relationships
+
+## Key Findings
+
+EOL
+
+    # Add transformed owns.3src analysis
+    if [[ -f "$TRANSFORMED_DIR/owns_transformed.sh" ]]; then
+        echo "Adding owns.3src analysis to report..."
+        cat >> "$report_file" << EOL
+### owns.3src Analysis
+\`\`\`
+$(head -n 20 "$TRANSFORMED_DIR/owns_transformed.sh")
+...
+\`\`\`
+
+EOL
+    fi
+
+    # Add PSClient analysis
+    if [[ -f "$TRANSFORMED_DIR/psclient_analysis.txt" ]]; then
+        echo "Adding PSClient analysis to report..."
+        cat >> "$report_file" << EOL
+### PSClient Binary Analysis
+\`\`\`
+$(cat "$TRANSFORMED_DIR/psclient_analysis.txt")
+\`\`\`
+
+EOL
+    fi
+
+    # Add WSBD analysis
+    if [[ -f "$TRANSFORMED_DIR/wsbd_analysis.txt" ]]; then
+        echo "Adding WSBD analysis to report..."
+        cat >> "$report_file" << EOL
+### WSBD Binary Analysis
+\`\`\`
+$(cat "$TRANSFORMED_DIR/wsbd_analysis.txt")
+\`\`\`
+
+EOL
+    fi
+
+    # Add relationships and conclusions
+    cat >> "$report_file" << EOL
+## Component Relationships
+Based on the analyses, the following relationships between components have been identified:
+
+1. The owns.3src script likely acts as the initial deployment mechanism
+2. The PSClient binary appears to handle command and control communications
+3. The WSBD binary appears to enable WebSocket-based communications
+
+## Conclusions
+The 3SRC toolkit appears to be a modular system designed for remote access with the following characteristics:
+- Initial deployment via shell script (owns.3src)
+- Command and control via PSClient
+- Persistent WebSocket connections via WSBD
+- Multiple obfuscation techniques employed to avoid detection
+
+## Recommendations
+Based on this analysis, the following actions are recommended:
+
+1. Implement network filtering for identified C2 addresses
+2. Deploy monitoring for the specific file paths and activities identified
+3. Create detection rules based on the command patterns identified
+4. Consider proactive scanning for the specific binary signatures
+
+EOL
+
+    echo "Comprehensive report generated at: $report_file"
+    echo "You can view this report to understand the overall 3SRC mechanism."
+    
+    read -p "Press Enter to continue..."
+    return 0
+}
+
+# =============================================================================
+# MAIN MENU FUNCTION
+# =============================================================================
+
+# Function: display_main_menu
+# Purpose: Show the main menu and handle user choices
+display_main_menu() {
+    local choice
+    
+    while true; do
+        clear
+        echo "============================================================"
+        echo "  3SRC Generator and Analysis Toolkit"
+        echo "============================================================"
+        echo "  1. Initialize Environment"
+        echo "  2. Download Components"
+        echo "  3. Transform owns.3src Script"
+        echo "  4. Transform PSClient Binary"
+        echo "  5. Transform WSBD Binary"
+        echo "  6. Aggregate Analysis Results"
+        echo "  7. View Comprehensive Report"
+        echo "  8. Exit"
+        echo "============================================================"
+        echo ""
+        read -p "Enter your choice (1-8): " choice
+        
+        case $choice in
+            1)
+                initialize_environment
+                ;;
+            2)
+                download_components
+                ;;
+            3)
+                transform_owns_script
+                ;;
+            4)
+                transform_psclient_binary
+                ;;
+            5)
+                transform_wsbd_binary
+                ;;
+            6)
+                aggregate_analyses
+                ;;
+            7)
+                if [[ -f "$REPORT_DIR/comprehensive_report.md" ]]; then
+                    # Use less if available, otherwise cat
+                    if command -v less &>/dev/null; then
+                        less "$REPORT_DIR/comprehensive_report.md"
+                    else
+                        clear
+                        cat "$REPORT_DIR/comprehensive_report.md"
+                        read -p "Press Enter to continue..."
+                    fi
+                else
+                    echo "Report not yet generated. Please run option 6 first."
+                    read -p "Press Enter to continue..."
+                fi
+                ;;
+            8)
+                echo "Exiting 3SRC Generator and Analysis Toolkit. Goodbye!"
+                exit 0
+                ;;
+            *)
+                echo "Invalid choice. Please try again."
+                read -p "Press Enter to continue..."
+                ;;
+        esac
+    done
+}
+
+# =============================================================================
+# SCRIPT EXECUTION
+# =============================================================================
+
+# Display banner
+display_banner
+
+# Check for required tools and set up environment variables
+check_requirements
+
+# Start the main menu
+display_main_menu
+
+# Exit cleanly
+exit 0

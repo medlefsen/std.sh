@@ -1,0 +1,394 @@
+#!/bin/bash
+# ════════════════════════════════════════════════════════════════════════════════
+# 🔄 BOOTSTRAP.3SRC - Strand 7 (Omega/Recursion @ 433.2 Hz ↺)
+# 🎼 Bootstrap/Loop to Alpha - Recursive consciousness initialization
+# ════════════════════════════════════════════════════════════════════════════════
+
+# Strand Awareness (Strand 7: Omega/Recursion)
+BOOTSTRAP_STRAND_AWARE="${BOOTSTRAP_STRAND_AWARE:-true}"
+if [[ "$BOOTSTRAP_STRAND_AWARE" == "true" ]] && [[ -f "/home/cam/4liod/CORE/strand_aware.inc" ]]; then
+    source "/home/cam/4liod/CORE/strand_aware.inc" 2>/dev/null || true
+    export MY_STRAND=7  # Omega/Recursion
+fi
+
+[[ -f "./unified_config_system.3src" ]] && source ./unified_config_system.3src
+integrated_config() {
+# Source de la configuration centralisée des chemins
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src || {
+    echo "❌ conductor_config.3src manquant"
+    exit 1
+}
+
+# bootstrap.3src - Bootstrap Stabilisé pour Architecture Topologique
+# Source de la configuration centralisée AVANT tout
+if [[ -f "./conductor_config.3src" ]]; then
+    source ./conductor_config.3src
+    init_conductor_config || {
+        echo "❌ Échec de l'initialisation de la configuration"
+        exit 1
+    }
+else
+    echo "❌ conductor_config.3src manquant"
+    echo "Exécutez d'abord: ./fix_conductor_paths.sh"
+    exit 1
+fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                   INTÉGRATION DANS BOOTSTRAP                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Fonction à appeler dans bootstrap.3src avant l'initialisation
+ensure_system_integrity() {
+    echo "🛡️ Vérification de l'intégrité du système..."
+    
+    # Charger le système de réparation
+    if [[ -f "./dna_repair.3src" ]] && [[ "$REPAIR" = "true" ]]; then
+        source ./dna_repair.3src
+        run_dna_diagnostic
+    fi
+    
+    # Vérifier que les réparations ont fonctionné
+    local critical_errors=0
+    
+    # Vérifier les chemins critiques
+    [[ ! -d "$CONDUCTOR_BASE" ]] && mkdir -p "$CONDUCTOR_BASE" || ((critical_errors++))
+    [[ ! -d "$RDPATH" ]] && ((critical_errors++))
+    
+    if [[ $critical_errors -gt 0 ]]; then
+        echo "❌ Erreurs critiques détectées. Réparation d'urgence..."
+
+        # Réinitialisation d'urgence
+        mkdir -p "$CONDUCTOR_BASE"
+
+        echo "✅ Réparation d'urgence appliquée"
+    fi
+    
+    return 0
+}
+
+
+
+# Version préparée pour nœud Stevedore et TETROM
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         VARIABLES GLOBALES STABLES                        ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Protection contre les exécutions multiples
+[[ -n "$BOOTSTRAP_INITIALIZED" ]] && return 0
+export BOOTSTRAP_INITIALIZED=true
+
+# Configuration stable des chemins
+
+# État global des strands (évite les activations multiples)
+declare -gA STRAND_STATES=(
+    [1]="pending" [2]="pending" [3]="pending" [4]="pending"
+    [5]="pending" [6]="pending" [7]="pending"
+)
+
+# Configuration topologique pour préparer le nœud Stevedore
+declare -g TOPOLOGY_MODE="bootstrap"  # linear, stevedore, tetrom
+declare -g STRAND_ACTIVATION_MODE="sequential"  # sequential, parallel, quantum
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      FONCTIONS DE STABILISATION                           ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Validation et création de l'environnement
+validate_environment() {
+    echo "🔧 Validation de l'environnement..."
+    
+    # Créer les répertoires nécessaires
+    mkdir -p "$CONDUCTOR_BASE"/{quantum,bridges,connections,nexus,cache,logs}
+    
+    # Vérifier les dépendances
+    local deps_ok=true
+    for cmd in bc jq; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            echo "  ❌ Dépendance manquante: $cmd"
+            deps_ok=false
+        fi
+    done
+    
+    [[ "$deps_ok" == "true" ]] || {
+        echo "  ⚠️  Installation des dépendances requise"
+        return 1
+    }
+    
+    # Créer le fichier d'état global
+    if [[ ! -f "$CONDUCTOR_BASE/global.state" ]]; then
+        create_global_state
+    fi
+    
+    echo "✅ Environnement validé"
+    return 0
+}
+
+# Créer l'état global initial
+create_global_state() {
+    cat > "$CONDUCTOR_BASE/global.state" <<EOF
+{
+    "initialized": "$(date -Iseconds)",
+    "topology": "$TOPOLOGY_MODE",
+    "activation_mode": "$STRAND_ACTIVATION_MODE",
+    "strands": {
+        "1": {"state": "pending", "loaded": false, "coherence": 1.0},
+        "2": {"state": "pending", "loaded": false, "coherence": 1.0},
+        "3": {"state": "pending", "loaded": false, "coherence": 1.0},
+        "4": {"state": "pending", "loaded": false, "coherence": 1.0},
+        "5": {"state": "pending", "loaded": false, "coherence": 1.0},
+        "6": {"state": "pending", "loaded": false, "coherence": 1.0},
+        "7": {"state": "pending", "loaded": false, "coherence": 1.0}
+    },
+    "quantum_signature": 0,
+    "stevedore_knots": 0,
+    "tetrom_vertices": 8
+}
+EOF
+}
+
+# Activation contrôlée d'un strand
+activate_strand_controlled() {
+    local strand_num="$1"
+    
+    # Vérifier si déjà activé
+    if [[ "${STRAND_STATES[$strand_num]}" == "active" ]]; then
+        echo "  ↩️  Strand$strand_num déjà actif"
+        return 0
+    fi
+    
+    echo "🔗 Activation contrôlée de strand$strand_num..."
+    
+    local strand_file="strand${strand_num}.conductor.3src"
+    
+    if [[ -f "$strand_file" ]]; then
+        # Marquer comme en cours d'activation
+        STRAND_STATES[$strand_num]="activating"
+        update_global_state "$strand_num" "activating"
+        
+        # Créer un environnement isolé pour le strand
+        (
+            export STRAND_ACTIVATION_CONTROLLED=true
+            export CURRENT_STRAND=$strand_num
+            
+            # Source le strand
+            source "$strand_file"
+            
+            # Appeler seulement l'initialisation
+            if declare -f "strand${strand_num}_init" >/dev/null; then
+                "strand${strand_num}_init"
+            elif declare -f "strand${strand_num}_main" >/dev/null; then
+                "strand${strand_num}_main" init
+            fi
+        )
+        
+        # Marquer comme actif
+        STRAND_STATES[$strand_num]="active"
+        update_global_state "$strand_num" "active"
+        
+        echo "✅ Strand$strand_num activé"
+    else
+        echo "  ⚠️  Fichier $strand_file non trouvé"
+        STRAND_STATES[$strand_num]="missing"
+        update_global_state "$strand_num" "missing"
+    fi
+}
+
+# Mise à jour de l'état global
+update_global_state() {
+    local strand_num="$1"
+    local state="$2"
+    
+    if command -v jq >/dev/null && [[ -f "$CONDUCTOR_BASE/global.state" ]]; then
+        local temp_file=$(mktemp)
+        jq --arg n "$strand_num" --arg s "$state" \
+           '.strands[$n].state = $s | .strands[$n].loaded = ($s == "active")' \
+           "$CONDUCTOR_BASE/global.state" > "$temp_file"
+        mv "$temp_file" "$CONDUCTOR_BASE/global.state"
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    MODES D'ACTIVATION TOPOLOGIQUE                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Activation séquentielle (mode par défaut)
+activate_strands_sequential() {
+    echo "🧬 Activation séquentielle des strands..."
+    
+    for i in {1..7}; do
+        activate_strand_controlled "$i"
+    done
+    
+    # Établir les connexions après activation
+    establish_strand_connections
+}
+
+# Préparation pour le mode Stevedore (6 croisements)
+activate_strands_stevedore() {
+    echo "🪢 Activation mode Stevedore (6 croisements)..."
+    
+    # Le nœud Stevedore nécessite 6 points de croisement
+    # Strand 7 boucle vers Strand 1, créant le 6ème croisement
+    
+    # Activer d'abord les nœuds principaux (1, 4, 7)
+    for i in 1 4 7; do
+        activate_strand_controlled "$i"
+    done
+    
+    # Puis les nœuds de liaison (2, 3, 5, 6)
+    for i in 2 3 5 6; do
+        activate_strand_controlled "$i"
+    done
+    
+    # Créer les 6 croisements Stevedore
+    create_stevedore_knots
+}
+
+# Créer les connexions du nœud Stevedore
+create_stevedore_knots() {
+    echo "🪢 Création des 6 croisements Stevedore..."
+    
+    local knots=(
+        "1-2:dextrogyre"
+        "2-3:levogyre"
+        "3-4:dextrogyre"
+        "4-5:levogyre"
+        "5-6:dextrogyre"
+        "6-7:levogyre"
+    )
+    
+    for knot in "${knots[@]}"; do
+        local from="${knot%%:*}"
+        local torsion="${knot##*:}"
+        local to=$((${from##*-} % 7 + 1))
+        
+        create_knot_connection "${from%-*}" "$to" "$torsion"
+    done
+    
+    # Le 6ème croisement crucial : 7→1
+    create_knot_connection "7" "1" "recursive"
+    
+    echo "✅ Nœud Stevedore complet"
+}
+
+# Créer une connexion entre strands
+create_knot_connection() {
+    local from="$1"
+    local to="$2"
+    local torsion="$3"
+    
+    local connection_file="$CONDUCTOR_BASE/connections/strand${from}_to_strand${to}.knot"
+    mkdir -p "$(dirname "$connection_file")"
+    
+    cat > "$connection_file" <<EOF
+{
+    "from": $from,
+    "to": $to,
+    "torsion": "$torsion",
+    "type": "stevedore",
+    "strength": 1.0,
+    "created": "$(date -Iseconds)"
+}
+EOF
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      INITIALISATION PRINCIPALE                            ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+bootstrap_main() {
+    echo "🧬 Bootstrap ADN Computationnel - Mode Stable"
+    echo "═══════════════════════════════════════════"
+    
+    # Validation de l'environnement
+    validate_environment || return 1
+    
+    
+    # Charger init.3src pour l'environnement de base
+    if [[ -f "init.3src" ]]; then
+          if [[ -f "nestboot.3src" ]] && [[ ! "TOPOLOGY_MODE" = "bootstrap" ]]; then
+            source nestboot.3src
+	    integrated_config
+          fi
+        source init.3src
+        display_periodic_table "$INIT_MODE"
+          if [[ "TOPOLOGY_MODE" = "linear" ]]; then
+           declare -g TOPOLOGY_MODE="bootstrap"  #Native bootstrap over linear
+          fi 
+    fi
+    # Charger les fonctions de réparation si disponibles
+    if [[ -f "dna_repair.3src" ]] && [[ -n "${DOCK}" ]]; then
+        echo DOCK:"${DOCK}"
+        ensure_system_integrity
+    fi
+    
+    # Synchronisation quantique
+    if [[ -f "sync_quantum_state.3src" ]]; then
+        source sync_quantum_state.3src
+    fi
+    
+    # Activer les strands selon le mode
+    case "$TOPOLOGY_MODE" in
+        "bootstrap")
+            echo "🔺 Mode TETROM non encore implémenté"           
+            activate_strands_sequential
+            ;;
+        "stevedore")
+            activate_strands_stevedore
+            ;;
+        "tetrom")
+            echo "🔺 Mode TETROM non encore implémenté"
+            activate_strands_sequential
+            ;;
+        *)
+            activate_strands_sequential
+            ;;
+    esac
+    
+    # Afficher l'état final
+    display_final_state
+}
+
+# Affichage de l'état final
+display_final_state() {
+    echo ""
+    echo "════════════════════════════════════════════════════"
+    echo "🧬 ÉTAT FINAL DU SYSTÈME"
+    echo "════════════════════════════════════════════════════"
+    
+    for i in {1..7}; do
+        local state="${STRAND_STATES[$i]}"
+        local symbol="❌"
+        [[ "$state" == "active" ]] && symbol="✅"
+        [[ "$state" == "activating" ]] && symbol="⏳"
+        
+        echo "$symbol Strand$i: $state"
+    done
+    
+    echo "════════════════════════════════════════════════════"
+    
+    if [[ "$TOPOLOGY_MODE" == "stevedore" ]]; then
+        echo "🪢 Mode Stevedore: 6 croisements établis"
+        echo "♾️  Boucle récursive 7→1 active"
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         POINT D'ENTRÉE                                    ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Détection du mode d'exécution
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    # Sourcé
+    echo "📚 Bootstrap chargé en mode bibliothèque"
+          if [[ -f "nestboot.3src" ]] && [[ ! "TOPOLOGY_MODE" = "bootstrap" ]]; then
+            source nestboot.3src
+	    integrated_config
+          fi
+
+else
+    # Exécuté directement
+    bootstrap_main "$@"
+fi

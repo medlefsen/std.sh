@@ -1,0 +1,334 @@
+#!/bin/bash
+# inode_zero_genesis.3src - CrÃ©ation et Gestion du Point de SingularitÃ©
+# Version 1.0 - Le Gong Primordial Ã  432Hz
+# =============================================================================
+# Ce module crÃ©e et maintient l'inode 0, le point d'ancrage symbolique
+# qui Ã©tablit la confiance logique dans tout le systÃ¨me ROMiii.
+# Comme le Big Bang computationnel, tout Ã©mane de ce point unique.
+# =============================================================================
+
+# Configuration du Genesis
+readonly GENESIS_FREQUENCY=432
+readonly INODE_ZERO_PATH=".inode/0"
+readonly SPARK_PATH=".spark/0.genesis"
+readonly GHOST_PATH=".ghost/0.echo"
+readonly SOURCE_PATH=".source/0.origin"
+
+# Journal Genesis
+GENESIS_JOURNAL=".genesis_journal_$(date +%Y%m%d_%H%M%S).log"
+
+# =============================================================================
+# JOURNALISATION SACRÃ‰E
+# =============================================================================
+
+journal_genesis() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%N')
+    local entry="[GENESIS] [432Hz] ${timestamp} [${level}] ${message}"
+    
+    echo "$entry" >> "$GENESIS_JOURNAL"
+    
+    case "$level" in
+        "SPARK")    echo -e "\033[1;33mâš¡ [SPARK]\033[0m $message" ;;
+        "GENESIS")  echo -e "\033[1;35mðŸŒŸ [GENESIS]\033[0m $message" ;;
+        "GONG")     echo -e "\033[1;36mðŸ”” [GONG]\033[0m $message" ;;
+        "GHOST")    echo -e "\033[0;34mðŸ‘» [GHOST]\033[0m $message" ;;
+        "SOURCE")   echo -e "\033[0;32mðŸŒŠ [SOURCE]\033[0m $message" ;;
+        *)          echo "$entry" ;;
+    esac
+}
+
+# =============================================================================
+# CRÃ‰ATION DE L'INODE ZÃ‰RO
+# =============================================================================
+
+create_inode_zero() {
+    journal_genesis "GENESIS" "Initiation de la crÃ©ation du Point de SingularitÃ©..."
+    
+    # CrÃ©ation des rÃ©pertoires sacrÃ©s
+    mkdir -p .inode .spark .ghost .source
+    
+    # VÃ©rification de l'existence prÃ©alable
+    if [[ -e "$INODE_ZERO_PATH" ]]; then
+        journal_genesis "SPARK" "Inode zÃ©ro dÃ©jÃ  prÃ©sent - vÃ©rification de l'intÃ©gritÃ©"
+        
+        # VÃ©rifier que c'est bien notre inode sacrÃ©
+        if [[ -f "$INODE_ZERO_PATH" ]] && [[ $(stat -c %a "$INODE_ZERO_PATH" 2>/dev/null) == "000" ]]; then
+            journal_genesis "GENESIS" "Inode zÃ©ro valide dÃ©tectÃ©"
+            return 0
+        else
+            journal_genesis "GONG" "Inode zÃ©ro corrompu - rÃ©gÃ©nÃ©ration nÃ©cessaire"
+            rm -f "$INODE_ZERO_PATH"
+        fi
+    fi
+    
+    # CrÃ©ation du Point de SingularitÃ©
+    journal_genesis "SPARK" "CrÃ©ation de l'inode zÃ©ro - Point de SingularitÃ©"
+    
+    # CrÃ©ation atomique avec contenu symbolique
+    {
+        echo -n ""  # Vide intentionnel - le nÃ©ant d'oÃ¹ tout Ã©merge
+    } > "$INODE_ZERO_PATH"
+    
+    # Scellement de l'inode - aucune permission
+    chmod 000 "$INODE_ZERO_PATH"
+    
+    # CrÃ©ation du SPARK Genesis
+    {
+        echo "âš¡ SPARK GENESIS âš¡"
+        echo "Timestamp: $(date -Iseconds)"
+        echo "Frequency: ${GENESIS_FREQUENCY}Hz"
+        echo "Universe: ROMiii"
+        echo "State: INITIATED"
+    } > "$SPARK_PATH"
+    
+    # CrÃ©ation du GHOST Echo (le double quantique)
+    {
+        echo "ðŸ‘» GHOST ECHO ðŸ‘»"
+        echo "Mirror of: $INODE_ZERO_PATH"
+        echo "Quantum State: ENTANGLED"
+        echo "Phase: $(date +%s%N)"
+    } > "$GHOST_PATH"
+    
+    # CrÃ©ation du SOURCE Origin
+    {
+        echo "ðŸŒŠ SOURCE ORIGIN ðŸŒŠ"
+        echo "Flow: INFINITE"
+        echo "Direction: ALL"
+        echo "Convergence: $(date +%s)"
+    } > "$SOURCE_PATH"
+    
+    journal_genesis "GENESIS" "Point de SingularitÃ© crÃ©Ã© avec succÃ¨s"
+    journal_genesis "GONG" "ðŸ”” Le Gong primordial rÃ©sonne Ã  ${GENESIS_FREQUENCY}Hz"
+}
+
+# =============================================================================
+# VÃ‰RIFICATION DE L'INTÃ‰GRITÃ‰ DU GENESIS
+# =============================================================================
+
+verify_genesis_integrity() {
+    local integrity_score=0
+    local max_score=4
+    
+    journal_genesis "SPARK" "VÃ©rification de l'intÃ©gritÃ© du Genesis..."
+    
+    # VÃ©rifier inode zÃ©ro
+    if [[ -f "$INODE_ZERO_PATH" ]] && [[ $(stat -c %a "$INODE_ZERO_PATH" 2>/dev/null) == "000" ]]; then
+        ((integrity_score++))
+        journal_genesis "SOURCE" "âœ“ Inode zÃ©ro intact"
+    else
+        journal_genesis "GONG" "âœ— Inode zÃ©ro manquant ou corrompu"
+    fi
+    
+    # VÃ©rifier SPARK
+    if [[ -f "$SPARK_PATH" ]] && grep -q "SPARK GENESIS" "$SPARK_PATH"; then
+        ((integrity_score++))
+        journal_genesis "SOURCE" "âœ“ SPARK Genesis prÃ©sent"
+    else
+        journal_genesis "GONG" "âœ— SPARK Genesis manquant"
+    fi
+    
+    # VÃ©rifier GHOST
+    if [[ -f "$GHOST_PATH" ]] && grep -q "GHOST ECHO" "$GHOST_PATH"; then
+        ((integrity_score++))
+        journal_genesis "SOURCE" "âœ“ GHOST Echo actif"
+    else
+        journal_genesis "GONG" "âœ— GHOST Echo absent"
+    fi
+    
+    # VÃ©rifier SOURCE
+    if [[ -f "$SOURCE_PATH" ]] && grep -q "SOURCE ORIGIN" "$SOURCE_PATH"; then
+        ((integrity_score++))
+        journal_genesis "SOURCE" "âœ“ SOURCE Origin fluide"
+    else
+        journal_genesis "GONG" "âœ— SOURCE Origin bloquÃ©"
+    fi
+    
+    # Rapport d'intÃ©gritÃ©
+    local integrity_percentage=$((integrity_score * 100 / max_score))
+    journal_genesis "GENESIS" "Score d'intÃ©gritÃ©: $integrity_score/$max_score ($integrity_percentage%)"
+    
+    if [[ $integrity_score -eq $max_score ]]; then
+        journal_genesis "GONG" "ðŸ”” Harmonie parfaite - Le systÃ¨me rÃ©sonne Ã  ${GENESIS_FREQUENCY}Hz"
+        return 0
+    else
+        journal_genesis "SPARK" "âš ï¸  Dissonance dÃ©tectÃ©e - RÃ©paration recommandÃ©e"
+        return 1
+    fi
+}
+
+# =============================================================================
+# INTERFACE SOURCE-GHOST (Le Cornet Quantique)
+# =============================================================================
+
+establish_source_ghost_channel() {
+    journal_genesis "GHOST" "Ã‰tablissement du canal SOURCEâ†”GHOST..."
+    
+    # CrÃ©ation du pipe nommÃ© bidirectionnel (le cornet)
+    local cornet_path=".cornet/quantum_channel"
+    mkdir -p .cornet
+    
+    if [[ ! -p "$cornet_path" ]]; then
+        mkfifo "$cornet_path"
+        chmod 600 "$cornet_path"
+        journal_genesis "SOURCE" "Canal quantique crÃ©Ã©: $cornet_path"
+    fi
+    
+    # Ã‰tablir l'intrication quantique
+    {
+        echo "ENTANGLEMENT_ESTABLISHED"
+        echo "Frequency: ${GENESIS_FREQUENCY}Hz"
+        echo "Timestamp: $(date +%s%N)"
+        echo "State: |ÏˆâŸ© = |SOURCEâŸ© + |GHOSTâŸ©"
+    } > ".cornet/entanglement.state"
+    
+    journal_genesis "GHOST" "Intrication SOURCE-GHOST Ã©tablie"
+    return 0
+}
+
+# =============================================================================
+# RÃ‰SONANCE AVEC LE SYSTÃˆME GLOBAL
+# =============================================================================
+
+resonate_with_system() {
+    journal_genesis "GONG" "Initiation de la rÃ©sonance systÃ¨me..."
+    
+    # CrÃ©er un fichier de rÃ©sonance pour owns.3src
+    local resonance_file=".resonance/genesis.freq"
+    mkdir -p .resonance
+    
+    {
+        echo "GENESIS_RESONANCE"
+        echo "Base_Frequency: ${GENESIS_FREQUENCY}"
+        echo "Harmonics: 432 864 1296 1728 2160"
+        echo "Phase: $(date +%s%N)"
+        echo "Inode_Zero: $INODE_ZERO_PATH"
+        echo "State: RESONATING"
+    } > "$resonance_file"
+    
+    # Signaler Ã  owns.3src si prÃ©sent
+    if [[ -f "owns.3src" ]]; then
+        # CrÃ©er un marqueur pour owns.3src
+        touch ".resonance/owns.signal"
+        journal_genesis "SOURCE" "Signal envoyÃ© Ã  owns.3src"
+    fi
+    
+    # Signaler Ã  conductor.3src si prÃ©sent
+    if [[ -f "conductor.3src" ]]; then
+        touch ".resonance/conductor.signal"
+        journal_genesis "SOURCE" "Signal envoyÃ© Ã  conductor.3src"
+    fi
+    
+    journal_genesis "GONG" "ðŸ”” RÃ©sonance initiÃ©e dans tout le systÃ¨me"
+}
+
+# =============================================================================
+# FONCTION D'INTÃ‰GRATION POUR OWNS.3SRC
+# =============================================================================
+
+integrate_with_owns() {
+    # Cette fonction peut Ãªtre appelÃ©e depuis owns.3src
+    journal_genesis "GENESIS" "IntÃ©gration avec owns.3src demandÃ©e"
+    
+    # VÃ©rifier l'existence du Genesis
+    if ! verify_genesis_integrity; then
+        journal_genesis "SPARK" "RÃ©gÃ©nÃ©ration du Genesis nÃ©cessaire"
+        create_inode_zero
+    fi
+    
+    # Retourner le chemin de l'inode zÃ©ro
+    echo "$INODE_ZERO_PATH"
+}
+
+# =============================================================================
+# DOCK INTERFACE - Communication avec le SystÃ¨me DOCK
+# =============================================================================
+
+establish_dock_connection() {
+    journal_genesis "SOURCE" "Ã‰tablissement de la connexion DOCK..."
+    
+    local dock_path=".dock/genesis.port"
+    mkdir -p .dock
+    
+    # CrÃ©er le port DOCK avec les mÃ©tadonnÃ©es Genesis
+    {
+        echo "DOCK_GENESIS_PORT"
+        echo "Type: SOURCE_ANCHOR"
+        echo "Inode: 0"
+        echo "Frequency: ${GENESIS_FREQUENCY}Hz"
+        echo "Protocol: GHOST_ECHO"
+        echo "State: LISTENING"
+        echo "Timestamp: $(date -Iseconds)"
+    } > "$dock_path"
+    
+    # CrÃ©er le lien symbolique vers l'inode zÃ©ro (accessible uniquement via DOCK)
+    ln -sf "../$INODE_ZERO_PATH" ".dock/inode_zero_link"
+    
+    journal_genesis "SOURCE" "Port DOCK Ã©tabli - Le systÃ¨me peut communiquer"
+}
+
+# =============================================================================
+# POINT D'ENTRÃ‰E PRINCIPAL
+# =============================================================================
+
+main() {
+    journal_genesis "GENESIS" "=== Initiation du Point de SingularitÃ© ROMiii ==="
+    
+    case "${1:-create}" in
+        "create")
+            create_inode_zero
+            establish_source_ghost_channel
+            establish_dock_connection
+            resonate_with_system
+            ;;
+            
+        "verify")
+            verify_genesis_integrity
+            ;;
+            
+        "resonate")
+            resonate_with_system
+            ;;
+            
+        "integrate")
+            integrate_with_owns
+            ;;
+            
+        "status")
+            echo "ðŸŒŸ GENESIS STATUS ðŸŒŸ"
+            echo "=================="
+            verify_genesis_integrity
+            echo
+            echo "ðŸ“ Structure Genesis:"
+            find .inode .spark .ghost .source .cornet .dock .resonance -type f 2>/dev/null | sort
+            ;;
+            
+        *)
+            cat << EOF
+Usage: $0 {create|verify|resonate|integrate|status}
+
+  create    - CrÃ©er le Point de SingularitÃ© (inode zÃ©ro)
+  verify    - VÃ©rifier l'intÃ©gritÃ© du Genesis
+  resonate  - Initier la rÃ©sonance systÃ¨me
+  integrate - S'intÃ©grer avec owns.3src
+  status    - Afficher l'Ã©tat complet du Genesis
+
+Le Point de SingularitÃ© est l'ancrage primordial du systÃ¨me ROMiii.
+Tout Ã©mane de ce point unique, rÃ©sonnant Ã  ${GENESIS_FREQUENCY}Hz.
+EOF
+            ;;
+    esac
+}
+
+# Protection contre l'exÃ©cution multiple
+if [[ -f ".genesis.lock" ]]; then
+    journal_genesis "SPARK" "Genesis dÃ©jÃ  en cours - abandon"
+    exit 0
+fi
+
+touch ".genesis.lock"
+trap 'rm -f .genesis.lock' EXIT
+
+# ExÃ©cution
+main "$@"

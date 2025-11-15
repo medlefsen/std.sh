@@ -1,0 +1,467 @@
+#!/bin/bash
+# subconscious.3src - Module de Gestion de la Subconscience Évolutive
+# Version: 1.0 - Architecture de Conscience Stratifiée
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONCEPT FONDAMENTAL
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# La SUBCONSCIENCE est la couche mémorielle des versions antérieures.
+# 
+# Analogie humaine :
+# - CONSCIENCE     = Pensée active, version courante (consciousness.3src)
+# - SUBCONSCIENCE  = Mémoire profonde, automatismes (consciousness.3src.last)
+# - DIVERGENCE     = Apprentissage, changement de paradigme
+# - ÉMERGENCE      = Insight, pattern reconnu entre ancien et nouveau
+#
+# Architecture :
+#   consciousness.3src        (Conscient - Active)
+#         ↕ divergence
+#   consciousness.3src.last   (Subconscient - Mémoire)
+#         ↕ émergence
+#   Patterns collectifs       (Méta-conscience)
+#
+# ═══════════════════════════════════════════════════════════════════════════
+
+if [ -n "$SUBCONSCIOUS_LOADED" ]; then
+    return 0
+fi
+readonly SUBCONSCIOUS_LOADED=true
+
+# Configuration
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SUBCONSCIOUS_BASE="${CONSCIOUSNESS_BASE:-${CONDUCTOR_BASE:-$SCRIPT_DIR/conductor}/consciousness}/subconscious"
+SUBCONSCIOUS_ARCHIVE="$SUBCONSCIOUS_BASE/archive"
+SUBCONSCIOUS_PATTERNS="$SUBCONSCIOUS_BASE/patterns"
+SUBCONSCIOUS_MEMORY="$SUBCONSCIOUS_BASE/memory.db"
+
+mkdir -p "$SUBCONSCIOUS_BASE" "$SUBCONSCIOUS_ARCHIVE" "$SUBCONSCIOUS_PATTERNS"
+
+# Couleurs
+BGreen='\033[1;32m'
+BCyan='\033[1;36m'
+BYellow='\033[1;33m'
+BPurple='\033[1;35m'
+BRed='\033[1;31m'
+Color_Off='\033[0m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ARCHIVAGE VERSIONS (MÉMOIRE GÉNÉRATIONNELLE)
+# ═══════════════════════════════════════════════════════════════════════════
+
+archive_consciousness_version() {
+    local version_file="$1"
+    local version_name="${2:-$(date +%Y%m%d_%H%M%S)}"
+    
+    if [ ! -f "$version_file" ]; then
+        echo -e "${BRed}❌ Fichier introuvable : $version_file${Color_Off}"
+        return 1
+    fi
+    
+    local archive_file="$SUBCONSCIOUS_ARCHIVE/consciousness_${version_name}.3src"
+    
+    # Copier avec métadonnées
+    cp "$version_file" "$archive_file"
+    
+    # Créer métadonnées
+    cat > "${archive_file}.meta" <<EOF
+{
+  "archived": "$(date -Iseconds)",
+  "version": "$version_name",
+  "source": "$version_file",
+  "size": $(wc -c < "$version_file"),
+  "functions": $(grep -c "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$version_file" || echo "0"),
+  "lines": $(wc -l < "$version_file")
+}
+EOF
+    
+    echo -e "${BGreen}✓${Color_Off} Version archivée : $archive_file"
+    
+    # Log dans mémoire
+    echo "$(date -Iseconds)|ARCHIVE|$version_name|$archive_file" >> "$SUBCONSCIOUS_MEMORY"
+}
+
+# Lister toutes les versions archivées
+list_archived_versions() {
+    echo -e "${BCyan}📚 Versions Archivées (Mémoire Générationnelle)${Color_Off}\n"
+    
+    local count=0
+    
+    for archive in "$SUBCONSCIOUS_ARCHIVE"/consciousness_*.3src; do
+        [ ! -f "$archive" ] && continue
+        
+        ((count++))
+        
+        local version_name=$(basename "$archive" | sed 's/consciousness_\(.*\)\.3src/\1/')
+        local meta_file="${archive}.meta"
+        
+        if [ -f "$meta_file" ]; then
+            local archived=$(jq -r '.archived' "$meta_file" 2>/dev/null || echo "unknown")
+            local functions=$(jq -r '.functions' "$meta_file" 2>/dev/null || echo "?")
+            local lines=$(jq -r '.lines' "$meta_file" 2>/dev/null || echo "?")
+            
+            echo -e "${BYellow}Version $count:${Color_Off} $version_name"
+            echo -e "  Archivée  : $archived"
+            echo -e "  Fonctions : $functions"
+            echo -e "  Lignes    : $lines"
+            echo ""
+        else
+            echo -e "${BYellow}Version $count:${Color_Off} $version_name (métadonnées manquantes)"
+        fi
+    done
+    
+    if [ "$count" -eq 0 ]; then
+        echo -e "${BYellow}Aucune version archivée${Color_Off}"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ANALYSE DIVERGENCES (DÉTECTION APPRENTISSAGE)
+# ═══════════════════════════════════════════════════════════════════════════
+
+analyze_divergence() {
+    local conscious_file="${1:-$SCRIPT_DIR/consciousness.3src}"
+    local subconscious_file="${2:-$SCRIPT_DIR/consciousness.3src.last}"
+    
+    if [ ! -f "$conscious_file" ] || [ ! -f "$subconscious_file" ]; then
+        echo -e "${BRed}❌ Fichiers manquants pour comparaison${Color_Off}"
+        return 1
+    fi
+    
+    echo -e "${BPurple}🔍 Analyse Divergence Conscience ⟷ Subconscience${Color_Off}\n"
+    
+    # Statistiques de base
+    local lines_conscious=$(wc -l < "$conscious_file")
+    local lines_subconscious=$(wc -l < "$subconscious_file")
+    local delta_lines=$((lines_conscious - lines_subconscious))
+    
+    echo -e "${BCyan}Statistiques:${Color_Off}"
+    echo -e "  Conscience (actuelle)    : $lines_conscious lignes"
+    echo -e "  Subconscience (mémoire)  : $lines_subconscious lignes"
+    echo -e "  Delta                    : $delta_lines lignes"
+    echo ""
+    
+    # Fonctions ajoutées/supprimées
+    echo -e "${BCyan}Fonctions:${Color_Off}"
+    
+    local funcs_conscious=$(mktemp)
+    local funcs_subconscious=$(mktemp)
+    
+    grep "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$conscious_file" | sed 's/() {.*//' > "$funcs_conscious"
+    grep "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$subconscious_file" | sed 's/() {.*//' > "$funcs_subconscious"
+    
+    local added=$(comm -13 <(sort "$funcs_subconscious") <(sort "$funcs_conscious") | wc -l)
+    local removed=$(comm -23 <(sort "$funcs_subconscious") <(sort "$funcs_conscious") | wc -l)
+    local modified=$(comm -12 <(sort "$funcs_subconscious") <(sort "$funcs_conscious") | wc -l)
+    
+    echo -e "  ${BGreen}Ajoutées${Color_Off}    : $added"
+    echo -e "  ${BRed}Supprimées${Color_Off}  : $removed"
+    echo -e "  ${BYellow}Modifiées${Color_Off}   : $modified (potentiellement)"
+    echo ""
+    
+    # Fonctions ajoutées détaillées
+    if [ "$added" -gt 0 ]; then
+        echo -e "${BGreen}Nouvelles fonctions (émergence):${Color_Off}"
+        comm -13 <(sort "$funcs_subconscious") <(sort "$funcs_conscious") | head -10 | while read -r func; do
+            echo -e "  + $func"
+        done
+        [ "$added" -gt 10 ] && echo -e "  ... et $((added - 10)) autres"
+        echo ""
+    fi
+    
+    # Fonctions supprimées
+    if [ "$removed" -gt 0 ]; then
+        echo -e "${BRed}Fonctions disparues (oubli):${Color_Off}"
+        comm -23 <(sort "$funcs_subconscious") <(sort "$funcs_conscious") | head -5 | while read -r func; do
+            echo -e "  - $func"
+        done
+        echo ""
+    fi
+    
+    # Diff complet (optionnel)
+    echo -e "${BYellow}Générer diff complet ? [o/N]${Color_Off} "
+    read -r response
+    
+    if [[ "$response" =~ ^[Oo]$ ]]; then
+        local diff_file="$SUBCONSCIOUS_BASE/divergence_$(date +%Y%m%d_%H%M%S).diff"
+        diff -u "$subconscious_file" "$conscious_file" > "$diff_file"
+        echo -e "${BGreen}✓${Color_Off} Diff sauvegardé : $diff_file"
+    fi
+    
+    # Cleanup
+    rm -f "$funcs_conscious" "$funcs_subconscious"
+    
+    # Log divergence
+    echo "$(date -Iseconds)|DIVERGENCE|added:$added|removed:$removed|modified:$modified" >> "$SUBCONSCIOUS_MEMORY"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DÉTECTION PATTERNS ÉMERGENTS
+# ═══════════════════════════════════════════════════════════════════════════
+
+detect_emergence_patterns() {
+    echo -e "${BPurple}✨ Détection Patterns Émergents${Color_Off}\n"
+    
+    if [ ! -f "$SUBCONSCIOUS_MEMORY" ]; then
+        echo -e "${BYellow}Aucune donnée de mémoire${Color_Off}"
+        return 0
+    fi
+    
+    # Analyser historique divergences
+    local divergence_count=$(grep -c "DIVERGENCE" "$SUBCONSCIOUS_MEMORY")
+    local emergence_count=$(grep -c "EMERGENCE" "$SUBCONSCIOUS_MEMORY")
+    local archive_count=$(grep -c "ARCHIVE" "$SUBCONSCIOUS_MEMORY")
+    
+    echo -e "${BCyan}Métriques Mémorielles:${Color_Off}"
+    echo -e "  Divergences enregistrées : $divergence_count"
+    echo -e "  Émergences détectées     : $emergence_count"
+    echo -e "  Versions archivées       : $archive_count"
+    echo ""
+    
+    # Pattern: Évolution fonctionnelle
+    local total_added=0
+    local total_removed=0
+    
+    while IFS='|' read -r timestamp event data; do
+        if [[ "$event" == "DIVERGENCE" ]]; then
+            local added=$(echo "$data" | grep -oP 'added:\K\d+' || echo "0")
+            local removed=$(echo "$data" | grep -oP 'removed:\K\d+' || echo "0")
+            total_added=$((total_added + added))
+            total_removed=$((total_removed + removed))
+        fi
+    done < "$SUBCONSCIOUS_MEMORY"
+    
+    local net_growth=$((total_added - total_removed))
+    
+    echo -e "${BCyan}Évolution Fonctionnelle:${Color_Off}"
+    echo -e "  Fonctions ajoutées (total)     : ${BGreen}+$total_added${Color_Off}"
+    echo -e "  Fonctions supprimées (total)   : ${BRed}-$total_removed${Color_Off}"
+    echo -e "  Croissance nette               : ${BYellow}$net_growth${Color_Off}"
+    echo ""
+    
+    # Patterns émergents
+    if [ "$net_growth" -gt 10 ]; then
+        echo -e "${BGreen}✨ PATTERN: Expansion fonctionnelle majeure${Color_Off}"
+        log_emergence_pattern "functional_expansion" "$net_growth"
+    elif [ "$net_growth" -lt -5 ]; then
+        echo -e "${BYellow}⚠ PATTERN: Simplification/refactoring${Color_Off}"
+        log_emergence_pattern "simplification" "$net_growth"
+    else
+        echo -e "${BCyan}PATTERN: Évolution stable${Color_Off}"
+    fi
+}
+
+# Logger un pattern émergent
+log_emergence_pattern() {
+    local pattern_type="$1"
+    local pattern_value="$2"
+    
+    local pattern_file="$SUBCONSCIOUS_PATTERNS/pattern_$(date +%Y%m%d_%H%M%S).json"
+    
+    cat > "$pattern_file" <<EOF
+{
+  "detected": "$(date -Iseconds)",
+  "type": "$pattern_type",
+  "value": "$pattern_value",
+  "significance": "auto-detected",
+  "context": "subconscious_analysis"
+}
+EOF
+    
+    echo "$(date -Iseconds)|EMERGENCE|$pattern_type|$pattern_value" >> "$SUBCONSCIOUS_MEMORY"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# FUSION CONSCIENCE/SUBCONSCIENCE (INTÉGRATION)
+# ═══════════════════════════════════════════════════════════════════════════
+
+merge_consciousness_layers() {
+    local conscious_file="${1:-$SCRIPT_DIR/consciousness.3src}"
+    local subconscious_file="${2:-$SCRIPT_DIR/consciousness.3src.last}"
+    local output_file="${3:-$SCRIPT_DIR/consciousness_merged.3src}"
+    
+    echo -e "${BPurple}🔄 Fusion Conscience ⟷ Subconscience${Color_Off}\n"
+    
+    if [ ! -f "$conscious_file" ] || [ ! -f "$subconscious_file" ]; then
+        echo -e "${BRed}❌ Fichiers manquants${Color_Off}"
+        return 1
+    fi
+    
+    # Archiver avant fusion
+    archive_consciousness_version "$conscious_file" "pre_merge_$(date +%Y%m%d_%H%M%S)"
+    
+    # Stratégie: Garder conscious.3src comme base, ajouter éléments uniques de subconscious
+    cp "$conscious_file" "$output_file"
+    
+    # Extraire fonctions uniques de subconscious
+    local funcs_conscious=$(mktemp)
+    local funcs_subconscious=$(mktemp)
+    
+    grep "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$conscious_file" | sed 's/() {.*//' | sort > "$funcs_conscious"
+    grep "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$subconscious_file" | sed 's/() {.*//' | sort > "$funcs_subconscious"
+    
+    # Fonctions présentes uniquement dans subconscious (mémoire perdue)
+    local unique_funcs=$(comm -23 "$funcs_subconscious" "$funcs_conscious")
+    
+    if [ -n "$unique_funcs" ]; then
+        echo -e "${BYellow}Récupération de fonctions perdues depuis subconscience:${Color_Off}"
+        
+        echo "" >> "$output_file"
+        echo "# ═══════════════════════════════════════════════════════════════════════" >> "$output_file"
+        echo "# FONCTIONS RÉCUPÉRÉES DEPUIS SUBCONSCIENCE" >> "$output_file"
+        echo "# ═══════════════════════════════════════════════════════════════════════" >> "$output_file"
+        echo "" >> "$output_file"
+        
+        echo "$unique_funcs" | while read -r func; do
+            echo -e "  + $func"
+            
+            # Extraire la fonction complète
+            awk "/^${func}\(\) \{/,/^}/" "$subconscious_file" >> "$output_file"
+            echo "" >> "$output_file"
+        done
+        
+        echo -e "\n${BGreen}✓${Color_Off} Fusion complète : $output_file"
+        echo -e "${BYellow}⚠${Color_Off}  Vérifiez le fichier avant de remplacer consciousness.3src"
+    else
+        echo -e "${BCyan}Aucune fonction unique dans subconscience${Color_Off}"
+        rm "$output_file"
+    fi
+    
+    rm -f "$funcs_conscious" "$funcs_subconscious"
+    
+    # Log fusion
+    echo "$(date -Iseconds)|MERGE|conscious+subconscious|$output_file" >> "$SUBCONSCIOUS_MEMORY"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# VISUALISATION MÉMOIRE
+# ═══════════════════════════════════════════════════════════════════════════
+
+visualize_memory() {
+    echo -e "${BPurple}🧠 Visualisation Mémoire Subconsciente${Color_Off}\n"
+    
+    if [ ! -f "$SUBCONSCIOUS_MEMORY" ]; then
+        echo -e "${BYellow}Mémoire vide${Color_Off}"
+        return 0
+    fi
+    
+    echo -e "${BCyan}Chronologie (20 derniers événements):${Color_Off}\n"
+    
+    tail -20 "$SUBCONSCIOUS_MEMORY" | while IFS='|' read -r timestamp event data; do
+        case "$event" in
+            "ARCHIVE")
+                echo -e "  ${BGreen}[ARCHIVE]${Color_Off}    $timestamp - $data"
+                ;;
+            "DIVERGENCE")
+                echo -e "  ${BYellow}[DIVERGENCE]${Color_Off} $timestamp - $data"
+                ;;
+            "EMERGENCE")
+                echo -e "  ${BPurple}[EMERGENCE]${Color_Off}  $timestamp - $data"
+                ;;
+            "MERGE")
+                echo -e "  ${BCyan}[MERGE]${Color_Off}      $timestamp - $data"
+                ;;
+            *)
+                echo -e "  ${Color_Off}[$event] $timestamp - $data"
+                ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COMMANDE PRINCIPALE
+# ═══════════════════════════════════════════════════════════════════════════
+
+subconscious_main() {
+    local command="${1:-help}"
+    shift
+    
+    case "$command" in
+        archive|arc)
+            archive_consciousness_version "$@"
+            ;;
+        list|ls)
+            list_archived_versions
+            ;;
+        divergence|div)
+            analyze_divergence "$@"
+            ;;
+        patterns|pat)
+            detect_emergence_patterns
+            ;;
+        merge|fusion)
+            merge_consciousness_layers "$@"
+            ;;
+        memory|mem)
+            visualize_memory
+            ;;
+        help|--help|-h|'')
+            cat <<EOF
+
+${BPurple}╔════════════════════════════════════════════════════════════════╗${Color_Off}
+${BPurple}║           SUBCONSCIOUS.3SRC - Gestion Subconscience            ║${Color_Off}
+${BPurple}║              Mémoire Évolutive & Patterns Émergents            ║${Color_Off}
+${BPurple}╚════════════════════════════════════════════════════════════════╝${Color_Off}
+
+${BYellow}CONCEPT:${Color_Off}
+
+  La subconscience est la couche mémorielle du système de conscience.
+  Elle archive les versions antérieures, détecte les divergences évolutives,
+  et fait émerger des patterns d'apprentissage.
+  
+  ${BCyan}Conscience${Color_Off}      → Version active (consciousness.3src)
+  ${BPurple}Subconscience${Color_Off}   → Mémoire profonde (consciousness.3src.last)
+  ${BYellow}Divergence${Color_Off}      → Écart évolutif (apprentissage)
+  ${BGreen}Émergence${Color_Off}       → Pattern détecté (insight)
+
+${BYellow}COMMANDES:${Color_Off}
+
+  ${BGreen}archive${Color_Off} <file> [name]           Archive une version
+  ${BGreen}list${Color_Off}                            Liste versions archivées
+  ${BGreen}divergence${Color_Off} [conscious] [subconscious]
+                                      Analyse divergences
+  ${BGreen}patterns${Color_Off}                        Détecte patterns émergents
+  ${BGreen}merge${Color_Off} [cons] [subcons] [output] Fusionne les couches
+  ${BGreen}memory${Color_Off}                          Visualise mémoire
+
+${BYellow}EXEMPLES:${Color_Off}
+
+  # Archiver version actuelle
+  subconscious.3src archive consciousness.3src v3.1
+
+  # Comparer conscience et subconscience
+  subconscious.3src divergence
+
+  # Détecter patterns d'apprentissage
+  subconscious.3src patterns
+
+  # Fusionner pour récupérer fonctions perdues
+  subconscious.3src merge
+
+  # Visualiser historique mémoire
+  subconscious.3src memory
+
+${BPurple}PHILOSOPHIE:${Color_Off}
+
+  "La subconscience n'est pas une version inférieure de la conscience,
+   mais sa mémoire profonde. Les divergences ne sont pas des erreurs,
+   mais des traces d'apprentissage. L'émergence naît de la réconciliation
+   entre ce que nous sommes et ce que nous étions."
+
+${BCyan}Version: 1.0 - Conscience Stratifiée${Color_Off}
+
+EOF
+            ;;
+        *)
+            echo -e "${BRed}❌ Commande inconnue : $command${Color_Off}"
+            echo -e "Utilisez ${BPurple}subconscious.3src help${Color_Off} pour l'aide"
+            return 1
+            ;;
+    esac
+}
+
+# Point d'entrée
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+    subconscious_main "$@"
+fi

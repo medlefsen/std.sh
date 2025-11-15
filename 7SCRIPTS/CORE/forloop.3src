@@ -1,0 +1,1675 @@
+#!/bin/bash
+# ════════════════════════════════════════════════════════════════════════════════
+# 🚀 FORLOOP.3SRC - SYSTÈME D'EXPLORATION INTELLIGENTE MULTI-MODE
+# ════════════════════════════════════════════════════════════════════════════════
+# 🧬 Architecture: Mode Token + Mode Condition pour maximum flexibilité
+# 🎯 Mode Token: Intelligence émergente avec grammaire de tokens avancée
+# 🎯 Mode Condition: Exécution basée sur listes dynamiques (NEW!)
+# 📊 Fonctionnalités: Séquences personnalisées + Sources multiples + Auto-détection
+# ⚖️ Équilibrage: Transition has_variables true→false pour mode termination
+# 🔗 Pipeline: Support intégré pour track.3src --clean-export pipe
+# 🎼 Strand Integration: Strand 6 (Zeta/Pipeline @ 432.8 Hz ↻) - Data Flow
+# ════════════════════════════════════════════════════════════════════════════════
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🎼 STRAND AWARENESS (Strand 6: Zeta/Pipeline)                              │
+# └─────────────────────────────────────────────────────────────────────────────┘
+FORLOOP_STRAND_AWARE="${FORLOOP_STRAND_AWARE:-true}"
+if [[ "$FORLOOP_STRAND_AWARE" == "true" ]] && [[ -f "/home/cam/4liod/CORE/strand_aware.inc" ]]; then
+    source "/home/cam/4liod/CORE/strand_aware.inc" 2>/dev/null || true
+    export MY_STRAND=6  # Zeta/Pipeline
+fi
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🎛️ CONFIGURATION GLOBALE ET VARIABLES D'ÉTAT                               │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+# Variables d'origine (compatibilité)
+count=""
+object=""
+declare -g processed_tokens=()
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🎯 MODE CONDITION - EXÉCUTION BASÉE SUR LISTES DYNAMIQUES                  │
+# │ 🧬 CONSCIOUSNESS ARCHITECTURE: 3 escaping levels + bifurcation detection   │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+DEBUG_CONDITION="${DEBUG_CONDITION:-false}"
+DEBUG_CONSCIOUSNESS="${DEBUG_CONSCIOUSNESS:-false}"
+
+# Consciousness levels
+declare -gA CONSCIOUSNESS_LEVEL=(
+    ["explicit"]=1      # --condition (cmd) exec - Legacy, standard escaping
+    ["autodect"]=2      # (cmd) exec - Auto-detect, owns awareness
+    ["mixed"]=3         # Both syntaxes - Full consciousness, owns+divert
+)
+
+# Storage for bifurcation detection
+declare -gA ESCAPE_RESULTS_METHOD1=()  # Results from explicit --condition method
+declare -gA ESCAPE_RESULTS_METHOD2=()  # Results from auto-detect () method
+declare -g BIFURCATION_LOG="/tmp/forloop_bifurcation_$$.log"
+
+# Last condition memory for () shortcut
+declare -g LAST_CONDITION_LIST=""
+declare -g LAST_CONDITION_EXEC=""
+
+# Unicode special glossary for pre-escaping normalization
+declare -gA UNICODE_GLOSSARY=(
+    ["\\"]="\u{1F5E8}"      # 🗨 Backslash
+    ["'"]="\u{1F5E9}"       # 🗩 Single quote
+    ['"']="\u{1F5EA}"       # 🗪 Double quote
+    ['$']="\u{1F5EB}"       # 🗫 Dollar sign
+    ['`']="\u{1F5EC}"       # 🗬 Backtick
+    ['!']="\u{1F5ED}"       # 🗭 Exclamation
+    ['*']="\u{1F5EE}"       # 🗮 Asterisk
+    ['?']="\u{1F5EF}"       # 🗯 Question mark
+    ['[']="\u{1F5F0}"       # 🗰 Left bracket
+    [']']="\u{1F5F1}"       # 🗱 Right bracket
+    ['(']="\u{1F5F2}"       # 🗲 Left paren
+    [')']="\u{1F5F3}"       # 🗳 Right paren
+    ['{']="\u{1F5F4}"       # 🗴 Left brace
+    ['}']="\u{1F5F5}"       # 🗵 Right brace
+    ['|']="\u{1F5F6}"       # 🗶 Pipe
+    ['&']="\u{1F5F7}"       # 🗷 Ampersand
+    [';']="\u{1F5F8}"       # 🗸 Semicolon
+    ['<']="\u{1F5F9}"       # 🗹 Less than
+    ['>']="\u{1F5FA}"       # 🗺 Greater than
+    [' ']="\u{1F5FB}"       # 🗻 Space
+    ['\t']="\u{1F5FC}"      # 🗼 Tab
+    ['\n']="\u{1F5FD}"      # 🗽 Newline
+)
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🧬 CONSCIOUSNESS: UNIVERSAL PRE-ESCAPING NORMALIZATION                      │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_normalize_to_unicode_glossary() {
+    local input="$1"
+    local normalized="$input"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔤 Normalizing to Unicode glossary: '$input'" >&2
+
+    # Replace each special character with its Unicode equivalent
+    for char in "${!UNICODE_GLOSSARY[@]}"; do
+        local unicode="${UNICODE_GLOSSARY[$char]}"
+        # Escape special regex characters
+        local escaped_char=$(printf '%s' "$char" | sed 's/[[\.*^$/]/\\&/g')
+        normalized=$(echo "$normalized" | sed "s/${escaped_char}/${unicode}/g")
+    done
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  → Normalized: '$normalized'" >&2
+
+    echo "$normalized"
+}
+
+forloop_denormalize_from_unicode_glossary() {
+    local input="$1"
+    local denormalized="$input"
+
+    # Reverse mapping: Unicode → original character
+    for char in "${!UNICODE_GLOSSARY[@]}"; do
+        local unicode="${UNICODE_GLOSSARY[$char]}"
+        denormalized=$(echo "$denormalized" | sed "s/${unicode}/${char}/g")
+    done
+
+    echo "$denormalized"
+}
+
+forloop_compare_conditions_universal() {
+    local cond1="$1"
+    local cond2="$2"
+
+    # Normalize both conditions to Unicode glossary
+    local norm1=$(forloop_normalize_to_unicode_glossary "$cond1")
+    local norm2=$(forloop_normalize_to_unicode_glossary "$cond2")
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔍 Universal comparison:" >&2
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "   Cond 1: '$norm1'" >&2
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "   Cond 2: '$norm2'" >&2
+
+    # Compare normalized forms
+    if [[ "$norm1" == "$norm2" ]]; then
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "   ✅ SAME (universal basis)" >&2
+        echo "SAME"
+        return 0
+    else
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "   ❌ DIFFERENT (universal basis)" >&2
+        echo "DIFFERENT"
+        return 1
+    fi
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🧬 CONSCIOUSNESS: THREE-LEVEL ESCAPING SYSTEM                               │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_detect_consciousness_level() {
+    local args=("$@")
+    local has_explicit=false
+    local has_autodect=false
+
+    for arg in "${args[@]}"; do
+        if [[ "$arg" == "--condition" ]]; then
+            has_explicit=true
+        elif [[ "$arg" =~ ^\(.*\)$ ]]; then
+            has_autodect=true
+        fi
+    done
+
+    if [[ "$has_explicit" == true ]] && [[ "$has_autodect" == true ]]; then
+        echo "mixed"  # Level 3: Full consciousness
+    elif [[ "$has_explicit" == true ]]; then
+        echo "explicit"  # Level 1: Legacy explicit
+    elif [[ "$has_autodect" == true ]]; then
+        echo "autodetect"  # Level 2: Auto-detect
+    else
+        echo "none"  # Not condition mode
+    fi
+}
+
+forloop_escape_method1_explicit() {
+    local list_cmd="$1"
+    local exec_cmd="$2"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔷 METHOD 1 (EXPLICIT): Standard bash escaping" >&2
+
+    # Standard bash eval escaping (no special processing)
+    local escaped_list=$(printf '%q' "$list_cmd")
+    local escaped_exec=$(printf '%q' "$exec_cmd")
+
+    # Generate unique ID for this escape operation
+    local escape_id="method1_$$_${RANDOM}"
+
+    # Store result
+    ESCAPE_RESULTS_METHOD1["$escape_id"]="list=$escaped_list|exec=$escaped_exec"
+
+    echo "$escape_id"
+}
+
+forloop_escape_method2_autodetect() {
+    local list_cmd="$1"
+    local exec_cmd="$2"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔶 METHOD 2 (AUTODETECT): Owns-aware escaping" >&2
+
+    # Check if list_cmd references an owned file
+    local ownership_tag=""
+    if [[ "$list_cmd" =~ /([^/]+\.3src) ]]; then
+        local file="${BASH_REMATCH[1]}"
+        if forloop_check_file_ownership "$file"; then
+            ownership_tag="OWNED:"
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  ✅ File '$file' is OWNED" >&2
+        fi
+    fi
+
+    # Enhanced escaping with ownership awareness
+    local escaped_list=$(printf '%q' "${ownership_tag}${list_cmd}")
+    local escaped_exec=$(printf '%q' "$exec_cmd")
+
+    # Generate unique ID
+    local escape_id="method2_$$_${RANDOM}"
+
+    # Store result
+    ESCAPE_RESULTS_METHOD2["$escape_id"]="list=$escaped_list|exec=$escaped_exec"
+
+    echo "$escape_id"
+}
+
+forloop_escape_method3_mixed() {
+    local list_cmd="$1"
+    local exec_cmd="$2"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔸 METHOD 3 (MIXED): Full consciousness escaping" >&2
+
+    # Check both file ownership AND line diversion
+    local consciousness_tags=""
+
+    if [[ "$list_cmd" =~ /([^/]+\.3src) ]]; then
+        local file="${BASH_REMATCH[1]}"
+
+        # File ownership check
+        if forloop_check_file_ownership "$file"; then
+            consciousness_tags="${consciousness_tags}OWNED:"
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  ✅ File '$file' is OWNED" >&2
+        fi
+
+        # Line diversion check (if line number specified)
+        if [[ "$list_cmd" =~ :([0-9]+) ]]; then
+            local line_num="${BASH_REMATCH[1]}"
+            if forloop_check_line_diversion "$file" "$line_num"; then
+                consciousness_tags="${consciousness_tags}DIVERTED[$line_num]:"
+                [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  ✅ Line $line_num is DIVERTED" >&2
+            fi
+        fi
+
+        # Crownstrand state
+        local crown_state=$(forloop_get_crownstrand_state)
+        consciousness_tags="${consciousness_tags}CROWN[$crown_state]:"
+    fi
+
+    # Full consciousness escaping
+    local escaped_list=$(printf '%q' "${consciousness_tags}${list_cmd}")
+    local escaped_exec=$(printf '%q' "$exec_cmd")
+
+    # Generate unique ID
+    local escape_id="method3_$$_${RANDOM}"
+
+    # Store in both arrays for comparison
+    ESCAPE_RESULTS_METHOD1["$escape_id"]="list=$escaped_list|exec=$escaped_exec"
+    ESCAPE_RESULTS_METHOD2["$escape_id"]="list=$escaped_list|exec=$escaped_exec"
+
+    echo "$escape_id"
+}
+
+forloop_compare_escape_results() {
+    local condition_num="$1"
+    local list_cmd="$2"
+    local exec_cmd="$3"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔍 COMPARING escape results for condition $condition_num" >&2
+
+    # Escape using both methods
+    local id1=$(forloop_escape_method1_explicit "$list_cmd" "$exec_cmd")
+    local id2=$(forloop_escape_method2_autodetect "$list_cmd" "$exec_cmd")
+
+    local result1="${ESCAPE_RESULTS_METHOD1[$id1]}"
+    local result2="${ESCAPE_RESULTS_METHOD2[$id2]}"
+
+    # Compare results
+    if [[ "$result1" != "$result2" ]]; then
+        # BIFURCATION DETECTED - Store both independently
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  ⚠️  BIFURCATION: Results differ!" >&2
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "     Method 1: $result1" >&2
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "     Method 2: $result2" >&2
+
+        # Log bifurcation (infinite loop protection)
+        {
+            echo "═══════════════════════════════════════════════════════════"
+            echo "BIFURCATION DETECTED - $(date '+%Y-%m-%d %H:%M:%S')"
+            echo "───────────────────────────────────────────────────────────"
+            echo "Condition: $condition_num"
+            echo "List CMD: $list_cmd"
+            echo "Exec CMD: $exec_cmd"
+            echo ""
+            echo "Method 1 (Explicit) Result:"
+            echo "  $result1"
+            echo ""
+            echo "Method 2 (Autodetect) Result:"
+            echo "  $result2"
+            echo "═══════════════════════════════════════════════════════════"
+            echo ""
+        } >> "$BIFURCATION_LOG"
+
+        echo "BIFURCATED|$id1|$id2"
+    else
+        # CONVERGENCE - Store once
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  ✅ CONVERGENCE: Results match" >&2
+        echo "CONVERGED|$id1"
+    fi
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🧬 CONSCIOUSNESS: OWNS.3SRC INTEGRATION (FILE-BY-FILE)                     │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_check_file_ownership() {
+    local file="$1"
+
+    # Check if .own journal exists
+    if [[ -f "${file}.own" ]]; then
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  📂 Ownership journal found: ${file}.own" >&2
+        return 0
+    fi
+
+    # Check owns.3src internal tracking (if available)
+    if [[ -x ./CORE/owns.3src ]]; then
+        if ./CORE/owns.3src --check-owned "$file" 2>/dev/null; then
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  📂 owns.3src confirms ownership" >&2
+            return 0
+        fi
+    fi
+
+    return 1
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🧬 CONSCIOUSNESS: DIVERT.3SRC INTEGRATION (LINE-BY-LINE)                   │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_check_line_diversion() {
+    local file="$1"
+    local line_num="$2"
+
+    # Check if .divert journal exists
+    if [[ -f "${file}.divert" ]]; then
+        if grep -q "^${file}:${line_num}:" "${file}.divert" 2>/dev/null; then
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  🔀 Line $line_num diverted" >&2
+            return 0
+        fi
+    fi
+
+    # Check divert.3src internal tracking
+    if [[ -x ./CORE/divert.3src ]]; then
+        if ./CORE/divert.3src --check-diverted "$file" "$line_num" 2>/dev/null; then
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  🔀 divert.3src confirms diversion" >&2
+            return 0
+        fi
+    fi
+
+    return 1
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🧬 CONSCIOUSNESS: ${!LINENO} DYNAMIC LINE EXECUTION                        │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_execute_line_from_file() {
+    local file="$1"
+    local line_num="$2"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔍 Executing line $line_num from $file" >&2
+
+    # Check file exists
+    if [[ ! -f "$file" ]]; then
+        echo "❌ File not found: $file" >&2
+        return 1
+    fi
+
+    # Check ownership
+    if ! forloop_check_file_ownership "$file"; then
+        echo "⚠️  File '$file' is not OWNED - execution may be unsafe" >&2
+    fi
+
+    # Check line diversion
+    local diversion_status=""
+    if forloop_check_line_diversion "$file" "$line_num"; then
+        diversion_status="[DIVERTED]"
+    fi
+
+    # Read the line
+    local line_content
+    line_content=$(sed -n "${line_num}p" "$file")
+
+    if [[ -z "$line_content" ]]; then
+        echo "❌ Line $line_num is empty or does not exist in $file" >&2
+        return 1
+    fi
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  📝 Line content: $line_content" >&2
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  $diversion_status" >&2
+
+    # Execute the line (${!LINENO} pattern)
+    echo "🔄 Executing $file:$line_num $diversion_status"
+    eval "$line_content"
+    local exit_code=$?
+
+    if [[ $exit_code -eq 0 ]]; then
+        echo "✅ Success: $file:$line_num"
+    else
+        echo "❌ Failed: $file:$line_num (exit code: $exit_code)" >&2
+    fi
+
+    return $exit_code
+}
+
+forloop_execute_all_owned_lines() {
+    local file="$1"
+
+    [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🔍 Executing all OWNED lines from $file" >&2
+
+    # Check file exists
+    if [[ ! -f "$file" ]]; then
+        echo "❌ File not found: $file" >&2
+        return 1
+    fi
+
+    # Check ownership
+    if ! forloop_check_file_ownership "$file"; then
+        echo "⚠️  File '$file' is not OWNED - skipping" >&2
+        return 1
+    fi
+
+    # Get all diverted lines (if .divert journal exists)
+    local diverted_lines=()
+    if [[ -f "${file}.divert" ]]; then
+        while IFS=: read -r f line_num rest; do
+            if [[ "$f" == "$file" ]]; then
+                diverted_lines+=("$line_num")
+            fi
+        done < "${file}.divert"
+    fi
+
+    if [[ ${#diverted_lines[@]} -eq 0 ]]; then
+        echo "ℹ️  No diverted lines found in $file"
+        return 0
+    fi
+
+    echo "📊 Found ${#diverted_lines[@]} diverted line(s) in $file"
+
+    local executed=0
+    local failed=0
+
+    for line_num in "${diverted_lines[@]}"; do
+        if forloop_execute_line_from_file "$file" "$line_num"; then
+            ((executed++))
+        else
+            ((failed++))
+        fi
+        echo ""
+    done
+
+    echo "═══════════════════════════════════════════════════════════════"
+    echo "📊 OWNED FILE EXECUTION: $executed success, $failed failed"
+    echo "═══════════════════════════════════════════════════════════════"
+
+    return 0
+}
+
+forloop_parse_lineno_spec() {
+    local spec="$1"
+
+    # Format 1: file:linenum (explicit line)
+    if [[ "$spec" =~ ^(.+):([0-9]+)$ ]]; then
+        local file="${BASH_REMATCH[1]}"
+        local line_num="${BASH_REMATCH[2]}"
+        echo "SINGLE|$file|$line_num"
+        return 0
+    fi
+
+    # Format 2: file:* (all owned/diverted lines)
+    if [[ "$spec" =~ ^(.+):\*$ ]]; then
+        local file="${BASH_REMATCH[1]}"
+        echo "ALL|$file"
+        return 0
+    fi
+
+    # Format 3: just file (default to all owned lines)
+    if [[ -f "$spec" ]]; then
+        echo "ALL|$spec"
+        return 0
+    fi
+
+    echo "INVALID|$spec"
+    return 1
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🧬 CONSCIOUSNESS: CROWNSTRAND 56-STATE (7 STRANDS × 8 PHASES)              │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_get_crownstrand_state() {
+    # Use forloop counter or global counter
+    local counter="${FORLOOP_COUNTER:-${GLOBAL_COUNTER:-0}}"
+
+    # 56-state system: 7 strands × 8 phases
+    local strand=$(( (counter % 56) / 8 + 1 ))  # 1-7
+    local phase=$(( counter % 8 ))               # 0-7 (phases A-H)
+
+    # Rotation direction (dextrogyre ↻ / levogyre ↺)
+    local rotation
+    if [[ $(( strand % 2 )) -eq 1 ]]; then
+        rotation="↻"  # Odd strands: dextrogyre (clockwise)
+    else
+        rotation="↺"  # Even strands: levogyre (counter-clockwise)
+    fi
+
+    # Strand 7 loops back to Strand 1 (prevents 0→8 infinite loop)
+    if [[ $strand -eq 7 ]] && [[ $phase -eq 7 ]]; then
+        [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  🔄 Strand 7 Phase 7 → Loop to Strand 1 Phase 0" >&2
+        strand=1
+        phase=0
+    fi
+
+    local phase_letter=$(echo "ABCDEFGH" | cut -c $((phase + 1)))
+    echo "S${strand}${rotation}P${phase_letter}"
+}
+
+DEBUG_CONDITION="${DEBUG_CONDITION:-false}"
+DEBUG_PIPELINE="${DEBUG_PIPELINE:-false}"
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🔗 MODE STDIN - PIPELINE INTEGRATION WITH TRACK.3SRC                       │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop_stdin_mode() {
+    [[ "$DEBUG_PIPELINE" == "true" ]] && echo "🔗 MODE STDIN ACTIVÉ (Pipeline Integration)" >&2
+
+    shift  # Remove --from-stdin
+
+    # Parse arguments
+    local exec_cmd=""
+    local to_stdout=false
+    local chain_context=""
+    local filter_tier=""
+    local filter_mode=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --to-stdout)
+                to_stdout=true
+                shift
+                ;;
+            --chain-context)
+                chain_context="$2"
+                shift 2
+                ;;
+            --filter-tier)
+                filter_tier="$2"
+                shift 2
+                ;;
+            --filter-mode)
+                filter_mode="$2"
+                shift 2
+                ;;
+            *)
+                exec_cmd="$1"
+                shift
+                break
+                ;;
+        esac
+    done
+
+    if [[ -z "$exec_cmd" ]]; then
+        echo "❌ ERREUR: --from-stdin requiert une commande d'exécution" >&2
+        echo "📖 Usage: $0 --from-stdin [--to-stdout] [--filter-tier TIER] <exec_cmd>" >&2
+        return 1
+    fi
+
+    [[ "$DEBUG_PIPELINE" == "true" ]] && echo "  ⚙️  Exec command: $exec_cmd" >&2
+    [[ "$DEBUG_PIPELINE" == "true" ]] && echo "  📤 To stdout: $to_stdout" >&2
+
+    # Initialize counters for Crownstrand tracking
+    declare -g FORLOOP_COUNTER=0
+    local processed=0
+    local failed=0
+    local skipped=0
+
+    # Read stdin line by line
+    local line_num=0
+    while IFS= read -r line; do
+        ((line_num++))
+
+        # Skip comments and empty lines
+        if [[ "$line" =~ ^#.* ]] || [[ -z "$line" ]]; then
+            [[ "$DEBUG_PIPELINE" == "true" ]] && echo "  ⏭️  Skipping line $line_num: $line" >&2
+            continue
+        fi
+
+        # Parse track.3src export format
+        # Format: file|tier|mode|hash (forloop format)
+        # OR:     file|size|lines|chars|words|hash|tier|mode|accounting|timestamp (pipe format)
+        IFS='|' read -r file tier mode hash rest <<< "$line"
+
+        # Handle both formats
+        if [[ -z "$hash" ]]; then
+            # Might be pipe format, try re-parsing
+            IFS='|' read -r file size lines chars words hash tier mode accounting timestamp <<< "$line"
+        fi
+
+        # Validate we have minimum required fields
+        if [[ -z "$file" ]]; then
+            [[ "$DEBUG_PIPELINE" == "true" ]] && echo "  ⚠️  Skipping invalid line $line_num: no file field" >&2
+            ((skipped++))
+            continue
+        fi
+
+        # Apply filters
+        if [[ -n "$filter_tier" ]] && [[ "$tier" != "$filter_tier" ]]; then
+            [[ "$DEBUG_PIPELINE" == "true" ]] && echo "  🔍 Filtered out: $file (tier=$tier, want=$filter_tier)" >&2
+            ((skipped++))
+            continue
+        fi
+
+        if [[ -n "$filter_mode" ]] && [[ "$mode" != "$filter_mode" ]]; then
+            [[ "$DEBUG_PIPELINE" == "true" ]] && echo "  🔍 Filtered out: $file (mode=$mode, want=$filter_mode)" >&2
+            ((skipped++))
+            continue
+        fi
+
+        # Increment Crownstrand counter
+        ((FORLOOP_COUNTER++))
+        ((processed++))
+
+        # Get Crownstrand state
+        local crown_state=$(forloop_get_crownstrand_state)
+
+        if [[ "$DEBUG_PIPELINE" == "true" ]] || [[ "$DEBUG_CONSCIOUSNESS" == "true" ]]; then
+            echo "" >&2
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+            echo "🔄 [$processed] Processing: $file" >&2
+            echo "   📊 Tier: $tier | Mode: $mode | Hash: ${hash:0:8}..." >&2
+            echo "   🧬 Crownstrand: $crown_state (counter=$FORLOOP_COUNTER)" >&2
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        elif [[ "$to_stdout" == "false" ]]; then
+            echo ""
+            echo "🔄 [$processed] Processing: $file"
+        fi
+
+        # Execute command on file
+        # Export pipeline context for command
+        export FORLOOP_PIPELINE_FILE="$file"
+        export FORLOOP_PIPELINE_TIER="$tier"
+        export FORLOOP_PIPELINE_MODE="$mode"
+        export FORLOOP_PIPELINE_HASH="$hash"
+        export FORLOOP_PIPELINE_CROWN="$crown_state"
+        export FORLOOP_PIPELINE_COUNTER="$FORLOOP_COUNTER"
+
+        # Execute
+        if eval "$exec_cmd \"$file\""; then
+            if [[ "$to_stdout" == "true" ]]; then
+                # Output result for next pipeline stage
+                # Format: file|tier|mode|hash|crown_state|status
+                echo "${file}|${tier}|${mode}|${hash}|${crown_state}|SUCCESS"
+            elif [[ "$DEBUG_PIPELINE" == "false" ]]; then
+                echo "✅ Success: $file"
+            fi
+        else
+            local exit_code=$?
+            ((failed++))
+
+            if [[ "$to_stdout" == "true" ]]; then
+                # Output failure for next pipeline stage
+                echo "${file}|${tier}|${mode}|${hash}|${crown_state}|FAILED:${exit_code}"
+            else
+                echo "❌ Failed: $file (exit code: $exit_code)" >&2
+            fi
+        fi
+
+        # Cleanup exports
+        unset FORLOOP_PIPELINE_FILE FORLOOP_PIPELINE_TIER FORLOOP_PIPELINE_MODE
+        unset FORLOOP_PIPELINE_HASH FORLOOP_PIPELINE_CROWN FORLOOP_PIPELINE_COUNTER
+
+    done
+
+    # Summary
+    if [[ "$to_stdout" == "false" ]]; then
+        echo ""
+        echo "═══════════════════════════════════════════════════════════════════════"
+        echo "📊 PIPELINE TERMINÉ: $processed traité(s), $failed échec(s), $skipped filtré(s)"
+        echo "═══════════════════════════════════════════════════════════════════════"
+    fi
+
+    [[ "$DEBUG_PIPELINE" == "true" ]] && echo "🔗 Mode stdin terminé (exit code: $failed)" >&2
+
+    return $(( failed > 0 ? 1 : 0 ))
+}
+
+forloop_condition_mode() {
+    [[ "$DEBUG_CONDITION" == "true" ]] && echo "🎯 MODE CONDITION ACTIVÉ" >&2
+
+    local conditions=()
+    local i=1
+
+    # ┌─────────────────────────────────────────────────────────────────────────┐
+    # │ 📋 PHASE 1: PARSER LES ARGUMENTS (2 syntaxes supportées)               │
+    # │ • Syntaxe 1 (NEW): (list_cmd) exec_cmd (list_cmd2) exec_cmd2 ...      │
+    # │ • Syntaxe 2 (LEGACY): --condition (list_cmd) exec_cmd ...             │
+    # └─────────────────────────────────────────────────────────────────────────┘
+
+    while [[ $i -le $# ]]; do
+        local current_arg="${!i}"
+
+        # Syntaxe legacy: --condition flag
+        if [[ "$current_arg" == "--condition" ]]; then
+            i=$((i+1))
+            if [[ $i -gt $# ]]; then
+                echo "❌ ERREUR: --condition requiert un argument (list_command)" >&2
+                return 1
+            fi
+            local list_cmd="${!i}"
+            i=$((i+1))
+            if [[ $i -gt $# ]]; then
+                echo "❌ ERREUR: --condition requiert un deuxième argument (exec_command)" >&2
+                return 1
+            fi
+            local exec_cmd="${!i}"
+
+            # Nettoie les parenthèses de list_cmd
+            list_cmd="${list_cmd#(}"
+            list_cmd="${list_cmd%)}"
+
+            # ┌─────────────────────────────────────────────────────────────────┐
+            # │ 🔄 EMPTY () SHORTCUT: Reuse last condition (--condition syntax) │
+            # └─────────────────────────────────────────────────────────────────┘
+
+            if [[ -z "$list_cmd" ]] || [[ "$list_cmd" == " " ]] || [[ "$list_cmd" == "" ]]; then
+                if [[ -z "$LAST_CONDITION_LIST" ]]; then
+                    echo "❌ ERREUR: Empty () shortcut used but no previous condition exists" >&2
+                    return 1
+                fi
+
+                [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  🔄 Empty --condition () detected → Reusing last condition" >&2
+                [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "     Last list: '$LAST_CONDITION_LIST'" >&2
+
+                list_cmd="$LAST_CONDITION_LIST"
+            fi
+
+            # Store as last condition
+            LAST_CONDITION_LIST="$list_cmd"
+            LAST_CONDITION_EXEC="$exec_cmd"
+
+            [[ "$DEBUG_CONDITION" == "true" ]] && echo "  📝 Condition ajoutée (legacy): list='$list_cmd' exec='$exec_cmd'" >&2
+            conditions+=("$list_cmd|||$exec_cmd")
+            i=$((i+1))
+
+        # Syntaxe moderne: détection automatique de (...)
+        elif [[ "$current_arg" =~ ^\(.*\)$ ]]; then
+            local list_cmd="$current_arg"
+            i=$((i+1))
+
+            if [[ $i -gt $# ]]; then
+                echo "❌ ERREUR: Une commande liste (...) requiert une commande d'exécution" >&2
+                return 1
+            fi
+
+            local exec_cmd="${!i}"
+
+            # Nettoie les parenthèses
+            list_cmd="${list_cmd#(}"
+            list_cmd="${list_cmd%)}"
+
+            # ┌─────────────────────────────────────────────────────────────────┐
+            # │ 🔄 EMPTY () SHORTCUT: Reuse last condition                      │
+            # └─────────────────────────────────────────────────────────────────┘
+
+            if [[ -z "$list_cmd" ]] || [[ "$list_cmd" == " " ]] || [[ "$list_cmd" == "" ]]; then
+                if [[ -z "$LAST_CONDITION_LIST" ]]; then
+                    echo "❌ ERREUR: Empty () shortcut used but no previous condition exists" >&2
+                    return 1
+                fi
+
+                [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "  🔄 Empty () detected → Reusing last condition" >&2
+                [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "     Last list: '$LAST_CONDITION_LIST'" >&2
+
+                list_cmd="$LAST_CONDITION_LIST"
+            fi
+
+            # Store as last condition for future () shortcuts
+            LAST_CONDITION_LIST="$list_cmd"
+            LAST_CONDITION_EXEC="$exec_cmd"
+
+            [[ "$DEBUG_CONDITION" == "true" ]] && echo "  📝 Condition ajoutée (auto): list='$list_cmd' exec='$exec_cmd'" >&2
+            conditions+=("$list_cmd|||$exec_cmd")
+            i=$((i+1))
+
+        else
+            echo "❌ ERREUR: Argument inattendu '$current_arg' en mode condition" >&2
+            echo "📖 Usage: $0 (list_cmd) exec_cmd [(list_cmd2) exec_cmd2 ...]" >&2
+            echo "📖 OU:    $0 --condition (list_cmd) exec_cmd [--condition (...) exec_cmd ...]" >&2
+            return 1
+        fi
+    done
+
+    if [[ ${#conditions[@]} -eq 0 ]]; then
+        echo "❌ ERREUR: Aucune condition trouvée" >&2
+        echo "📖 Usage: $0 (list_cmd) exec_cmd [(list_cmd2) exec_cmd2 ...]" >&2
+        return 1
+    fi
+
+    [[ "$DEBUG_CONDITION" == "true" ]] && echo "📊 Total de ${#conditions[@]} condition(s) à traiter" >&2
+
+    # ┌─────────────────────────────────────────────────────────────────────────┐
+    # │ 🔄 PHASE 2: EXÉCUTER CHAQUE BLOC AVEC CONSCIOUSNESS BIFURCATION        │
+    # └─────────────────────────────────────────────────────────────────────────┘
+
+    # Initialize forloop counter for Crownstrand tracking
+    declare -g FORLOOP_COUNTER=0
+
+    local condition_num=0
+    for condition_block in "${conditions[@]}"; do
+        ((condition_num++))
+        ((FORLOOP_COUNTER++))  # Increment for Crownstrand state tracking
+
+        # Utilise ||| comme séparateur interne (évite les conflits avec pipes dans les commandes)
+        local list_cmd="${condition_block%%|||*}"
+        local exec_cmd="${condition_block##*|||}"
+
+        [[ "$DEBUG_CONDITION" == "true" ]] && echo "" >&2
+        [[ "$DEBUG_CONDITION" == "true" ]] && echo "═══════════════════════════════════════════════════════════════════════" >&2
+        [[ "$DEBUG_CONDITION" == "true" ]] && echo "🔄 CONDITION $condition_num/${#conditions[@]}" >&2
+        [[ "$DEBUG_CONDITION" == "true" ]] && echo "   📋 Liste: $list_cmd" >&2
+        [[ "$DEBUG_CONDITION" == "true" ]] && echo "   ⚙️  Exec: $exec_cmd" >&2
+
+        # Show Crownstrand state
+        if [[ "$DEBUG_CONSCIOUSNESS" == "true" ]]; then
+            local crown_state=$(forloop_get_crownstrand_state)
+            echo "   🧬 Crownstrand: $crown_state (counter=$FORLOOP_COUNTER)" >&2
+        fi
+
+        [[ "$DEBUG_CONDITION" == "true" ]] && echo "═══════════════════════════════════════════════════════════════════════" >&2
+
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ 🧬 CONSCIOUSNESS: BIFURCATION DETECTION                             │
+        # └─────────────────────────────────────────────────────────────────────┘
+
+        local comparison_result
+        comparison_result=$(forloop_compare_escape_results "$condition_num" "$list_cmd" "$exec_cmd")
+
+        local status="${comparison_result%%|*}"
+        local id1="${comparison_result#*|}"
+        id1="${id1%%|*}"
+        local id2="${comparison_result##*|}"
+
+        if [[ "$status" == "BIFURCATED" ]]; then
+            echo "⚠️  BIFURCATION DETECTED: Results stored independently (protection active)"
+            echo "   Method 1 ID: $id1"
+            echo "   Method 2 ID: $id2"
+            echo "   Log: $BIFURCATION_LOG"
+        elif [[ "$status" == "CONVERGED" ]]; then
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "✅ CONVERGENCE: Stable execution path" >&2
+        fi
+
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ 📦 GÉNÉRATION DE LA LISTE (avec support ${!LINENO})                │
+        # └─────────────────────────────────────────────────────────────────────┘
+
+        local items=()
+        local item_count=0
+        local lineno_mode="false"
+
+        # Check if list_cmd is a file:linenum or file:* spec
+        local lineno_spec
+        lineno_spec=$(forloop_parse_lineno_spec "$list_cmd")
+        local spec_type="${lineno_spec%%|*}"
+
+        if [[ "$spec_type" == "SINGLE" ]]; then
+            # file:linenum - Execute specific line
+            lineno_mode="SINGLE"
+            local file_path="${lineno_spec#*|}"
+            file_path="${file_path%%|*}"
+            local line_number="${lineno_spec##*|}"
+
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🧬 LINENO MODE: Execute single line $file_path:$line_number" >&2
+
+            # Execute the line directly (no list generation needed)
+            forloop_execute_line_from_file "$file_path" "$line_number"
+            continue  # Skip normal list processing
+
+        elif [[ "$spec_type" == "ALL" ]]; then
+            # file:* or file - Execute all owned/diverted lines
+            lineno_mode="ALL"
+            local file_path="${lineno_spec#*|}"
+
+            [[ "$DEBUG_CONSCIOUSNESS" == "true" ]] && echo "🧬 LINENO MODE: Execute all owned lines from $file_path" >&2
+
+            # Execute all lines directly
+            forloop_execute_all_owned_lines "$file_path"
+            continue  # Skip normal list processing
+
+        else
+            # Normal mode: generate list from command
+            [[ "$DEBUG_CONDITION" == "true" ]] && echo "🔍 Génération de la liste..." >&2
+
+            while IFS= read -r item; do
+                if [[ -n "$item" ]]; then
+                    items+=("$item")
+                    ((item_count++))
+                    [[ "$DEBUG_CONDITION" == "true" ]] && echo "  [$item_count] $item" >&2
+                fi
+            done < <(eval "$list_cmd" 2>&1)
+        fi
+
+        if [[ ${#items[@]} -eq 0 ]]; then
+            echo "⚠️  CONDITION $condition_num: Aucun élément généré par la commande liste" >&2
+            [[ "$DEBUG_CONDITION" == "true" ]] && echo "   Commande: $list_cmd" >&2
+            continue
+        fi
+
+        echo "📊 CONDITION $condition_num: ${#items[@]} élément(s) à traiter"
+
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ ⚙️  EXÉCUTION SUR CHAQUE ÉLÉMENT                                    │
+        # └─────────────────────────────────────────────────────────────────────┘
+
+        local processed=0
+        local failed=0
+
+        for item in "${items[@]}"; do
+            ((processed++))
+
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "🔄 [$processed/${#items[@]}] Processing: $item"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+            # Exécute la commande avec l'item en argument
+            if eval "$exec_cmd \"$item\""; then
+                echo "✅ Success: $item"
+            else
+                echo "❌ Failed: $item (exit code: $?)" >&2
+                ((failed++))
+            fi
+        done
+
+        echo ""
+        echo "═══════════════════════════════════════════════════════════════════════"
+        echo "📊 CONDITION $condition_num TERMINÉE: $processed traité(s), $failed échec(s)"
+        echo "═══════════════════════════════════════════════════════════════════════"
+        echo ""
+    done
+
+    echo ""
+    echo "✅ TOUTES LES CONDITIONS TRAITÉES: ${#conditions[@]} bloc(s) exécuté(s)"
+    return 0
+}
+
+# Configuration de résolution de conflits
+CONFLICT_RESOLUTION="${CONFLICT_RESOLUTION:-priority}"  # priority|merge|newest|prompt
+
+# Priorités des sources (1 = plus haute priorité)
+declare -A SOURCE_PRIORITY=(
+    ["memory"]=1      # TOKEN_STATES en mémoire
+    ["env"]=2         # Variables d'environnement
+    ["file"]=3        # Fichier temporaire
+    ["default"]=4     # Valeurs par défaut
+)
+
+# États des tokens spécialisés
+declare -gA TOKEN_STATES=(
+    ["spin"]="1"
+    ["level"]="alpha"
+    ["color"]="red"
+    ["prime"]="2"
+    ["fibonacci_a"]="1"
+    ["fibonacci_b"]="1"
+    ["strand"]="1"
+    ["day"]="monday"
+)
+
+# Séquences prédéfinies pour tokens
+declare -A SEQUENCES=(
+    ["level"]="alpha beta gamma delta epsilon zeta omega"
+    ["color"]="red orange yellow green blue indigo violet"
+    ["prime"]="2 3 5 7 11 13 17 19 23 29 31"
+    ["day"]="monday tuesday wednesday thursday friday saturday sunday"
+)
+
+# Debug flags
+DEBUG_TOKENS="${DEBUG_TOKENS:-false}"
+DEBUG_FLOW="${DEBUG_FLOW:-false}"
+DEBUG_CONFLICTS="${DEBUG_CONFLICTS:-false}"
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🔤 SYSTÈME DE TOKENISATION AVANCÉE                                         │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+tokenize_advanced() {
+    local input="$1"
+    local result="$input"
+    local iteration=0
+    local max_iterations=10
+    
+    [[ "$DEBUG_TOKENS" == "true" ]] && echo "🔤 TOKENIZE AVANCÉ: '$input'" >&2
+    
+    while [[ "$result" =~ \[([^]]+)\] ]] && [[ $iteration -lt $max_iterations ]]; do
+        local full_match="${BASH_REMATCH[0]}"
+        local token_name="${BASH_REMATCH[1]}"
+        
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🎯 Token détecté: '$token_name'" >&2
+        
+        if [[ -z "$token_name" ]]; then
+            # Token vide [] → Anomalie
+            [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ⚠️  Token vide détecté → Anomalie!" >&2
+            result="${result/"$full_match"/"[]"}"
+            break
+        fi
+        
+        # Récupère la valeur actuelle du token
+        local current_value="${TOKEN_STATES[$token_name]}"
+        
+        if [[ -z "$current_value" ]]; then
+            # Token inexistant → Essaie expansion de variable normale
+            local var_value="${!token_name}"
+            if [[ -n "$var_value" ]]; then
+                [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ✅ Variable classique: $token_name = '$var_value'" >&2
+                result="${result/"$full_match"/"$var_value"}"
+            else
+                [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ❌ Token/variable inexistant: '$token_name'" >&2
+                result="${result/"$full_match"/"[]"}"  # Marque l'anomalie
+                break
+            fi
+        else
+            # Token avec comportement spécialisé
+            [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🎭 Token spécialisé: $token_name = '$current_value'" >&2
+            result="${result/"$full_match"/"$current_value"}"
+        fi
+        
+        ((iteration++))
+    done
+    
+    [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🎯 Résultat: '$result'" >&2
+    echo "$result"
+}
+
+# Tokenisation classique pour compatibilité
+tokenize() {
+    tokenize_advanced "$1"
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🎭 SYSTÈME DE COMPORTEMENTS DES TOKENS                                     │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+get_next_in_sequence() {
+    local sequence_name="$1"
+    local current_value="$2"
+    local sequence="${SEQUENCES[$sequence_name]}"
+    
+    if [[ -z "$sequence" ]]; then
+        echo "$current_value"
+        return
+    fi
+    
+    local sequence_array=($sequence)
+    local current_index=-1
+    
+    for i in "${!sequence_array[@]}"; do
+        if [[ "${sequence_array[i]}" == "$current_value" ]]; then
+            current_index=$i
+            break
+        fi
+    done
+    
+    if [[ $current_index -eq -1 ]]; then
+        echo "${sequence_array[0]}"
+    else
+        local next_index=$((current_index + 1))
+        if [[ $next_index -ge ${#sequence_array[@]} ]]; then
+            echo "END_OF_SEQUENCE"
+        else
+            echo "${sequence_array[next_index]}"
+        fi
+    fi
+}
+
+get_next_fibonacci() {
+    local a=${TOKEN_STATES["fibonacci_a"]}
+    local b=${TOKEN_STATES["fibonacci_b"]}
+    
+    if [[ -z "$a" || -z "$b" ]]; then
+        echo "1"
+        return
+    fi
+    
+    local next=$((a + b))
+    TOKEN_STATES["fibonacci_a"]="$b"
+    TOKEN_STATES["fibonacci_b"]="$next"
+    echo "$a"
+}
+
+get_next_token_value() {
+    local token_name="$1"
+    local current_value="$2"
+    
+    case "$token_name" in
+        "spin")
+            echo $((current_value + 1))
+            ;;
+        "level")
+            get_next_in_sequence "level" "$current_value"
+            ;;
+        "color")
+            get_next_in_sequence "color" "$current_value"
+            ;;
+        "prime")
+            get_next_in_sequence "prime" "$current_value"
+            ;;
+        "fibonacci_a"|"fibonacci_b")
+            get_next_fibonacci
+            ;;
+        "strand")
+            local next=$((current_value + 1))
+            if [[ $next -gt 7 ]]; then
+                echo "1"
+            else
+                echo "$next"
+            fi
+            ;;
+        "day")
+            get_next_in_sequence "day" "$current_value"
+            ;;
+        *)
+            if [[ "$current_value" =~ ^[0-9]+$ ]]; then
+                echo $((current_value + 1))
+            else
+                echo "$current_value"
+            fi
+            ;;
+    esac
+}
+
+advance_token() {
+    local token_name="$1"
+    
+    if [[ -z "${TOKEN_STATES[$token_name]}" ]]; then
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "❌ Token inexistant: $token_name" >&2
+        return 1
+    fi
+    
+    local current_value="${TOKEN_STATES[$token_name]}"
+    local next_value=$(get_next_token_value "$token_name" "$current_value")
+    
+    [[ "$DEBUG_TOKENS" == "true" ]] && echo "🔄 Avancement token '$token_name': '$current_value' → '$next_value'" >&2
+    
+    if [[ "$next_value" == "END_OF_SEQUENCE" ]]; then
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "🏁 Fin de séquence pour token '$token_name'" >&2
+        return 1
+    fi
+    
+    TOKEN_STATES["$token_name"]="$next_value"
+    return 0
+}
+
+advance_all_tokens_in_pattern() {
+    local pattern="$1"
+    local tokens_advanced=false
+    
+    [[ "$DEBUG_TOKENS" == "true" ]] && echo "🔄 AVANCEMENT DES TOKENS DANS: '$pattern'" >&2
+    
+    local temp_pattern="$pattern"
+    local tokens_found=()
+    
+    while [[ "$temp_pattern" =~ \[([^]]+)\] ]]; do
+        local token_name="${BASH_REMATCH[1]}"
+        if [[ ! " ${tokens_found[@]} " =~ " ${token_name} " ]]; then
+            tokens_found+=("$token_name")
+        fi
+        temp_pattern="${temp_pattern/"[${token_name}]"/""}"
+    done
+    
+    [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🎯 Tokens détectés: ${tokens_found[*]}" >&2
+    
+    for token_name in "${tokens_found[@]}"; do
+        if [[ -n "${TOKEN_STATES[$token_name]}" ]]; then
+            local old_value="${TOKEN_STATES[$token_name]}"
+            
+            if advance_token "$token_name"; then
+                local new_value="${TOKEN_STATES[$token_name]}"
+                [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ✅ Token '$token_name': '$old_value' → '$new_value'" >&2
+                tokens_advanced=true
+            else
+                [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ❌ Token '$token_name': fin de séquence" >&2
+            fi
+        else
+            [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ⚠️ Token '$token_name': non géré par TOKEN_STATES" >&2
+        fi
+    done
+    
+    if [[ "$tokens_advanced" == "true" ]]; then
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🎯 Au moins un token avancé avec succès" >&2
+        return 0
+    else
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🛑 Aucun token n'a pu avancer - fin de séquence" >&2
+        return 1
+    fi
+}
+
+can_token_advance() {
+    local pattern="$1"
+    local search_dir="$2"
+    
+    [[ "$DEBUG_TOKENS" == "true" ]] && echo "🔍 TEST: Peut-on avancer dans '$pattern' ?" >&2
+    
+    # Sauvegarde les états actuels
+    declare -A backup_states
+    for token_name in "${!TOKEN_STATES[@]}"; do
+        backup_states["$token_name"]="${TOKEN_STATES[$token_name]}"
+    done
+    
+    local can_advance=false
+    if advance_all_tokens_in_pattern "$pattern"; then
+        local test_pattern=$(tokenize_advanced "$pattern")
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "  🔍 Test pattern après avancement: '$test_pattern'" >&2
+        
+        if find "$search_dir" -name "$test_pattern" -print -quit 2>/dev/null | grep -q .; then
+            [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ✅ Fichiers trouvés pour pattern avancé" >&2
+            can_advance=true
+        else
+            [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ❌ Aucun fichier pour pattern avancé" >&2
+        fi
+    else
+        [[ "$DEBUG_TOKENS" == "true" ]] && echo "  ❌ Impossible d'avancer les tokens" >&2
+    fi
+    
+    # Restaure les états originaux
+    for token_name in "${!backup_states[@]}"; do
+        TOKEN_STATES["$token_name"]="${backup_states[$token_name]}"
+    done
+    
+    if [[ "$can_advance" == "true" ]]; then
+        echo "true"
+        return 0
+    else
+        echo "false"  
+        return 1
+    fi
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🔍 SYSTÈME DE GESTION DES SOURCES MULTIPLES ET CONFLITS                   │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+init_default_token_states() {
+    declare -gA TOKEN_STATES=(
+        ["spin"]="1"
+        ["level"]="alpha"
+        ["color"]="red"
+        ["prime"]="2"
+        ["fibonacci_a"]="1"
+        ["fibonacci_b"]="1"
+        ["strand"]="1"
+        ["day"]="monday"
+    )
+}
+
+init_default_token_states_to_array() {
+    local -n array_ref=$1
+    array_ref["spin"]="1"
+    array_ref["level"]="alpha"
+    array_ref["color"]="red"
+    array_ref["prime"]="2"
+    array_ref["fibonacci_a"]="1"
+    array_ref["fibonacci_b"]="1"
+    array_ref["strand"]="1"
+    array_ref["day"]="monday"
+}
+
+detect_and_load_token_states() {
+    [[ "$DEBUG_CONFLICTS" == "true" ]] && echo "🔍 DÉTECTION DES ÉTATS TOKEN DEPUIS TOUTES LES SOURCES" >&2
+    
+    declare -A states_memory states_env states_file states_default
+    declare -A sources_found
+    
+    # SOURCE 1: Mémoire (TOKEN_STATES actuels)
+    if [[ ${#TOKEN_STATES[@]} -gt 0 ]]; then
+        [[ "$DEBUG_CONFLICTS" == "true" ]] && echo "  ✅ Source MEMORY: ${#TOKEN_STATES[@]} tokens trouvés" >&2
+        sources_found["memory"]="true"
+        for token_name in "${!TOKEN_STATES[@]}"; do
+            states_memory["$token_name"]="${TOKEN_STATES[$token_name]}"
+        done
+    fi
+    
+    # SOURCE 2: Variables d'environnement
+    local env_count=0
+    for var_name in $(compgen -v TOKEN_STATE_ 2>/dev/null); do
+        local token_name="${var_name#TOKEN_STATE_}"
+        local token_value="${!var_name}"
+        states_env["$token_name"]="$token_value"
+        ((env_count++))
+    done
+    if [[ $env_count -gt 0 ]]; then
+        [[ "$DEBUG_CONFLICTS" == "true" ]] && echo "  ✅ Source ENV: $env_count tokens trouvés" >&2
+        sources_found["env"]="true"
+    fi
+    
+    # SOURCE 3: Fichier temporaire
+    if [[ -n "$TOKEN_STATE_FILE" && -f "$TOKEN_STATE_FILE" ]]; then
+        [[ "$DEBUG_CONFLICTS" == "true" ]] && echo "  ✅ Source FILE: $TOKEN_STATE_FILE" >&2
+        sources_found["file"]="true"
+        
+        while IFS='=' read -r key value; do
+            if [[ "$key" =~ ^TOKEN_STATE_(.+)$ ]]; then
+                local token_name="${BASH_REMATCH[1]}"
+                value="${value%\"}"
+                value="${value#\"}"
+                states_file["$token_name"]="$value"
+            fi
+        done < "$TOKEN_STATE_FILE"
+    fi
+    
+    # SOURCE 4: Valeurs par défaut
+    init_default_token_states_to_array states_default
+    
+    # Résolution des conflits
+    resolve_all_conflicts states_memory states_env states_file states_default sources_found
+}
+
+resolve_all_conflicts() {
+    local -n mem_ref=$1 env_ref=$2 file_ref=$3 def_ref=$4 sources_ref=$5
+    
+    # Collecte tous les noms de tokens uniques
+    local all_tokens=()
+    for source in memory env file default; do
+        local -n source_ref="${source}_ref"
+        for token in "${!source_ref[@]}"; do
+            if [[ ! " ${all_tokens[@]} " =~ " ${token} " ]]; then
+                all_tokens+=("$token")
+            fi
+        done
+    done
+    
+    declare -gA TOKEN_STATES
+    
+    for token_name in "${all_tokens[@]}"; do
+        # Utilise la priorité pour résoudre
+        local final_value=""
+        for source in memory env file default; do
+            if [[ "${sources_ref[$source]}" == "true" ]]; then
+                local -n source_ref="${source}_ref"
+                if [[ -n "${source_ref[$token_name]}" ]]; then
+                    final_value="${source_ref[$token_name]}"
+                    break
+                fi
+            fi
+        done
+        
+        if [[ -n "$final_value" ]]; then
+            TOKEN_STATES["$token_name"]="$final_value"
+        fi
+    done
+}
+
+save_token_states_to_all_sources() {
+    [[ "$DEBUG_CONFLICTS" == "true" ]] && echo "💾 Sauvegarde des TOKEN_STATES dans toutes les sources..." >&2
+    
+    # SOURCE 1: Variables d'environnement
+    for token_name in "${!TOKEN_STATES[@]}"; do
+        export "TOKEN_STATE_${token_name}=${TOKEN_STATES[$token_name]}"
+    done
+    export TOKEN_SEQUENCES_EXPORTED="true"
+    
+    # SOURCE 2: Fichier temporaire
+    local state_file="/tmp/forloop_token_states_$$"
+    {
+        echo "# États des tokens pour forloop - $(date)"
+        echo "spin=$spin"
+        for token_name in "${!TOKEN_STATES[@]}"; do
+            echo "TOKEN_STATE_${token_name}=${TOKEN_STATES[$token_name]}"
+        done
+        echo "TOKEN_SEQUENCES_EXPORTED=true"
+    } > "$state_file"
+    
+    export TOKEN_STATE_FILE="$state_file"
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🛡️ FONCTIONS DE COMPATIBILITÉ                                             │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+token_already_processed() {
+    local token="$1"
+    for processed in "${processed_tokens[@]}"; do
+        if [[ "$processed" == "$token" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+mark_token_processed() {
+    local token="$1"
+    processed_tokens+=("$token")
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🚀 FONCTION FORLOOP PRINCIPALE                                             │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+forloop() {
+    [[ "$DEBUG_FLOW" == "true" ]] && echo "🚀 FORLOOP HYBRIDE - Début de l'analyse" >&2
+    
+    # ┌─────────────────────────────────────────────────────────────────────────┐
+    # │ 🎯 SOLUTION HYBRIDE: ÉVITER LA TRANSFORMATION SI POSSIBLE              │
+    # └─────────────────────────────────────────────────────────────────────────┘
+    
+    if [[ -f forloop.3src ]] && [[ ${#TOKEN_STATES[@]} -eq 0 ]]; then
+        [[ "$DEBUG_FLOW" == "true" ]] && echo "🔄 SOLUTION 1+2: Transformation nécessaire - TOKEN_STATES vides" >&2
+        
+        # Détecte et charge les états existants
+        detect_and_load_token_states
+        
+        # Si toujours pas d'états, initialise par défaut
+        if [[ ${#TOKEN_STATES[@]} -eq 0 ]]; then
+            [[ "$DEBUG_FLOW" == "true" ]] && echo "📍 Initialisation des TOKEN_STATES par défaut" >&2
+            init_default_token_states
+        fi
+        
+        # Sauvegarde dans toutes les sources avant transformation
+        save_token_states_to_all_sources
+        
+        # Transformation avec transmission complète
+        mv forloop.3src endloop.3src 
+        
+        # Construit la commande sudo avec tous les exports
+        local sudo_cmd="spin=\"$spin\" TOKEN_STATE_FILE=\"$TOKEN_STATE_FILE\" TOKEN_SEQUENCES_EXPORTED=\"true\""
+        for token_name in "${!TOKEN_STATES[@]}"; do
+            sudo_cmd="$sudo_cmd TOKEN_STATE_${token_name}=\"${TOKEN_STATES[$token_name]}\""
+        done
+        sudo_cmd="$sudo_cmd ./endloop.3src \"$1\" \"$2\" \"$3\" \"$4\""
+        
+        [[ "$DEBUG_FLOW" == "true" ]] && echo "🔄 Commande sudo: $sudo_cmd" >&2
+        sudo bash -c "$sudo_cmd"
+        
+        # Nettoyage
+        [[ -n "$TOKEN_STATE_FILE" ]] && rm -f "$TOKEN_STATE_FILE"
+        
+        mv endloop.3src forloop.3src 
+        echo "spin: $spin" 
+        export spin="$spin"  
+        exit 0
+        
+    elif [[ -f forloop.3src ]] && [[ ${#TOKEN_STATES[@]} -gt 0 ]]; then
+        [[ "$DEBUG_FLOW" == "true" ]] && echo "🎭 SOLUTION 3: TOKEN_STATES présents - traitement direct" >&2
+        # Continue sans transformation
+        
+    elif [[ -f endloop.3src ]]; then
+        [[ "$DEBUG_FLOW" == "true" ]] && echo "📂 SOLUTION 1+2: Dans endloop.3src - chargement des états" >&2
+        
+        # Charge et résout les conflits entre toutes les sources
+        detect_and_load_token_states
+    fi
+    
+    # ┌─────────────────────────────────────────────────────────────────────────┐
+    # │ 🎯 LOGIQUE PRINCIPALE UNIFIÉE                                           │
+    # └─────────────────────────────────────────────────────────────────────────┘
+    
+    if [[ -f endloop.3src ]] || [[ -f forloop.3src ]]; then
+        # Assure que TOKEN_STATES est initialisé (fallback final)
+        if [[ ${#TOKEN_STATES[@]} -eq 0 ]]; then
+            [[ "$DEBUG_FLOW" == "true" ]] && echo "⚠️ Fallback: initialisation TOKEN_STATES par défaut" >&2
+            init_default_token_states
+        fi
+        
+        local pattern="$2"
+        local search_dir="$1"
+        local command="$3"
+        local args="$4"
+        
+        [[ "$DEBUG_FLOW" == "true" ]] && echo "🔤 Tokenisation avec états: ${!TOKEN_STATES[*]}" >&2
+        local tokenized_pattern="$(tokenize_advanced "$pattern")"
+        
+        echo "In $0 in $search_dir for \"$tokenized_pattern\" making \"$command\" on \"$tokenized_pattern\""
+        
+        # Vérifie les anomalies
+        if [[ "$tokenized_pattern" =~ \[\] ]]; then
+            echo "❌ Anomalie détectée dans le pattern: présence de []" >&2
+            echo "🔧 États disponibles: ${!TOKEN_STATES[*]}" >&2
+            return 1
+        fi
+        
+        # Check if pattern contains variables (has brackets)
+        local has_variables=false
+        if [[ "$pattern" =~ \[[^]]+\] ]]; then
+            has_variables=true
+        fi
+        
+        # Trouve les fichiers correspondants
+        local matching_files=()
+        while IFS= read -r -d '' file; do
+            matching_files+=("$file")
+        done < <(find "$search_dir" -name "$tokenized_pattern" -print0 2>/dev/null)
+        
+        if [[ ${#matching_files[@]} -eq 0 ]]; then
+            if [[ "$has_variables" == true ]]; then
+                echo "No files found matching pattern: $tokenized_pattern"
+                return 0
+            fi
+        fi
+        
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ 🎯 LOGIQUE PRINCIPALE AVEC TRANSITION DYNAMIQUE                    │
+        # └─────────────────────────────────────────────────────────────────────┘
+        
+        if [[ "$has_variables" == false ]]; then
+            # ┌─────────────────────────────────────────────────────────────────┐
+            # │ 📍 MODE FIXE: Toujours "Executing + Terminating"               │
+            # └─────────────────────────────────────────────────────────────────┘
+            
+            if token_already_processed "$tokenized_pattern"; then
+                echo "Token $tokenized_pattern already processed, avoiding infinite loop"
+                return 0
+            fi
+            mark_token_processed "$tokenized_pattern"
+            
+            for file in "${matching_files[@]}"; do
+                echo "Executing: $command $file $args"
+                bash -c "$command \"$file\" $args"
+            done
+            echo "Terminating"
+            return 0
+        else
+            # ┌─────────────────────────────────────────────────────────────────┐
+            # │ 🔄 MODE VARIABLES: Avec test de transition dynamique           │
+            # └─────────────────────────────────────────────────────────────────┘
+            
+            # Test critique: Y a-t-il un prochain élément ?
+            local has_next=$(can_token_advance "$pattern" "$search_dir")
+            
+            if [[ "$has_next" == "false" ]]; then
+                # ┌─────────────────────────────────────────────────────────────┐
+                # │ 🏁 TRANSITION: Plus de prochains → Mode "Executing"        │
+                # └─────────────────────────────────────────────────────────────┘
+                [[ "$DEBUG_FLOW" == "true" ]] && echo "🎯 TRANSITION DÉTECTÉE: Dernier élément de la séquence" >&2
+                [[ "$DEBUG_FLOW" == "true" ]] && echo "🔄 has_variables: true → false (transition dynamique)" >&2
+                
+                # Traite les fichiers actuels en mode "Executing + Terminating"
+                for file in "${matching_files[@]}"; do
+                    if token_already_processed "$file"; then
+                        continue
+                    fi
+                    mark_token_processed "$file"
+                    
+                    echo "Executing: $command $file $args"
+                    bash -c "$command \"$file\" $args"
+                done
+                echo "Terminating"
+                
+                export spin="$spin"
+                return 0
+            else
+                # ┌─────────────────────────────────────────────────────────────┐
+                # │ 🔄 MODE NORMAL: Il y a encore des éléments suivants        │
+                # └─────────────────────────────────────────────────────────────┘
+                [[ "$DEBUG_FLOW" == "true" ]] && echo "🔄 Éléments suivants détectés → Mode Processing" >&2
+                
+                # Process each match in normal mode
+                for file in "${matching_files[@]}"; do
+                    if token_already_processed "$file"; then
+                        continue
+                    fi
+                    mark_token_processed "$file"
+                    
+                    echo "Processing file: $file"
+                    bash -c "$command \"$file\" $args"
+                done
+                echo "Processing"
+                
+                # ┌─────────────────────────────────────────────────────────────┐
+                # │ 🔄 AVANCEMENT ET RÉCURSION                                  │
+                # └─────────────────────────────────────────────────────────────┘
+                if advance_all_tokens_in_pattern "$pattern"; then
+                    [[ "$DEBUG_FLOW" == "true" ]] && echo "🔄 Récursion avec tokens avancés" >&2
+                    export spin="$spin"
+                    forloop "$search_dir" "$pattern" "$command" "$args"
+                else
+                    [[ "$DEBUG_FLOW" == "true" ]] && echo "🛑 Fin de séquence - impossible d'avancer" >&2
+                fi
+            fi
+        fi
+        
+        export spin="$spin"
+    fi
+}
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🚀 POINT D'ENTRÉE PRINCIPAL                                                │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 🎯 DÉTECTION DU MODE D'EXÉCUTION                                            │
+# └─────────────────────────────────────────────────────────────────────────────┘
+
+# Détection mode stdin (pipeline avec track.3src):
+# • Si premier argument = --from-stdin
+if [[ "$1" == "--from-stdin" ]]; then
+    forloop_stdin_mode "$@"
+    exit $?
+fi
+
+# Détection mode condition:
+# • Si premier argument = --condition (legacy)
+# • OU si premier argument = (...) (auto-détection moderne)
+if [[ "$1" == "--condition" ]] || [[ "$1" =~ ^\(.*\)$ ]]; then
+    forloop_condition_mode "$@"
+    exit $?
+fi
+
+# Main execution (mode token traditionnel)
+object="$2"
+processed_tokens=()
+
+# Initialise spin si pas défini
+[[ -z "$spin" ]] && spin=1
+
+# Assure que TOKEN_STATES est initialisé
+if [[ ${#TOKEN_STATES[@]} -eq 0 ]]; then
+    init_default_token_states
+fi
+
+# Validation des entrées
+if [[ -z "$1" || -z "$2" ]]; then
+    echo "❌ ERREUR: Paramètres manquants" >&2
+    echo "" >&2
+    echo "📖 Usage (mode token):" >&2
+    echo "   $0 <répertoire> <pattern> [commande] [paramètre]" >&2
+    echo "" >&2
+    echo "📖 Usage (mode condition):" >&2
+    echo "   $0 --condition (list_cmd) exec_cmd [--condition (...) exec_cmd ...]" >&2
+    echo "" >&2
+    echo "Exemples:" >&2
+    echo "   # Mode token" >&2
+    echo "   $0 /path '[spin]' 'echo'" >&2
+    echo "" >&2
+    echo "   # Mode condition (simple)" >&2
+    echo "   $0 --condition '(ls *.3src)' 'bash -n'" >&2
+    echo "" >&2
+    echo "   # Mode condition (multiple)" >&2
+    echo "   $0 --condition '(find . -name \"*.3src\")' 'wc -l' --condition '(ls *.sh)' 'chmod +x'" >&2
+    exit 1
+fi
+
+if [[ ! -d "$1" ]]; then
+    echo "❌ ERREUR: Répertoire '$1' non trouvé" >&2
+    exit 1
+fi
+
+# Exécution principale
+forloop "$1" "$object" "$3" "$4"
+
+echo "Final spin value: $spin"
+
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ 📋 AIDE AU DEBUGGING                                                       │
+# │ Variables d'environnement utiles:                                          │
+# │ • DEBUG_TOKENS=true    → Trace la tokenisation et avancement tokens       │
+# │ • DEBUG_FLOW=true      → Trace le flow général d'exécution                │
+# │ • DEBUG_CONFLICTS=true → Trace la résolution de conflits                  │
+# │ • DEBUG_CONDITION=true → Trace le mode condition (list gen + exec)        │
+# │ • CONFLICT_RESOLUTION=priority|merge|newest → Stratégie de résolution     │
+# │                                                                             │
+# │ Exemple d'utilisation avec debug (mode token):                             │
+# │ DEBUG_TOKENS=true DEBUG_FLOW=true ./forloop.3src /path "[spin]" "echo"     │
+# │                                                                             │
+# │ Exemple d'utilisation avec debug (mode condition):                         │
+# │ DEBUG_CONDITION=true ./forloop.3src --condition '(ls *.3src)' 'bash -n'    │
+# └─────────────────────────────────────────────────────────────────────────────┘

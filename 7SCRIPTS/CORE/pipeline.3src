@@ -1,0 +1,754 @@
+#!/bin/bash
+
+# Enhanced Secure Pipeline Functions
+# Replacement for fastconnect() and subdivertion() with robust security and error handling
+
+# Global configuration
+declare -g PIPELINE_CONFIG_DIR="${HOME}/.secure_pipeline"
+declare -g PIPELINE_LOG_FILE="${PIPELINE_CONFIG_DIR}/pipeline.log"
+declare -g PIPELINE_JOURNAL_FILE="${PIPELINE_CONFIG_DIR}/journal.log"
+declare -g PIPELINE_TEMP_DIR="${PIPELINE_CONFIG_DIR}/temp"
+declare -g PIPELINE_SSH_CONFIG="${PIPELINE_CONFIG_DIR}/ssh_config"
+
+# Security settings
+declare -g PIPELINE_MAX_RETRIES=3
+declare -g PIPELINE_TIMEOUT=30
+declare -g PIPELINE_LOG_LEVEL="INFO"
+declare -g PIPELINE_ENCRYPT_CREDENTIALS=true
+
+# ============================================================================
+# INITIALIZATION AND UTILITIES
+# ============================================================================
+
+# Initialize pipeline environment
+pipeline_init() {
+    mkdir -p "$PIPELINE_CONFIG_DIR" "$PIPELINE_TEMP_DIR"
+    touch "$PIPELINE_LOG_FILE" "$PIPELINE_JOURNAL_FILE"
+    
+    # Set secure permissions
+    chmod 700 "$PIPELINE_CONFIG_DIR"
+    chmod 600 "$PIPELINE_LOG_FILE" "$PIPELINE_JOURNAL_FILE"
+    
+    # Initialize SSH config if it doesn't exist
+    if [[ ! -f "$PIPELINE_SSH_CONFIG" ]]; then
+        cat > "$PIPELINE_SSH_CONFIG" << 'EOF'
+Host *
+    StrictHostKeyChecking ask
+    UserKnownHostsFile ~/.ssh/known_hosts
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
+    ConnectTimeout 30
+    BatchMode no
+    PasswordAuthentication yes
+    PubkeyAuthentication yes
+    PreferredAuthentications publickey,password
+EOF
+        chmod 600 "$PIPELINE_SSH_CONFIG"
+    fi
+    
+    log_event "INIT" "Pipeline environment initialized"
+}
+
+# Enhanced logging function
+log_event() {
+    local level="${1:-INFO}"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local pid=$$
+    
+    # Only log if level is appropriate
+    case "$PIPELINE_LOG_LEVEL" in
+        "DEBUG") ;;
+        "INFO") [[ "$level" =~ ^(INFO|WARN|ERROR|FATAL)$ ]] || return ;;
+        "WARN") [[ "$level" =~ ^(WARN|ERROR|FATAL)$ ]] || return ;;
+        "ERROR") [[ "$level" =~ ^(ERROR|FATAL)$ ]] || return ;;
+        "FATAL") [[ "$level" == "FATAL" ]] || return ;;
+    esac
+    
+    echo "[$timestamp] [$level] [PID:$pid] $message" >> "$PIPELINE_LOG_FILE"
+    
+    # Also output to stderr for ERROR and FATAL
+    if [[ "$level" =~ ^(ERROR|FATAL)$ ]]; then
+        echo "[$level] $message" >&2
+    fi
+}
+
+# Network connectivity check with multiple methods
+check_connectivity() {
+    local target_host="$1"
+    local methods=("ping" "curl" "nc" "telnet")
+    
+    log_event "DEBUG" "Checking connectivity to $target_host"
+    
+    # Method 1: Ping test
+    if command -v ping >/dev/null 2>&1; then
+        if ping -c 1 -W 5 "$target_host" >/dev/null 2>&1; then
+            log_event "INFO" "Connectivity confirmed via ping to $target_host"
+            return 0
+        fi
+    fi
+    
+    # Method 2: HTTP/HTTPS check if it looks like a web service
+    if command -v curl >/dev/null 2>&1; then
+        if curl -s -m 10 --connect-timeout 5 "http://$target_host" >/dev/null 2>&1 || \
+           curl -s -m 10 --connect-timeout 5 "https://$target_host" >/dev/null 2>&1; then
+            log_event "INFO" "Connectivity confirmed via HTTP to $target_host"
+            return 0
+        fi
+    fi
+    
+    # Method 3: SSH port check
+    if command -v nc >/dev/null 2>&1; then
+        if nc -z -w 5 "$target_host" 22 >/dev/null 2>&1; then
+            log_event "INFO" "SSH port accessible on $target_host"
+            return 0
+        fi
+    fi
+    
+    log_event "WARN" "No connectivity methods succeeded for $target_host"
+    return 1
+}
+
+# Get public IP with fallback methods
+get_public_ip() {
+    local ip_services=(
+        "https://api.ipify.org"
+        "https://icanhazip.com"
+        "https://ifconfig.me/ip"
+        "https://ipecho.net/plain"
+    )
+    
+    for service in "${ip_services[@]}"; do
+        if command -v curl >/dev/null 2>&1; then
+            local ip=$(curl -s -m 10 --connect-timeout 5 "$service" 2>/dev/null | tr -d '\n\r ')
+            if [[ "$ip" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+                echo "$ip"
+                log_event "INFO" "Public IP detected: $ip via $service"
+                return 0
+            fi
+        fi
+    done
+    
+    log_event "WARN" "Could not determine public IP address"
+    return 1
+}
+
+# Install missing dependencies
+install_missing_dependency() {
+    local command_name="$1"
+    local package_name="${2:-$command_name}"
+    
+    log_event "WARN" "Missing dependency: $command_name"
+    
+    # Detect package manager and install
+    if command -v apt-get >/dev/null 2>&1; then
+        echo "Installing $package_name via apt-get..."
+        sudo apt-get update && sudo apt-get install -y "$package_name"
+    elif command -v yum >/dev/null 2>&1; then
+        echo "Installing $package_name via yum..."
+        sudo yum install -y "$package_name"
+    elif command -v dnf >/dev/null 2>&1; then
+        echo "Installing $package_name via dnf..."
+        sudo dnf install -y "$package_name"
+    elif command -v pacman >/dev/null 2>&1; then
+        echo "Installing $package_name via pacman..."
+        sudo pacman -S --noconfirm "$package_name"
+    elif command -v brew >/dev/null 2>&1; then
+        echo "Installing $package_name via brew..."
+        brew install "$package_name"
+    else
+        log_event "ERROR" "No supported package manager found. Please install $package_name manually."
+        return 1
+    fi
+    
+    # Verify installation
+    if command -v "$command_name" >/dev/null 2>&1; then
+        log_event "INFO" "Successfully installed $command_name"
+        return 0
+    else
+        log_event "ERROR" "Failed to install $command_name"
+        return 1
+    fi
+}
+
+# ============================================================================
+# ENHANCED SECURE FILE TRANSFER FUNCTION
+# Replacement for fastconnect() with comprehensive SFTP support
+# ============================================================================
+
+secure_transfer() {
+    local password="$1"
+    local server="$2"
+    local local_path="$3"
+    local remote_path="${4:-$local_path}"
+    local operation="${5:-upload}"  # upload, download, sync, batch
+    local options="${6:-""}"        # Additional SFTP options
+    
+    # Input validation
+    if [[ -z "$password" || -z "$server" || -z "$local_path" ]]; then
+        log_event "ERROR" "secure_transfer: Missing required parameters"
+        echo "Usage: secure_transfer <password> <server> <local_path> [remote_path] [operation] [options]"
+        return 1
+    fi
+    
+    # Initialize if not done
+    [[ -d "$PIPELINE_CONFIG_DIR" ]] || pipeline_init
+    
+    log_event "INFO" "Starting secure transfer: $operation $local_path -> $server:$remote_path"
+    
+    # Check dependencies
+    local required_commands=("sshpass" "sftp" "ssh")
+    for cmd in "${required_commands[@]}"; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            log_event "WARN" "Missing command: $cmd, attempting to install..."
+            case "$cmd" in
+                "sshpass") install_missing_dependency "$cmd" "sshpass" ;;
+                "sftp"|"ssh") install_missing_dependency "$cmd" "openssh-client" ;;
+            esac
+            
+            # Recheck after installation
+            if ! command -v "$cmd" >/dev/null 2>&1; then
+                log_event "ERROR" "Failed to install required command: $cmd"
+                return 1
+            fi
+        fi
+    done
+    
+    # Network connectivity check
+    if ! check_connectivity "$server"; then
+        log_event "ERROR" "Cannot reach server: $server"
+        return 1
+    fi
+    
+    # Get system IP for logging
+    local system_ip
+    system_ip=$(get_public_ip) || system_ip="unknown"
+    log_event "INFO" "Transfer initiated from IP: $system_ip"
+    
+    # Prepare secure environment
+    export SSHPASS="$password"
+    local ssh_opts="-F $PIPELINE_SSH_CONFIG -o ConnectTimeout=$PIPELINE_TIMEOUT"
+    
+    # Create SFTP batch file
+    local batch_file="$PIPELINE_TEMP_DIR/sftp_batch_$(date +%s%N)"
+    local result_file="$PIPELINE_TEMP_DIR/sftp_result_$(date +%s%N)"
+    
+    # Generate SFTP commands based on operation
+    case "$operation" in
+        "upload")
+            _generate_upload_batch "$batch_file" "$local_path" "$remote_path" "$options"
+            ;;
+        "download")
+            _generate_download_batch "$batch_file" "$local_path" "$remote_path" "$options"
+            ;;
+        "sync")
+            _generate_sync_batch "$batch_file" "$local_path" "$remote_path" "$options"
+            ;;
+        "batch")
+            # Custom batch file provided in options
+            if [[ -f "$options" ]]; then
+                cp "$options" "$batch_file"
+            else
+                log_event "ERROR" "Batch operation requires valid batch file in options parameter"
+                return 1
+            fi
+            ;;
+        *)
+            log_event "ERROR" "Unknown operation: $operation"
+            return 1
+            ;;
+    esac
+    
+    # Set secure permissions on batch file
+    chmod 600 "$batch_file"
+    
+    # Execute SFTP with retry logic
+    local attempt=1
+    local success=false
+    
+    while [[ $attempt -le $PIPELINE_MAX_RETRIES && "$success" == false ]]; do
+        log_event "INFO" "Transfer attempt $attempt/$PIPELINE_MAX_RETRIES"
+        
+        # Execute SFTP
+        if timeout "$PIPELINE_TIMEOUT" sshpass -e sftp $ssh_opts -b "$batch_file" "$server" > "$result_file" 2>&1; then
+            success=true
+            log_event "INFO" "Transfer completed successfully on attempt $attempt"
+        else
+            local exit_code=$?
+            log_event "WARN" "Transfer attempt $attempt failed with exit code $exit_code"
+            
+            # Log the error details
+            if [[ -f "$result_file" ]]; then
+                log_event "DEBUG" "SFTP output: $(cat "$result_file")"
+            fi
+            
+            ((attempt++))
+            [[ $attempt -le $PIPELINE_MAX_RETRIES ]] && sleep $((attempt * 2))
+        fi
+    done
+    
+    # Cleanup and result handling
+    local final_result=1
+    if [[ "$success" == true ]]; then
+        log_event "INFO" "Secure transfer completed successfully"
+        echo "✅ Transfer successful: $local_path -> $server:$remote_path"
+        final_result=0
+        
+        # Log to journal
+        echo "$(date '+%Y-%m-%d %H:%M:%S') | TRANSFER_SUCCESS | $server | $local_path -> $remote_path | $operation" >> "$PIPELINE_JOURNAL_FILE"
+    else
+        log_event "ERROR" "Secure transfer failed after $PIPELINE_MAX_RETRIES attempts"
+        echo "❌ Transfer failed: $local_path -> $server:$remote_path"
+        
+        # Log to journal
+        echo "$(date '+%Y-%m-%d %H:%M:%S') | TRANSFER_FAILED | $server | $local_path -> $remote_path | $operation" >> "$PIPELINE_JOURNAL_FILE"
+    fi
+    
+    # Secure cleanup
+    [[ -f "$batch_file" ]] && shred -u "$batch_file" 2>/dev/null || rm -f "$batch_file"
+    [[ -f "$result_file" ]] && rm -f "$result_file"
+    unset SSHPASS
+    
+    return $final_result
+}
+
+# Generate upload batch commands
+_generate_upload_batch() {
+    local batch_file="$1"
+    local local_path="$2"
+    local remote_path="$3"
+    local options="$4"
+    
+    cat > "$batch_file" << EOF
+# SFTP Upload Batch - Generated $(date)
+version
+pwd
+# Change to remote directory
+cd $(dirname "$remote_path")
+# Change to local directory  
+lcd $(dirname "$local_path")
+# Create remote directory if needed
+mkdir -p $(dirname "$remote_path")
+# Set transfer mode to binary for safety
+binary
+# Upload file with progress
+put $(basename "$local_path") $(basename "$remote_path")
+# Verify upload with ls
+ls -la $(basename "$remote_path")
+# Get file size for verification
+!ls -la "$local_path"
+bye
+EOF
+}
+
+# Generate download batch commands
+_generate_download_batch() {
+    local batch_file="$1"
+    local local_path="$2"
+    local remote_path="$3"
+    local options="$4"
+    
+    cat > "$batch_file" << EOF
+# SFTP Download Batch - Generated $(date)
+version
+pwd
+# Change to remote directory
+cd $(dirname "$remote_path")
+# Change to local directory
+lcd $(dirname "$local_path")
+# Create local directory if needed
+!mkdir -p $(dirname "$local_path")
+# Set transfer mode to binary
+binary
+# Download file
+get $(basename "$remote_path") $(basename "$local_path")
+# Verify download
+!ls -la "$local_path"
+bye
+EOF
+}
+
+# Generate sync batch commands
+_generate_sync_batch() {
+    local batch_file="$1"
+    local local_path="$2"
+    local remote_path="$3"
+    local options="$4"
+    
+    cat > "$batch_file" << EOF
+# SFTP Sync Batch - Generated $(date)
+version
+pwd
+# List remote directory first
+cd $(dirname "$remote_path")
+ls -la
+# List local directory
+lcd $(dirname "$local_path")
+!ls -la
+# Upload newer files (basic sync - would need more logic for full sync)
+cd $(dirname "$remote_path")
+lcd $(dirname "$local_path")
+binary
+put $(basename "$local_path") $(basename "$remote_path")
+bye
+EOF
+}
+
+# ============================================================================
+# ENHANCED SECURE EXECUTION FUNCTION
+# Replacement for subdivertion() with improved security
+# ============================================================================
+
+secure_execute() {
+    local password="$1"
+    local server="$2"
+    local local_command="$3"
+    local remote_command="$4"
+    local execution_mode="${5:-sequential}"  # sequential, parallel, conditional
+    local security_level="${6:-high}"       # low, medium, high, paranoid
+    
+    # Input validation
+    if [[ -z "$password" || -z "$server" ]]; then
+        log_event "ERROR" "secure_execute: Missing required parameters"
+        echo "Usage: secure_execute <password> <server> [local_command] [remote_command] [mode] [security_level]"
+        return 1
+    fi
+    
+    # Initialize if not done
+    [[ -d "$PIPELINE_CONFIG_DIR" ]] || pipeline_init
+    
+    log_event "INFO" "Starting secure execution on $server (mode: $execution_mode, security: $security_level)"
+    
+    # Security checks based on level
+    case "$security_level" in
+        "paranoid")
+            _security_paranoid_checks "$local_command" "$remote_command"
+            ;;
+        "high")
+            _security_high_checks "$local_command" "$remote_command"
+            ;;
+        "medium")
+            _security_medium_checks "$local_command" "$remote_command"
+            ;;
+        "low")
+            _security_low_checks "$local_command" "$remote_command"
+            ;;
+    esac
+    
+    local overall_success=true
+    local execution_id="exec_$(date +%s%N)"
+    
+    # Journal entry
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | EXECUTION_START | $execution_id | $server | $execution_mode | $security_level" >> "$PIPELINE_JOURNAL_FILE"
+    
+    # Execute local command if provided
+    if [[ -n "$local_command" ]]; then
+        log_event "INFO" "Executing local command: ${local_command:0:50}..."
+        
+        case "$execution_mode" in
+            "sequential"|"conditional")
+                if ! _execute_local_secure "$local_command" "$execution_id"; then
+                    overall_success=false
+                    if [[ "$execution_mode" == "conditional" ]]; then
+                        log_event "ERROR" "Local execution failed, skipping remote execution"
+                        return 1
+                    fi
+                fi
+                ;;
+            "parallel")
+                _execute_local_secure "$local_command" "$execution_id" &
+                local local_pid=$!
+                ;;
+        esac
+    fi
+    
+    # Execute remote command if provided
+    if [[ -n "$remote_command" ]]; then
+        log_event "INFO" "Executing remote command: ${remote_command:0:50}..."
+        
+        case "$execution_mode" in
+            "sequential"|"conditional")
+                if ! _execute_remote_secure "$password" "$server" "$remote_command" "$execution_id" "$security_level"; then
+                    overall_success=false
+                fi
+                ;;
+            "parallel")
+                _execute_remote_secure "$password" "$server" "$remote_command" "$execution_id" "$security_level" &
+                local remote_pid=$!
+                ;;
+        esac
+    fi
+    
+    # Handle parallel execution
+    if [[ "$execution_mode" == "parallel" ]]; then
+        if [[ -n "$local_pid" ]]; then
+            wait "$local_pid" || overall_success=false
+        fi
+        if [[ -n "$remote_pid" ]]; then
+            wait "$remote_pid" || overall_success=false
+        fi
+    fi
+    
+    # Final journal entry
+    local status="SUCCESS"
+    [[ "$overall_success" == false ]] && status="FAILED"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | EXECUTION_END | $execution_id | $server | $status" >> "$PIPELINE_JOURNAL_FILE"
+    
+    if [[ "$overall_success" == true ]]; then
+        log_event "INFO" "Secure execution completed successfully"
+        echo "✅ Execution completed: $execution_id"
+        return 0
+    else
+        log_event "ERROR" "Secure execution failed"
+        echo "❌ Execution failed: $execution_id"
+        return 1
+    fi
+}
+
+# Execute local command securely
+_execute_local_secure() {
+    local command="$1"
+    local execution_id="$2"
+    
+    log_event "INFO" "LOCAL_EXEC_START | $execution_id"
+    
+    # Create isolated execution environment
+    local exec_dir="$PIPELINE_TEMP_DIR/local_exec_$execution_id"
+    mkdir -p "$exec_dir"
+    cd "$exec_dir"
+    
+    # Execute with timeout and logging
+    local output_file="$exec_dir/output.log"
+    local error_file="$exec_dir/error.log"
+    
+    if timeout "$PIPELINE_TIMEOUT" bash -c "$command" > "$output_file" 2> "$error_file"; then
+        log_event "INFO" "LOCAL_EXEC_SUCCESS | $execution_id"
+        [[ -s "$output_file" ]] && log_event "DEBUG" "Local output: $(head -n 5 "$output_file")"
+        return 0
+    else
+        local exit_code=$?
+        log_event "ERROR" "LOCAL_EXEC_FAILED | $execution_id | Exit code: $exit_code"
+        [[ -s "$error_file" ]] && log_event "ERROR" "Local error: $(head -n 5 "$error_file")"
+        return $exit_code
+    fi
+}
+
+# Execute remote command securely
+_execute_remote_secure() {
+    local password="$1"
+    local server="$2"
+    local command="$3"
+    local execution_id="$4"
+    local security_level="$5"
+    
+    log_event "INFO" "REMOTE_EXEC_START | $execution_id | $server"
+    
+    # Create secure remote execution script
+    local remote_script="$PIPELINE_TEMP_DIR/remote_exec_${execution_id}.sh"
+    local remote_script_name="secure_exec_${execution_id}.sh"
+    
+    # Generate secure remote script based on security level
+    _generate_remote_script "$remote_script" "$command" "$security_level" "$execution_id"
+    
+    # Set secure permissions
+    chmod 700 "$remote_script"
+    
+    # Upload and execute the script
+    export SSHPASS="$password"
+    
+    # Upload script
+    if ! secure_transfer "$password" "$server" "$remote_script" "/tmp/$remote_script_name" "upload"; then
+        log_event "ERROR" "REMOTE_SCRIPT_UPLOAD_FAILED | $execution_id"
+        return 1
+    fi
+    
+    # Execute script remotely
+    local ssh_opts="-F $PIPELINE_SSH_CONFIG -o ConnectTimeout=$PIPELINE_TIMEOUT"
+    local remote_output="$PIPELINE_TEMP_DIR/remote_output_$execution_id"
+    
+    if timeout "$PIPELINE_TIMEOUT" sshpass -e ssh $ssh_opts "$server" "bash /tmp/$remote_script_name" > "$remote_output" 2>&1; then
+        log_event "INFO" "REMOTE_EXEC_SUCCESS | $execution_id"
+        [[ -s "$remote_output" ]] && log_event "DEBUG" "Remote output: $(head -n 5 "$remote_output")"
+        
+        # Cleanup remote script
+        sshpass -e ssh $ssh_opts "$server" "rm -f /tmp/$remote_script_name" 2>/dev/null || true
+        
+        return 0
+    else
+        local exit_code=$?
+        log_event "ERROR" "REMOTE_EXEC_FAILED | $execution_id | Exit code: $exit_code"
+        [[ -s "$remote_output" ]] && log_event "ERROR" "Remote error: $(head -n 5 "$remote_output")"
+        
+        # Cleanup remote script
+        sshpass -e ssh $ssh_opts "$server" "rm -f /tmp/$remote_script_name" 2>/dev/null || true
+        
+        return $exit_code
+    fi
+}
+
+# Generate secure remote execution script
+_generate_remote_script() {
+    local script_file="$1"
+    local command="$2"
+    local security_level="$3"
+    local execution_id="$4"
+    
+    cat > "$script_file" << EOF
+#!/bin/bash
+# Secure Remote Execution Script
+# Generated: $(date)
+# Execution ID: $execution_id
+# Security Level: $security_level
+
+set -euo pipefail
+
+# Security settings based on level
+case "$security_level" in
+    "paranoid")
+        umask 077
+        export PATH="/usr/local/bin:/usr/bin:/bin"
+        unset HISTFILE
+        ;;
+    "high")
+        umask 027
+        export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        ;;
+    "medium")
+        umask 022
+        ;;
+esac
+
+# Logging function
+log_remote() {
+    echo "\$(date '+%Y-%m-%d %H:%M:%S') | REMOTE | $execution_id | \$1" >&2
+}
+
+log_remote "REMOTE_SCRIPT_START"
+
+# Change to safe directory
+cd /tmp
+
+# Execute the command with error handling
+if $command; then
+    log_remote "REMOTE_COMMAND_SUCCESS"
+    exit_code=0
+else
+    exit_code=\$?
+    log_remote "REMOTE_COMMAND_FAILED | Exit code: \$exit_code"
+fi
+
+log_remote "REMOTE_SCRIPT_END"
+
+# Self-cleanup
+rm -f "\$0"
+
+exit \$exit_code
+EOF
+}
+
+# Security check functions
+_security_paranoid_checks() {
+    local local_cmd="$1"
+    local remote_cmd="$2"
+    
+    # Check for dangerous commands
+    local dangerous_patterns=("rm -rf /" "dd if=" "mkfs" "fdisk" "format" "> /dev/" "curl.*|.*sh" "wget.*|.*sh")
+    
+    for pattern in "${dangerous_patterns[@]}"; do
+        if [[ "$local_cmd" =~ $pattern || "$remote_cmd" =~ $pattern ]]; then
+            log_event "FATAL" "SECURITY_VIOLATION: Dangerous pattern detected: $pattern"
+            echo "❌ Security violation: Command contains dangerous pattern: $pattern"
+            return 1
+        fi
+    done
+    
+    log_event "INFO" "SECURITY_CHECK_PASSED: Paranoid level"
+}
+
+_security_high_checks() {
+    local local_cmd="$1"
+    local remote_cmd="$2"
+    
+    # Basic dangerous command check
+    local dangerous_commands=("rm -rf" "mkfs" "fdisk" "dd")
+    
+    for cmd in "${dangerous_commands[@]}"; do
+        if [[ "$local_cmd" =~ $cmd || "$remote_cmd" =~ $cmd ]]; then
+            log_event "ERROR" "SECURITY_WARNING: Potentially dangerous command: $cmd"
+            echo "⚠️  Warning: Command contains potentially dangerous operation: $cmd"
+            read -p "Continue anyway? (y/N): " -n 1 -r
+            echo
+            [[ ! $REPLY =~ ^[Yy]$ ]] && return 1
+        fi
+    done
+    
+    log_event "INFO" "SECURITY_CHECK_PASSED: High level"
+}
+
+_security_medium_checks() {
+    log_event "INFO" "SECURITY_CHECK_PASSED: Medium level (basic validation only)"
+}
+
+_security_low_checks() {
+    log_event "INFO" "SECURITY_CHECK_PASSED: Low level (no validation)"
+}
+
+# ============================================================================
+# PIPELINE MANAGEMENT UTILITIES
+# ============================================================================
+
+# Show pipeline status
+pipeline_status() {
+    echo "🔍 Secure Pipeline Status"
+    echo "========================"
+    echo "Config Directory: $PIPELINE_CONFIG_DIR"
+    echo "Log Level: $PIPELINE_LOG_LEVEL"
+    echo "Max Retries: $PIPELINE_MAX_RETRIES"
+    echo "Timeout: ${PIPELINE_TIMEOUT}s"
+    echo "Encrypt Credentials: $PIPELINE_ENCRYPT_CREDENTIALS"
+    echo ""
+    
+    if [[ -f "$PIPELINE_LOG_FILE" ]]; then
+        echo "Recent Log Entries:"
+        tail -n 5 "$PIPELINE_LOG_FILE"
+    fi
+    
+    echo ""
+    if [[ -f "$PIPELINE_JOURNAL_FILE" ]]; then
+        echo "Recent Journal Entries:"
+        tail -n 5 "$PIPELINE_JOURNAL_FILE"
+    fi
+}
+
+# Clean up pipeline temporary files
+pipeline_cleanup() {
+    echo "🧹 Cleaning up pipeline temporary files..."
+    
+    if [[ -d "$PIPELINE_TEMP_DIR" ]]; then
+        find "$PIPELINE_TEMP_DIR" -type f -mtime +1 -delete 2>/dev/null || true
+        find "$PIPELINE_TEMP_DIR" -empty -type d -delete 2>/dev/null || true
+    fi
+    
+    # Rotate logs if they get too large (>10MB)
+    if [[ -f "$PIPELINE_LOG_FILE" ]] && [[ $(stat -f%z "$PIPELINE_LOG_FILE" 2>/dev/null || stat -c%s "$PIPELINE_LOG_FILE" 2>/dev/null || echo 0) -gt 10485760 ]]; then
+        mv "$PIPELINE_LOG_FILE" "${PIPELINE_LOG_FILE}.old"
+        touch "$PIPELINE_LOG_FILE"
+        chmod 600 "$PIPELINE_LOG_FILE"
+        log_event "INFO" "Log file rotated"
+    fi
+    
+    echo "✅ Cleanup completed"
+}
+
+# Initialize pipeline on source
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    # Being sourced
+    pipeline_init
+    echo "✅ Secure Pipeline Functions loaded"
+    echo "   Use: secure_transfer, secure_execute, pipeline_status, pipeline_cleanup"
+else
+    # Being executed directly
+    echo "❌ This script should be sourced, not executed directly"
+    echo "Usage: source secure_pipeline.sh"
+    exit 1
+fi

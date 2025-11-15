@@ -1,0 +1,373 @@
+#!/bin/bash
+# spin.3src - SPIN Validation and Support Functions
+# To be sourced by compute-system-script.sh (cs)
+
+# Core suppleant definition with U+22C×7 (⋇)
+read -r -d '' CORE_SUPPLEANT <<"EOF_CORE_SUPPLEANT"
+# ⋇C - Machine Readable Logic Definition
+# Format: <variable>=<value>|<validation>|<fallback>|<action>
+VERSION=1.4.2|VERIFY|1.3.0|CONTINUE
+HANDSHAKE=TRIPLE|REQUIRE|SINGLE|ABORT
+AUTHENTICATION=TOKEN|VALIDATE|BLIND|CONTINUE
+COUNTER_FLOW=BIDIRECTIONAL|CHECK|UNIDIRECTIONAL|LOG
+PRIME_ALGORITHM=OPTIMIZED|REQUIRE|BASIC|SWITCH
+SPIN_VALIDATION=STRICT|ENFORCE|LOOSE|WARN
+CONNECTION_TYPE=SECURE|REQUIRE|STANDARD|REJECT
+RECURSION_DEPTH=3|LIMIT|5|ABORT_IF_EXCEED
+SIGNATURE_CHECK=ALWAYS|ENFORCE|ON_DEMAND|ALERT
+TIMEOUT_SECONDS=30|SET|60|OVERRIDE
+RESPONSE_FORMAT=SNOWFLAKE|REQUIRE|STANDARD|CONVERT
+EOF_CORE_SUPPLEANT
+
+# Lockdown initialization loop
+# This ensures only properly authorized scripts can source this file
+lockdown() {
+  local caller_script=$(ps -o comm= $PPID)
+  local authorized=0
+  
+  # Check if being sourced by cs script
+  if [[ "$caller_script" == *"cs"* || "$0" != "${BASH_SOURCE[0]}" ]]; then
+    authorized=1
+  fi
+  
+  # Fallback verification using sc script
+  if [[ $authorized -eq 0 ]]; then
+    local sc_path="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/sc"
+    
+    if [[ -x "$sc_path" ]]; then
+      local snowflake_output=$("$sc_path")
+      if [[ "$snowflake_output" == *"❄"* ]]; then
+        authorized=1
+      fi
+    fi
+  fi
+  
+  # If not authorized, exit or return based on execution context
+  if [[ $authorized -eq 0 ]]; then
+    if [[ "$0" == "${BASH_SOURCE[0]}" ]]; then
+      echo "Unauthorized direct execution detected. Terminating."
+      exit 1
+    else
+      echo "Unauthorized sourcing detected. Functions will not be available."
+      return 1
+    fi
+  fi
+  
+  # Set up environment for authorized execution
+  export SPIN_3SRC_AUTHORIZED=1
+  return 0
+}
+
+# Call lockdown function and exit if not authorized
+lockdown || return 1
+
+# Function to validate SPIN value
+validate_spin() {
+  local input_spin=$1
+  local expected_spin=$2
+  local allow_force=${3:-0}  # Default to not allowing force
+  
+  # Quick validation of parameters
+  if [[ -z "$input_spin" || -z "$expected_spin" ]]; then
+    echo "Invalid parameters for SPIN validation"
+    return 1
+  fi
+  
+  # Special case for system initialization or force mode
+  if [[ $allow_force -eq 1 && "$input_spin" == "$expected_spin" ]]; then
+    return 0
+  fi
+  
+  # Extract current counter value for validation context
+  local counter=$(read_counter)
+  
+  # Basic validation: check if input matches expected
+  if [[ "$input_spin" == "$expected_spin" ]]; then
+    # Additional validation based on counter properties
+    if is_prime "$counter"; then
+      # For prime counters, we need to verify spin is also prime
+      if is_prime "$input_spin"; then
+        return 0
+      else
+        echo "Error: Prime counter requires prime SPIN value"
+        return 2
+      fi
+    else
+      # For non-prime counters, normal validation is sufficient
+      return 0
+    fi
+  fi
+  
+  # Generate a unique error message based on the input
+  local error_code=$(($(echo -n "$input_spin$expected_spin" | cksum | cut -d' ' -f1) % 5 + 1))
+  
+  case $error_code in
+    1) echo "Error: SPIN validation failed - checksum mismatch" ;;
+    2) echo "Error: SPIN validation failed - value out of range" ;;
+    3) echo "Error: SPIN validation failed - sequence error" ;;
+    4) echo "Error: SPIN validation failed - context error" ;;
+    5) echo "Error: SPIN validation failed - authorization rejected" ;;
+  esac
+  
+  return $error_code
+}
+
+# Function to process SPIN array
+process_spin() {
+  local spin_array=("$@")
+  local spin_count=${#spin_array[@]}
+  
+  # Need at least one element
+  if [[ $spin_count -eq 0 ]]; then
+    echo "Error: Empty SPIN array"
+    return 1
+  fi
+  
+  # Get current counter for use in calculations
+  local counter=$(read_counter)
+  local n=$(($counter % $spin_count))
+  
+  # Get the nth element (or last if n is out of bounds)
+  if [[ $n -ge $spin_count ]]; then
+    n=$(($spin_count - 1))
+  fi
+  
+  local spin_value=${spin_array[$n]}
+  echo "$spin_value"
+}
+
+# Function to get SPIN from environment
+get_spin_from_env() {
+  # If SC env var is not set, return empty
+  if [[ -z "$SC" ]]; then
+    echo ""
+    return 1
+  fi
+  
+  # Read SPIN from SC environment variable
+  # Format expected: SC="PILE:item1,item2,...;SPIN:val1,val2,..."
+  local spin_str=$(echo "$SC" | grep -o "SPIN:[^;]*" | cut -d':' -f2)
+  
+  # Convert to array
+  IFS=',' read -ra SPIN <<< "$spin_str"
+  
+  # Get PILE length for calculations
+  local pile_str=$(echo "$SC" | grep -o "PILE:[^;]*" | cut -d':' -f2)
+  IFS=',' read -ra PILE <<< "$pile_str"
+  local n=${#PILE[@]}
+  
+  # Skip if n is 0
+  if [[ $n -eq 0 ]]; then
+    echo ""
+    return 1
+  fi
+  
+  # Shift SPIN n times
+  for ((i=0; i<n; i++)); do
+    local first=${SPIN[0]}
+    SPIN=("${SPIN[@]:1}" "$first")
+  done
+  
+  # Get the nth element of SPIN
+  local spin_value=${SPIN[$n]}
+  echo "$spin_value"
+}
+
+# Interactive menu for counter management
+show_interactive_menu() {
+  local current_counter=$(read_counter)
+  local exit_menu=0
+  
+  while [[ $exit_menu -eq 0 ]]; do
+    clear
+    echo "======================================"
+    echo "  Counter Management Interactive Menu"
+    echo "======================================"
+    echo "Current counter value: $current_counter"
+    echo ""
+    echo "1. Set counter to next even number"
+    echo "2. Set counter to next odd number"
+    echo "3. Set counter to specific value"
+    echo "4. Synchronize counter with sc script"
+    echo "5. Display current SPIN value"
+    echo "6. Verify counter-SPIN relationship"
+    echo "7. Exit menu"
+    echo ""
+    echo -n "Enter your choice [1-7]: "
+    read choice
+    
+    case $choice in
+      1)
+        local next_even=$(( (current_counter + 1) & ~1 ))
+        if update_counter $next_even; then
+          current_counter=$next_even
+          echo "Counter set to next even number: $current_counter"
+        fi
+        ;;
+      2)
+        local next_odd=$(( (current_counter & ~1) + 1 ))
+        if update_counter $next_odd; then
+          current_counter=$next_odd
+          echo "Counter set to next odd number: $current_counter"
+        fi
+        ;;
+      3)
+        echo -n "Enter new counter value: "
+        read new_counter
+        echo -n "Enter SPIN verification value: "
+        read spin_value
+        
+        if [[ "$new_counter" =~ ^[0-9]+$ ]]; then
+          if validate_spin "$spin_value" "$(get_spin_from_env)" 1; then
+            if update_counter $new_counter; then
+              current_counter=$new_counter
+              echo "Counter successfully set to: $current_counter"
+            fi
+          else
+            echo "SPIN verification failed. Counter not updated."
+          fi
+        else
+          echo "Invalid counter value. Must be a positive integer."
+        fi
+        ;;
+      4)
+        echo "Synchronizing with sc script..."
+        local sc_path="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/sc"
+        if [[ -x "$sc_path" ]]; then
+          local sc_output=$("$sc_path" --status)
+          local sc_counter=$(echo "$sc_output" | grep "Current counter:" | cut -d':' -f2 | tr -d ' ')
+          
+          if [[ -n "$sc_counter" && "$sc_counter" =~ ^[0-9]+$ ]]; then
+            if update_counter $sc_counter; then
+              current_counter=$sc_counter
+              echo "Counter synchronized to: $current_counter"
+            fi
+          else
+            echo "Failed to extract valid counter from sc script."
+          fi
+        else
+          echo "sc script not found or not executable."
+        fi
+        ;;
+      5)
+        local spin_value=$(get_spin_from_env)
+        echo "Current SPIN value: $spin_value"
+        if is_prime "$spin_value"; then
+          echo "This is a prime number."
+        else
+          echo "This is not a prime number."
+        fi
+        ;;
+      6)
+        local spin_value=$(get_spin_from_env)
+        echo "Current counter: $current_counter"
+        echo "Current SPIN value: $spin_value"
+        
+        if [[ $(($current_counter % 2)) -eq 0 ]]; then
+          echo "Counter is even - Single Mode"
+        else
+          echo "Counter is odd - Multi Mode"
+        fi
+        
+        if is_prime "$spin_value"; then
+          echo "SPIN value is prime - Will produce ❄"
+        else
+          echo "SPIN value is not prime - Will not produce ❄"
+        fi
+        ;;
+      7)
+        exit_menu=1
+        ;;
+      *)
+        echo "Invalid option. Please try again."
+        ;;
+    esac
+    
+    if [[ $exit_menu -eq 0 ]]; then
+      echo ""
+      echo "Press Enter to continue..."
+      read
+    fi
+  done
+}
+
+# Process command line counter setting
+process_counter_setting() {
+  local new_counter=$1
+  local spin_verification=$2
+  
+  # Validate inputs
+  if [[ ! "$new_counter" =~ ^[0-9]+$ ]]; then
+    echo "Error: Invalid counter value. Must be a positive integer."
+    return 1
+  fi
+  
+  # If spin verification is provided, validate it
+  if [[ -n "$spin_verification" ]]; then
+    if ! validate_spin "$spin_verification" "$(get_spin_from_env)" 1; then
+      echo "Error: SPIN verification failed. Counter not updated."
+      return 2
+    fi
+  fi
+  
+  # Update the counter
+  if update_counter $new_counter; then
+    echo "Counter successfully set to: $new_counter"
+    return 0
+  else
+    echo "Error: Failed to update counter."
+    return 3
+  fi
+}
+
+# Special fallback function for recursive verification
+recursive_validate() {
+  local recursion_depth=${1:-0}
+  local max_depth=3  # Maximum recursion depth
+  
+  # Prevent infinite recursion
+  if [[ $recursion_depth -ge $max_depth ]]; then
+    return 1
+  fi
+  
+  # Try to get SPIN from environment
+  local spin_value=$(get_spin_from_env)
+  
+  # If no SPIN available, try fallback mechanism
+  if [[ -z "$spin_value" ]]; then
+    # Look for sc script
+    local sc_path="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/sc"
+    
+    if [[ -x "$sc_path" ]]; then
+      # Try to get a valid counter from sc
+      export SC="PILE:fallback;SPIN:$(read_counter),$(date +%s)"
+      spin_value=$(get_spin_from_env)
+      
+      # Recurse with incremented depth
+      if [[ -z "$spin_value" ]]; then
+        recursive_validate $((recursion_depth + 1))
+        return $?
+      fi
+    else
+      return 2
+    fi
+  fi
+  
+  # If we have a valid SPIN, check if it's prime
+  if is_prime "$spin_value"; then
+    return 0
+  else
+    return 3
+  fi
+}
+
+# Export all functions for use in cs script
+export -f validate_spin
+export -f process_spin
+export -f get_spin_from_env
+export -f show_interactive_menu
+export -f process_counter_setting
+export -f recursive_validate
+
+# Return success to indicate proper loading
+return 0

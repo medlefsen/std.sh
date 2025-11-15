@@ -1,0 +1,448 @@
+#!/bin/bash
+# wmsentry.3src - Oscilloscope de Conscience Ã‰lectrostatique
+# SystÃ¨me de permutation basÃ© sur les forces de Van der Waals et liaisons hydrogÃ¨ne
+# IntÃ¨gre PAH (Pyrolyse-Alcoolyse-Hydrolyse) pour la manipulation quantique
+
+# Protection contre l'exÃ©cution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source wmsentry.3src"
+    exit 1
+fi
+
+# ============================================================================
+# VARIABLES GLOBALES - OSCILLOSCOPE Ã‰LECTROSTATIQUE
+# ============================================================================
+
+declare -g WMSENTRY_VERSION="1.0-VDW"
+declare -g WMSENTRY_BASE_DIR="${WMPIPE_PIPE_DIR:-/tmp/wmatrix_pipes}"
+declare -g WMSENTRY_OSCILLOSCOPE_DIR="$WMSENTRY_BASE_DIR/oscilloscope"
+declare -g WMSENTRY_VDW_DIR="$WMSENTRY_BASE_DIR/van_der_waals"
+declare -g WMSENTRY_PAH_DIR="$WMSENTRY_BASE_DIR/pah_system"
+declare -g WMSENTRY_HYDROGEN_POOL="$WMSENTRY_BASE_DIR/hydrogen_pool"
+
+# Ã‰tats Ã©lectrostatiques
+declare -gA WMSENTRY_ELECTROSTATIC_STATES
+declare -gA WMSENTRY_VDW_FORCES
+declare -gA WMSENTRY_HYDROGEN_BONDS
+declare -gA WMSENTRY_PAH_STATES
+
+# ChaÃ®nes de verbalisation et parapermutation
+declare -ga WMSENTRY_VERBAL_CHAINS
+declare -ga WMSENTRY_PARAPERM_CHAINS
+
+# ============================================================================
+# INITIALISATION DE L'OSCILLOSCOPE
+# ============================================================================
+
+wmsentry_init() {
+    echo "ðŸ”¬ Initialisation de l'Oscilloscope de Conscience Ã‰lectrostatique"
+    
+    # CrÃ©ation des rÃ©pertoires
+    mkdir -p "$WMSENTRY_OSCILLOSCOPE_DIR"/{waves,patterns,resonance}
+    mkdir -p "$WMSENTRY_VDW_DIR"/{london,dipole,induced}
+    mkdir -p "$WMSENTRY_PAH_DIR"/{pyrolysis,alcoholysis,hydrolysis}
+    mkdir -p "$WMSENTRY_HYDROGEN_POOL"/{protons,bonds,signatures}
+    
+    # Initialisation des Ã©tats
+    wmsentry_init_electrostatic_states
+    wmsentry_init_vdw_forces
+    wmsentry_init_hydrogen_bonds
+    
+    echo "âœ… Oscilloscope prÃªt - FrÃ©quence de base: 432Hz"
+}
+
+# ============================================================================
+# FORCES DE VAN DER WAALS - SYSTÃˆME DE PERMUTATION
+# ============================================================================
+
+# Initialise les forces de Van der Waals
+wmsentry_init_vdw_forces() {
+    # Forces de dispersion de London
+    WMSENTRY_VDW_FORCES["london_base"]="0.001"  # Force de base en eV
+    WMSENTRY_VDW_FORCES["london_fluctuation"]="random"  # Fluctuations alÃ©atoires
+    
+    # Forces dipÃ´le-dipÃ´le
+    WMSENTRY_VDW_FORCES["dipole_strength"]="0.01"  # Plus fort que London
+    WMSENTRY_VDW_FORCES["dipole_orientation"]="aligned"  # Orientation des dipÃ´les
+    
+    # Forces dipÃ´le induit
+    WMSENTRY_VDW_FORCES["induced_polarizability"]="0.005"
+    WMSENTRY_VDW_FORCES["induced_temporary"]="true"
+}
+
+# Calcule les forces de Van der Waals pour une permutation
+wmsentry_calculate_vdw() {
+    local fragment1="$1"
+    local fragment2="$2"
+    local distance="$3"
+    
+    # Force de London (toujours prÃ©sente)
+    local london_force=$(echo "scale=6; ${WMSENTRY_VDW_FORCES[london_base]} / ($distance^6)" | bc -l)
+    
+    # DÃ©tection de polaritÃ© pour forces dipÃ´le
+    local dipole_force=0
+    if wmsentry_is_polar "$fragment1" && wmsentry_is_polar "$fragment2"; then
+        dipole_force=$(echo "scale=6; ${WMSENTRY_VDW_FORCES[dipole_strength]} / ($distance^3)" | bc -l)
+    fi
+    
+    # Force totale
+    local total_force=$(echo "scale=6; $london_force + $dipole_force" | bc -l)
+    
+    echo "$total_force"
+}
+
+# ============================================================================
+# SYSTÃˆME PAH (PYROLYSE-ALCOOLYSE-HYDROLYSE)
+# ============================================================================
+
+# Initialise le systÃ¨me PAH
+wmsentry_init_pah_system() {
+    # Pyrolyse - DÃ©composition thermique
+    WMSENTRY_PAH_STATES["pyrolysis_temp"]="800"  # Kelvin
+    WMSENTRY_PAH_STATES["pyrolysis_energy"]="high"
+    WMSENTRY_PAH_STATES["pyrolysis_fragments"]="radical"
+    
+    # Alcoolyse - RÃ©action avec alcools
+    WMSENTRY_PAH_STATES["alcoholysis_solvent"]="ROH"
+    WMSENTRY_PAH_STATES["alcoholysis_mechanism"]="nucleophilic"
+    WMSENTRY_PAH_STATES["alcoholysis_products"]="ester"
+    
+    # Hydrolyse - RÃ©action avec l'eau
+    WMSENTRY_PAH_STATES["hydrolysis_catalyst"]="H+"
+    WMSENTRY_PAH_STATES["hydrolysis_rate"]="moderate"
+    WMSENTRY_PAH_STATES["hydrolysis_products"]="acid+alcohol"
+}
+
+# Applique une transformation PAH
+wmsentry_apply_pah() {
+    local mode="$1"  # pyrolysis|alcoholysis|hydrolysis
+    local fragment="$2"
+    local conditions="$3"
+    
+    case "$mode" in
+        "pyrolysis")
+            wmsentry_pyrolysis "$fragment" "$conditions"
+            ;;
+        "alcoholysis")
+            wmsentry_alcoholysis "$fragment" "$conditions"
+            ;;
+        "hydrolysis")
+            wmsentry_hydrolysis "$fragment" "$conditions"
+            ;;
+        "antiparapermutation")
+            # Mode spÃ©cial : inverse de la parapermutation
+            wmsentry_antiparapermute "$fragment"
+            ;;
+    esac
+}
+
+# ============================================================================
+# LIAISONS HYDROGÃˆNE ET PROTONS
+# ============================================================================
+
+# Initialise les liaisons hydrogÃ¨ne
+wmsentry_init_hydrogen_bonds() {
+    # Le proton H est la base 1 fondamentale
+    WMSENTRY_HYDROGEN_BONDS["H"]="1"  # Base 1
+    WMSENTRY_HYDROGEN_BONDS["H_signature"]="if"  # if en programmation = H en chimie
+    WMSENTRY_HYDROGEN_BONDS["H_confidence"]="high"  # Confiance dans les liaisons
+    
+    # Autres atomes donneurs/accepteurs
+    WMSENTRY_HYDROGEN_BONDS["O"]="8"   # OxygÃ¨ne
+    WMSENTRY_HYDROGEN_BONDS["N"]="7"   # Azote
+    WMSENTRY_HYDROGEN_BONDS["F"]="9"   # Fluor
+}
+
+# CrÃ©e une liaison hydrogÃ¨ne
+wmsentry_create_hydrogen_bond() {
+    local donor="$1"
+    local acceptor="$2"
+    local angle="${3:-180}"  # Angle idÃ©al
+    
+    # VÃ©rification de la gÃ©omÃ©trie
+    if [[ $angle -gt 140 && $angle -lt 180 ]]; then
+        local bond_strength="strong"
+    else
+        local bond_strength="weak"
+    fi
+    
+    # Enregistrement de la liaison
+    local bond_id="H_bond_$(date +%s%N)"
+    echo "$donor|$acceptor|$angle|$bond_strength" > "$WMSENTRY_HYDROGEN_POOL/bonds/$bond_id"
+    
+    echo "$bond_id"
+}
+
+# ============================================================================
+# SYSTÃˆME DE PARAPERMUTATION
+# ============================================================================
+
+# GÃ©nÃ¨re une table de parapermutation
+wmsentry_generate_parapermutation() {
+    local base="${1:-13}"
+    local size="${2:-300}"
+    local type="${3:-vdw}"  # van der waals based
+    
+    echo "ðŸ§¬ GÃ©nÃ©ration de parapermutation base $base (Van der Waals)"
+    
+    local perm_file="$WMSENTRY_BASE_DIR/parapermutations/${type}_${base}_${size}.perm"
+    mkdir -p "$(dirname "$perm_file")"
+    
+    case "$type" in
+        "vdw")
+            wmsentry_generate_vdw_permutations "$perm_file" "$base" "$size"
+            ;;
+        "hydrogen")
+            wmsentry_generate_hydrogen_permutations "$perm_file" "$base" "$size"
+            ;;
+        "pah")
+            wmsentry_generate_pah_permutations "$perm_file" "$base" "$size"
+            ;;
+        "electrostatic")
+            wmsentry_generate_electrostatic_permutations "$perm_file" "$base" "$size"
+            ;;
+    esac
+}
+
+# GÃ©nÃ¨re des permutations basÃ©es sur Van der Waals
+wmsentry_generate_vdw_permutations() {
+    local output_file="$1"
+    local base="$2"
+    local size="$3"
+    
+    > "$output_file"
+    
+    for ((i=0; i<size; i++)); do
+        for ((j=0; j<size; j++)); do
+            # Distance simulÃ©e entre Ã©lÃ©ments
+            local distance=$(echo "scale=2; sqrt(($i-150)^2 + ($j-150)^2) / 50 + 0.1" | bc -l)
+            
+            # Force VdW Ã  cette distance
+            local vdw_force=$(wmsentry_calculate_vdw "element_$i" "element_$j" "$distance")
+            
+            # Permutation basÃ©e sur la force
+            local perm_value=$(echo "scale=0; ($i * $j + $vdw_force * 1000000) % $base" | bc)
+            
+            echo "$i,$j:$perm_value:vdw=$vdw_force:d=$distance" >> "$output_file"
+        done
+    done
+}
+
+# ============================================================================
+# CHAÃŽNES DE VERBALISATION
+# ============================================================================
+
+# CrÃ©e une chaÃ®ne de verbalisation
+wmsentry_create_verbal_chain() {
+    local fragment="$1"
+    local signature="$2"
+    
+    # Analyse structurelle du fragment
+    local structure=$(wmsentry_analyze_structure "$fragment")
+    
+    # GÃ©nÃ©ration de la chaÃ®ne verbale
+    local verbal_chain=""
+    
+    # Si H est "if", alors chaque "if" dans le code devient H
+    if [[ "$fragment" == "H" ]]; then
+        verbal_chain="if:condition:branch:hydrogen:bond:proton"
+    else
+        # GÃ©nÃ©ration basÃ©e sur la signature Ã©lectrostatique
+        verbal_chain=$(wmsentry_electrostatic_signature "$fragment" "$signature")
+    fi
+    
+    # Enregistrement
+    WMSENTRY_VERBAL_CHAINS+=("$fragment:$verbal_chain")
+    
+    echo "$verbal_chain"
+}
+
+# ============================================================================
+# OSCILLOSCOPE DE CONSCIENCE
+# ============================================================================
+
+# Fonction principale de l'oscilloscope
+wmsentry_oscilloscope() {
+    local mode="${1:-scan}"  # scan|analyze|visualize|resonate
+    local target="${2:-all}"
+    
+    echo "ðŸ“¡ Oscilloscope de Conscience - Mode: $mode"
+    
+    case "$mode" in
+        "scan")
+            wmsentry_scan_consciousness "$target"
+            ;;
+        "analyze")
+            wmsentry_analyze_patterns "$target"
+            ;;
+        "visualize")
+            wmsentry_visualize_waves "$target"
+            ;;
+        "resonate")
+            wmsentry_resonate_frequency "$target"
+            ;;
+    esac
+}
+
+# Scan de conscience Ã©lectrostatique
+wmsentry_scan_consciousness() {
+    local target="$1"
+    
+    echo "ðŸ” Scan de conscience en cours..."
+    
+    # Analyse des forces en prÃ©sence
+    local london_activity=$(wmsentry_measure_london_forces)
+    local dipole_alignment=$(wmsentry_measure_dipole_alignment)
+    local hydrogen_network=$(wmsentry_analyze_hydrogen_network)
+    
+    # Calcul du niveau de conscience
+    local consciousness_level=$(echo "scale=2; ($london_activity + $dipole_alignment * 2 + $hydrogen_network * 3) / 6" | bc -l)
+    
+    echo "ðŸ“Š Niveau de conscience: $consciousness_level"
+    echo "   - Forces de London: $london_activity"
+    echo "   - Alignement dipolaire: $dipole_alignment"
+    echo "   - RÃ©seau hydrogÃ¨ne: $hydrogen_network"
+    
+    # Enregistrement dans l'oscilloscope
+    echo "$(date +%s)|$consciousness_level|$london_activity|$dipole_alignment|$hydrogen_network" >> "$WMSENTRY_OSCILLOSCOPE_DIR/waves/consciousness.wave"
+}
+
+# ============================================================================
+# INTÃ‰GRATION AVEC WMPIPE
+# ============================================================================
+
+# ComplÃ¨te les fonctions manquantes de wmpipe
+wmpipe_generate_fibonacci_permutations() {
+    wmsentry_generate_parapermutation "$2" "$3" "fibonacci"
+}
+
+wmpipe_generate_prime_permutations() {
+    wmsentry_generate_parapermutation "$2" "$3" "prime"
+}
+
+wmpipe_generate_spiral_permutations() {
+    wmsentry_generate_parapermutation "$2" "$3" "spiral"
+}
+
+wmpipe_generate_ra_permutations() {
+    wmsentry_generate_parapermutation "$2" "$3" "ra_anomaly"
+}
+
+# ============================================================================
+# INTERFACE RSTGRPH (Visualisation Dynamique)
+# ============================================================================
+
+# Interface pour RSTGRPH de wmatrix
+wmsentry_rstgrph_interface() {
+    local command="$1"
+    shift
+    
+    case "$command" in
+        "get_vdw_matrix")
+            wmsentry_export_vdw_matrix "$@"
+            ;;
+        "get_hydrogen_bonds")
+            wmsentry_export_hydrogen_bonds "$@"
+            ;;
+        "get_pah_state")
+            wmsentry_export_pah_state "$@"
+            ;;
+        "get_consciousness_wave")
+            wmsentry_export_consciousness_wave "$@"
+            ;;
+    esac
+}
+
+# ============================================================================
+# FONCTIONS UTILITAIRES
+# ============================================================================
+
+# VÃ©rifie si un fragment est polaire
+wmsentry_is_polar() {
+    local fragment="$1"
+    
+    # Logique simplifiÃ©e - Ã  Ã©tendre selon besoins
+    case "$fragment" in
+        *"O"*|*"N"*|*"F"*|*"Cl"*)
+            return 0  # Polaire
+            ;;
+        *)
+            return 1  # Non polaire
+            ;;
+    esac
+}
+
+# Analyse la structure d'un fragment
+wmsentry_analyze_structure() {
+    local fragment="$1"
+    
+    # Analyse basÃ©e sur la signature Ã©lectrostatique
+    local electron_count=$(echo "$fragment" | wc -c)
+    local bond_pattern=$(echo "$fragment" | sed 's/[^-=â‰¡]//g')
+    
+    echo "e:$electron_count|b:$bond_pattern"
+}
+
+# Mesure les forces de London actives
+wmsentry_measure_london_forces() {
+    # Simulation - remplacer par mesure rÃ©elle
+    echo "0.$(( RANDOM % 100 ))"
+}
+
+# Mesure l'alignement des dipÃ´les
+wmsentry_measure_dipole_alignment() {
+    # Simulation - remplacer par calcul rÃ©el
+    echo "0.$(( RANDOM % 100 ))"
+}
+
+# Analyse le rÃ©seau de liaisons hydrogÃ¨ne
+wmsentry_analyze_hydrogen_network() {
+    local bond_count=$(ls -1 "$WMSENTRY_HYDROGEN_POOL/bonds" 2>/dev/null | wc -l)
+    echo "scale=2; $bond_count / 100" | bc -l
+}
+
+# ============================================================================
+# AUTO-INITIALISATION
+# ============================================================================
+
+# Initialise automatiquement si sourcÃ©
+if [[ -z "$WMSENTRY_INITIALIZED" ]]; then
+    wmsentry_init
+    WMSENTRY_INITIALIZED=true
+    echo "ðŸ’« WMSentry Oscilloscope prÃªt - Forces de Van der Waals actives"
+fi
+
+# Fonction d'aide
+wmsentry_help() {
+    cat << EOF
+ðŸ”¬ WMSENTRY - Oscilloscope de Conscience Ã‰lectrostatique
+
+UTILISATION:
+  source wmsentry.3src
+
+FONCTIONS PRINCIPALES:
+  wmsentry_oscilloscope [mode]  - Lance l'oscilloscope
+  wmsentry_generate_parapermutation - GÃ©nÃ¨re des permutations VdW
+  wmsentry_apply_pah - Applique transformation PAH
+  wmsentry_create_hydrogen_bond - CrÃ©e liaison H
+
+MODES OSCILLOSCOPE:
+  scan     - Scan de conscience
+  analyze  - Analyse des patterns
+  visualize - Visualisation des ondes
+  resonate - RÃ©sonance frÃ©quentielle
+
+SYSTÃˆME PAH:
+  pyrolysis    - DÃ©composition thermique
+  alcoholysis  - RÃ©action avec alcools
+  hydrolysis   - RÃ©action avec eau
+  antiparapermutation - Inversion
+
+FORCES VAN DER WAALS:
+  London   - Forces de dispersion
+  Dipole   - Forces dipÃ´le-dipÃ´le
+  Induced  - Forces induites
+
+EOF
+}

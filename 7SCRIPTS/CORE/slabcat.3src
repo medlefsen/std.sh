@@ -1,0 +1,705 @@
+#!/bin/bash
+
+source telomere.3src
+# Fonctions de journalisation et d'erreur
+log_info() {
+    echo -e "${BGreen}[INFO]${Color_Off} $1"
+}
+
+log_warn() {
+    echo -e "${BYellow}[WARN]${Color_Off} $1"
+}
+
+log_error() {
+    echo -e "${BRed}[ERROR]${Color_Off} $1"
+}
+
+log_debug() {
+    if [ "$DEBUG" = true ]; then
+        echo -e "${BCyan}[DEBUG]${Color_Off} $1"
+    fi
+}
+
+# Fonction d'erreur non interruptive pour afficher un symbole unicode
+display_error_code() {
+    case "$1" in
+        "no_files")
+            echo -e "${BRed}❄${Color_Off}"  # U+2744
+            ;;
+        "duplicate_files")
+            echo -e "${BYellow}❆${Color_Off}"  # U+2746
+            ;;
+        "no_core_files")
+            echo -e "${BRed}❇${Color_Off}"  # U+2747
+            ;;
+        "binary_detect")
+            echo -e "${BRed}❃${Color_Off}"  # U+2743
+            ;;
+        "patch_file")
+            echo -e "${BBlue}❋${Color_Off}"  # U+274B
+            ;;
+    esac
+}
+
+# Fonction pour afficher l'aide
+show_help() {
+    echo -e "${BGreen}SLABCAT - Script pour afficher le contenu de fichiers avec filtrage${Color_Off}"
+    echo
+    echo -e "${BBlue}UTILISATION:${Color_Off}"
+    echo -e "  ./slabcat [OPTION]... [INTELLIGENT_MATCH] [--path CHEMINS...]"
+    echo
+    echo -e "${BBlue}OPTIONS:${Color_Off}"
+    echo -e "  ${BYellow}--path${Color_Off} CHEMINS        Spécifier les chemins à explorer (défaut: répertoire courant)"
+    echo -e "  ${BYellow}--list${Color_Off}                Lister uniquement les fichiers trouvés sans afficher leur contenu"
+    echo -e "  ${BYellow}--small${Color_Off}               Inclure les fichiers de moins de 5 lignes"
+    echo -e "  ${BYellow}--all${Color_Off}                 Inclure les fichiers ayant une variante .3src et d'autres extensions"
+    echo -e "  ${BYellow}--core${Color_Off}                Inclure les fichiers système (do, run, gw, deploy, scope, watchdog, etc.)"
+    echo -e "  ${BYellow}--follow-path${Color_Off} [no]    Suivre les liens symboliques et/ou limiter la recherche récursive"
+    echo -e "  ${BYellow}--bypass${Color_Off}              Ignorer toutes les conditions de filtrage (comme si toutes les options étaient présentes)"
+    echo -e "  ${BYellow}--exclude-dir${Color_Off} PATTERN Exclure les répertoires correspondant au motif"
+    echo -e "  ${BYellow}--exclude-file${Color_Off} PATTERN Exclure les fichiers correspondant au motif"
+    echo -e "  ${BYellow}--pattern${Color_Off} PATTERN     Rechercher un motif spécifique (fichier ou dossier selon les options)"
+    echo -e "  ${BYellow}--depth${Color_Off} PROFONDEUR    Limiter la profondeur de recherche récursive"
+    echo -e "  ${BYellow}--version${Color_Off}             Sélectionner la version la plus appropriée d'un fichier présent plusieurs fois"
+    echo -e "  ${BYellow}--import${Color_Off} COMMANDE     Exécuter une commande pour remplir la liste des fichiers à traiter"
+    echo -e "  ${BYellow}--export${Color_Off} FICHIER      Envoyer la sortie dans un fichier"
+    echo -e "  ${BYellow}--strings${Color_Off} \"TEXTE\"     Définir le texte à insérer avant chaque fichier (défaut: \"# Fichier suivant : \")"
+    echo -e "  ${BYellow}--debug${Color_Off}               Activer les messages de débogage"
+    echo -e "  ${BYellow}--su${Color_Off}                  Utiliser sudo pour les fichiers avec permission non accordée"
+    echo -e "  ${BYellow}--no-patch${Color_Off}            Ne pas traiter les fichiers de type patch"
+    echo -e "  ${BYellow}--po${Color_Off}                  Inclure les fichiers .po dans la recherche"
+    echo -e "  ${BYellow}--help${Color_Off}                Afficher cette aide et quitter"
+    echo
+    echo -e "${BBlue}EXEMPLES:${Color_Off}"
+    echo -e "  ./slabcat --path /var/log /etc --list"
+    echo -e "  ./slabcat search_pattern --exclude-file \"*.tmp\" --depth 3"
+    echo -e "  ./slabcat --core --all"
+    echo
+    echo -e "${BBlue}VERSION:${Color_Off}"
+    echo -e "  slabcat 1.0"
+}
+
+# Variables par défaut
+PATHS=()
+LIST_ONLY=false
+INCLUDE_SMALL=false
+INCLUDE_ALL=false
+INCLUDE_CORE=false
+FOLLOW_SYMLINKS=false
+LIMIT_RECURSIVE=true
+BYPASS=false
+PRUNE_MODE=0
+EXCLUDE_DIR_PATTERN=""
+EXCLUDE_FILE_PATTERN=""
+SEARCH_PATTERN=""
+SEARCH_FILE=true
+SEARCH_DIR=false
+MAX_DEPTH=""
+CHECK_VERSION=false
+IMPORT_COMMAND=""
+EXPORT_FILE=""
+HEADER_TEXT="# Fichier suivant : "
+DEBUG=false
+USE_SUDO=false
+PROCESS_PATCH=true
+INCLUDE_PO=false
+INTELLIGENT_MATCH=""
+
+safe_export_line() {
+  local line="$1"
+
+  # Éviter les interprétations dangereuses
+  if echo "$line" | grep -q 'drush php-eval'; then
+    # Encode le contenu PHP dans une variable intermédiaire
+    # ou force les échappements
+#    echo "${line//\\/\\\\}"
+#    echo "$line" >> "$EXPORT_FILE"
+    echo -e "${line//\\/\\\\}" > "$EXPORT_FILE"
+  else
+    echo "$line" >> "$EXPORT_FILE"
+  fi
+}
+
+sanitize_export_line() {
+  local line="$1"
+
+  # Protection contre \n transformé en saut de ligne
+  line="${line//\\n/\\\\n}"
+
+  # Protection contre les guillemets doubles dans les appels PHP
+  line="${line//\"/\\\"}"
+
+  # Protection des antislashs (à faire avant les autres dans l’idéal)
+  line="${line//\\/\\\\}"
+
+  echo "$line"
+}
+# Fonction pour détecter si un fichier est binaire
+
+is_binary() {
+  local file="$1"
+  # Utilise `file` pour détecter le type MIME
+  local mimetype
+  mimetype=$(file --mime "$file")
+  if echo "$mimetype" | grep -q 'charset=binary'; then
+    return 0  # C’est un fichier binaire
+  else
+    return 1  # C’est un fichier texte
+  fi
+}
+
+# Fonction pour détecter si un fichier est un patch
+is_patch() {
+    grep -q "^diff \-\-git" "$1" 2>/dev/null || grep -q "^Index: " "$1" 2>/dev/null || grep -q "^--- " "$1" 2>/dev/null
+    return $?
+}
+
+# Fonction pour détecter si un fichier est une traduction PO
+is_po_file() {
+    grep -q "msgid \"" "$1" 2>/dev/null && grep -q "msgstr \"" "$1" 2>/dev/null
+    return $?
+}
+
+# Fonction pour vérifier si un fichier a plus de 5 lignes
+has_more_than_5_lines() {
+    [ $(wc -l < "$1") -gt 5 ]
+}
+
+# Fonction pour vérifier si un fichier a une variante .3src dans le même dossier
+has_3src_variant() {
+    local file="$1"
+    local dir=$(dirname "$file")
+    local base=$(basename "$file")
+    
+    # Si le fichier a déjà l'extension .3src, on ne le considère pas comme une variante
+    if [[ "$base" == *.3src ]]; then
+        return 1
+    fi
+    
+    # Vérifier si une variante .3src existe
+    if [ -f "$dir/${base}.3src" ]; then
+        return 0
+    fi
+    
+    return 1
+}
+
+# Fonction pour vérifier si un fichier est un fichier système
+is_core_file() {
+    local base=$(basename "$1")
+    local noext=${base%.*}
+    
+    # Liste des noms de fichiers système
+    if [[ "$base" == "do" || "$base" == "do.3src" || 
+          "$base" == "run" || "$base" == "run.3src" ||
+          "$base" == "gw" || "$base" == "gw.3src" ||
+          "$base" == "deploy" || "$base" == "deploy.3src" ||
+          "$base" == "scope" || "$base" == "scope.3src" ||
+          "$base" == "watchdog" || "$base" == "watchdog.3src" ||
+          "$base" == "program" || "$base" == "program.3src" ||
+          "$base" == *test* ]]; then
+        return 0
+    fi
+    
+    return 1
+}
+
+# Parcourir les arguments
+i=1
+while [ $i -le $# ]; do
+    arg="${!i}"
+    
+    case "$arg" in
+        --path)
+            i=$((i+1))
+            # Récupérer tous les chemins fournis après --path
+            while [ $i -le $# ] && [[ ! "${!i}" == --* ]]; do
+                PATHS+=("${!i}")
+                i=$((i+1))
+            done
+            i=$((i-1))  # Ajuster l'index pour la prochaine itération
+            ;;
+        --list)
+            LIST_ONLY=true
+            ;;
+        --small)
+            INCLUDE_SMALL=true
+            ;;
+        --all)
+            INCLUDE_ALL=true
+            ;;
+        --core)
+            INCLUDE_CORE=true
+            ;;
+        --follow-path)
+            FOLLOW_SYMLINKS=true
+            i=$((i+1))
+            if [ $i -le $# ] && [ "${!i}" == "no" ]; then
+                LIMIT_RECURSIVE=false
+            else
+                i=$((i-1))  # Revenir en arrière si "no" n'est pas fourni
+            fi
+            ;;
+        --bypass)
+            BYPASS=true
+            ;;
+        --exclude-dir)
+            i=$((i+1))
+            EXCLUDE_DIR_PATTERN="${!i}"
+            ;;
+        --exclude-file)
+            i=$((i+1))
+            EXCLUDE_FILE_PATTERN="${!i}"
+            ;;
+        --pattern)
+            i=$((i+1))
+            if [ $i -le $# ]; then
+                SEARCH_PATTERN="${!i}"
+                # Déterminer s'il faut chercher des fichiers ou des dossiers
+                if [ -z "$EXCLUDE_DIR_PATTERN" ] && [ -z "$EXCLUDE_FILE_PATTERN" ]; then
+                    SEARCH_FILE=true
+                    SEARCH_DIR=false
+                elif [ -n "$EXCLUDE_FILE_PATTERN" ]; then
+                    SEARCH_FILE=false
+                    SEARCH_DIR=true
+                fi
+            fi
+            ;;
+        --prune)
+            PRUNE_MODE=1
+	    ;;
+        --depth)
+            i=$((i+1))
+            MAX_DEPTH="${!i}"
+            ;;
+        --version)
+            CHECK_VERSION=true
+            ;;
+        --import)
+            i=$((i+1))
+            IMPORT_COMMAND="${!i}"
+            ;;
+        --export)
+            i=$((i+1))
+            EXPORT_FILE="${!i}"
+            ;;
+        --strings)
+            i=$((i+1))
+            HEADER_TEXT="${!i}"
+            ;;
+        --debug)
+            DEBUG=true
+            ;;
+        --su)
+            USE_SUDO=true
+            ;;
+        --no-patch)
+            PROCESS_PATCH=false
+            ;;
+        --po)
+            INCLUDE_PO=true
+            ;;
+        --help)
+            show_help
+            exit 0
+            ;;
+        # Si aucun argument n'est passé qui commence par --, traiter tous les arguments restants comme des patterns
+        *)
+            # Si l'argument ne commence pas par --, considérer comme INTELLIGENT_MATCH
+            if [[ ! "$arg" == --* ]]; then
+                # Si INTELLIGENT_MATCH est déjà défini, le conserver et ignorer ce nouvel argument
+                # Cela permet d'éviter que des wildcards (* ou ?) développés par le shell ne remplacent
+                # un INTELLIGENT_MATCH explicitement défini
+                if [ -z "$INTELLIGENT_MATCH" ]; then
+                    INTELLIGENT_MATCH="$arg"
+                fi
+            else
+                log_error "Option non reconnue : $arg"
+                echo "Utilisez --help pour afficher l'aide"
+                exit 1
+            fi
+            ;;
+    esac
+    i=$((i+1))
+done
+
+# Si aucun chemin n'est spécifié, utiliser le répertoire courant
+if [ ${#PATHS[@]} -eq 0 ]; then
+    PATHS=(".")
+fi
+
+# Préparer les options pour la commande find
+FIND_OPTIONS=()
+
+# Définir la profondeur maximale si spécifiée
+if [ -n "$MAX_DEPTH" ]; then
+    FIND_OPTIONS+=(-maxdepth "$MAX_DEPTH")
+fi
+
+# Options pour les liens symboliques
+if [ "$FOLLOW_SYMLINKS" = true ]; then
+    FIND_OPTIONS+=(-L)
+fi
+
+# Définir les extensions de fichiers à rechercher
+if [ "$INCLUDE_ALL" = true ]; then
+    EXT_PATTERN="*"
+else
+    if [ "$INCLUDE_PO" = true ]; then
+        EXT_PATTERN="*.sh|*.3src|*.|*.po"
+    else
+        EXT_PATTERN="*.sh|*.3src|*."
+    fi
+fi
+
+log_debug "Extension pattern: $EXT_PATTERN"
+
+# Collecter les fichiers
+FILESPATHS=()
+
+# Si une commande d'importation est spécifiée, l'utiliser pour remplir FILESPATHS
+if [ -n "$IMPORT_COMMAND" ]; then
+    log_debug "Exécution de la commande d'importation: $IMPORT_COMMAND"
+    FILESPATHS=($($IMPORT_COMMAND))
+if [[ "$PRUNE_MODE" == 1 ]]; then
+  declare -A BASE_NAME_MAP
+  for f in "${FILESPATHS[@]}"; do
+    base="${f%%.*}"  # tout avant le premier point
+    [[ -n "${BASE_NAME_MAP[$base]}" ]] && continue
+    BASE_NAME_MAP["$base"]="$f"
+  done
+  FILESPATHS=("${BASE_NAME_MAP[@]}")
+fi
+else
+    # Construire la liste des fichiers avec find
+    for path in "${PATHS[@]}"; do
+        log_debug "Recherche dans le chemin: $path"
+        
+        # Créer un tableau temporaire pour stocker les fichiers trouvés
+        temp_files=()
+        
+        if [ "$LIMIT_RECURSIVE" = true ]; then
+            # Exécuter find avec les options appropriées
+            while IFS= read -r file; do
+                if [ -n "$file" ]; then
+                    temp_files+=("$file")
+                fi
+            done < <(find "$path" "${FIND_OPTIONS[@]}" -type f \( -name "*.sh" -o -name "*.3src" -o \( -name "*" -a ! -name "*.*" \) \) 2>/dev/null)
+        else
+            # Pas de recherche récursive
+            for ext in "*.sh" "*.3src"; do
+                if [ -f "$path/$ext" ]; then
+                    temp_files+=("$path/$ext")
+                fi
+            done
+            
+            # Ajouter les fichiers sans extension
+            while IFS= read -r file; do
+                if [ -n "$file" ] && [[ ! "$file" == *.* ]]; then
+                    temp_files+=("$file")
+                fi
+            done < <(find "$path" -maxdepth 1 -type f -not -name "*.*" 2>/dev/null)
+            
+            # Ajouter les fichiers .po si demandé
+            if [ "$INCLUDE_PO" = true ]; then
+                while IFS= read -r file; do
+                    if [ -n "$file" ]; then
+                        temp_files+=("$file")
+                    fi
+                done < <(find "$path" -maxdepth 1 -type f -name "*.po" 2>/dev/null)
+            fi
+        fi
+        
+        # Filtrer les fichiers selon les critères et les ajouter à FILESPATHS
+        for file in "${temp_files[@]}"; do
+            if [ ! -r "$file" ]; then
+                if [ "$USE_SUDO" = true ]; then
+                    log_debug "Utilisation de sudo pour accéder à $file"
+                    # Vérifier si sudo a accès
+                    if sudo test -r "$file"; then
+                        FILESPATHS+=("$file")
+                    else
+                        log_warn "Impossible d'accéder à $file même avec sudo"
+                    fi
+                else
+                    log_debug "Permission non accordée pour $file, ignoré"
+                fi
+                continue
+            fi
+            
+            # Appliquer les filtres d'exclusion
+            if [ -n "$EXCLUDE_DIR_PATTERN" ]; then
+                # Convertir les wildcards en expression régulière
+                dir_regex=$(echo "$EXCLUDE_DIR_PATTERN" | sed 's/[.^$\/]/\\&/g' | sed 's/\*/\.\*/g' | sed 's/?/./g')
+                if echo "$(dirname "$file")" | grep -qE "$dir_regex"; then
+                    log_debug "Fichier exclu (répertoire): $file"
+                    continue
+                fi
+            fi
+            
+            if [ -n "$EXCLUDE_FILE_PATTERN" ]; then
+                # Convertir les wildcards en expression régulière
+                file_regex=$(echo "$EXCLUDE_FILE_PATTERN" | sed 's/[.^$\/]/\\&/g' | sed 's/\*/\.\*/g' | sed 's/?/./g')
+                if echo "$(basename "$file")" | grep -qE "$file_regex"; then
+                    log_debug "Fichier exclu (nom): $file"
+                    continue
+                fi
+            fi
+            
+        # Appliquer le pattern de recherche si spécifié
+            if [ -n "$SEARCH_PATTERN" ]; then
+                # Convertir les wildcards en expression régulière
+                search_regex=$(echo "$SEARCH_PATTERN" | sed 's/[.^$\/]/\\&/g' | sed 's/\*/\.\*/g' | sed 's/?/./g')
+                
+                if [ "$SEARCH_FILE" = true ]; then
+                    base_name=$(basename "$file")
+                    if ! echo "$base_name" | grep -qE "$search_regex"; then
+                        continue
+                    fi
+                elif [ "$SEARCH_DIR" = true ]; then
+                    dir_name=$(dirname "$file")
+                    if ! echo "$dir_name" | grep -qE "$search_regex"; then
+                        continue
+                    fi
+                fi
+            fi
+            
+            # Appliquer le filtre INTELLIGENT_MATCH si spécifié
+            if [ -n "$INTELLIGENT_MATCH" ]; then
+                # Support des wildcards en convertissant le motif en une expression régulière compatible
+                # Échapper les caractères spéciaux, puis convertir * en .* et ? en .
+                pattern=$(echo "$INTELLIGENT_MATCH" | sed 's/[.^$\/]/\\&/g' | sed 's/\*/\.\*/g' | sed 's/?/./g')
+                if ! echo "$file" | grep -qE "$pattern"; then
+                    continue
+                fi
+            fi
+            
+            # Si --bypass est activé, ne pas appliquer les autres filtres
+            if [ "$BYPASS" = true ]; then
+                FILESPATHS+=("$file")
+                continue
+            fi
+            
+            # Vérifier si c'est un dossier (ne devrait pas arriver, mais par sécurité)
+            if [ -d "$file" ]; then
+                log_debug "Dossier détecté, ignoré: $file"
+                continue
+            fi
+            
+            # Vérifier si le fichier est un lien symbolique et si on doit le suivre
+            if [ -L "$file" ] && [ "$FOLLOW_SYMLINKS" = false ]; then
+                log_debug "Lien symbolique ignoré: $file"
+                continue
+            fi
+            
+            # Vérifier la taille du fichier (plus de 5 lignes)
+            if [ "$INCLUDE_SMALL" = false ] && ! has_more_than_5_lines "$file"; then
+                log_debug "Fichier trop petit ignoré: $file"
+                continue
+            fi
+            
+            # Vérifier si le fichier a une variante .3src
+            if [ "$INCLUDE_ALL" = false ] && has_3src_variant "$file"; then
+                log_debug "Fichier avec variante .3src ignoré: $file"
+                continue
+            fi
+            
+            # Vérifier si le fichier est un fichier système
+            if [ "$INCLUDE_CORE" = false ] && is_core_file "$file"; then
+                log_debug "Fichier système ignoré: $file"
+                continue
+            fi
+            
+            # Vérifier si le fichier est un patch et si on doit le traiter
+            if [ "$PROCESS_PATCH" = false ] && is_patch "$file"; then
+                log_debug "Fichier patch ignoré: $file"
+                continue
+            fi
+            
+            # Si tous les filtres sont passés, ajouter le fichier à la liste
+            FILESPATHS+=("$file")
+        done
+    done
+fi
+
+# Si l'option --version est activée, traiter les fichiers en double
+if [ "$CHECK_VERSION" = true ]; then
+    log_debug "Vérification des versions des fichiers"
+    
+    # Créer une structure pour stocker les fichiers par nom de base
+    declare -A file_groups
+    
+    # Regrouper les fichiers par nom de base
+    for file in "${FILESPATHS[@]}"; do printf '[INFO] Analyse en cours : %s\n' "$file" ;
+        base_name=$(basename "$file")
+        if [ -z "${file_groups[$base_name]}" ]; then
+            file_groups[$base_name]="$file"
+        else
+            file_groups[$base_name]="${file_groups[$base_name]}:$file"
+        fi
+    done
+    
+    # Créer une nouvelle liste de fichiers en ne gardant que la version appropriée
+    new_filespaths=()
+    
+    for base_name in "${!file_groups[@]}"; do
+        files_list=(${file_groups[$base_name]//:/ })
+        
+        if [ ${#files_list[@]} -eq 1 ]; then
+            # Un seul fichier, pas de choix à faire
+            new_filespaths+=("${files_list[0]}")
+        else
+            # Plusieurs fichiers avec le même nom, on doit choisir
+            selected_file=""
+            
+            if [ -n "$MAX_DEPTH" ]; then
+                # Filtrer par profondeur
+                depth_filtered=()
+                
+                for file in "${files_list[@]}"; do
+                    # Calculer la profondeur du fichier
+                    file_depth=$(echo "$file" | tr -cd '/' | wc -c)
+                    
+                    if [ "$file_depth" -eq "$MAX_DEPTH" ]; then
+                        depth_filtered+=("$file")
+                    fi
+                done
+                
+                # Si on a trouvé des fichiers à la bonne profondeur
+                if [ ${#depth_filtered[@]} -gt 0 ]; then
+                    files_list=("${depth_filtered[@]}")
+                fi
+            fi
+            
+            # Si on a encore plusieurs fichiers, sélectionner par taille
+            if [ ${#files_list[@]} -gt 1 ]; then
+                if [ "$INCLUDE_SMALL" = true ]; then
+                    # Prendre le fichier le plus petit
+                    smallest_size=9999999999
+                    
+                    for file in "${files_list[@]}"; do
+                        size=$(wc -c < "$file")
+                        if [ "$size" -lt "$smallest_size" ]; then
+                            smallest_size="$size"
+                            selected_file="$file"
+                        fi
+                    done
+                else
+                    # Prendre le fichier le plus grand
+                    largest_size=0
+                    
+                    for file in "${files_list[@]}"; do
+                        size=$(wc -c < "$file")
+                        if [ "$size" -gt "$largest_size" ]; then
+                            largest_size="$size"
+                            selected_file="$file"
+                        fi
+                    done
+                fi
+            else
+                selected_file="${files_list[0]}"
+            fi
+            
+            if [ -n "$selected_file" ]; then
+                new_filespaths+=("$selected_file")
+            fi
+            
+            # Si debug est activé et qu'il y avait plusieurs fichiers, afficher un avertissement
+            if [ "$DEBUG" = true ] && [ ${#files_list[@]} -gt 1 ]; then
+                log_debug "Plusieurs versions de $base_name trouvées, utilisation de: $selected_file"
+                display_error_code "duplicate_files"
+            fi
+        fi
+    done
+    
+    # Remplacer la liste originale par la nouvelle
+    FILESPATHS=("${new_filespaths[@]}")
+fi
+
+# Vérifier si des fichiers ont été trouvés
+if [ ${#FILESPATHS[@]} -eq 0 ]; then
+    log_error "Aucun fichier trouvé correspondant aux critères."
+    display_error_code "no_files"
+    exit 1
+fi
+
+# Si l'option --debug est active et qu'aucun fichier core n'est trouvé alors que --core est demandé
+if [ "$DEBUG" = true ] && [ "$INCLUDE_CORE" = true ]; then
+    has_core=false
+    for file in "${FILESPATHS[@]}"; do
+        if is_core_file "$file"; then
+            has_core=true
+            break
+        fi
+    done
+    
+    if [ "$has_core" = false ]; then
+        log_warn "Aucun fichier système trouvé alors que --core est activé."
+        display_error_code "no_core_files"
+    fi
+fi
+
+# Si seulement liste est demandée, afficher la liste et quitter
+if [ "$LIST_ONLY" = true ]; then
+    log_info "Liste des fichiers trouvés:"
+    for file in "${FILESPATHS[@]}"; do
+        echo "$file"
+    done
+    exit 0
+fi
+
+# Préparer la sortie
+output=""
+
+# Parcourir chaque fichier et afficher son contenu
+for file in "${FILESPATHS[@]}"; do
+    file_header="${HEADER_TEXT}${file}"
+    
+    # Vérifier si le fichier est binaire
+    if is_binary "$file"; then
+        log_error "Fichier binaire détecté: $file"
+        display_error_code "binary_detect"
+        continue
+    fi
+    
+    # Vérifier si le fichier est un patch
+    if is_patch "$file"; then
+        display_error_code "patch_file"
+        if [ "$PROCESS_PATCH" = false ]; then
+            continue
+        fi
+    fi
+    
+    # Vérifier si le fichier est un fichier PO
+    if is_po_file "$file" && [ "$INCLUDE_PO" = false ]; then
+        log_debug "Fichier de traduction .po détecté, ignoré: $file"
+        continue
+    fi
+    
+    # Ajouter l'en-tête du fichier
+    output="${output}${file_header}\n"
+    
+    # Ajouter le contenu du fichier
+    if [ "$USE_SUDO" = true ] && [ ! -r "$file" ]; then
+        file_content=$(sudo cat "$file" 2>/dev/null)
+    else
+        file_content=$(cat "$file" 2>/dev/null)
+    fi
+    
+    output="${output}${file_content}\n\n"
+done
+
+# Exporter la sortie si demandé
+if [ -n "$EXPORT_FILE" ]; then
+    echo -e "$output" > "$EXPORT_FILE" #Va casser avec du code php non encapsulé, mais sanitize_export_line tombe en boucle perpetuelle
+    #echo -e "$(sanitize_export_line "$output")" > "$EXPORT_FILE" #semble aller dans une boucle perpetuelle
+    #safe_export_line "$output" #semble aussi aller dans une boucle perpetuelle
+    log_info "Sortie exportée vers $EXPORT_FILE"
+else
+    # Afficher la sortie
+    echo -e "$output"
+fi
+
+log_info "Traitement terminé avec succès."
+exit 0
+

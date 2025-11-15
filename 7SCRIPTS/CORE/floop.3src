@@ -1,0 +1,427 @@
+#!/bin/bash
+# ==============================================================================
+# floop.3src - "Flauper" le spin pour battre la mesure
+# Version: 1.0.0 - IntÃ©gration Pipeline avec Owns+Divert
+# ==============================================================================
+# Prononciation: "Flaupe" - du verbe flauper (battre la mesure du spin)
+# Comme un chef d'orchestre qui synchronise les 7 strands harmoniques
+
+# Protection et vÃ©rification des dÃ©pendances
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && FLOOP_DIRECT=true || FLOOP_DIRECT=false
+
+# ==============================================================================
+# SECTION 1: CONFIGURATION MUSICALE DU SPIN
+# ==============================================================================
+
+# Les 7 mesures harmoniques (432Hz base)
+declare -ag FLOOP_MEASURES=(
+    "432.0:4/4:Alpha"     # Mesure classique
+    "432.2:3/4:Beta"      # Valse
+    "432.4:5/4:Gamma"     # AsymÃ©trique (Take Five)
+    "432.6:7/8:Delta"     # Complexe
+    "432.8:6/8:Epsilon"   # Ternaire
+    "433.0:9/8:Zeta"      # Compound
+    "433.2:âˆž/âˆž:Omega"     # RÃ©cursif infini
+)
+
+# Ã‰tat du spin actuel
+declare -g FLOOP_SPIN=${FLOOP_SPIN:-1}
+declare -g FLOOP_TEMPO=${FLOOP_TEMPO:-120}  # BPM
+declare -g FLOOP_MEASURE=${FLOOP_MEASURE:-"4/4"}
+
+# Tokenisation musicale (depuis init.3src)
+declare -Ag TOKENIZED_NOTES=(
+    [spin]="rotation:1:-1:0"
+    [attrib]="propriÃ©tÃ©:valeur:type"
+    [exec]="commande:argument:option"
+    [flow]="entrÃ©e:transformation:sortie"
+    [quantum]="superposition:intrication:effondrement"
+    [harmony]="fondamentale:tierce:quinte"
+    [recursive]="base:rÃ©cursion:terminaison"
+)
+
+# ==============================================================================
+# SECTION 2: INTÃ‰GRATION AVEC PIPELINE.3SRC
+# ==============================================================================
+
+# Source les modules requis
+for module in strand_interface pipeline owns divert; do
+    if [[ -f "${module}.3src" ]]; then
+        source "${module}.3src"
+    fi
+done
+
+# Fonction principale de floop - battre la mesure
+floop() {
+    local input="$1"
+    local pattern="${2:-*}"  # Pattern par dÃ©faut
+    local command="${3:-echo}"
+    shift 3
+    local args=("$@")
+    
+    echo "ðŸŽµ FLOOP: Battre la mesure du spin..." >&2
+    echo "   Pattern: $pattern | Command: $command | Spin: $FLOOP_SPIN" >&2
+    
+    # DÃ©tection du mode (fichier, token, ou chaÃ®ne)
+    local mode=""
+    if [[ -f "$input" ]] || [[ -d "$input" ]]; then
+        mode="filesystem"
+    elif [[ "${TOKENIZED_NOTES[$input]}" ]]; then
+        mode="token"
+    else
+        mode="string"
+    fi
+    
+    case $mode in
+        filesystem)
+            floop_filesystem "$input" "$pattern" "$command" "${args[@]}"
+            ;;
+        token)
+            floop_token "$input" "$pattern" "$command" "${args[@]}"
+            ;;
+        string)
+            floop_string "$input" "$pattern" "$command" "${args[@]}"
+            ;;
+    esac
+}
+
+# ==============================================================================
+# SECTION 3: FLOOP FILESYSTEM (IntÃ©gration avec forloop classique)
+# ==============================================================================
+
+floop_filesystem() {
+    local path="$1"
+    local pattern="$2"
+    local command="$3"
+    shift 3
+    local args=("$@")
+    
+    echo "  ðŸ“ Mode: Filesystem" >&2
+    
+    # Expansion du pattern avec gestion des tokens []
+    local expanded_pattern=$(expand_token_pattern "$pattern")
+    
+    # Trouver les fichiers correspondants
+    local files=()
+    if [[ -d "$path" ]]; then
+        while IFS= read -r -d '' file; do
+            files+=("$file")
+        done < <(find "$path" -name "$expanded_pattern" -print0 2>/dev/null)
+    else
+        files=("$path")
+    fi
+    
+    # Battre la mesure pour chaque fichier
+    local beat_count=0
+    for file in "${files[@]}"; do
+        ((beat_count++))
+        
+        # Calculer la position dans la mesure
+        local beat=$((beat_count % 4 + 1))  # Pour une mesure 4/4
+        local beat_symbol=$(get_beat_symbol $beat)
+        
+        echo "  $beat_symbol Beat $beat_count: Processing $file" >&2
+        
+        # IntÃ©gration avec owns pour tracking
+        if declare -F owns_track >/dev/null; then
+            owns_track "$file" "$command" "$FLOOP_SPIN"
+        fi
+        
+        # ExÃ©cuter via le strand appropriÃ©
+        local strand=$(determine_strand_for_file "$file")
+        if [[ -n "$strand" ]]; then
+            echo "    â†’ Via $strand" >&2
+            strand_transform "$strand" "strand4" "$file|$command|${args[*]}"
+        else
+            # ExÃ©cution directe
+            "$command" "$file" "${args[@]}"
+        fi
+        
+        # Ajuster le spin selon le rÃ©sultat
+        adjust_spin $?
+    done
+    
+    echo "  âœ“ Total beats: $beat_count" >&2
+}
+
+# ==============================================================================
+# SECTION 4: FLOOP TOKEN (Nouvelle approche dÃ©clarative)
+# ==============================================================================
+
+floop_token() {
+    local token="$1"
+    local pattern="$2"
+    local command="$3"
+    shift 3
+    
+    echo "  ðŸŽ­ Mode: Token [$token]" >&2
+    
+    # RÃ©cupÃ©rer les valeurs du token
+    local token_values="${TOKENIZED_NOTES[$token]}"
+    
+    if [[ -z "$token_values" ]]; then
+        echo "    âš ï¸ Token non dÃ©clarÃ©: $token â†’ Anomalie []" >&2
+        # Traiter comme anomalie non bloquante
+        token_values="anomaly:undefined:empty"
+        TOKENIZED_NOTES[$token]="$token_values"
+    fi
+    
+    # Parser les valeurs
+    IFS=':' read -ra values <<< "$token_values"
+    
+    # Battre la mesure pour chaque valeur
+    local spin_direction=1
+    for i in "${!values[@]}"; do
+        local value="${values[$i]}"
+        
+        # Calculer le spin pour cette valeur
+        case $i in
+            0) spin_direction=1 ;;   # MontÃ©e
+            1) spin_direction=0 ;;   # Neutre
+            2) spin_direction=-1 ;;  # Descente
+        esac
+        
+        echo "    Spin $spin_direction: $value" >&2
+        
+        # Transformation via strand_interface dÃ©clarative
+        local result=$(strand_transform "strand3" "strand5" "$token:$value:$spin_direction")
+        
+        # ExÃ©cuter la commande avec le rÃ©sultat
+        "$command" "$result" "$@"
+    done
+}
+
+# ==============================================================================
+# SECTION 5: EXPANSION DE PATTERN AVEC TOKENS
+# ==============================================================================
+
+expand_token_pattern() {
+    local pattern="$1"
+    
+    # Chercher les tokens entre []
+    if [[ "$pattern" =~ \[([^]]+)\] ]]; then
+        local token="${BASH_REMATCH[1]}"
+        
+        # Si c'est "spin", utiliser la valeur actuelle
+        if [[ "$token" == "spin" ]]; then
+            case $FLOOP_SPIN in
+                1)  pattern="${pattern/\[spin\]/1}" ;;
+                -1) pattern="${pattern/\[spin\]/7}" ;;
+                0)  pattern="${pattern/\[spin\]/4}" ;;
+                *)  pattern="${pattern/\[spin\]/*}" ;;
+            esac
+        else
+            # Chercher dans TOKENIZED_NOTES
+            local token_value="${TOKENIZED_NOTES[$token]%%:*}"
+            if [[ -n "$token_value" ]]; then
+                pattern="${pattern/\[$token\]/$token_value}"
+            else
+                # Token non trouvÃ© = wildcard
+                pattern="${pattern/\[$token\]/*}"
+            fi
+        fi
+    fi
+    
+    echo "$pattern"
+}
+
+# ==============================================================================
+# SECTION 6: GESTION DU RYTHME ET DU SPIN
+# ==============================================================================
+
+# Fonction helper pour calculs dÃ©cimaux
+calc_decimal() {
+    local expression="$1"
+    if command -v bc &>/dev/null; then
+        echo "$expression" | bc -l 2>/dev/null || echo "0"
+    else
+        # Fallback avec awk si bc n'est pas disponible
+        awk "BEGIN {print $expression}" 2>/dev/null || echo "0"
+    fi
+}
+
+# Obtenir le symbole du beat
+get_beat_symbol() {
+    local beat=$1
+    
+    case $beat in
+        1) echo "ðŸ¥" ;;  # Temps fort
+        2) echo "ðŸŽµ" ;;  # Temps faible
+        3) echo "ðŸŽ¶" ;;  # Temps moyen
+        4) echo "ðŸŽ¼" ;;  # Temps de transition
+        *) echo "ðŸŽº" ;;  # Beat spÃ©cial
+    esac
+}
+
+# Ajuster le spin selon le rÃ©sultat
+adjust_spin() {
+    local exit_code=$1
+    
+    if [[ $exit_code -eq 0 ]]; then
+        # SuccÃ¨s: augmenter le spin
+        if [[ $FLOOP_SPIN -lt 7 ]]; then
+            ((FLOOP_SPIN++))
+        else
+            FLOOP_SPIN=1  # Boucle
+        fi
+    else
+        # Ã‰chec: inverser le spin
+        FLOOP_SPIN=$((FLOOP_SPIN * -1))
+    fi
+}
+
+# DÃ©terminer quel strand utiliser pour un fichier
+determine_strand_for_file() {
+    local file="$1"
+    local extension="${file##*.}"
+    
+    case "$extension" in
+        3src) echo "strand1" ;;    # Source â†’ Compilation
+        4liod) echo "strand3" ;;   # Haskell â†’ Intelligence
+        5crypt) echo "strand5" ;;  # Crypto â†’ Optimisation
+        sh) echo "strand2" ;;      # Shell â†’ Runtime
+        *) echo "strand4" ;;       # DÃ©faut â†’ ExÃ©cution
+    esac
+}
+
+# ==============================================================================
+# SECTION 7: INTÃ‰GRATION OWNS+DIVERT
+# ==============================================================================
+
+# Hook pour owns.3src
+floop_owns_hook() {
+    local file="$1"
+    local operation="$2"
+    
+    # Enregistrer dans owns
+    if declare -F owns_register >/dev/null; then
+        owns_register "$file" "floop:$operation:spin=$FLOOP_SPIN"
+    fi
+}
+
+# Hook pour divert.3src
+floop_divert_hook() {
+    local source="$1"
+    local destination="$2"
+    
+    # Utiliser divert pour le transfert sÃ©curisÃ©
+    if declare -F divert_secure_transfer >/dev/null; then
+        divert_secure_transfer "$source" "$destination" "floop_spin=$FLOOP_SPIN"
+    fi
+}
+
+# ==============================================================================
+# SECTION 8: FLOOP STRING (Pour chaÃ®nes directes)
+# ==============================================================================
+
+floop_string() {
+    local string="$1"
+    local pattern="$2"
+    local command="$3"
+    shift 3
+    
+    echo "  ðŸ“ Mode: String" >&2
+    
+    # Tokenizer la chaÃ®ne
+    local tokens=()
+    IFS=' ' read -ra tokens <<< "$string"
+    
+    for token in "${tokens[@]}"; do
+        if [[ "$token" =~ $pattern ]]; then
+            echo "    â†’ Match: $token" >&2
+            "$command" "$token" "$@"
+        fi
+    done
+}
+
+# ==============================================================================
+# SECTION 9: COMMANDES UTILITAIRES
+# ==============================================================================
+
+# Afficher l'Ã©tat actuel
+floop_status() {
+    echo "ðŸŽ¼ FLOOP Status:"
+    echo "  Spin: $FLOOP_SPIN"
+    echo "  Tempo: $FLOOP_TEMPO BPM"
+    echo "  Measure: $FLOOP_MEASURE"
+    echo "  Active Strands: $(for i in {1..7}; do echo -n "â™ª"; done)"
+    
+    # Afficher les interfaces actives
+    if declare -F check_strand_compatibility >/dev/null; then
+        echo "  Interfaces:"
+        for from in strand{1..7}; do
+            for to in strand{1..7}; do
+                if [[ "$from" != "$to" ]]; then
+                    local compat=$(check_strand_compatibility "$from" "$to")
+                    IFS='|' read -r score _ <<< "$compat"
+                    # Comparer le score en entier (partie entiÃ¨re)
+                    local score_int=${score%%.*}
+                    if [[ -n "$score_int" ]] && [[ $score_int -ge 70 ]]; then
+                        echo "    $from â†’ $to: ${score}%"
+                    fi
+                fi
+            done
+        done
+    fi
+}
+
+# RÃ©initialiser le spin
+floop_reset() {
+    FLOOP_SPIN=1
+    FLOOP_TEMPO=120
+    FLOOP_MEASURE="4/4"
+    echo "ðŸ”„ FLOOP reset to initial state"
+}
+
+# ==============================================================================
+# SECTION 10: POINT D'ENTRÃ‰E
+# ==============================================================================
+
+# Si exÃ©cutÃ© directement
+if [[ "$FLOOP_DIRECT" == true ]]; then
+    case "${1:-help}" in
+        status)
+            floop_status
+            ;;
+        reset)
+            floop_reset
+            ;;
+        help|--help|-h)
+            cat << 'HELP'
+ðŸŽµ FLOOP - Flauper le spin pour battre la mesure
+
+Usage: floop <input> <pattern> <command> [args...]
+
+Modes:
+  - Filesystem: floop /path "*.3src" command
+  - Token:      floop [spin] "*" command  
+  - String:     floop "text" "pattern" command
+
+Commandes:
+  status  - Afficher l'Ã©tat actuel
+  reset   - RÃ©initialiser le spin
+  help    - Afficher cette aide
+
+Exemples:
+  floop . "strand[spin].conductor.3src" echo "Found"
+  floop [spin] "*" process_token
+  floop "hello world" "w*" echo
+
+Le spin bat la mesure Ã  travers les 7 strands harmoniques!
+HELP
+            ;;
+        *)
+            # ExÃ©cuter floop avec les arguments
+            floop "$@"
+            ;;
+    esac
+fi
+
+# Export des fonctions
+export -f floop
+export -f floop_filesystem
+export -f floop_token
+export -f floop_string
+export -f floop_status
+export -f floop_reset
+export -f expand_token_pattern

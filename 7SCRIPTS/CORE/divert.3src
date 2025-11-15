@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# =============================================================================
+# divert.3src - Gestionnaire de batch jobs SFTP/SSH avec versioning
+# Version 3.0 - Refactorisation complÃ¨te avec architecture modulaire
+# =============================================================================
+
+# RÃ©pertoire du script
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Chargement des modules
+source "$SCRIPT_DIR/divert.inc" || {
+    echo "ERREUR: divert.inc introuvable" >&2
+    exit 1
+}
+
+source "$SCRIPT_DIR/divert-auth.lib" || {
+    echo "ERREUR: divert-auth.lib introuvable" >&2
+    exit 1
+}
+
+source "$SCRIPT_DIR/divert.lib" || {
+    echo "ERREUR: divert.lib introuvable" >&2
+    exit 1
+}
+
+# Configuration du mode debug si demandÃ©
+[[ "$1" == "--debug" ]] && {
+    DEBUG_LEVEL=$DEBUG_VERBOSE
+    shift
+}
+
+# =============================================================================
+# FONCTIONS PRINCIPALES
+# =============================================================================
+
+# Point d'entrÃ©e principal
+main() {
+    # VÃ©rification des arguments
+    if [[ $# -eq 0 || "$1" == "--help" || "$1" == "-h" ]]; then
+        show_help
+        exit $E_SUCCESS
+    fi
+    
+    # Initialisation
+    ensure_directories
+    cleanup_tmp
+    
+    # Options de ligne de commande
+    local dry_run=false
+    local no_sync=false
+    
+    while [[ "$1" =~ ^-- ]]; do
+        case "$1" in
+            --dry-run)
+                dry_run=true
+                shift
+                ;;
+            --no-sync)
+                no_sync=true
+                shift
+                ;;
+            --debug)
+                # DÃ©jÃ  traitÃ© plus haut
+                shift
+                ;;
+            *)
+                log ERROR "Option inconnue: $1"
+                show_help
+                exit $E_MISUSE
+                ;;
+        esac
+    done
+    
+    # Extraction du serveur et des commandes
+    local server="$1"
+    shift
+    
+    # Validation du format serveur
+    if ! validate_server_format "$server"; then
+        log ERROR "Format de serveur invalide: $server"
+        log INFO "Utilisez le format: [projet:]utilisateur@hÃ´te"
+        exit $E_MISUSE
+    fi
+    
+    # RÃ©solution des credentials et dÃ©tection du projet
+    resolve_credentials "$server"
+    
+    # Auto-dÃ©tection du projet si non spÃ©cifiÃ©
+    if [[ -z "$CURRENT_PROJECT" ]]; then
+        auto_detect_project "$server" || {
+            log WARN "Impossible de dÃ©tecter le projet automatiquement"
+        }
+    fi
+    
+    # Initialisation des journaux
+    init_journal "$CURRENT_SERVER" "$CURRENT_PROJECT"
+    
+    # Gestion des versions et construction de PILE
+    handle_version "" "$@"
+    
+    # Affichage de la commande analysÃ©e
+    log INFO "Analyse de la commande: ${PILE[*]}"
+    
+    # Traduction des commandes
+    translate_commands
+    
+    # Affichage du rÃ©sultat de traduction
+    echo
+    echo "${COLOR_CYAN}=== RÃ©sultat de la traduction ===${COLOR_RESET}"
+    [[ -n "$LOCAL_CMD" ]] && echo "${COLOR_BLUE}Local:${COLOR_RESET} $LOCAL_CMD"
+    [[ -n "$REMOTE_CMD" ]] && echo "${COLOR_GREEN}Distant:${COLOR_RESET} $REMOTE_CMD"
+    echo
+    
+    # Confirmation en mode interactif
+    if [[ -t 0 && -t 1 && "$dry_run" != "true" ]]; then
+        read -rp "ExÃ©cuter ces commandes? [O/n] " confirmation
+        if [[ "$confirmation" =~ ^[Nn] ]]; then
+            log INFO "ExÃ©cution annulÃ©e"
+            exit $E_SUCCESS
+        fi
+    fi
+    
+    # ExÃ©cution des commandes
+    execute_commands "$dry_run"
+    local exec_result=$?
+    
+    # Synchronisation des journaux
+    if [[ "$no_sync" != "true" && "$dry_run" != "true" && $exec_result -eq 0 ]]; then
+        sync_journals
+    fi
+    
+    # Nettoyage
+    cleanup_auth_cache
+    cleanup_tmp
+    
+    # Rapport final
+    if [[ $exec_result -eq 0 ]]; then
+        log SUCCESS "Batch job terminÃ© avec succÃ¨s"
+    else
+        log ERROR "Batch job terminÃ© avec des erreurs (code: $exec_result)"
+    fi
+    
+    exit $exec_result
+}
+
+# =============================================================================
+# FONCTIONS UTILITAIRES
+# =============================================================================
+
+# Valide le format du serveur
+validate_server_format() {
+    local server="$1"
+    
+    # Format basique: user@host
+    if [[ "$server" =~ ^[^@]+@[^@]+$ ]]; then
+        return 0
+    fi
+    
+    # Format avec projet: project:user@host
+    if [[ "$server" =~ ^[^:]+:[^@]+@[^@]+$ ]]; then
+        return 0
+    fi
+    
+    return 1
+}
+
+# =============================================================================
+# GESTION DES ERREURS ET INTERRUPTIONS
+# =============================================================================
+
+# Gestionnaire d'interruption
+trap_handler() {
+    local signal="$1"
+    log WARN "Interruption reÃ§ue (signal: $signal)"
+    
+    # Nettoyage d'urgence
+    cleanup_tmp
+    
+    # Si une connexion SSH est active, essayer de la fermer proprement
+    if [[ -n "$SSH_PID" ]]; then
+        kill -TERM "$SSH_PID" 2>/dev/null
+    fi
+    
+    exit $E_TEMPFAIL
+}
+
+# Installation des gestionnaires
+trap 'trap_handler SIGINT' INT
+trap 'trap_handler SIGTERM' TERM
+trap 'cleanup_tmp' EXIT
+
+# =============================================================================
+# COMPATIBILITÃ‰ AVEC L'ANCIENNE INTERFACE
+# =============================================================================
+
+# Fonction hand() pour compatibilitÃ©
+hand() {
+    main "$@"
+}
+
+# Support de l'ancienne syntaxe "divert server version ..."
+if [[ "$2" == "version" && "$3" =~ ^[0-9]+$ ]]; then
+    # RÃ©organiser les arguments
+    server="$1"
+    version_num="$3"
+    shift 3
+    
+    # Convertir en nouvelle syntaxe
+    set -- "$server" "$@"
+    handle_version "$version_num" "$@"
+    translate_commands
+    execute_commands false
+    sync_journals
+    exit $?
+fi
+
+# =============================================================================
+# FONCTIONNALITÃ‰S EXPÃ‰RIMENTALES (DÃ‰SACTIVÃ‰ES PAR DÃ‰FAUT)
+# =============================================================================
+
+# Les fonctionnalitÃ©s expÃ©rimentales de l'ancienne version sont isolÃ©es
+# et dÃ©sactivÃ©es par dÃ©faut pour la stabilitÃ©
+
+if [[ "${ENABLE_EXPERIMENTAL:-0}" == "1" ]]; then
+    log WARN "FonctionnalitÃ©s expÃ©rimentales activÃ©es"
+    
+    # Chargement des modules expÃ©rimentaux si disponibles
+    [[ -f "$SCRIPT_DIR/divert-experimental.lib" ]] && \
+        source "$SCRIPT_DIR/divert-experimental.lib"
+fi
+
+# =============================================================================
+# POINT D'ENTRÃ‰E
+# =============================================================================
+
+# ExÃ©cution uniquement si appelÃ© directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

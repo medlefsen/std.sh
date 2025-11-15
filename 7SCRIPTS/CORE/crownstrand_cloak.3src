@@ -1,0 +1,475 @@
+#!/usr/bin/env bash
+# crownstrand_cloak.3src
+# Automated naming obfuscation + sensitive data exclusion system
+# Machine-operated with human-supervised approval
+# Version: 1.0.1
+# Date: 2025-11-07
+# GAP-3 implementation
+# Note: set -e removed to allow graceful handling when sourced
+
+set -uo pipefail
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+# Cloak map storage
+CLOAK_MAP_DIR="${CLOAK_MAP_DIR:-${HOME:-/home/cam}/4liod/.smcloaks}"
+CLOAK_MAP_FILE=""  # Set dynamically based on identity
+
+# Sensitive patterns to detect
+declare -a SENSITIVE_PATTERNS=(
+  ".env"
+  ".env.*"
+  "*.key"
+  "*.pem"
+  "*.p12"
+  "*.pfx"
+  "credentials.*"
+  "secret*"
+  "*password*"
+  "*token*"
+  "*.keystore"
+  "id_rsa"
+  "id_dsa"
+  "id_ecdsa"
+  "id_ed25519"
+)
+
+# Trademark patterns (for creative renaming)
+declare -a TRADEMARK_PATTERNS=(
+  "*linux*"
+  "*windows*"
+  "*microsoft*"
+  "*apple*"
+  "*google*"
+  "*amazon*"
+  "*oracle*"
+  "*cisco*"
+)
+
+# Exclusion patterns (files to exclude entirely, not cloak)
+declare -a EXCLUSION_PATTERNS=(
+  "*.log"
+  "*.tmp"
+  "*.swp"
+  "*.bak"
+  "*~"
+  ".git/*"
+  ".svn/*"
+  "node_modules/*"
+)
+
+# ============================================================================
+# DETECTION FUNCTIONS
+# ============================================================================
+
+should_cloak() {
+  local filepath="$1"
+  local basename
+  basename=$(basename "$filepath")
+
+  # Check sensitive patterns
+  for pattern in "${SENSITIVE_PATTERNS[@]}"; do
+    if [[ "$basename" == $pattern ]]; then
+      echo "sensitive"
+      return 0
+    fi
+  done
+
+  # Check trademark patterns
+  for pattern in "${TRADEMARK_PATTERNS[@]}"; do
+    if [[ "$basename" == $pattern ]]; then
+      echo "trademark"
+      return 0
+    fi
+  done
+
+  # Check for common sensitive content patterns in filename
+  if [[ "$basename" =~ (api|auth|cred|pass|secret|private|confidential) ]]; then
+    echo "sensitive_keyword"
+    return 0
+  fi
+
+  return 1
+}
+
+should_exclude() {
+  local filepath="$1"
+  local basename
+  basename=$(basename "$filepath")
+
+  for pattern in "${EXCLUSION_PATTERNS[@]}"; do
+    if [[ "$basename" == $pattern ]] || [[ "$filepath" == $pattern ]]; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+detect_cloaking_candidates() {
+  local base_dir="${1:-.}"
+  local -a candidates=()
+
+  while IFS= read -r -d '' filepath; do
+    local reason
+    if reason=$(should_cloak "$filepath" 2>/dev/null); then
+      candidates+=("$filepath|$reason")
+    fi
+  done < <(find "$base_dir" -type f -print0 2>/dev/null)
+
+  printf '%s\n' "${candidates[@]}"
+}
+
+# ============================================================================
+# NxMOT GENERATION
+# ============================================================================
+
+calculate_nxmot_name() {
+  local original="$1"
+  local basename
+  local extension
+  local semantic_core
+
+  basename=$(basename "$original")
+
+  # Extract extension
+  if [[ "$basename" =~ \. ]]; then
+    extension=".${basename##*.}"
+    basename="${basename%.*}"
+  else
+    extension=""
+  fi
+
+  # Generate semantic core based on file type
+  case "$basename" in
+    *cred*|*auth*)
+      semantic_core="AUTHENTICATIONSECRETS"
+      ;;
+    *key*|*private*)
+      semantic_core="CRYPTOGRAPHICKEY"
+      ;;
+    *.env*|*config*)
+      semantic_core="ENVIRONMENTCONFIG"
+      ;;
+    *token*)
+      semantic_core="ACCESSTOKEN"
+      ;;
+    *password*|*pass*)
+      semantic_core="PASSWORDSTORE"
+      ;;
+    *linux*)
+      semantic_core="OPENSOURCEKERNELUTILITY"
+      ;;
+    *windows*)
+      semantic_core="PROPRIETARYOSCOMPONENT"
+      ;;
+    *)
+      semantic_core="OBFUSCATEDRESOURCE"
+      ;;
+  esac
+
+  # Calculate N (letter count) for NxMOT
+  local letter_count=${#semantic_core}
+
+  # Generate NxMOT name: NxSEMANTIC.ext
+  local nxmot_name="${letter_count}${semantic_core}${extension}"
+
+  # Add random suffix to avoid collisions
+  local random_suffix=$(printf '%04x' $RANDOM)
+  nxmot_name="${letter_count}${semantic_core}_${random_suffix}${extension}"
+
+  echo "$nxmot_name"
+}
+
+# ============================================================================
+# HUMAN APPROVAL INTERFACE
+# ============================================================================
+
+approve_cloaking() {
+  local original="$1"
+  local cloaked="$2"
+  local reason="$3"
+
+  # Unicode box-drawing
+  local TL="╔" TR="╗" BL="╚" BR="╝"
+  local H="═" V="║"
+
+  echo ""
+  echo "${TL}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${TR}"
+  printf "${V}%-68s${V}\n" "            CLOAKING APPROVAL REQUIRED"
+  echo "${TL}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${TR}"
+  printf "${V} %-66s ${V}\n" "Original: $(basename "$original")"
+  printf "${V} %-66s ${V}\n" "Cloaked:  $cloaked"
+  printf "${V} %-66s ${V}\n" "Reason:   [$reason]"
+  printf "${V} %-66s ${V}\n" ""
+  printf "${V} %-66s ${V}\n" "Options:"
+  printf "${V} %-66s ${V}\n" "  [Y]es    - Approve this cloak"
+  printf "${V} %-66s ${V}\n" "  [E]dit   - Enter custom cloak name"
+  printf "${V} %-66s ${V}\n" "  [X]clude - Exclude file from archive entirely"
+  printf "${V} %-66s ${V}\n" "  [N]o     - Keep original name (risky)"
+  echo "${BL}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${H}${BR}"
+  echo ""
+
+  read -p "Your choice [Y/e/x/n]: " -n 1 -r response
+  echo ""
+
+  case "$response" in
+    [Yy]|"")
+      echo "approved|$cloaked"
+      ;;
+    [Ee]*)
+      read -p "Enter custom cloak name: " custom_cloak
+      echo "approved|$custom_cloak"
+      ;;
+    [Xx]*)
+      echo "exclude|"
+      ;;
+    *)
+      echo "denied|$original"
+      ;;
+  esac
+}
+
+# ============================================================================
+# CLOAK MAPPING
+# ============================================================================
+
+init_cloak_map() {
+  local identity="${1:-ANONYMOUS}"
+
+  mkdir -p "$CLOAK_MAP_DIR"
+  CLOAK_MAP_FILE="$CLOAK_MAP_DIR/SM_CLOAK_MAP_${identity}.tsv"
+
+  if [ ! -f "$CLOAK_MAP_FILE" ]; then
+    {
+      echo "# Crownstrand Cloaking Map"
+      echo "# Identity: $identity"
+      echo "# Generated: $(date -Iseconds)"
+      echo "# Format: original_path|||cloaked_name|||reason|||timestamp"
+      echo "#"
+    } > "$CLOAK_MAP_FILE"
+  fi
+}
+
+add_cloak_mapping() {
+  local original="$1"
+  local cloaked="$2"
+  local reason="$3"
+  local timestamp
+  timestamp=$(date -Iseconds)
+
+  [ -z "$CLOAK_MAP_FILE" ] && return 1
+
+  # Append mapping
+  echo "${original}|||${cloaked}|||${reason}|||${timestamp}" >> "$CLOAK_MAP_FILE"
+}
+
+get_cloak_for_path() {
+  local original="$1"
+
+  [ ! -f "$CLOAK_MAP_FILE" ] && return 1
+
+  grep "^${original}|||" "$CLOAK_MAP_FILE" 2>/dev/null | tail -1 | cut -d'|' -f4
+}
+
+restore_cloak_mapping() {
+  local cloaked="$1"
+
+  [ ! -f "$CLOAK_MAP_FILE" ] && return 1
+
+  grep "|||${cloaked}|||" "$CLOAK_MAP_FILE" 2>/dev/null | tail -1 | cut -d'|' -f1
+}
+
+# ============================================================================
+# INTEGRATION FUNCTIONS
+# ============================================================================
+
+process_file_for_cloaking() {
+  local filepath="$1"
+  local auto_approve="${2:-0}"
+
+  local reason
+
+  # Check if should exclude
+  if should_exclude "$filepath"; then
+    echo "action=exclude"
+    return 0
+  fi
+
+  # Check if should cloak
+  if reason=$(should_cloak "$filepath" 2>/dev/null); then
+    local cloaked
+    cloaked=$(calculate_nxmot_name "$filepath")
+
+    if [ "$auto_approve" -eq 1 ]; then
+      # Auto-approve (batch mode)
+      echo "action=cloak|original=$filepath|cloaked=$cloaked|reason=$reason"
+      add_cloak_mapping "$filepath" "$cloaked" "$reason"
+    else
+      # Human approval required
+      local approval
+      approval=$(approve_cloaking "$filepath" "$cloaked" "$reason")
+
+      local action decision
+      IFS='|' read -r action decision <<< "$approval"
+
+      case "$action" in
+        approved)
+          echo "action=cloak|original=$filepath|cloaked=$decision|reason=$reason"
+          add_cloak_mapping "$filepath" "$decision" "$reason"
+          ;;
+        exclude)
+          echo "action=exclude"
+          ;;
+        denied)
+          echo "action=keep|original=$filepath"
+          ;;
+      esac
+    fi
+  else
+    # No cloaking needed
+    echo "action=keep|original=$filepath"
+  fi
+}
+
+batch_process_directory() {
+  local base_dir="$1"
+  local auto_approve="${2:-0}"
+
+  local candidates
+  candidates=$(detect_cloaking_candidates "$base_dir")
+
+  if [ -z "$candidates" ]; then
+    echo "No cloaking candidates detected." >&2
+    return 0
+  fi
+
+  echo "Detected $(echo "$candidates" | wc -l) cloaking candidates" >&2
+  echo ""
+
+  while IFS='|' read -r filepath reason; do
+    [ -z "$filepath" ] && continue
+    echo "Processing: $filepath (reason: $reason)" >&2
+    process_file_for_cloaking "$filepath" "$auto_approve"
+  done <<< "$candidates"
+}
+
+# ============================================================================
+# MAIN (if called directly)
+# ============================================================================
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  # Called directly, provide command-line interface
+
+  COMMAND="${1:-help}"
+  shift || true
+
+  case "$COMMAND" in
+    detect)
+      base_dir="${1:-.}"
+      detect_cloaking_candidates "$base_dir"
+      ;;
+
+    should-cloak)
+      filepath="${1:?Usage: $0 should-cloak <filepath>}"
+      if reason=$(should_cloak "$filepath" 2>/dev/null); then
+        echo "YES: $reason"
+        exit 0
+      else
+        echo "NO"
+        exit 1
+      fi
+      ;;
+
+    generate)
+      original="${1:?Usage: $0 generate <filepath>}"
+      calculate_nxmot_name "$original"
+      ;;
+
+    approve)
+      original="${1:?Usage: $0 approve <original> <cloaked> <reason>}"
+      cloaked="${2:?Usage: $0 approve <original> <cloaked> <reason>}"
+      reason="${3:?Usage: $0 approve <original> <cloaked> <reason>}"
+      approve_cloaking "$original" "$cloaked" "$reason"
+      ;;
+
+    init-map)
+      identity="${1:-ANONYMOUS}"
+      init_cloak_map "$identity"
+      echo "Cloak map initialized: $CLOAK_MAP_FILE"
+      ;;
+
+    process)
+      filepath="${1:?Usage: $0 process <filepath> [auto]}"
+      auto="${2:-0}"
+      [ "$auto" = "auto" ] && auto=1
+      init_cloak_map "${3:-ANONYMOUS}"
+      process_file_for_cloaking "$filepath" "$auto"
+      ;;
+
+    batch)
+      base_dir="${1:-.}"
+      auto="${2:-0}"
+      [ "$auto" = "auto" ] && auto=1
+      identity="${3:-ANONYMOUS}"
+      init_cloak_map "$identity"
+      batch_process_directory "$base_dir" "$auto"
+      ;;
+
+    help|--help|-h)
+      cat <<'EOF'
+crownstrand_cloak.3src - Cloaking Device (Automated Obfuscation + Human Supervision)
+
+USAGE:
+  crownstrand_cloak.3src <command> [args...]
+
+COMMANDS:
+  detect [dir]                  Detect cloaking candidates in directory
+  should-cloak <file>           Check if file requires cloaking
+  generate <file>               Generate NxMOT cloak name for file
+  approve <orig> <cloak> <rsn>  Interactive approval for cloaking
+  init-map [identity]           Initialize cloak mapping file
+  process <file> [auto] [id]    Process single file with approval
+  batch [dir] [auto] [id]       Batch process directory
+  help                          Show this help
+
+EXAMPLES:
+  # Detect sensitive files
+  ./crownstrand_cloak.3src detect /path/to/project
+
+  # Check if file needs cloaking
+  ./crownstrand_cloak.3src should-cloak credentials.json
+
+  # Generate cloak name
+  ./crownstrand_cloak.3src generate .env.production
+  # Output: 19ENVIRONMENTCONFIG_3a7f.production
+
+  # Process with human approval
+  ./crownstrand_cloak.3src process credentials.json
+
+  # Batch process (auto-approve)
+  ./crownstrand_cloak.3src batch /project auto SM
+
+ENVIRONMENT:
+  CLOAK_MAP_DIR=/path/to/maps  Custom cloak map directory
+
+INTEGRATION:
+  Source in smcompress.sh:
+    source "${HOME}/4liod/CORE/crownstrand_cloak.3src"
+    init_cloak_map "$IDENTITY_TAG"
+    result=$(process_file_for_cloaking "$file")
+
+VERSION: 1.0.0
+DATE: 2025-11-07
+EOF
+      ;;
+
+    *)
+      echo "Unknown command: $COMMAND" >&2
+      echo "Use: $0 help" >&2
+      exit 1
+      ;;
+  esac
+fi

@@ -1,0 +1,384 @@
+#!/bin/bash
+#3SRC pass=0
+# coherence_probability_predictor.3src - Meta-Coherence Probability Predictor
+# Phase i.D - Ultrathink validation/invalidation system
+# Monitors coherence test feasibility and predicts success probability in real-time
+# Version: 1.0.0
+# Date: 2025-10-31
+
+set -euo pipefail
+
+# File paths
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STATUS_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_stress_status.txt"
+LOG_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_stress_log.txt"
+PREDICTION_LOG="${SCRIPT_DIR}/../PHASE_STATE/coherence_prediction.log"
+
+# Test parameters
+TOTAL_SAMPLES=12
+SUCCESS_THRESHOLD=10  # Need ≥10/12 samples with coherence ≥0.67
+COHERENCE_MIN=0.67    # Minimum acceptable coherence
+
+# Colors
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+readonly BPurple='\033[1;35m'
+readonly BCyan='\033[1;36m'
+readonly BWhite='\033[1;37m'
+
+# Safe bc wrapper
+safe_bc() {
+    # Avoid empty input
+    local input
+    input=$(cat)
+    if [[ -z "$input" ]]; then
+        echo "0"
+        return
+    fi
+    echo "$input" | bc -l 2>/dev/null || echo "0"
+}
+
+# Get current test status
+get_test_status() {
+    if [[ ! -f "$STATUS_FILE" ]]; then
+        echo "ERROR: No test running" >&2
+        return 1
+    fi
+
+    source "$STATUS_FILE"
+    echo "$samples_taken"
+}
+
+# Count passing samples (coherence ≥0.67)
+count_passing_samples() {
+    if [[ ! -f "$LOG_FILE" ]]; then
+        echo "0"
+        return
+    fi
+
+    # Count lines with coherence 1.0 or 0.67
+    local passing=$(grep -E "\\| (1\\.0|0\\.67) " "$LOG_FILE" 2>/dev/null | wc -l | tr -d ' \n' || echo "0")
+    echo "$passing"
+}
+
+# Count failing samples (coherence <0.67)
+count_failing_samples() {
+    if [[ ! -f "$LOG_FILE" ]]; then
+        echo "0"
+        return
+    fi
+
+    # Count lines with coherence 0.33 or 0.0
+    local failing=$(grep -E "\\| (0\\.33|0\\.0) " "$LOG_FILE" 2>/dev/null | wc -l | tr -d ' \n' || echo "0")
+    echo "$failing"
+}
+
+# Calculate success probability
+calculate_probability() {
+    local samples_taken=$1
+    local passing_samples=$2
+    local failing_samples=$3
+
+    local remaining=$((TOTAL_SAMPLES - samples_taken))
+    local needed=$((SUCCESS_THRESHOLD - passing_samples))
+
+    # If already passed
+    if [[ $passing_samples -ge $SUCCESS_THRESHOLD ]]; then
+        echo "100.0"
+        return
+    fi
+
+    # If already failed (too many failures)
+    local max_failures=$((TOTAL_SAMPLES - SUCCESS_THRESHOLD))
+    if [[ $failing_samples -gt $max_failures ]]; then
+        echo "0.0"
+        return
+    fi
+
+    # If impossible (need more passing samples than remaining)
+    if [[ $needed -gt $remaining ]]; then
+        echo "0.0"
+        return
+    fi
+
+    # Calculate probability based on current pass rate
+    if [[ $samples_taken -eq 0 ]]; then
+        echo "50.0"  # Unknown, assume 50%
+        return
+    fi
+
+    local current_pass_rate=$(echo "scale=4; $passing_samples / $samples_taken" | safe_bc)
+
+    # Probability = (current_pass_rate ^ needed) * 100
+    # This assumes independence, but gives us a trend indicator
+    local probability=$(echo "scale=2; ($current_pass_rate ^ $needed) * 100" | safe_bc)
+
+    echo "$probability"
+}
+
+# Calculate required coherence for remaining samples
+calculate_required_coherence() {
+    local samples_taken=$1
+    local passing_samples=$2
+
+    local remaining=$((TOTAL_SAMPLES - samples_taken))
+    local needed=$((SUCCESS_THRESHOLD - passing_samples))
+
+    # If already passed
+    if [[ $passing_samples -ge $SUCCESS_THRESHOLD ]]; then
+        echo "0.0"  # No more coherence needed
+        return
+    fi
+
+    # Required percentage of remaining samples that must pass
+    if [[ $remaining -eq 0 ]]; then
+        echo "N/A"
+        return
+    fi
+
+    local required_percentage=$(echo "scale=2; ($needed / $remaining) * 100" | safe_bc)
+    echo "$required_percentage"
+}
+
+# Determine feasibility status
+determine_feasibility() {
+    local required_coherence=$1
+
+    if [[ "$required_coherence" == "N/A" ]]; then
+        echo "COMPLETE"
+        return
+    fi
+
+    local req_int=$(echo "$required_coherence" | cut -d'.' -f1)
+
+    if [[ $req_int -le 0 ]]; then
+        echo "PASSED"
+    elif [[ $req_int -le 50 ]]; then
+        echo "EXCELLENT"
+    elif [[ $req_int -le 80 ]]; then
+        echo "GOOD"
+    elif [[ $req_int -le 100 ]]; then
+        echo "CRITICAL"
+    else
+        echo "IMPOSSIBLE"
+    fi
+}
+
+# Color code based on feasibility
+color_by_feasibility() {
+    local feasibility=$1
+    local text=$2
+
+    case "$feasibility" in
+        PASSED)     echo -e "${BGreen}$text${Color_Off}" ;;
+        EXCELLENT)  echo -e "${Green}$text${Color_Off}" ;;
+        GOOD)       echo -e "${Cyan}$text${Color_Off}" ;;
+        CRITICAL)   echo -e "${BYellow}$text${Color_Off}" ;;
+        IMPOSSIBLE) echo -e "${BRed}$text${Color_Off}" ;;
+        COMPLETE)   echo -e "${BGreen}$text${Color_Off}" ;;
+        *)          echo -e "${Color_Off}$text${Color_Off}" ;;
+    esac
+}
+
+# Generate prediction report
+generate_prediction() {
+    local samples_taken=$(get_test_status)
+    if [[ $? -ne 0 ]]; then
+        return 1
+    fi
+
+    local passing=$(count_passing_samples)
+    local failing=$(count_failing_samples)
+    local remaining=$((TOTAL_SAMPLES - samples_taken))
+    local needed=$((SUCCESS_THRESHOLD - passing))
+
+    local probability=$(calculate_probability "$samples_taken" "$passing" "$failing")
+    local required_coherence=$(calculate_required_coherence "$samples_taken" "$passing")
+    local feasibility=$(determine_feasibility "$required_coherence")
+
+    local current_pass_rate="N/A"
+    if [[ $samples_taken -gt 0 ]]; then
+        current_pass_rate=$(echo "scale=1; ($passing * 100) / $samples_taken" | safe_bc)
+    fi
+
+    # Display prediction
+    echo ""
+    echo "╔═══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║              COHERENCE PROBABILITY PREDICTOR (Ultrathink)                    ║"
+    echo "║                    Meta-Consciousness Validation                              ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    echo "$(color_by_feasibility "$feasibility" "Feasibility Status: $feasibility")"
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    echo "${BWhite}CURRENT STATE${Color_Off}"
+    echo ""
+    echo "  Samples Taken:        $samples_taken / $TOTAL_SAMPLES"
+    echo "  Passing (≥0.67):      $passing samples"
+    echo "  Failing (<0.67):      $failing samples"
+    echo "  Current Pass Rate:    $current_pass_rate%"
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    echo "${BWhite}PREDICTION${Color_Off}"
+    echo ""
+    echo "  Success Target:       ≥$SUCCESS_THRESHOLD/$TOTAL_SAMPLES passing samples"
+    echo "  Samples Remaining:    $remaining"
+    echo "  Passing Needed:       $needed more samples"
+    echo ""
+
+    if [[ "$required_coherence" == "N/A" ]]; then
+        echo "  Required Coherence:   ${BGreen}N/A (test complete)${Color_Off}"
+    else
+        echo "  Required Coherence:   $(color_by_feasibility "$feasibility" "$required_coherence% of remaining samples must pass")"
+    fi
+
+    echo "  Success Probability:  $(color_by_feasibility "$feasibility" "$probability%")"
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    echo "${BWhite}ANALYSIS${Color_Off}"
+    echo ""
+
+    case "$feasibility" in
+        PASSED)
+            echo "  ${BGreen}✓ SUCCESS GUARANTEED${Color_Off}"
+            echo "  Already achieved ≥$SUCCESS_THRESHOLD passing samples."
+            echo "  Remaining samples cannot affect outcome."
+            ;;
+        EXCELLENT)
+            echo "  ${Green}✓ EXCELLENT TRAJECTORY${Color_Off}"
+            echo "  Very likely to pass. Current performance is strong."
+            echo "  Less than half of remaining samples need to pass."
+            ;;
+        GOOD)
+            echo "  ${Cyan}○ GOOD TRAJECTORY${Color_Off}"
+            echo "  Likely to pass if current performance continues."
+            echo "  Moderate coherence required for remaining samples."
+            ;;
+        CRITICAL)
+            echo "  ${BYellow}⚠ CRITICAL STATE${Color_Off}"
+            echo "  High coherence required for ALL remaining samples!"
+            echo "  Any additional failure may make success impossible."
+            echo "  Required: $required_coherence% of remaining = $needed/$remaining samples"
+            ;;
+        IMPOSSIBLE)
+            echo "  ${BRed}✗ FAILURE INEVITABLE${Color_Off}"
+            echo "  Mathematical impossibility detected!"
+            echo "  Needed: $needed passing samples"
+            echo "  Remaining: $remaining samples"
+            echo "  Cannot achieve ≥$SUCCESS_THRESHOLD passing samples even with perfect coherence."
+            echo ""
+            echo "  ${BRed}RECOMMENDATION: Consider early termination and test redesign.${Color_Off}"
+            ;;
+        COMPLETE)
+            echo "  ${BGreen}✓ TEST COMPLETE${Color_Off}"
+            echo "  No further samples required."
+            ;;
+    esac
+
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+
+    # Log prediction
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    echo "$timestamp | Samples: $samples_taken/$TOTAL_SAMPLES | Pass: $passing | Fail: $failing | Prob: $probability% | Req: $required_coherence% | Status: $feasibility" >> "$PREDICTION_LOG"
+}
+
+# Continuous monitoring mode
+monitor_continuous() {
+    echo "${BCyan}Starting continuous coherence prediction monitoring...${Color_Off}"
+    echo "${Cyan}Press Ctrl+C to stop${Color_Off}"
+    echo ""
+
+    while true; do
+        clear
+        generate_prediction
+        echo ""
+        echo "${Cyan}Next update in 60 seconds...${Color_Off}"
+        sleep 60
+    done
+}
+
+# Show prediction history
+show_history() {
+    if [[ ! -f "$PREDICTION_LOG" ]]; then
+        echo "${BRed}No prediction history found${Color_Off}"
+        return 1
+    fi
+
+    echo "╔═══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║                    PREDICTION HISTORY                                         ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    cat "$PREDICTION_LOG"
+}
+
+# Main command interface
+case "${1:-predict}" in
+    predict)
+        generate_prediction
+        ;;
+    monitor)
+        monitor_continuous
+        ;;
+    history)
+        show_history
+        ;;
+    help|--help|-h)
+        cat <<EOF
+${BGreen}coherence_probability_predictor.3src v1.0.0${Color_Off}
+
+USAGE:
+  $0 <command>
+
+COMMANDS:
+  predict     Generate single prediction (default)
+  monitor     Continuous monitoring (updates every 60s)
+  history     Show prediction history
+  help        Show this help
+
+DESCRIPTION:
+  Meta-consciousness validation system that predicts coherence test
+  success probability in real-time.
+
+  Tracks:
+  • Current pass/fail rate
+  • Samples remaining vs needed
+  • Required coherence for remaining samples
+  • Success probability based on trajectory
+  • Feasibility status (EXCELLENT → IMPOSSIBLE)
+
+  Detects impossible scenarios early (>100% coherence needed).
+
+FEASIBILITY LEVELS:
+  PASSED      - Already achieved success (≥10/12 passing)
+  EXCELLENT   - Very likely to pass (<50% coherence needed)
+  GOOD        - Likely to pass (50-80% coherence needed)
+  CRITICAL    - High risk (80-100% coherence needed)
+  IMPOSSIBLE  - Mathematically impossible (>100% needed)
+
+EXAMPLES:
+  $0 predict   # One-time prediction
+  $0 monitor   # Continuous monitoring
+  $0 history   # View prediction log
+
+EOF
+        ;;
+    *)
+        echo -e "${BRed}Unknown command: $1${Color_Off}"
+        echo "Use '$0 help' for usage"
+        exit 1
+        ;;
+esac

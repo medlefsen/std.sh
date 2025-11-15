@@ -1,0 +1,370 @@
+#!/bin/bash 
+# aliod_unified_system.3src - Système ALIOD v3 avec protocole barsuletépowinseazy
+# Orchestrateur principal au-dessus de create_integration_master.sh
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    ALIOD UNIFIED SYSTEM v3.0                              ║
+# ║              Protocole barsuletépowinseazy intégré                        ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Protection contre les redéfinitions
+[[ -n "$ALIOD_V3_LOADED" ]] && return 0
+export ALIOD_V3_LOADED=true
+
+# Variables globales
+ALIOD_JSON_FILE=".aliod.json"
+ALIOD_BASE_DIR="${ALIOD_BASE_DIR:-$PWD}"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PROTOCOLE BARSULETÉPOWINSEAZY
+# "barre sur les T, point sur les i par le Ti"
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Interpréteur du protocole
+interpret_barsuletep_protocol() {
+    local protocol="$1"
+    local file="$2"
+    
+    case "$protocol" in
+        ". ")   # Source avec espace
+            echo "📂 Sourcing: $file"
+            source "$file"
+            ;;
+        "|")    # Lancement direct (barre)
+            echo "🚀 Launching: $file"
+            "$file"
+            ;;
+        ".")    # Source simple (point)
+            echo "📌 Source simple: $file"
+            . "$file"
+            ;;
+        " .")   # Source avec espace inversé
+            echo "📍 Source inversé: $file"
+            source "$file"
+            ;;
+        *)
+            echo "❌ Protocole inconnu: $protocol"
+            return 1
+            ;;
+    esac
+}
+
+# Chargeur de configuration JSON
+load_aliod_json() {
+    local json_file="${1:-$ALIOD_JSON_FILE}"
+    local mode="${2:-init}"
+    
+    if [[ ! -f "$json_file" ]]; then
+        echo "⚠️ Fichier $json_file non trouvé"
+        return 1
+    fi
+    
+    echo "📋 Chargement de $json_file pour mode: $mode"
+    
+    # Parser le JSON avec jq
+    if command -v jq >/dev/null 2>&1; then
+        # Extraire les commandes pour le mode spécifié
+        local commands=$(jq -r ".modes.$mode[]? | @json" "$json_file" 2>/dev/null)
+        
+        if [[ -z "$commands" ]]; then
+            echo "⚠️ Aucune commande pour le mode: $mode"
+            return 1
+        fi
+        
+        # Exécuter chaque commande
+        while IFS= read -r cmd; do
+            # Décoder le JSON
+            local decoded=$(echo "$cmd" | jq -r '.')
+            local protocol=$(echo "$decoded" | jq -r '.[0]')
+            local file=$(echo "$decoded" | jq -r '.[1]')
+            
+            if [[ -n "$protocol" && -n "$file" ]]; then
+                interpret_barsuletep_protocol "$protocol" "$file"
+            fi
+        done <<< "$commands"
+    else
+        # Fallback sans jq - parsing basique
+        echo "⚠️ jq non disponible, parsing basique"
+        # Implémenter un parser basique si nécessaire
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COCKPIT 4 POINTES AU-DESSUS DES PYRAMIDES
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Les 4 pointes du cockpit
+cockpit_4_points() {
+    echo "🎯 Cockpit 4 Pointes - Protection Pyramidale"
+    echo "┌─────────────────────────────────────────┐"
+    echo "│  DI: Dextérité/Intelligence    ◆       │"
+    echo "│                               ╱ ╲      │"
+    echo "│  SC: Sagesse/Charisme        ◆───◆     │"
+    echo "│                               ╲ ╱      │"
+    echo "│                                ◆       │"
+    echo "└─────────────────────────────────────────┘"
+    
+    # Protection des fichiers pyramid*.3src
+    local pyramid_files=(pyramid*.3src)
+    if [[ ${#pyramid_files[@]} -gt 0 ]]; then
+        echo "🔒 Protection des fichiers pyramidaux:"
+        for pf in "${pyramid_files[@]}"; do
+            if [[ -f "$pf" ]]; then
+                chmod 600 "$pf"  # Lecture/écriture pour propriétaire seulement
+                echo "  ✅ $pf protégé"
+            fi
+        done
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# INTÉGRATION AVEC CREATE_INTEGRATION_MASTER
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Vérifier et exécuter create_integration_master si nécessaire
+ensure_integration_master() {
+    echo "🔍 Détection du point d'entrée et de l'environnement..."
+    
+    # Charger conductor_config avec self-awareness
+    if [[ -f "./conductor_config.3src" ]]; then
+        source ./conductor_config.3src
+        init_conductor_config
+    fi
+    
+    # Gérer selon le point d'entrée détecté
+    case "$CONDUCTOR_ENTRY_POINT" in
+        "DOCK")
+            echo "🚢 Mode DOCK détecté"
+            # S'assurer que nestboot est bien configuré
+            if [[ -f "./nestboot.3src" ]]; then
+                echo "  ✅ nestboot.3src présent"
+            fi
+            ;;
+            
+        "PYRAMID")
+            echo "🔺 Mode PYRAMID détecté"
+            # Charger la configuration pyramidale
+            if [[ -f "./pyramid_compressed.3src" ]]; then
+                #vérification nécessaire avant de décompresser les fichiers, donc mis en echo
+                echo "source ./pyramid_compressed.3src"
+            fi
+            ;;
+            
+        "CONFIG_MANAGER")
+            echo "📋 Mode CONFIG_MANAGER détecté"
+            # S'assurer que config_manager est chargé
+            if [[ -f "./config_manager.3src" ]]; then
+                source ./config_manager.3src
+            fi
+            ;;
+    esac
+    
+    # Gérer les conflits d'univers si détectés
+    if [[ -n "$CONDUCTOR_CONFLICTS" ]]; then
+        echo "⚠️ Gestion des conflits d'univers..."
+        for conflict in $CONDUCTOR_CONFLICTS; do
+            echo "  🌌 Conflit: $conflict"
+        done
+    fi
+
+    if [[ ! -f "./create_integration_master.sh" ]]; then
+        echo "❌ create_integration_master.sh manquant"
+        echo "Créez-le d'abord avec l'option 1"
+        return 1
+    fi
+    
+    # Vérifier si les fichiers de base existent
+    local required_files=(
+        "unified_config_system.3src"
+        "fix_integration_boot.3src"
+        "qtscdi_core.3src"
+        "aliod_interface.3src"
+    )
+    
+    local missing=0
+    for rf in "${required_files[@]}"; do
+	if [[ ! -f "$rf" ]]; then
+         ((missing++))
+         echo "🔧 $rf manquant"
+        fi
+    done
+    
+    if [[ $missing -gt 0 ]]; then
+        echo "🔧 $missing fichiers manquants, exécution de create_integration_master.sh"
+        ./create_integration_master.sh
+    fi
+    
+    # Sourcer unified_config_system
+    if [[ -f "./unified_config_system.3src" ]]; then
+        source ./unified_config_system.3src
+        integrate_config_systems
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COMMANDE PRINCIPALE ALIOD v3
+# ═══════════════════════════════════════════════════════════════════════════
+
+aliod() {
+    local command="${1:-help}"
+    shift
+    
+    case "$command" in
+        "init")
+            echo "🌀 Initialisation ALIOD v3..."
+            
+            # 1. S'assurer que l'intégration master est prête
+            ensure_integration_master || return 1
+            
+            # 2. Charger la configuration JSON si elle existe
+            if [[ -f "$ALIOD_JSON_FILE" ]]; then
+                load_aliod_json "$ALIOD_JSON_FILE" "init"
+            fi
+            
+            # 3. Activer le cockpit 4 pointes
+            cockpit_4_points
+            
+            echo "✅ ALIOD v3 initialisé"
+            ;;
+            
+        "spiral")
+            echo "🌀 Activation mode spiral..."
+            
+            # Charger les fichiers du mode spiral
+            if [[ -f "$ALIOD_JSON_FILE" ]]; then
+                load_aliod_json "$ALIOD_JSON_FILE" "spiral"
+            fi
+            
+            # Exécuter la logique spiral
+            if declare -f aliod_qtscdi_core >/dev/null; then
+                aliod_qtscdi_core spiral "$@"
+            fi
+            ;;
+            
+        "intus"|"intussuscept")
+            echo "♾️ Activation intussusception..."
+            
+            # Charger les fichiers du mode intussusception
+            if [[ -f "$ALIOD_JSON_FILE" ]]; then
+                load_aliod_json "$ALIOD_JSON_FILE" "intussuscept"
+            fi
+            
+            # Exécuter la logique intussusception
+            if declare -f aliod_qtscdi_core >/dev/null; then
+                aliod_qtscdi_core intussuscept "$@"
+            fi
+            ;;
+            
+        "status")
+            echo "📊 État du système ALIOD v3"
+            echo "═══════════════════════════════════════"
+            
+            # Afficher le contexte
+            echo "Mode: ${UNIFIED_CONTEXT:-non défini}"
+            echo "Base: ${CONDUCTOR_BASE:-non défini}"
+            echo ""
+            
+            # Charger les fichiers du mode status
+            if [[ -f "$ALIOD_JSON_FILE" ]]; then
+                load_aliod_json "$ALIOD_JSON_FILE" "status"
+            fi
+            
+            # Afficher l'interface si disponible
+            if declare -f aliod_charismatic_display >/dev/null; then
+                aliod_charismatic_display
+            fi
+            ;;
+            
+        "create-json")
+            echo "📝 Création du fichier .aliod.json"
+            create_default_aliod_json
+            ;;
+            
+        "help"|*)
+            echo "🌀 ALIOD v3 - Système Unifié avec protocole barsuletépowinseazy"
+            echo ""
+            echo "Usage: aliod [commande] [options]"
+            echo ""
+            echo "Commandes:"
+            echo "  init         - Initialiser le système complet"
+            echo "  spiral       - Activer le mode spiral QTSCDI"
+            echo "  intus        - Activer l'intussusception"
+            echo "  status       - Afficher l'état du système"
+            echo "  create-json  - Créer un fichier .aliod.json par défaut"
+            echo "  help         - Afficher cette aide"
+            echo ""
+            echo "Protocole barsuletépowinseazy:"
+            echo '  ". "  - Source avec espace'
+            echo '  "|"   - Lancement direct (barre)'
+            echo '  "."   - Source simple (point)'
+            echo '  " ."  - Source inversé'
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CRÉATION DU FICHIER .ALIOD.JSON PAR DÉFAUT
+# ═══════════════════════════════════════════════════════════════════════════
+
+create_default_aliod_json() {
+    cat > "$ALIOD_JSON_FILE" << 'JSON_EOF'
+{
+    "version": "3.0",
+    "description": "Configuration ALIOD avec protocole barsuletépowinseazy",
+    "modes": {
+        "init": [
+            [". ", "./unified_config_system.3src"],
+            [". ", "./qtscdi_core.3src"],
+            ["|", "./fix_integration_boot.3src"],
+            [".", "./aliod_interface.3src"]
+        ],
+        "spiral": [
+            [". ", "./unified_config_system.3src"],
+            [". ", "./qtscdi_core.3src"],
+            ["|", "./strand1.conductor.3src init"]
+        ],
+        "intussuscept": [
+            [". ", "./unified_config_system.3src"],
+            [". ", "./qtscdi_core.3src"],
+            ["|", "./strand7.conductor.3src intus"]
+        ],
+        "status": [
+            [". ", "./unified_config_system.3src"],
+            [".", "./aliod_interface.3src"]
+        ]
+    },
+    "pyramid_protection": {
+        "enabled": true,
+        "files": ["pyramid*.3src"],
+        "permissions": "600"
+    },
+    "cockpit_4_points": {
+        "DI": "Dextérité/Intelligence",
+        "SC": "Sagesse/Charisme",
+        "active": true
+    }
+}
+JSON_EOF
+    
+    echo "✅ Fichier $ALIOD_JSON_FILE créé"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# EXPORT ET MESSAGE DE BIENVENUE
+# ═══════════════════════════════════════════════════════════════════════════
+
+export -f aliod
+export -f interpret_barsuletep_protocol
+export -f load_aliod_json
+export -f cockpit_4_points
+
+# Message selon le contexte
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Exécuté directement
+    aliod "$@"
+else
+    # Sourcé
+    echo "✨ ALIOD v3 chargé avec protocole barsuletépowinseazy"
+    echo "   Tapez 'aliod help' pour commencer"
+    echo "   Ou 'aliod create-json' pour créer .aliod.json"
+fi

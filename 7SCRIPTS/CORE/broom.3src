@@ -1,0 +1,593 @@
+#!/bin/bash
+#3SRC pass=0
+# broom.3src - 3D Motif Detection & Structural Analysis
+# Purpose: Archaeological sweep with depth×horizontal×vertical awareness
+# Version: 2.0.0 (Enhanced from prototype)
+# Date: 2025-11-03
+# Architecture: See DOCS/BROOM_ULTRATHINK_ARCHITECTURE.md
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="${BASE_DIR:-/home/cam/4liod}"
+readonly TOOLBOX_SH="$BASE_DIR/arc/spark/toolbox.sh"
+
+# Thresholds
+readonly SAND_THRESHOLD=10         # Frequency > 10 = sand (common)
+readonly BEBELLE_THRESHOLD=5       # Pathway complexity > 5 = bebelle (treasure)
+readonly DEPTH_VARIANCE_THRESHOLD=1.0
+
+# Colors
+readonly Color_Off='\033[0m'
+readonly Green='\033[0;32m'
+readonly Cyan='\033[0;36m'
+readonly Yellow='\033[0;33m'
+readonly BGreen='\033[1;32m'
+readonly BBlue='\033[1;34m'
+readonly BCyan='\033[1;36m'
+
+# Source toolbox.sh if available
+if [[ -f "$TOOLBOX_SH" ]]; then
+    source "$TOOLBOX_SH"
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 1: 3D MATRIX CONSTRUCTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_extract_matrix() {
+    local file="$1"
+
+    echo -e "${Cyan}🧹 Extracting 3D matrix from: $(basename "$file")${Color_Off}" >&2
+
+    # Use AWK to build 3D matrix: depth × horizontal × vertical
+    $AWK '
+    BEGIN {
+        section = -1
+        depth = 0
+        horizontal = 0
+        max_depth[0] = 0
+        vertical_sections = 0
+    }
+
+    # Vertical axis: Sections (Y coordinate)
+    /^# / {
+        section++
+        vertical_sections = section + 1
+        depth = 0
+        horizontal = 0
+        max_depth[section] = 0
+
+        # Store section title
+        gsub(/^# /, "", $0)
+        section_title[section] = $0
+        next
+    }
+
+    # Depth axis: Nesting level (Z coordinate)
+    /^## / {
+        depth = 1
+        horizontal++
+        if (depth > max_depth[section]) max_depth[section] = depth
+        next
+    }
+    /^### / {
+        depth = 2
+        horizontal++
+        if (depth > max_depth[section]) max_depth[section] = depth
+        next
+    }
+    /^#### / {
+        depth = 3
+        horizontal++
+        if (depth > max_depth[section]) max_depth[section] = depth
+        next
+    }
+    /^##### / {
+        depth = 4
+        horizontal++
+        if (depth > max_depth[section]) max_depth[section] = depth
+        next
+    }
+
+    # Horizontal axis: Content within sections (X coordinate)
+    {
+        if (section >= 0) {
+            # Count non-header lines as horizontal content
+            if ($0 !~ /^#/) {
+                content_lines[section]++
+            }
+        }
+    }
+
+    END {
+        # Output JSON matrix
+        printf "{\n"
+        printf "  \"file\": \"%s\",\n", FILENAME
+        printf "  \"matrix_3d\": {\n"
+
+        # Depth array (Z axis)
+        printf "    \"depth_array\": ["
+        for (i = 0; i < vertical_sections; i++) {
+            printf "%d", max_depth[i]
+            if (i < vertical_sections - 1) printf ","
+        }
+        printf "],\n"
+
+        # Horizontal counts (X axis)
+        printf "    \"horizontal_array\": ["
+        for (i = 0; i < vertical_sections; i++) {
+            printf "%d", (content_lines[i] ? content_lines[i] : 0)
+            if (i < vertical_sections - 1) printf ","
+        }
+        printf "],\n"
+
+        # Vertical count (Y axis)
+        printf "    \"vertical_count\": %d\n", vertical_sections
+        printf "  },\n"
+
+        # Section metadata
+        printf "  \"sections\": [\n"
+        for (i = 0; i < vertical_sections; i++) {
+            printf "    {\n"
+            printf "      \"index\": %d,\n", i
+            printf "      \"title\": \"%s\",\n", section_title[i]
+            printf "      \"depth\": %d,\n", max_depth[i]
+            printf "      \"content_lines\": %d\n", (content_lines[i] ? content_lines[i] : 0)
+            printf "    }"
+            if (i < vertical_sections - 1) printf ","
+            printf "\n"
+        }
+        printf "  ]\n"
+        printf "}\n"
+    }
+    ' "$file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DEPTH ARRAY EXTRACTION (STANDALONE)
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_build_depth_array() {
+    local file="$1"
+
+    $AWK '
+    BEGIN {
+        section = -1
+        depth = 0
+        max_depth[0] = 0
+    }
+
+    /^# / {
+        section++
+        depth = 0
+        max_depth[section] = 0
+        next
+    }
+
+    /^##/ { depth = 1; if (depth > max_depth[section]) max_depth[section] = depth }
+    /^###/ { depth = 2; if (depth > max_depth[section]) max_depth[section] = depth }
+    /^####/ { depth = 3; if (depth > max_depth[section]) max_depth[section] = depth }
+    /^#####/ { depth = 4; if (depth > max_depth[section]) max_depth[section] = depth }
+
+    END {
+        printf "depth_array = ["
+        for (i = 0; i <= section; i++) {
+            printf "%d", max_depth[i]
+            if (i < section) printf ","
+        }
+        printf "]\n"
+    }
+    ' "$file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 2: MOTIF DETECTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_find_motif() {
+    local motif="$1"
+    local file="$2"
+    local mode="${3:-simple}"
+
+    case "$mode" in
+        simple)
+            # Use grep for simple pattern matching
+            grep -n "$motif" "$file" 2>/dev/null || true
+            ;;
+        structural)
+            # Use toolbox.sh grepawk for context-aware search
+            if command -v grepawk &>/dev/null; then
+                grepawk --pattern "$motif" --file "$file"
+            else
+                grep -n "$motif" "$file" 2>/dev/null || true
+            fi
+            ;;
+        depth-aware)
+            # Find motif only at specific depth levels
+            local depth_min="${4:-0}"
+            local depth_max="${5:-99}"
+
+            $AWK -v motif="$motif" -v dmin="$depth_min" -v dmax="$depth_max" '
+            BEGIN { depth = 0 }
+            /^# / { depth = 0 }
+            /^## / { depth = 1 }
+            /^### / { depth = 2 }
+            /^#### / { depth = 3 }
+            /^##### / { depth = 4 }
+            {
+                if ($0 ~ motif && depth >= dmin && depth <= dmax) {
+                    printf "%d (depth=%d): %s\n", NR, depth, $0
+                }
+            }
+            ' "$file"
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 3: MOTIF CLASSIFICATION (SAND / ARTIFACT / BEBELLE)
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_classify_motif() {
+    local motif="$1"
+    local file="$2"
+
+    # Count occurrences
+    local frequency
+    frequency=$(grep -o "$motif" "$file" 2>/dev/null | wc -l)
+
+    # Calculate depth variance (structural complexity)
+    local depth_variance
+    depth_variance=$(broom_calc_depth_variance "$motif" "$file")
+
+    # Calculate pathway complexity (transformation steps)
+    local pathway_complexity
+    pathway_complexity=$(broom_calc_pathway_complexity "$motif" "$file")
+
+    # Classify
+    local classification
+    if ((frequency > SAND_THRESHOLD)); then
+        classification="sand"
+    elif ((pathway_complexity > BEBELLE_THRESHOLD)); then
+        classification="bebelle"
+    else
+        classification="artifact"
+    fi
+
+    # Output JSON
+    jq -n \
+        --arg motif "$motif" \
+        --argjson freq "$frequency" \
+        --argjson depth_var "$depth_variance" \
+        --argjson pathway "$pathway_complexity" \
+        --arg class "$classification" \
+        '{
+            motif: $motif,
+            frequency: $freq,
+            depth_variance: $depth_var,
+            pathway_complexity: $pathway,
+            classification: $class
+        }'
+}
+
+broom_calc_depth_variance() {
+    local motif="$1"
+    local file="$2"
+
+    # Find all depths where motif appears
+    local depths
+    depths=$($AWK -v motif="$motif" '
+    BEGIN { depth = 0 }
+    /^# / { depth = 0 }
+    /^## / { depth = 1 }
+    /^### / { depth = 2 }
+    /^#### / { depth = 3 }
+    {
+        if ($0 ~ motif) print depth
+    }
+    ' "$file")
+
+    # Calculate variance
+    if [[ -z "$depths" ]]; then
+        echo "0.0"
+        return
+    fi
+
+    local variance
+    variance=$(echo "$depths" | $AWK '
+    {
+        sum += $1
+        sumsq += ($1)^2
+        count++
+    }
+    END {
+        if (count == 0) {
+            print 0.0
+        } else {
+            mean = sum / count
+            variance = (sumsq / count) - (mean * mean)
+            print variance
+        }
+    }')
+
+    echo "$variance"
+}
+
+broom_calc_pathway_complexity() {
+    local motif="$1"
+    local file="$2"
+
+    # Count distinct sections where motif appears
+    local section_count
+    section_count=$($AWK -v motif="$motif" '
+    BEGIN { section = -1; sections_with_motif = 0 }
+    /^# / { section++; found_in_section = 0 }
+    {
+        if ($0 ~ motif && found_in_section == 0) {
+            sections_with_motif++
+            found_in_section = 1
+        }
+    }
+    END { print sections_with_motif }
+    ' "$file")
+
+    echo "$section_count"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 4: PATHWAY MAPPING
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_map_pathways() {
+    local file="$1"
+
+    echo -e "${Cyan}🗺️  Mapping transformation pathways...${Color_Off}" >&2
+
+    $AWK '
+    BEGIN {
+        section = -1
+        depth = 0
+        max_depth[0] = 0
+    }
+
+    /^# / {
+        if (section >= 0) {
+            # Output previous section pathway
+            pathway = sprintf("T(%d,0,0)", section)
+            for (x = 1; x <= max_depth[section]; x++) {
+                pathway = pathway sprintf(" → T(%d,%d,%d)", section, x, x)
+            }
+            pathway = pathway sprintf(" → T(%d,X_last,Z_last)", section)
+            print pathway
+        }
+        section++
+        depth = 0
+        max_depth[section] = 0
+        gsub(/^# /, "", $0)
+        section_title[section] = $0
+        next
+    }
+
+    /^## / { depth = 1; if (depth > max_depth[section]) max_depth[section] = depth }
+    /^### / { depth = 2; if (depth > max_depth[section]) max_depth[section] = depth }
+    /^#### / { depth = 3; if (depth > max_depth[section]) max_depth[section] = depth }
+
+    END {
+        # Output last section pathway
+        if (section >= 0) {
+            pathway = sprintf("T(%d,0,0)", section)
+            for (x = 1; x <= max_depth[section]; x++) {
+                pathway = pathway sprintf(" → T(%d,%d,%d)", section, x, x)
+            }
+            pathway = pathway sprintf(" → T(%d,X_last,Z_last)", section)
+            print pathway
+        }
+    }
+    ' "$file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE 5: DETERMINANT PATHWAY DETECTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_find_determinant_pathways() {
+    local file="$1"
+
+    echo -e "${Cyan}🔍 Finding determinant pathways (unique structural signatures)...${Color_Off}" >&2
+
+    # Extract depth array signature
+    local signature
+    signature=$(broom_build_depth_array "$file" | grep -o '\[.*\]')
+
+    echo "Signature: $signature"
+    echo "File: $file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# INTEGRATION: REVPREPER COHERENCE ENHANCEMENT
+# ═══════════════════════════════════════════════════════════════════════════
+
+broom_coherence_score() {
+    local file="$1"
+
+    # Extract 3D matrix
+    local matrix_json
+    matrix_json=$(broom_extract_matrix "$file")
+
+    # Parse depth array
+    local depth_array
+    depth_array=$(echo "$matrix_json" | jq -r '.matrix_3d.depth_array | @json')
+
+    # Calculate depth variance (structural complexity)
+    local depth_variance
+    depth_variance=$(echo "$depth_array" | jq -r '[.[] | tonumber] |
+        (add / length) as $mean |
+        map(. - $mean | . * .) |
+        add / length')
+
+    # Coherence score: 1.0 - (depth_variance / threshold)
+    # Lower variance = higher coherence
+    local coherence
+    coherence=$(echo "scale=2; 1.0 - ($depth_variance / $DEPTH_VARIANCE_THRESHOLD)" | bc)
+
+    # Clamp to [0, 1]
+    if (( $(echo "$coherence < 0" | bc -l) )); then
+        coherence="0.0"
+    elif (( $(echo "$coherence > 1" | bc -l) )); then
+        coherence="1.0"
+    fi
+
+    echo "$coherence"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COMMAND LINE INTERFACE
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-}"
+    local file="${2:-}"
+
+    case "$command" in
+        --extract-matrix|--matrix)
+            if [[ -z "$file" ]]; then
+                echo "Error: File required" >&2
+                echo "Usage: broom.3src --matrix FILE" >&2
+                exit 1
+            fi
+            broom_extract_matrix "$file"
+            ;;
+
+        --depth-array|--depth)
+            if [[ -z "$file" ]]; then
+                echo "Error: File required" >&2
+                exit 1
+            fi
+            broom_build_depth_array "$file"
+            ;;
+
+        --find-motif|--motif)
+            local motif="$file"
+            local target="${3:-}"
+            local mode="${4:-simple}"
+
+            if [[ -z "$target" ]]; then
+                echo "Error: Motif and file required" >&2
+                echo "Usage: broom.3src --motif PATTERN FILE [MODE]" >&2
+                exit 1
+            fi
+            broom_find_motif "$motif" "$target" "$mode"
+            ;;
+
+        --classify-motif|--classify)
+            local motif="$file"
+            local target="${3:-}"
+
+            if [[ -z "$target" ]]; then
+                echo "Error: Motif and file required" >&2
+                exit 1
+            fi
+            broom_classify_motif "$motif" "$target"
+            ;;
+
+        --map-pathways|--pathways)
+            if [[ -z "$file" ]]; then
+                echo "Error: File required" >&2
+                exit 1
+            fi
+            broom_map_pathways "$file"
+            ;;
+
+        --determinant|--signature)
+            if [[ -z "$file" ]]; then
+                echo "Error: File required" >&2
+                exit 1
+            fi
+            broom_find_determinant_pathways "$file"
+            ;;
+
+        --coherence)
+            if [[ -z "$file" ]]; then
+                echo "Error: File required" >&2
+                exit 1
+            fi
+            broom_coherence_score "$file"
+            ;;
+
+        --fingerprint)
+            # Complete analysis
+            if [[ -z "$file" ]]; then
+                echo "Error: File required" >&2
+                exit 1
+            fi
+
+            echo -e "${BBlue}═══════════════════════════════════════════════════════════${Color_Off}"
+            echo -e "${BBlue}🧹 BROOM: 3D Structural Analysis${Color_Off}"
+            echo -e "${BBlue}═══════════════════════════════════════════════════════════${Color_Off}"
+            echo ""
+            echo "File: $file"
+            echo ""
+
+            echo -e "${BCyan}📐 3D Matrix:${Color_Off}"
+            broom_extract_matrix "$file"
+            echo ""
+
+            echo -e "${BCyan}🗺️  Transformation Pathways:${Color_Off}"
+            broom_map_pathways "$file"
+            echo ""
+
+            echo -e "${BCyan}🔍 Structural Signature:${Color_Off}"
+            broom_find_determinant_pathways "$file"
+            echo ""
+
+            echo -e "${BCyan}📊 Coherence Score:${Color_Off}"
+            local coherence
+            coherence=$(broom_coherence_score "$file")
+            echo "  Structural Coherence: $coherence / 1.0"
+            echo ""
+            ;;
+
+        --help|*)
+            cat <<'EOF'
+BROOM.3SRC - 3D Motif Detection & Structural Analysis
+Archaeological sweep with depth×horizontal×vertical awareness
+
+Usage: broom.3src COMMAND [OPTIONS]
+
+Commands:
+  --matrix FILE              Extract 3D matrix (JSON output)
+  --depth FILE               Extract depth array only
+  --motif PATTERN FILE [MODE]   Find motif (modes: simple|structural|depth-aware)
+  --classify PATTERN FILE    Classify motif (sand/artifact/bebelle)
+  --pathways FILE            Map transformation pathways
+  --determinant FILE         Find determinant pathway signature
+  --coherence FILE           Calculate structural coherence score
+  --fingerprint FILE         Complete structural analysis
+
+Examples:
+  broom.3src --matrix CLAUDE.md
+  broom.3src --depth CLAUDE.md
+  broom.3src --motif "owns.3src" CLAUDE.md
+  broom.3src --classify "REVPREPER" DOCS/REVPREPER_SYSTEM_COMPLETE.md
+  broom.3src --pathways CLAUDE.md
+  broom.3src --coherence CLAUDE.md
+  broom.3src --fingerprint CLAUDE.md
+
+Architecture:
+  See DOCS/BROOM_ULTRATHINK_ARCHITECTURE.md for complete design
+
+Integration:
+  - toolbox.sh: Uses wrapawk/grepawk when available
+  - REVPREPER: Enhances coherence scoring
+
+Version: 2.0.0 (Enhanced 3D Matrix System)
+EOF
+            ;;
+    esac
+}
+
+main "$@"

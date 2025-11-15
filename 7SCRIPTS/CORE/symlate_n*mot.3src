@@ -1,0 +1,551 @@
+#!/usr/bin/env bash
+# symlate_n*mot.3src - N*mot Artifact Reconstructor via Symlation
+# Version: 1.0.0 - Reconstruct missing n*mot files from symlation formulas
+# NxMOT: N=3 (Bash generator)
+#
+# Human|||Machine
+# ═══════════════════════════════════════════════════════════════════════════
+# Human: Reconstructs missing n*mot artifacts using symlation framework.
+#        Given a missing file reference, derives patterns from existing files
+#        of same N, generates new artifact, validates semantic structure.
+#        Formula: f{missing_n*mot ← symlation(existing_N*mot_patterns)}
+# |||
+# Machine: {
+#   "tool": "symlate_n*mot.3src",
+#   "nxmot": 3,
+#   "reconstructs": "missing_n*mot_files",
+#   "method": "symlation_pattern_derivation",
+#   "validates": "dual_notation_semantic_structure"
+# }
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Configuration
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly VERSION="1.0.0"
+readonly BASE_DIR="/home/cam/4liod"
+readonly DOCS_DIR="${BASE_DIR}/DOCS"
+readonly TEMPLATES_DIR="${DOCS_DIR}"
+readonly VALIDATOR="${BASE_DIR}/CORE/dual_notation_validator.3src"
+readonly RESOLVER="${BASE_DIR}/CORE/resolve_n*mot.3src"
+
+# Colors
+readonly RED='\033[0;31m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[0;33m'
+readonly BLUE='\033[0;34m'
+readonly MAGENTA='\033[0;35m'
+readonly CYAN='\033[0;36m'
+readonly RESET='\033[0m'
+
+# NxMOT type descriptions
+declare -A NXMOT_TYPES=(
+    [src]="Bash generators"
+    [liod]="Haskell logic"
+    [answer]="Question-answer pairs"
+    [symlate]="Symbolic lattices"
+    [template]="Generative templates"
+    [manifest]="Manifest declarations"
+    [interface]="API contracts"
+    [ultrathink]="Meta-cognitive reflection"
+)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Symlation Pattern Recognition
+# ═══════════════════════════════════════════════════════════════════════════
+
+extract_n_from_file() {
+    local filename="$1"
+
+    if [[ "$filename" =~ \.([0-9]+)([a-z]+)$ ]]; then
+        local n="${BASH_REMATCH[1]}"
+        local suffix="${BASH_REMATCH[2]}"
+        echo "$n"
+        return 0
+    fi
+
+    echo "ERROR"
+    return 1
+}
+
+find_similar_files() {
+    local n="$1"
+    local limit="${2:-5}"
+
+    # Find existing files with same N
+    local pattern="*.${n}*"
+    local results=()
+
+    while IFS= read -r file; do
+        results+=("$file")
+    done < <(find "$DOCS_DIR" -name "$pattern" -type f 2>/dev/null | head -"$limit")
+
+    # Return results
+    if [[ ${#results[@]} -eq 0 ]]; then
+        return 1
+    fi
+
+    printf "%s\n" "${results[@]}"
+    return 0
+}
+
+derive_patterns_from_files() {
+    local -a files=("$@")
+
+    echo -e "${CYAN}[SYMLATION]${RESET} Deriving patterns from ${#files[@]} similar files..." >&2
+
+    # Pattern extraction via symlation
+    local has_dual_notation=0
+    local has_declares=0
+    local has_human_machine=0
+    local average_size=0
+    local total_size=0
+
+    for file in "${files[@]}"; do
+        # Check for ||| notation
+        if grep -q "Human|||Machine" "$file" 2>/dev/null; then
+            has_dual_notation=$((has_dual_notation + 1))
+        fi
+
+        # Check for DECLARE statements
+        if grep -q "^DECLARE " "$file" 2>/dev/null; then
+            has_declares=$((has_declares + 1))
+        fi
+
+        # Check for Human/Machine sections
+        if grep -qE "(Human:|Machine:)" "$file" 2>/dev/null; then
+            has_human_machine=$((has_human_machine + 1))
+        fi
+
+        # File size
+        if [[ -f "$file" ]]; then
+            local size
+            size=$(wc -c < "$file" 2>/dev/null || echo 0)
+            total_size=$((total_size + size))
+        fi
+    done
+
+    local file_count=${#files[@]}
+    if [[ $file_count -gt 0 ]]; then
+        average_size=$((total_size / file_count))
+    fi
+
+    # Return pattern summary
+    cat << PATTERNS
+PATTERN_SUMMARY:
+  dual_notation_frequency: $has_dual_notation / $file_count
+  declares_frequency: $has_declares / $file_count
+  human_machine_frequency: $has_human_machine / $file_count
+  average_size: $average_size bytes
+  recommended_structure: $(determine_structure $has_dual_notation $has_declares $file_count)
+PATTERNS
+}
+
+determine_structure() {
+    local dual_count="$1"
+    local declares_count="$2"
+    local total="$3"
+
+    local dual_pct=$((dual_count * 100 / total))
+    local declares_pct=$((declares_count * 100 / total))
+
+    if [[ $dual_pct -ge 50 ]]; then
+        echo "DUAL_NOTATION"
+    elif [[ $declares_pct -ge 50 ]]; then
+        echo "DECLARATIONS"
+    else
+        echo "FREE_FORM"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Template Generation
+# ═══════════════════════════════════════════════════════════════════════════
+
+generate_from_template() {
+    local basename="$1"
+    local n="$2"
+    local suffix="$3"
+    local structure="$4"
+    local output_file="$5"
+
+    local nxmot_type="${NXMOT_TYPES[${suffix}]:-Unknown type}"
+
+    echo -e "${CYAN}[GENERATE]${RESET} Creating $basename.$n$suffix..." >&2
+    echo -e "${CYAN}[GENERATE]${RESET} Structure: $structure" >&2
+
+    case "$structure" in
+        DUAL_NOTATION)
+            generate_dual_notation_template "$basename" "$n" "$suffix" "$nxmot_type" "$output_file"
+            ;;
+        DECLARATIONS)
+            generate_declaration_template "$basename" "$n" "$suffix" "$nxmot_type" "$output_file"
+            ;;
+        FREE_FORM)
+            generate_freeform_template "$basename" "$n" "$suffix" "$nxmot_type" "$output_file"
+            ;;
+        *)
+            echo -e "${RED}[ERROR]${RESET} Unknown structure: $structure" >&2
+            return 1
+            ;;
+    esac
+}
+
+generate_dual_notation_template() {
+    local basename="$1"
+    local n="$2"
+    local suffix="$3"
+    local type_desc="$4"
+    local output="$5"
+
+    cat > "$output" << TEMPLATE
+╔══════════════════════════════════════════════════════════════════════════╗
+║  ${basename} - Generated via Symlation                                   ║
+║  N=$n: .$n$suffix ($type_desc)                                           ║
+║  f{$n*mot ← symlation} = Reconstructed artifact                          ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+Human|||Machine
+═══════════════════════════════════════════════════════════════════════════
+Human: This n*mot artifact was reconstructed via symlation from observed
+       patterns in existing N=$n files. It follows the structural conventions
+       derived from similar artifacts of the same NxMOT extension type.
+|||
+Machine: {
+  "artifact": "$basename.$n$suffix",
+  "nxmot": $n,
+  "type": "$suffix",
+  "method": "symlation_reconstruction",
+  "status": "generated",
+  "requires_customization": true
+}
+
+═══════════════════════════════════════════════════════════════════════════
+CONTENT SECTION
+═══════════════════════════════════════════════════════════════════════════
+
+TODO: Customize this section with specific content for: $basename
+
+This file was generated as a placeholder via symlation pattern recognition.
+The structure follows conventions observed in existing N=$n ($n$suffix) files.
+
+Key observations used for generation:
+- Extension: .$n$suffix (N=$n implies ${#suffix}-letter suffix)
+- Type: $type_desc
+- Structure: Dual notation (Human|||Machine) based on similar files
+
+═══════════════════════════════════════════════════════════════════════════
+Metadata
+═══════════════════════════════════════════════════════════════════════════
+Extension: .$n$suffix
+NxMOT: N=$n (${#suffix} letters: $(echo "$suffix" | sed 's/./&-/g' | sed 's/-$//'))
+Type: $type_desc
+Complexity: $(determine_complexity $n)
+Derivation: f{$n*mot ← symlation}
+Status: Generated (requires customization)
+Generated: $(date '+%Y-%m-%d %H:%M:%S')
+Tool: symlate_n*mot.3src v${VERSION}
+═══════════════════════════════════════════════════════════════════════════
+TEMPLATE
+}
+
+generate_declaration_template() {
+    local basename="$1"
+    local n="$2"
+    local suffix="$3"
+    local type_desc="$4"
+    local output="$5"
+
+    cat > "$output" << TEMPLATE
+# $basename - Generated via Symlation
+# N=$n: .$n$suffix ($type_desc)
+# f{$n*mot ← symlation} = Reconstructed artifact
+
+═══════════════════════════════════════════════════════════════════════════
+DECLARATIONS
+═══════════════════════════════════════════════════════════════════════════
+
+DECLARE ARTIFACT $basename {
+  extension: ".$n$suffix"
+  nxmot: $n
+  type: "$type_desc"
+  status: "generated_via_symlation"
+
+  description: {
+    purpose: "TODO: Define purpose of this artifact"
+    method: "symlation_pattern_reconstruction"
+    requires: "customization"
+  }
+}
+
+# TODO: Add specific declarations for: $basename
+
+DECLARE METADATA {
+  generated: "$(date '+%Y-%m-%d %H:%M:%S')"
+  tool: "symlate_n*mot.3src"
+  version: "$VERSION"
+  note: "This artifact was reconstructed from patterns in similar N=$n files"
+}
+
+═══════════════════════════════════════════════════════════════════════════
+END
+═══════════════════════════════════════════════════════════════════════════
+TEMPLATE
+}
+
+generate_freeform_template() {
+    local basename="$1"
+    local n="$2"
+    local suffix="$3"
+    local type_desc="$4"
+    local output="$5"
+
+    cat > "$output" << TEMPLATE
+# $basename
+# Extension: .$n$suffix (N=$n)
+# Type: $type_desc
+# Generated via symlation pattern reconstruction
+
+═══════════════════════════════════════════════════════════════════════════
+
+This n*mot artifact was generated via symlation from observed patterns
+in existing N=$n (.$n$suffix) files.
+
+TODO: Customize this content for: $basename
+
+The structure follows a free-form pattern based on similar files of the
+same NxMOT extension type ($type_desc).
+
+═══════════════════════════════════════════════════════════════════════════
+Metadata:
+  - Extension: .$n$suffix
+  - NxMOT: N=$n
+  - Complexity: $(determine_complexity $n)
+  - Generated: $(date '+%Y-%m-%d')
+  - Tool: symlate_n*mot.3src v${VERSION}
+═══════════════════════════════════════════════════════════════════════════
+TEMPLATE
+}
+
+determine_complexity() {
+    local n="$1"
+
+    case "$n" in
+        3) echo "HIGH" ;;
+        4) echo "MEDIUM" ;;
+        6) echo "LOW" ;;
+        7|8|9|10) echo "ULTRA-LOW" ;;
+        11) echo "META" ;;
+        *) echo "UNKNOWN" ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Main Reconstruction Logic
+# ═══════════════════════════════════════════════════════════════════════════
+
+reconstruct_n*mot() {
+    local reference="$1"
+    local output_dir="${2:-$DOCS_DIR}"
+    local force="${3:-false}"
+
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════════════╗${RESET}"
+    echo -e "${BLUE}║  Symlation-Based n*mot Reconstruction                                    ║${RESET}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════════════╝${RESET}"
+    echo ""
+
+    # Try to resolve reference first (should fail if missing)
+    if [[ "$force" != "true" ]]; then
+        if "$RESOLVER" -q "$reference" >/dev/null 2>&1; then
+            echo -e "${YELLOW}[WARN]${RESET} File already exists: $reference"
+            echo -e "${YELLOW}[WARN]${RESET} Use --force to regenerate"
+            return 1
+        fi
+    fi
+
+    # Parse reference to extract filename
+    local filename
+    if [[ "$reference" =~ NxMOT\.(.+\.[0-9]+[a-z]+)$ ]]; then
+        filename="${BASH_REMATCH[1]}"
+    elif [[ "$reference" =~ ([^:]+\.[0-9]+[a-z]+)$ ]]; then
+        filename="${BASH_REMATCH[1]}"
+    else
+        echo -e "${RED}[ERROR]${RESET} Cannot parse filename from reference: $reference"
+        return 1
+    fi
+
+    # Extract N and suffix
+    local n
+    n=$(extract_n_from_file "$filename")
+    if [[ "$n" == "ERROR" ]]; then
+        echo -e "${RED}[ERROR]${RESET} Cannot extract N from filename: $filename"
+        return 1
+    fi
+
+    # Extract basename and suffix
+    local basename suffix
+    if [[ "$filename" =~ ^(.+)\.([0-9]+[a-z]+)$ ]]; then
+        basename="${BASH_REMATCH[1]}"
+        suffix="${BASH_REMATCH[2]#$n}"
+    else
+        echo -e "${RED}[ERROR]${RESET} Cannot parse filename structure: $filename"
+        return 1
+    fi
+
+    echo -e "${CYAN}[INFO]${RESET} Reconstructing: $filename"
+    echo -e "${CYAN}[INFO]${RESET}   Basename: $basename"
+    echo -e "${CYAN}[INFO]${RESET}   N: $n"
+    echo -e "${CYAN}[INFO]${RESET}   Suffix: $suffix"
+    echo ""
+
+    # Find similar files (same N)
+    echo -e "${CYAN}[SYMLATION]${RESET} Finding similar N=$n files for pattern derivation..."
+    local similar_files
+    if ! similar_files=$(find_similar_files "$n" 5); then
+        echo -e "${YELLOW}[WARN]${RESET} No similar N=$n files found - using generic template"
+        similar_files=""
+    fi
+
+    # Derive patterns
+    local structure="FREE_FORM"
+    if [[ -n "$similar_files" ]]; then
+        local pattern_summary
+        pattern_summary=$(derive_patterns_from_files $similar_files)
+        echo "$pattern_summary" >&2
+        structure=$(echo "$pattern_summary" | grep "recommended_structure:" | cut -d: -f2 | tr -d ' ')
+    fi
+
+    echo ""
+
+    # Generate file
+    local output_file="${output_dir}/${filename}"
+    generate_from_template "$basename" "$n" "$suffix" "$structure" "$output_file"
+
+    echo ""
+    echo -e "${GREEN}[SUCCESS]${RESET} Generated: $output_file"
+
+    # Validate if validator available
+    if [[ -x "$VALIDATOR" ]] && [[ "$structure" == "DUAL_NOTATION" ]]; then
+        echo ""
+        echo -e "${CYAN}[VALIDATE]${RESET} Running semantic validation..."
+        if "$VALIDATOR" validate "$output_file" >/dev/null 2>&1; then
+            echo -e "${GREEN}[VALID]${RESET} File passed dual notation validation"
+        else
+            echo -e "${YELLOW}[WARN]${RESET} File has validation warnings (expected for generated template)"
+        fi
+    fi
+
+    echo ""
+    echo -e "${MAGENTA}[NEXT]${RESET} Edit the generated file to customize content:"
+    echo -e "  ${output_file}"
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CLI Interface
+# ═══════════════════════════════════════════════════════════════════════════
+
+print_usage() {
+    cat << 'USAGE'
+symlate_n*mot.3src - N*mot Artifact Reconstructor
+
+USAGE:
+    symlate_n*mot.3src [OPTIONS] REFERENCE [OUTPUT_DIR]
+
+DESCRIPTION:
+    Reconstructs missing n*mot artifacts using symlation pattern recognition.
+    Analyzes existing files with same N value, derives structural patterns,
+    generates new artifact following observed conventions.
+
+ARGUMENTS:
+    REFERENCE           N*mot reference (NxMOT.n*mot, filename, etc.)
+    OUTPUT_DIR          Output directory (default: ~/4liod/DOCS)
+
+OPTIONS:
+    --force             Regenerate even if file exists
+    -h, --help          Show this help
+
+EXAMPLES:
+    # Reconstruct missing file
+    symlate_n*mot.3src "NxMOT.foo.7symlate"
+
+    # Force regeneration
+    symlate_n*mot.3src --force "NxMOT.bar.9manifest"
+
+    # Custom output directory
+    symlate_n*mot.3src "baz.11ultrathink" /tmp
+
+PROCESS:
+    1. Parse reference to extract N and filename
+    2. Find similar files with same N value
+    3. Derive structural patterns via symlation
+    4. Generate artifact using appropriate template
+    5. Validate generated file (if dual notation)
+
+TEMPLATES:
+    DUAL_NOTATION      Human|||Machine structure (for most N=6-11 files)
+    DECLARATIONS       DECLARE statements (for manifest-style files)
+    FREE_FORM          Minimal structure (when no patterns found)
+
+NOTE:
+    Generated files are TEMPLATES requiring customization.
+    The tool creates structurally valid artifacts but cannot
+    generate domain-specific content.
+
+USAGE
+}
+
+main() {
+    local force=false
+    local reference=""
+    local output_dir="$DOCS_DIR"
+
+    # Parse arguments
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --force)
+                force=true
+                shift
+                ;;
+            -h|--help)
+                print_usage
+                exit 0
+                ;;
+            -*)
+                echo -e "${RED}[ERROR]${RESET} Unknown option: $1" >&2
+                exit 1
+                ;;
+            *)
+                if [[ -z "$reference" ]]; then
+                    reference="$1"
+                else
+                    output_dir="$1"
+                fi
+                shift
+                ;;
+        esac
+    done
+
+    # Validate
+    if [[ -z "$reference" ]]; then
+        echo -e "${RED}[ERROR]${RESET} No reference provided" >&2
+        echo "Run 'symlate_n*mot.3src --help' for usage" >&2
+        exit 1
+    fi
+
+    # Reconstruct
+    if reconstruct_n*mot "$reference" "$output_dir" "$force"; then
+        exit 0
+    else
+        exit 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Execution
+# ═══════════════════════════════════════════════════════════════════════════
+
+main "$@"

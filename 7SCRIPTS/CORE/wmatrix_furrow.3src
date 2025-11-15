@@ -1,0 +1,147 @@
+# wmatrix_furrow.3src - Module d'intégration du Furrow
+
+# Structure de données pour les 4 zones topologiques
+declare -gA WMATRIX_TOPOLOGICAL_ZONES=(
+    ["zone1"]="center_radial:4_losanges_chiraux"
+    ["zone2"]="circular_crown:16_triangles_rectangles"
+    ["zone3"]="convergence_interface:8_losanges+8_triangles+8_trapezes"
+    ["zone4"]="external_border:16_triangles_extrudes"
+)
+
+# Les 16 directions vectorielles du système
+declare -ga WMATRIX_16_DIRECTIONS=(
+    "+++:x+y+z"   "++-:x+y-z"   "+-+:x-y+z"   "+--:x-y-z"
+    "-++:-x+y+z"  "-+-:-x+y-z"  "--+:-x-y+z"  "---:-x-y-z"
+    "x00:x_only"  "0y0:y_only"  "00z:z_only"
+    "xy0:xy_plane" "x0z:xz_plane" "0yz:yz_plane"
+    "xyz:diagonal_positive" "-xyz:diagonal_negative"
+)
+
+# État du Furrow (sillon)
+declare -g WMATRIX_FURROW_STATE="dormant"  # dormant|active|permuting|diagnostic
+declare -gA WMATRIX_FURROW_MEMORY=()
+declare -g WMATRIX_TETRAHEDRAL_ALIGNMENT=0
+
+# Fonction principale du Furrow - tissage entre les modes
+wmatrix_furrow_weave() {
+    local mode="${1:-toggle}"
+    local target_zone="${2:-zone1}"
+    
+    echo "🧵 Activation du Furrow - Tissage topologique"
+    
+    case "$mode" in
+        "activate")
+            # Passer du mode dormant au mode actif
+            _wmatrix_furrow_activate "$target_zone"
+            ;;
+            
+        "permute")
+            # Mode de génération de permutations
+            _wmatrix_furrow_permute_mode
+            ;;
+            
+        "diagnostic")
+            # Mode diagnostic pour divert.3src
+            _wmatrix_furrow_diagnostic_mode
+            ;;
+            
+        "toggle")
+            # Basculement intelligent entre modes
+            _wmatrix_furrow_intelligent_toggle
+            ;;
+    esac
+}
+
+# Activation du Furrow avec alignement tétraédrique
+_wmatrix_furrow_activate() {
+    local zone="$1"
+    
+    echo "🔷 Activation dans la zone: $zone"
+    
+    # Calcul de l'alignement tétraédrique
+    WMATRIX_TETRAHEDRAL_ALIGNMENT=$(_wmatrix_calculate_tetrahedral_alignment "$zone")
+    
+    # Modification du base_alphabet selon la zone
+    case "$zone" in
+        "zone1")
+            # Centre radial - 4 losanges chiraux
+            _wmatrix_inject_chiral_alphabet
+            ;;
+        "zone2")
+            # Couronne circulaire - 16 triangles
+            _wmatrix_inject_triangular_alphabet
+            ;;
+        "zone3")
+            # Interface de convergence - mixte
+            _wmatrix_inject_convergence_alphabet
+            ;;
+        "zone4")
+            # Bord externe - directionnalité pure
+            _wmatrix_inject_directional_alphabet
+            ;;
+    esac
+    
+    WMATRIX_FURROW_STATE="active"
+}
+
+# Injection dynamique de l'alphabet selon la zone topologique
+_wmatrix_inject_chiral_alphabet() {
+    echo "💠 Injection alphabet chiral (Zone 1)"
+    
+    # Création d'un alphabet basé sur les paires énantiomères
+    local chiral_pairs=(
+        "LR" "RL"  # Left-Right
+        "UD" "DU"  # Up-Down
+        "IO" "OI"  # In-Out
+        "CW" "CC"  # Clockwise-Counter
+    )
+    
+    # Modification du script Matrix temporaire
+    local temp_script="/tmp/matrix_temp.$$.sh"
+    if [[ -f "$temp_script" ]]; then
+        # Injection dans le script en cours
+        sed -i '/^ALPHABET=/c\ALPHABET="'"${chiral_pairs[*]}"'"' "$temp_script"
+    fi
+    
+    # Stockage dans la mémoire du Furrow
+    WMATRIX_FURROW_MEMORY["alphabet_mode"]="chiral"
+    WMATRIX_FURROW_MEMORY["active_zone"]="zone1"
+}
+
+# Calcul de l'alignement des 8 tétraèdres
+_wmatrix_calculate_tetrahedral_alignment() {
+    local zone="$1"
+    local alignment=0
+    
+    # Chaque tétraèdre contribue à l'alignement global
+    for i in {1..8}; do
+        local tetra_angle=$(_wmatrix_get_tetrahedron_angle $i "$zone")
+        alignment=$((alignment + tetra_angle))
+    done
+    
+    # Normalisation sur 360°
+    alignment=$((alignment % 360))
+    
+    echo "$alignment"
+}
+
+# Mode permutation avec génération basée sur la structure tétraédrique
+_wmatrix_furrow_permute_mode() {
+    echo "🔄 Mode Permutation Tétraédrique"
+    
+    # Utilisation des 16 directions pour générer des permutations
+    local permutation_seed=""
+    
+    for direction in "${WMATRIX_16_DIRECTIONS[@]}"; do
+        local dir_code="${direction%%:*}"
+        permutation_seed+="$dir_code"
+    done
+    
+    # Génération de permutations basées sur Van der Waals (depuis wmsentry)
+    if [[ -f "wmsentry.3src" ]]; then
+        source wmsentry.3src
+        wmsentry_generate_parapermutation 13 300 "tetrahedral"
+    fi
+    
+    WMATRIX_FURROW_STATE="permuting"
+}

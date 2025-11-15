@@ -1,0 +1,5 @@
+Script démarré sur 2025-10-28 16:14:16-04:00 [COMMAND="./ownscript" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="152" LINES="42"]
+./ownscript: ligne 371: erreur de syntaxe près du symbole inattendu « ; »
+./ownscript: ligne 371: `    function _example_function() { ; echo "Executing example_function..."'
+
+Script terminé sur 2025-10-28 16:14:16-04:00 [COMMAND_EXIT_CODE="2"]

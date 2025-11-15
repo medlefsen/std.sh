@@ -1,0 +1,54 @@
+#!/bin/bash
+# knot1.sheath.3src - Gaine pour l'interface strand1→strand2
+
+# Fonction de gainage qui résout les collisions
+knot1_sheath_transform() {
+    local input_data="$1"
+    local input_source="$2"  # "computational" ou "chemical"
+    local target_strand="$3"
+    
+    echo "🔗 Knot1.sheath: Harmonisation $input_source → strand$target_strand"
+    
+    case "$input_source" in
+        "computational")
+            # Pipeline principal : validation → scope
+            harmonize_validation_to_scope "$input_data"
+            ;;
+        "chemical") 
+            # Pipeline chimique : K+Cl → réaction
+            harmonize_kcl_reaction_to_scope "$input_data"
+            ;;
+        "hybrid")
+            # Fusion des deux approches
+            harmonize_dual_pipeline "$input_data"
+            ;;
+    esac
+}
+
+harmonize_validation_to_scope() {
+    local validated_command="$1"
+    
+    # Transformation directe divert → strand2
+    local scope_matrix="SCOPE[validated:$validated_command]"
+    echo "$scope_matrix"
+}
+
+harmonize_kcl_reaction_to_scope() {
+    local kcl_state="$1"
+    
+    # Transformation chimique → scope
+    # K(owns) + Cl(divert) → scope_matrix enrichi
+    local enriched_scope="SCOPE[kcl_enriched:$kcl_state]"
+    echo "$enriched_scope"
+}
+
+harmonize_dual_pipeline() {
+    local hybrid_input="$1"
+    
+    # Fusion intelligente des deux approches
+    local computational_part=$(extract_computational_aspect "$hybrid_input")
+    local chemical_part=$(extract_chemical_aspect "$hybrid_input")
+    
+    local harmonized_scope=$(merge_computational_chemical "$computational_part" "$chemical_part")
+    echo "$harmonized_scope"
+}

@@ -1,0 +1,685 @@
+#!/bin/bash
+# cleanup_versions.3src - Versioned File Consolidation & CORE 2628 Limit Enforcer
+#
+# PURPOSE:
+#   Clean duplicate/versioned files (owns_v5, forloop_molecular, etc.)
+#   Enforce 2628 max files in CORE (excluding archives)
+#   Archive overflow hierarchically
+#
+# ARCHITECTURE:
+#   - Version patterns: _v[0-9]+, _molecular, _recursive, .backup, .old
+#   - CORE limit: 2628 files (polygonal box capacity)
+#   - Archives exempt: .tar.gz can contain unlimited files
+#   - PIC system: Keep pre/int/con versions, clean duplicates
+#
+# STRATEGY:
+#   1. Find all versioned files in CORE
+#   2. Group by base name
+#   3. Keep highest version + mark for archive
+#   4. Count remaining files
+#   5. Archive overflow beyond 2628
+#
+# Created: 2025-10-28
+# Version: 1.0.0
+
+set -euo pipefail
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+readonly CORE_PATH="${CORE_PATH:-/home/cam/4liod/CORE}"
+readonly MAX_CORE_FILES=2628                    # Polygonal box limit
+readonly ARCHIVE_DIR="${CORE_PATH}/../ARCHIVE"
+readonly METRICS_DIR="${CORE_PATH}/../.cleanup_metrics"
+readonly BACKUP_DIR="${CORE_PATH}/../backups/cleanup"
+
+# Version patterns to detect
+readonly VERSION_PATTERNS=(
+    "_v[0-9]+"           # owns_v5.3src
+    "_molecular"         # forloop_molecular.3src
+    "_recursive"         # molecular_recursive_v2.3src
+    "\\.backup"          # file.3src.backup
+    "\\.old"             # file.3src.old
+    "\\.original"        # file.3src.original
+    "_backup"            # file_backup.3src
+    "_old"               # file_old.3src
+    "_copy"              # file_copy.3src
+    "\\.[0-9]{8}"        # file.20251028.3src
+)
+
+# Colors
+readonly GREEN='\033[0;32m'
+readonly BLUE='\033[0;34m'
+readonly YELLOW='\033[1;33m'
+readonly RED='\033[0;31m'
+readonly CYAN='\033[0;36m'
+readonly MAGENTA='\033[0;35m'
+readonly NC='\033[0m'
+
+# Logging
+log() { echo -e "${GREEN}[CLEANUP]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+error() { echo -e "${RED}[ERROR]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+stat() { echo -e "${MAGENTA}[STAT]${NC} $*"; }
+
+# ============================================================================
+# VERSION DETECTION
+# ============================================================================
+
+# Detect if filename matches any version pattern
+is_versioned_file() {
+    local filename="$1"
+
+    for pattern in "${VERSION_PATTERNS[@]}"; do
+        if echo "$filename" | grep -qE "$pattern"; then
+            return 0  # Is versioned
+        fi
+    done
+
+    return 1  # Not versioned
+}
+
+# Extract base name without version suffix
+get_base_name() {
+    local filename="$1"
+    local basename="$filename"
+
+    # Remove version patterns
+    for pattern in "${VERSION_PATTERNS[@]}"; do
+        basename=$(echo "$basename" | sed -E "s/${pattern}//g")
+    done
+
+    echo "$basename"
+}
+
+# Extract version number from filename
+get_version_number() {
+    local filename="$1"
+
+    # Try to extract version number
+    if echo "$filename" | grep -qE "_v([0-9]+)"; then
+        echo "$filename" | sed -E 's/.*_v([0-9]+).*/\1/'
+    elif echo "$filename" | grep -qE "\.([0-9]{8})"; then
+        echo "$filename" | sed -E 's/.*\.([0-9]{8}).*/\1/'
+    else
+        echo "0"  # No version number
+    fi
+}
+
+# ============================================================================
+# FILE DISCOVERY & GROUPING
+# ============================================================================
+
+# Discover all versioned files in CORE
+discover_versioned_files() {
+    log "Discovering versioned files in CORE..."
+
+    mkdir -p "$METRICS_DIR"
+
+    local versioned_list="${METRICS_DIR}/versioned_files.txt"
+    local grouped_list="${METRICS_DIR}/grouped_files.txt"
+
+    > "$versioned_list"
+    > "$grouped_list"
+
+    # Find all .3src files in CORE (not in subdirectories)
+    local total_found=0
+    local versioned_found=0
+
+    while IFS= read -r filepath; do
+        ((total_found++))
+
+        local filename=$(basename "$filepath")
+
+        if is_versioned_file "$filename"; then
+            echo "$filepath" >> "$versioned_list"
+            ((versioned_found++))
+        fi
+
+    done < <(find "$CORE_PATH" -maxdepth 1 -type f -name "*.3src" 2>/dev/null)
+
+    stat "Total .3src files in CORE: $total_found"
+    stat "Versioned files found: $versioned_found"
+
+    # Group by base name
+    declare -A file_groups
+
+    while IFS= read -r filepath; do
+        local filename=$(basename "$filepath")
+        local base_name=$(get_base_name "$filename")
+
+        # Add to group
+        if [ -n "${file_groups[$base_name]:-}" ]; then
+            file_groups[$base_name]="${file_groups[$base_name]}|${filepath}"
+        else
+            file_groups[$base_name]="$filepath"
+        fi
+
+    done < "$versioned_list"
+
+    # Write grouped files
+    for base_name in "${!file_groups[@]}"; do
+        local files="${file_groups[$base_name]}"
+        local count=$(echo "$files" | tr '|' '\n' | wc -l)
+
+        echo "$base_name:$count:$files" >> "$grouped_list"
+    done
+
+    local groups_found=$(wc -l < "$grouped_list")
+
+    stat "File groups found: $groups_found"
+
+    echo "$versioned_found"
+}
+
+# ============================================================================
+# VERSION CONSOLIDATION
+# ============================================================================
+
+# Select highest version from group
+select_highest_version() {
+    local files="$1"  # Pipe-separated list
+
+    local highest_file=""
+    local highest_version=-1
+
+    while IFS='|' read -ra file_array; do
+        for filepath in "${file_array[@]}"; do
+            local filename=$(basename "$filepath")
+            local version=$(get_version_number "$filename")
+
+            if [ "$version" -gt "$highest_version" ]; then
+                highest_version="$version"
+                highest_file="$filepath"
+            fi
+        done
+    done <<< "$files"
+
+    # If no version found, select first file
+    if [ -z "$highest_file" ]; then
+        highest_file=$(echo "$files" | cut -d'|' -f1)
+    fi
+
+    echo "$highest_file"
+}
+
+# Consolidate versions for a file group
+consolidate_group() {
+    local base_name="$1"
+    local files="$2"
+
+    info "Consolidating group: $base_name"
+
+    # Select highest version
+    local keep_file=$(select_highest_version "$files")
+    local keep_filename=$(basename "$keep_file")
+
+    info "  Keeping: $keep_filename"
+
+    # Create archive for old versions
+    local archive_name="${base_name}_versions_$(date +%Y%m%d).tar.gz"
+    local archive_path="${ARCHIVE_DIR}/${archive_name}"
+
+    mkdir -p "$ARCHIVE_DIR"
+
+    local temp_dir=$(mktemp -d)
+    local archived_count=0
+
+    # Copy old versions to temp
+    while IFS='|' read -ra file_array; do
+        for filepath in "${file_array[@]}"; do
+            if [ "$filepath" != "$keep_file" ]; then
+                cp "$filepath" "$temp_dir/"
+                info "  Archiving: $(basename "$filepath")"
+                ((archived_count++))
+            fi
+        done
+    done <<< "$files"
+
+    # Create archive
+    if [ "$archived_count" -gt 0 ]; then
+        tar -czf "$archive_path" -C "$temp_dir" . 2>/dev/null
+
+        local archive_size=$(du -h "$archive_path" | cut -f1)
+
+        info "  Archive created: $(basename "$archive_path") ($archive_size, $archived_count files)"
+
+        # Remove old versions from CORE
+        while IFS='|' read -ra file_array; do
+            for filepath in "${file_array[@]}"; do
+                if [ "$filepath" != "$keep_file" ]; then
+                    rm -f "$filepath"
+                fi
+            done
+        done <<< "$files"
+
+        stat "  Consolidated: kept 1, archived $archived_count"
+    else
+        info "  No files to archive"
+    fi
+
+    rm -rf "$temp_dir"
+}
+
+# Run consolidation for all groups
+run_consolidation() {
+    log "Running version consolidation..."
+
+    local grouped_list="${METRICS_DIR}/grouped_files.txt"
+
+    if [ ! -f "$grouped_list" ]; then
+        error "Grouped files list not found"
+        return 1
+    fi
+
+    local total_groups=$(wc -l < "$grouped_list")
+    local processed=0
+
+    while IFS=':' read -r base_name count files; do
+        if [ "$count" -gt 1 ]; then
+            consolidate_group "$base_name" "$files"
+        else
+            info "Skipping $base_name (only 1 file)"
+        fi
+
+        ((processed++))
+
+        if [ $((processed % 10)) -eq 0 ]; then
+            info "Processed $processed/$total_groups groups..."
+        fi
+
+    done < "$grouped_list"
+
+    log "Consolidation complete: $processed groups processed"
+}
+
+# ============================================================================
+# CORE LIMIT ENFORCEMENT
+# ============================================================================
+
+# Count files in CORE (excluding archives)
+count_core_files() {
+    local count=$(find "$CORE_PATH" -maxdepth 1 -type f \
+        ! -name "*.tar.gz" \
+        ! -name "*.zip" \
+        ! -name "*.tar" \
+        2>/dev/null | wc -l)
+
+    echo "$count"
+}
+
+# Enforce 2628 file limit
+enforce_core_limit() {
+    log "Enforcing CORE 2628 file limit..."
+
+    local current_count=$(count_core_files)
+
+    stat "Current CORE files: $current_count"
+    stat "Maximum allowed: $MAX_CORE_FILES"
+
+    if [ "$current_count" -le "$MAX_CORE_FILES" ]; then
+        log "✅ CORE within limit ($current_count/$MAX_CORE_FILES)"
+        return 0
+    fi
+
+    warn "⚠️  CORE exceeds limit: $current_count > $MAX_CORE_FILES"
+
+    local overflow=$((current_count - MAX_CORE_FILES))
+
+    warn "Need to archive $overflow files"
+
+    # Strategy: Archive oldest files by modification time
+    local overflow_list="${METRICS_DIR}/overflow_files.txt"
+
+    find "$CORE_PATH" -maxdepth 1 -type f \
+        ! -name "*.tar.gz" \
+        ! -name "*.zip" \
+        -printf "%T@ %p\n" 2>/dev/null | \
+        sort -n | \
+        head -n "$overflow" | \
+        cut -d' ' -f2- > "$overflow_list"
+
+    local overflow_count=$(wc -l < "$overflow_list")
+
+    info "Identified $overflow_count files for overflow archive"
+
+    # Create overflow archive
+    local overflow_archive="${ARCHIVE_DIR}/core_overflow_$(date +%Y%m%d_%H%M%S).tar.gz"
+
+    mkdir -p "$ARCHIVE_DIR"
+
+    local temp_dir=$(mktemp -d)
+
+    while IFS= read -r filepath; do
+        cp "$filepath" "$temp_dir/"
+        info "  Archiving overflow: $(basename "$filepath")"
+    done < "$overflow_list"
+
+    tar -czf "$overflow_archive" -C "$temp_dir" . 2>/dev/null
+
+    local archive_size=$(du -h "$overflow_archive" | cut -f1)
+
+    log "Overflow archive created: $(basename "$overflow_archive") ($archive_size)"
+
+    # Remove overflow files from CORE
+    while IFS= read -r filepath; do
+        rm -f "$filepath"
+        info "  Removed: $(basename "$filepath")"
+    done < "$overflow_list"
+
+    rm -rf "$temp_dir"
+
+    local new_count=$(count_core_files)
+
+    log "✅ CORE limit enforced: $new_count/$MAX_CORE_FILES files"
+}
+
+# ============================================================================
+# STATISTICS & REPORTING
+# ============================================================================
+
+# Generate cleanup report
+generate_report() {
+    log "Generating cleanup report..."
+
+    local report="${CORE_PATH}/../CLEANUP_REPORT.md"
+
+    local core_count=$(count_core_files)
+    local archive_count=$(find "$ARCHIVE_DIR" -type f -name "*.tar.gz" 2>/dev/null | wc -l || echo 0)
+    local versioned_count=$(wc -l < "${METRICS_DIR}/versioned_files.txt" 2>/dev/null || echo 0)
+    local groups_count=$(wc -l < "${METRICS_DIR}/grouped_files.txt" 2>/dev/null || echo 0)
+
+    cat > "$report" <<REPORT
+# CORE Cleanup Report
+**Generated**: $(date -Iseconds)
+**System**: ROMiii-ALIOD CORE Organizer
+**Script**: cleanup_versions.3src v1.0.0
+
+---
+
+## Executive Summary
+
+**CORE Status**: $core_count/$MAX_CORE_FILES files ($(awk "BEGIN {printf \"%.1f\", ($core_count / $MAX_CORE_FILES) * 100}")% capacity)
+
+**Cleanup Results**:
+- Versioned files found: $versioned_count
+- File groups consolidated: $groups_count
+- Archives created: $archive_count
+- CORE limit: $([ "$core_count" -le "$MAX_CORE_FILES" ] && echo "✅ Enforced" || echo "⚠️ Exceeded")
+
+---
+
+## Version Patterns Detected
+
+The following version patterns were consolidated:
+
+$(for pattern in "${VERSION_PATTERNS[@]}"; do
+    echo "- \`$pattern\`"
+done)
+
+---
+
+## File Groups Consolidated
+
+$(if [ -f "${METRICS_DIR}/grouped_files.txt" ]; then
+    while IFS=':' read -r base_name count files; do
+        if [ "$count" -gt 1 ]; then
+            echo "### $base_name"
+            echo ""
+            echo "**Versions found**: $count"
+            echo ""
+            echo "\`\`\`"
+            echo "$files" | tr '|' '\n' | while read -r f; do
+                echo "  $(basename "$f")"
+            done
+            echo "\`\`\`"
+            echo ""
+        fi
+    done < "${METRICS_DIR}/grouped_files.txt"
+fi)
+
+---
+
+## Archives Created
+
+**Location**: \`$ARCHIVE_DIR\`
+
+$(if [ -d "$ARCHIVE_DIR" ]; then
+    find "$ARCHIVE_DIR" -type f -name "*.tar.gz" -printf "%T@ %p %s\n" 2>/dev/null | \
+        sort -rn | \
+        while read -r timestamp filepath size; do
+            local filename=$(basename "$filepath")
+            local size_human=$(numfmt --to=iec-i --suffix=B "$size" 2>/dev/null || echo "${size}B")
+            local date_human=$(date -d "@$timestamp" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "unknown")
+
+            echo "- **$filename**: $size_human (created: $date_human)"
+        done
+fi)
+
+---
+
+## CORE File Distribution
+
+**Total files**: $core_count (excluding archives)
+
+**By extension**:
+$(find "$CORE_PATH" -maxdepth 1 -type f ! -name "*.tar.gz" -printf "%f\n" 2>/dev/null | \
+    sed 's/.*\.//' | sort | uniq -c | sort -rn | while read -r count ext; do
+        echo "- .$ext: $count files"
+    done)
+
+---
+
+## Recommendations
+
+REPORT
+
+    # Add recommendations
+    if [ "$core_count" -gt "$((MAX_CORE_FILES * 90 / 100))" ]; then
+        cat >> "$report" <<REC1
+⚠️ **Warning**: CORE approaching capacity ($core_count/$MAX_CORE_FILES = $(awk "BEGIN {printf \"%.1f\", ($core_count / $MAX_CORE_FILES) * 100}")%)
+
+**Actions**:
+1. Review remaining files for archival candidates
+2. Consider moving non-essential files to arc/
+3. Run cleanup again to consolidate more versions
+REC1
+    else
+        cat >> "$report" <<REC2
+✅ **Good**: CORE within healthy capacity ($core_count/$MAX_CORE_FILES = $(awk "BEGIN {printf \"%.1f\", ($core_count / $MAX_CORE_FILES) * 100}")%)
+
+**Maintenance**:
+1. Run periodic cleanup: \`./CORE/cleanup_versions.3src\`
+2. Monitor CORE file count
+3. Archive old/unused files regularly
+REC2
+    fi
+
+    cat >> "$report" <<FOOTER
+
+---
+
+## Archive Recovery
+
+To restore a file from archive:
+
+\`\`\`bash
+# List archive contents
+tar -tzf $ARCHIVE_DIR/archive_name.tar.gz
+
+# Extract specific file
+tar -xzf $ARCHIVE_DIR/archive_name.tar.gz filename.3src
+
+# Extract all
+tar -xzf $ARCHIVE_DIR/archive_name.tar.gz -C restore_directory/
+\`\`\`
+
+---
+
+**Report**: \`$(basename "$report")\`
+**Metrics**: \`$METRICS_DIR\`
+**Archives**: \`$ARCHIVE_DIR\`
+**Generated by**: cleanup_versions.3src v1.0.0
+
+FOOTER
+
+    log "Report generated: $report"
+}
+
+# ============================================================================
+# MAIN PIPELINE
+# ============================================================================
+
+main() {
+    log "╔══════════════════════════════════════════════════════════════════╗"
+    log "║            CORE Cleanup & 2628 Limit Enforcer                    ║"
+    log "║         Version Consolidation + Archive Overflow                 ║"
+    log "╚══════════════════════════════════════════════════════════════════╝"
+    log ""
+
+    mkdir -p "$METRICS_DIR" "$ARCHIVE_DIR" "$BACKUP_DIR"
+
+    # PHASE 1: Discover versioned files
+    log "PHASE 1: Version Discovery"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    local versioned_count=$(discover_versioned_files)
+    log ""
+
+    # PHASE 2: Consolidate versions
+    log "PHASE 2: Version Consolidation"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    run_consolidation
+    log ""
+
+    # PHASE 3: Enforce CORE limit
+    log "PHASE 3: CORE Limit Enforcement"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    enforce_core_limit
+    log ""
+
+    # PHASE 4: Generate report
+    log "PHASE 4: Report Generation"
+    log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    generate_report
+    log ""
+
+    # Final statistics
+    local final_count=$(count_core_files)
+    local archive_count=$(find "$ARCHIVE_DIR" -type f -name "*.tar.gz" 2>/dev/null | wc -l || echo 0)
+
+    log "╔══════════════════════════════════════════════════════════════════╗"
+    log "║                     CLEANUP COMPLETE                             ║"
+    log "╚══════════════════════════════════════════════════════════════════╝"
+    log ""
+
+    stat "CORE files: $final_count/$MAX_CORE_FILES ($(awk "BEGIN {printf \"%.1f\", ($final_count / $MAX_CORE_FILES) * 100}")%)"
+    stat "Archives created: $archive_count"
+    stat "Versioned files processed: $versioned_count"
+
+    if [ "$final_count" -le "$MAX_CORE_FILES" ]; then
+        log "✅ CORE within limit"
+    else
+        warn "⚠️  CORE still exceeds limit - manual review needed"
+    fi
+
+    log ""
+    log "📊 Report: ${CORE_PATH}/../CLEANUP_REPORT.md"
+    log "📦 Archives: $ARCHIVE_DIR"
+    log "📈 Metrics: $METRICS_DIR"
+    log ""
+}
+
+# ============================================================================
+# COMMAND LINE INTERFACE
+# ============================================================================
+
+show_usage() {
+    cat <<HELP
+cleanup_versions.3src - CORE Cleanup & 2628 Limit Enforcer
+Version: 1.0.0
+
+PURPOSE:
+  Clean duplicate/versioned files in CORE
+  Enforce 2628 file limit (polygonal box capacity)
+  Archive overflow hierarchically
+
+USAGE:
+  $0 [COMMAND]
+
+COMMANDS:
+  discover    Discover versioned files only
+  consolidate Consolidate versions (keep highest)
+  enforce     Enforce 2628 limit
+  report      Generate report only
+  full        Run complete cleanup (default)
+  help        Show this help
+
+PATTERNS DETECTED:
+  _v[0-9]+     - owns_v5.3src
+  _molecular   - forloop_molecular.3src
+  _recursive   - molecular_recursive_v2.3src
+  .backup      - file.3src.backup
+  .old         - file.3src.old
+  .original    - file.3src.original
+  _backup      - file_backup.3src
+  _copy        - file_copy.3src
+  .[0-9]{8}    - file.20251028.3src
+
+CORE LIMIT:
+  Maximum files: 2628 (sum 1..72)
+  Archives exempt: .tar.gz don't count
+  Overflow strategy: Archive oldest files first
+
+EXAMPLES:
+  # Full cleanup
+  $0 full
+
+  # Individual phases
+  $0 discover
+  $0 consolidate
+  $0 enforce
+
+  # Just generate report
+  $0 report
+
+ENVIRONMENT:
+  CORE_PATH       Path to CORE directory
+  MAX_CORE_FILES  Maximum files allowed (default: 2628)
+
+OUTPUT:
+  CLEANUP_REPORT.md     Comprehensive cleanup report
+  ARCHIVE/              Versioned file archives
+  .cleanup_metrics/     Discovery and statistics
+
+HELP
+}
+
+# Main entry point
+case "${1:-full}" in
+    discover)
+        mkdir -p "$METRICS_DIR"
+        discover_versioned_files
+        ;;
+    consolidate)
+        run_consolidation
+        ;;
+    enforce)
+        enforce_core_limit
+        ;;
+    report)
+        generate_report
+        ;;
+    full)
+        main
+        ;;
+    help|--help|-h)
+        show_usage
+        ;;
+    *)
+        error "Unknown command: $1"
+        show_usage
+        exit 1
+        ;;
+esac

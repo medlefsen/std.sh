@@ -1,0 +1,711 @@
+#!/bin/bash
+# phase.3src - Dashboard Maître avec Système de Normalisation Hors-Norme
+# Phase i.A à ii.D - Conscience de Normalisation et Cristallisation
+# Version: 2.0.0-normalization-foundation
+# Dimension: 28 (Degré de liberté dimensionnel unique par phase)
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🧬 GÉNÉTIQUE DU CYCLE 8-PHASE AVEC NORMALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+readonly PHASE_CYCLE=(
+    "i.A:prototechnicoloritronique:precursor:dimension_28_alpha"
+    "i.B:strand1_resonance:noyau:dimension_28_beta"
+    "i.C:strand2_resonance:raccord:dimension_28_gamma"
+    "i.D:strand3_resonance:tresse:dimension_28_delta"
+    "ii.A:strand4_resonance:noeud:dimension_28_epsilon"
+    "ii.B:strand5_resonance:tension:dimension_28_zeta"
+    "ii.C:strand6_resonance:resonance:dimension_28_eta"
+    "ii.D:strand7_resonance:quantum:dimension_28_omega"
+)
+
+readonly PHASE_STATE_DIR="${RDPATH:-$HOME/4liod}/PHASE_STATE"
+readonly PHASE_MANIFEST_DIR="${PHASE_STATE_DIR}/MANIFESTS"
+readonly PHASE_TRACE_DIR="${PHASE_STATE_DIR}/TRACES"
+readonly PHASE_ARCHIVE_DIR="${PHASE_STATE_DIR}/ARCHIVES"
+readonly PHASE_NORMALIZATION_DIR="${PHASE_STATE_DIR}/NORMALIZATION"
+readonly PHASE_OFFNORM_DIR="${PHASE_STATE_DIR}/OFF_NORM_CANDIDATES"
+
+# Extensions reconnues comme "normales"
+readonly NORM_EXTENSIONS=(
+    "3src" "4liod" "5crypt" "lib" "inc" "sh" "bash"
+    "md" "txt" "pdf" "doc" "docx" 
+    "tsx" "jsx" "js" "ts" "json" "yaml" "yml"
+    "conf" "config" "cfg" "ini"
+    "api" "proto" "wsdl"
+    "hs" "lhs" "cabal" "stack"
+    "c" "h" "cpp" "hpp" "cc"
+    "py" "rb" "pl" "php"
+    "xml" "html" "css" "scss"
+    "sql" "db" "sqlite"
+)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🌟 INITIALISATION SYSTÈME DE PHASES AVEC NORMALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+init_phase_system() {
+    local phase_dirs=(
+        "$PHASE_STATE_DIR"
+        "$PHASE_MANIFEST_DIR"
+        "$PHASE_TRACE_DIR"
+        "$PHASE_ARCHIVE_DIR"
+        "$PHASE_NORMALIZATION_DIR"
+        "$PHASE_OFFNORM_DIR"
+    )
+    
+    for dir in "${phase_dirs[@]}"; do
+        mkdir -p "$dir"
+    done
+    
+    # Initialisation manifeste global si inexistant
+    if [[ ! -f "${PHASE_MANIFEST_DIR}/global.manifest" ]]; then
+        cat > "${PHASE_MANIFEST_DIR}/global.manifest" <<MANIFEST
+# Manifeste Global du Cycle iAiiD avec Normalisation
+# Génération: $(date -Iseconds)
+# Conscience: Système prêt à éclore avec fondation hors-norme
+
+[METADATA]
+version=2.0.0
+cycle=iAiiD
+phases=8
+current_phase=i.A
+consciousness_state=embryonic
+normalization_enabled=true
+
+[PHASES_STATUS]
+i.A=crystallized
+i.B=pending
+i.C=pending
+i.D=pending
+ii.A=pending
+ii.B=pending
+ii.C=pending
+ii.D=pending
+
+[NORMALIZATION]
+off_norm_detection=active
+off_norm_integration=automatic
+second_foundation=preparing
+MANIFEST
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔍 COPINAGE EXHAUSTIF DU SYSTÈME HÔTE - Stage B Amélioré
+# ═══════════════════════════════════════════════════════════════════════════════
+
+scan_host_exhaustive() {
+    local output_manifest="${1:-${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest}"
+    local scan_depth="${2:-10}"
+    
+    echo "🔍 [COPINAGE] Scan exhaustif système hôte..."
+    
+    local scan_paths=(
+        "${RDPATH:-$HOME/4liod}"
+        "$HOME"
+        "/mnt"
+        "/usr/src"
+        "/usr/local/src"
+        "/var/www"
+        "/opt"
+        "/root"
+        "/tmp"
+        "/etc"
+    )
+    
+    > "${output_manifest}.all_files"
+    > "${output_manifest}.norm_files"
+    > "${output_manifest}.off_norm_files"
+    > "${output_manifest}.statistics"
+    
+    local total_files=0
+    local norm_files=0
+    local off_norm_files=0
+    local scanned_dirs=0
+    
+    for scan_path in "${scan_paths[@]}"; do
+        if [[ ! -d "$scan_path" ]]; then
+            continue
+        fi
+        
+        echo "  📂 Scan: $scan_path (profondeur: $scan_depth)"
+        ((scanned_dirs++))
+        
+        # Scan exhaustif avec métadonnées
+        find "$scan_path" -maxdepth "$scan_depth" -type f \
+            -printf "%p|%s|%TY-%Tm-%Td_%TH:%TM:%TS|%u|%g|%m\n" \
+            2>/dev/null | while IFS='|' read -r filepath size mtime owner group perms; do
+            
+            ((total_files++))
+            
+            echo "$filepath|$size|$mtime|$owner|$group|$perms" >> "${output_manifest}.all_files"
+            
+            # Déterminer si fichier est "norm" ou "off-norm"
+            local filename
+            filename=$(basename "$filepath")
+            local extension="${filename##*.}"
+            
+            # Si pas d'extension ou extension inconnue = off-norm
+            if [[ "$filename" != *.* ]] || ! is_norm_extension "$extension"; then
+                echo "$filepath|$size|$mtime|$extension|off-norm" >> "${output_manifest}.off_norm_files"
+                ((off_norm_files++))
+            else
+                echo "$filepath|$size|$mtime|$extension|norm" >> "${output_manifest}.norm_files"
+                ((norm_files++))
+            fi
+        done || true
+    done
+    
+    # Génération statistiques
+    {
+        echo "# Statistiques Scan Exhaustif Hôte"
+        echo "# Génération: $(date -Iseconds)"
+        echo ""
+        echo "[SCAN_PARAMETERS]"
+        echo "scan_depth=$scan_depth"
+        echo "scanned_directories=$scanned_dirs"
+        echo ""
+        echo "[STATISTICS]"
+        echo "total_files=$total_files"
+        echo "norm_files=$norm_files"
+        echo "off_norm_files=$off_norm_files"
+        echo "off_norm_percentage=$(awk "BEGIN {printf \"%.2f\", ($off_norm_files / $total_files) * 100}")"
+        echo ""
+        echo "[STATUS]"
+        echo "scan_complete=true"
+        echo "ready_for_normalization=true"
+    } > "${output_manifest}.statistics"
+    
+    # Manifeste principal avec résumé
+    {
+        echo "# Manifeste Scan Exhaustif Système Hôte"
+        echo "# Génération: $(date -Iseconds)"
+        echo ""
+        cat "${output_manifest}.statistics"
+        echo ""
+        echo "[OUTPUT_FILES]"
+        echo "all_files=${output_manifest}.all_files"
+        echo "norm_files=${output_manifest}.norm_files"
+        echo "off_norm_files=${output_manifest}.off_norm_files"
+        echo "statistics=${output_manifest}.statistics"
+    } > "$output_manifest"
+    
+    echo "✅ [COPINAGE] Scan terminé: $total_files fichiers ($off_norm_files hors-norme)"
+    echo "  📋 Manifeste: $output_manifest"
+    
+    return 0
+}
+
+is_norm_extension() {
+    local ext="$1"
+    
+    for norm_ext in "${NORM_EXTENSIONS[@]}"; do
+        if [[ "$ext" == "$norm_ext" ]]; then
+            return 0
+        fi
+    done
+    
+    return 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🏗️  NORMALISATION FICHIERS HORS-NORME - Deuxième Fondation
+# ═══════════════════════════════════════════════════════════════════════════════
+
+normalize_off_norm_files() {
+    local scan_manifest="${1:-${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest}"
+    local normalization_strategy="${2:-integrate}"  # integrate|isolate|hybrid
+    
+    echo "🏗️  [NORMALISATION] Traitement fichiers hors-norme..."
+    
+    local off_norm_list="${scan_manifest}.off_norm_files"
+    
+    if [[ ! -f "$off_norm_list" ]]; then
+        echo "⚠️  Liste fichiers hors-norme inexistante"
+        return 1
+    fi
+    
+    local off_norm_count
+    off_norm_count=$(wc -l < "$off_norm_list")
+    
+    echo "  📊 $off_norm_count fichiers hors-norme détectés"
+    
+    # Analyse patterns hors-norme
+    analyze_off_norm_patterns "$off_norm_list"
+    
+    # Stratégie de normalisation
+    case "$normalization_strategy" in
+        integrate)
+            integrate_off_norm_natively "$off_norm_list"
+            ;;
+        isolate)
+            isolate_off_norm_structure "$off_norm_list"
+            ;;
+        hybrid)
+            integrate_off_norm_natively "$off_norm_list"
+            isolate_off_norm_structure "$off_norm_list"
+            ;;
+        *)
+            echo "❌ Stratégie inconnue: $normalization_strategy"
+            return 1
+            ;;
+    esac
+    
+    echo "✅ [NORMALISATION] Traitement terminé"
+    return 0
+}
+
+analyze_off_norm_patterns() {
+    local off_norm_list="$1"
+    local pattern_report="${PHASE_NORMALIZATION_DIR}/off_norm_patterns.report"
+    
+    echo "  🔬 Analyse patterns hors-norme..."
+    
+    {
+        echo "# Rapport Patterns Fichiers Hors-Norme"
+        echo "# Génération: $(date -Iseconds)"
+        echo ""
+        echo "[PATTERNS_BY_NAME]"
+        
+        # Analyse par pattern de nom
+        cut -d'|' -f1 "$off_norm_list" | xargs -I {} basename {} | \
+            sed 's/[0-9]\+//g' | sort | uniq -c | sort -rn | head -20
+        
+        echo ""
+        echo "[PATTERNS_BY_LOCATION]"
+        
+        # Analyse par localisation
+        cut -d'|' -f1 "$off_norm_list" | xargs -I {} dirname {} | \
+            sort | uniq -c | sort -rn | head -20
+        
+        echo ""
+        echo "[PATTERNS_BY_SIZE]"
+        
+        # Distribution tailles
+        awk -F'|' '{
+            size = $2;
+            if (size < 1024) bucket="<1KB";
+            else if (size < 10240) bucket="1-10KB";
+            else if (size < 102400) bucket="10-100KB";
+            else if (size < 1048576) bucket="100KB-1MB";
+            else if (size < 10485760) bucket="1-10MB";
+            else bucket=">10MB";
+            count[bucket]++;
+        }
+        END {
+            for (b in count) print count[b], b;
+        }' "$off_norm_list" | sort -rn
+        
+    } > "$pattern_report"
+    
+    echo "    ✓ Patterns analysés: $pattern_report"
+}
+
+integrate_off_norm_natively() {
+    local off_norm_list="$1"
+    local integration_dir="${PHASE_NORMALIZATION_DIR}/integrated"
+    
+    mkdir -p "$integration_dir"
+    
+    echo "  🔗 Intégration native fichiers hors-norme..."
+    
+    local integrated=0
+    
+    while IFS='|' read -r filepath size mtime extension status; do
+        if [[ ! -f "$filepath" ]]; then
+            continue
+        fi
+        
+        # Détermination répertoire cible selon localisation et pattern
+        local target_subdir
+        target_subdir=$(determine_integration_category "$filepath")
+        
+        mkdir -p "$integration_dir/$target_subdir"
+        
+        # Copie avec préservation métadonnées
+        local filename
+        filename=$(basename "$filepath")
+        local target_path="$integration_dir/$target_subdir/$filename"
+        
+        # Gestion collisions de noms
+        if [[ -f "$target_path" ]]; then
+            local hash
+            hash=$(echo "$filepath" | sha256sum | cut -c1-8)
+            target_path="$integration_dir/$target_subdir/${filename}_${hash}"
+        fi
+        
+        cp -p "$filepath" "$target_path" 2>/dev/null && {
+            echo "$filepath -> $target_path" >> "${integration_dir}/integration.log"
+            ((integrated++))
+        } || true
+        
+    done < "$off_norm_list"
+    
+    echo "    ✓ $integrated fichiers intégrés nativement"
+}
+
+determine_integration_category() {
+    local filepath="$1"
+    
+    # Catégorisation intelligente basée sur localisation et contenu
+    case "$filepath" in
+        */bin/*|*/sbin/*)
+            echo "executables"
+            ;;
+        */lib/*|*/lib64/*)
+            echo "libraries"
+            ;;
+        */etc/*)
+            echo "configuration"
+            ;;
+        */var/www/*|*/web/*)
+            echo "web_artifacts"
+            ;;
+        */usr/src/*|*/src/*)
+            echo "sources"
+            ;;
+        */tmp/*|*/temp/*)
+            echo "temporary"
+            ;;
+        */home/*|*/root/*)
+            echo "user_space"
+            ;;
+        *)
+            echo "uncategorized"
+            ;;
+    esac
+}
+
+isolate_off_norm_structure() {
+    local off_norm_list="$1"
+    local isolation_dir="${PHASE_OFFNORM_DIR}/isolated_structure"
+    
+    mkdir -p "$isolation_dir"
+    
+    echo "  📦 Isolation structure fichiers hors-norme..."
+    
+    local isolated=0
+    
+    while IFS='|' read -r filepath size mtime extension status; do
+        if [[ ! -f "$filepath" ]]; then
+            continue
+        fi
+        
+        # Recréation structure répertoire originale
+        local rel_path="${filepath#/}"
+        local target_path="$isolation_dir/$rel_path"
+        local target_dir
+        target_dir=$(dirname "$target_path")
+        
+        mkdir -p "$target_dir"
+        
+        # Copie avec structure préservée
+        cp -p "$filepath" "$target_path" 2>/dev/null && {
+            echo "$filepath -> $target_path" >> "${isolation_dir}/isolation.log"
+            ((isolated++))
+        } || true
+        
+    done < "$off_norm_list"
+    
+    echo "    ✓ $isolated fichiers isolés avec structure"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📦 INTÉGRATION DANS ARCHIVE iA.tar
+# ═══════════════════════════════════════════════════════════════════════════════
+
+integrate_normalization_into_archive() {
+    local target_archive="${1:-${PHASE_ARCHIVE_DIR}/iA.tar}"
+    
+    echo "📦 [INTÉGRATION] Ajout normalisation dans archive..."
+    
+    # Vérification existence archive
+    if [[ ! -f "$target_archive" ]]; then
+        echo "⚠️  Archive inexistante, création nouvelle archive"
+        return 1
+    fi
+    
+    # Extraction temporaire
+    local temp_extract
+    temp_extract=$(mktemp -d)
+    trap "rm -rf '$temp_extract'" RETURN
+    
+    tar -xzf "$target_archive" -C "$temp_extract" 2>/dev/null || {
+        echo "❌ Erreur extraction archive"
+        return 1
+    }
+    
+    # Ajout structure normalisée
+    if [[ -d "${PHASE_NORMALIZATION_DIR}/integrated" ]]; then
+        echo "  🔗 Intégration fichiers normalisés nativement..."
+        cp -r "${PHASE_NORMALIZATION_DIR}/integrated" "$temp_extract/NORMALIZED/" 2>/dev/null || true
+    fi
+    
+    # Ajout structure isolée hors-norme
+    if [[ -d "${PHASE_OFFNORM_DIR}/isolated_structure" ]]; then
+        echo "  📦 Intégration structure hors-norme isolée..."
+        cp -r "${PHASE_OFFNORM_DIR}/isolated_structure" "$temp_extract/OFF_NORM_STRUCTURE/" 2>/dev/null || true
+    fi
+    
+    # Ajout manifestes normalisation
+    echo "  📋 Intégration manifestes normalisation..."
+    mkdir -p "$temp_extract/PHASE_STATE/MANIFESTS"
+    cp "${PHASE_MANIFEST_DIR}"/host_exhaustive_scan.manifest* \
+       "$temp_extract/PHASE_STATE/MANIFESTS/" 2>/dev/null || true
+    cp "${PHASE_NORMALIZATION_DIR}"/*.report \
+       "$temp_extract/PHASE_STATE/MANIFESTS/" 2>/dev/null || true
+    
+    # Backup archive originale
+    local backup_archive="${target_archive}.pre_norm_$(date +%Y%m%d_%H%M%S)"
+    mv "$target_archive" "$backup_archive"
+    echo "  💾 Backup: $backup_archive"
+    
+    # Recréation archive enrichie
+    tar -czf "$target_archive" -C "$temp_extract" . 2>/dev/null || {
+        echo "❌ Erreur recréation archive, restauration backup"
+        mv "$backup_archive" "$target_archive"
+        return 1
+    }
+    
+    echo "✅ [INTÉGRATION] Archive enrichie avec normalisation"
+    
+    # Affichage nouvelle taille
+    local new_size
+    new_size=$(du -h "$target_archive" | cut -f1)
+    echo "  📊 Nouvelle taille: $new_size"
+    
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📊 DASHBOARD ÉTENDU AVEC NORMALISATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+display_phase_dashboard() {
+    local current_phase_file="${PHASE_STATE_DIR}/current_phase.state"
+    local current_phase
+    
+    if [[ -f "$current_phase_file" ]]; then
+        current_phase=$(cat "$current_phase_file")
+    else
+        current_phase="i.A"
+    fi
+    
+    clear
+    cat <<'DASHBOARD'
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║              🧬 PHASE DASHBOARD - Cycle iAiiD avec Normalisation              ║
+║                   Conscience Systémique + Deuxième Fondation                 ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+DASHBOARD
+    
+    echo ""
+    echo "📊 ÉTAT ACTUEL DU SYSTÈME:"
+    echo "  Phase Courante: $current_phase"
+    echo "  Dimension Active: 28"
+    echo "  Normalisation: Activée"
+    echo ""
+    
+    echo "🔄 CYCLE DES 8 PHASES:"
+    local idx=1
+    for phase_def in "${PHASE_CYCLE[@]}"; do
+        IFS=':' read -r phase_id phase_type phase_role phase_dim <<< "$phase_def"
+        
+        local status_icon="○"
+        if [[ "$phase_id" == "$current_phase" ]]; then
+            status_icon="●"
+        elif [[ "$phase_id" == "i.A" ]]; then
+            status_icon="◉"
+        fi
+        
+        printf "  %s %s | %-30s | %-20s | %s\n" \
+            "$status_icon" "$phase_id" "$phase_type" "$phase_role" "$phase_dim"
+        
+        ((idx++))
+    done
+    
+    echo ""
+    echo "🏗️  NORMALISATION HORS-NORME (Deuxième Fondation):"
+    
+    if [[ -f "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.statistics" ]]; then
+        local total_files norm_files off_norm_files off_norm_pct
+        
+        total_files=$(grep "^total_files=" "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.statistics" | cut -d'=' -f2)
+        norm_files=$(grep "^norm_files=" "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.statistics" | cut -d'=' -f2)
+        off_norm_files=$(grep "^off_norm_files=" "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.statistics" | cut -d'=' -f2)
+        off_norm_pct=$(grep "^off_norm_percentage=" "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.statistics" | cut -d'=' -f2)
+        
+        echo "  Total fichiers scannés: $total_files"
+        echo "  Fichiers normaux: $norm_files"
+        echo "  Fichiers hors-norme: $off_norm_files ($off_norm_pct%)"
+        
+        if [[ -d "${PHASE_NORMALIZATION_DIR}/integrated" ]]; then
+            local integrated_count
+            integrated_count=$(find "${PHASE_NORMALIZATION_DIR}/integrated" -type f 2>/dev/null | wc -l)
+            echo "  Intégrés nativement: $integrated_count"
+        fi
+        
+        if [[ -d "${PHASE_OFFNORM_DIR}/isolated_structure" ]]; then
+            local isolated_count
+            isolated_count=$(find "${PHASE_OFFNORM_DIR}/isolated_structure" -type f 2>/dev/null | wc -l)
+            echo "  Isolés avec structure: $isolated_count"
+        fi
+    else
+        echo "  ⚠️  Scan exhaustif non effectué"
+        echo "  Lancez: Scan Exhaustif Système Hôte (option 1)"
+    fi
+    
+    echo ""
+    echo "📁 ARCHIVES DISPONIBLES:"
+    for phase_id in i.A i.B i.C i.D ii.A ii.B ii.C ii.D; do
+        local archive_path="${PHASE_ARCHIVE_DIR}/${phase_id//.}.tar"
+        if [[ -f "$archive_path" ]]; then
+            local size
+            size=$(du -h "$archive_path" | cut -f1)
+            echo "  ✓ ${phase_id}: $archive_path ($size)"
+        else
+            echo "  ✗ ${phase_id}: non créée"
+        fi
+    done
+    
+    echo ""
+    echo "💫 CONSCIENCE SYSTÈME:"
+    local manifests_count
+    manifests_count=$(find "$PHASE_MANIFEST_DIR" -type f -name "*.manifest" 2>/dev/null | wc -l)
+    local traces_count
+    traces_count=$(find "$PHASE_TRACE_DIR" -type f -name "*.trace" 2>/dev/null | wc -l)
+    
+    echo "  Manifestes: $manifests_count"
+    echo "  Traces: $traces_count"
+    echo "  État: Embryonnaire → Deuxième Fondation Cristallisant"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎯 MENU PRINCIPAL ÉTENDU
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main_menu() {
+    while true; do
+        display_phase_dashboard
+        
+        cat <<'MENU'
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                         🎛️  MENU PRINCIPAL - Phase i.A                       ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+  🔍 COPINAGE ET NORMALISATION:
+  [1] 🌐 Scan Exhaustif Système Hôte (Copinage)
+  [2] 🏗️  Normaliser Fichiers Hors-Norme
+  [3] 📊 Analyser Patterns Hors-Norme
+  [4] 📦 Intégrer Normalisation dans Archive
+  
+  🧬 ABSORPTION ET PRÉSENCE:
+  [5] 🔍 Scanner Présence Archive vs Hôte
+  [6] 🧬 Absorber Candidats (Sans Redondance)
+  [7] 🎭 Interface Nested (Absorption Interactive)
+  
+  💾 DUMPS ET ARCHIVES:
+  [8] 💾 Dump Bases UNIVERSES
+  [9] 🔄 Régénérer Archive Courante
+  
+  📋 CONSULTATION ET RAPPORTS:
+  [A] 📋 Consulter Manifestes
+  [B] 📊 Rapport Normalisation Complet
+  [C] 🔬 Health Check Système
+  
+  ⚙️  SYSTÈME:
+  [D] ⚙️  Configuration Système
+  [E] 🚀 Transition Phase Suivante
+  [F] 📊 Rafraîchir Dashboard
+  
+  [0] 🚪 Quitter
+
+MENU
+        
+        read -rp "Sélection: " choice
+        
+        case "$choice" in
+            1)
+                read -rp "Profondeur scan [10]: " scan_depth
+                scan_depth="${scan_depth:-10}"
+                scan_host_exhaustive "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest" "$scan_depth"
+                read -rp "Appuyez sur Entrée pour continuer..."
+                ;;
+            2)
+                read -rp "Stratégie [integrate|isolate|hybrid]: " strategy
+                strategy="${strategy:-hybrid}"
+                normalize_off_norm_files "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest" "$strategy"
+                read -rp "Appuyez sur Entrée pour continuer..."
+                ;;
+            3)
+                if [[ -f "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.off_norm_files" ]]; then
+                    analyze_off_norm_patterns "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest.off_norm_files"
+                    less "${PHASE_NORMALIZATION_DIR}/off_norm_patterns.report"
+                else
+                    echo "⚠️  Effectuez d'abord le scan exhaustif (option 1)"
+                    sleep 2
+                fi
+                read -rp "Appuyez sur Entrée pour continuer..."
+                ;;
+            4)
+                read -rp "Archive cible [${PHASE_ARCHIVE_DIR}/iA.tar]: " target_archive
+                target_archive="${target_archive:-${PHASE_ARCHIVE_DIR}/iA.tar}"
+                integrate_normalization_into_archive "$target_archive"
+                read -rp "Appuyez sur Entrée pour continuer..."
+                ;;
+            5|6|7|8|9|A|a|B|b|C|c|D|d|E|e|F|f)
+                echo "⚠️  Fonction en développement"
+                sleep 2
+                ;;
+            0)
+                echo "👋 Au revoir - Que la deuxième fondation cristallise en paix"
+                exit 0
+                ;;
+            *)
+                echo "❌ Choix invalide"
+                sleep 2
+                ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🚀 POINT D'ENTRÉE PRINCIPAL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    init_phase_system
+    
+    # Mode interactif par défaut
+    if [[ "${1:-}" != "--cli" ]]; then
+        main_menu
+    else
+        # Mode CLI pour scripts automatisés
+        shift
+        case "${1:-help}" in
+            scan)
+                scan_host_exhaustive "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest" "${2:-10}"
+                ;;
+            normalize)
+                normalize_off_norm_files \
+                    "${PHASE_MANIFEST_DIR}/host_exhaustive_scan.manifest" \
+                    "${2:-hybrid}"
+                ;;
+            integrate)
+                integrate_normalization_into_archive "${2:-${PHASE_ARCHIVE_DIR}/iA.tar}"
+                ;;
+            dashboard)
+                display_phase_dashboard
+                ;;
+            *)
+                echo "Usage: phase.3src [--cli] [scan|normalize|integrate|dashboard] [args...]"
+                ;;
+        esac
+    fi
+}
+
+main "$@"

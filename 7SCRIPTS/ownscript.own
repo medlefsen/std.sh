@@ -1,0 +1,1478 @@
+--- ownscript.bak	2025-10-28 16:13:14.686197684 -0400
++++ ownscript	2025-10-28 16:13:14.686197684 -0400
+@@ -72,28 +72,23 @@
+     echo -e "  \033[1mView this help message:\033[0m"
+     echo -e "      ./$SCRIPT_NAME --help\n"
+  }
+-
+-    # Function: toggle_function_format
++     # Function: toggle_function_format
+ # Purpose:
+ #   Recursively parses a file (line by line) and toggles function definitions between:
+ #
+ #   • Expansion (for definitions of type A – without "function"):
+ #       example_func() { ... }
+-
+-    #       example_func() {
++     #       example_func() {
+ #           statement1;
+ #           statement2;
+ # }
+-
+-    #
++     #
+ #   • Collapse (for definitions of type B – with "function"):
+ #       function example_func() { ; #           statement1;
+ #           statement2;
+ # }
+-
+-    #       function example_func() { statement1; statement2; }
+-
+-    #     and if the last statement does not end with a semicolon, one is added immediately
++     #       function example_func() { statement1; statement2; }
++     #     and if the last statement does not end with a semicolon, one is added immediately
+ #     before the closing brace, followed by a space.
+ #
+ #   Nested functions are handled recursively.
+@@ -118,8 +113,7 @@
+     sub(/_([^_]*)\(/, "\\1(")
+   }   {print} ' "$SCRIPT_NAME"
+  }
+-
+-     # ------------------------------------------------------------------------------
++      # ------------------------------------------------------------------------------
+ #
+ # Function: reverse_changes
+ # Purpose: Generate a reversed patch and apply it.
+@@ -174,8 +168,7 @@
+         exit 0
+     fi
+  }
+-
+-safe_diff() { 
++ safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -200,8 +193,7 @@
+ rm "$OFILE" ; rm "$MFILE"
+ mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+  }
+-
+-       if [[ "$1" == "--help" ]]; then
++        if [[ "$1" == "--help" ]]; then
+     display_help
+     exit 0
+ fi
+@@ -218,8 +210,7 @@
+     fi
+     if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: manage_pass_counter
+ # Manages the PASS counter increment/decrement based on execution mode.
+ # If run directly, increments by 3. If run interactively, decrements by 2.
+@@ -238,8 +229,7 @@
+     # Update the PASS value in the script
+     safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: compare_pass_counters
+ # Compares PASS counters of the main script and the backup file, printing a message.
+ # ------------------------------------------------------------------------------
+@@ -252,8 +242,7 @@
+         echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+     fi
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: safe_sed
+ # Purpose: Safely execute sed commands while tracking changes.
+ # ------------------------------------------------------------------------------
+@@ -276,20 +265,17 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+-
+-cleanup_empty_lines() { 
++ cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: transform_to_one_line
+ # Purpose: Convert multi-line function definitions into one-liners.
+ # ------------------------------------------------------------------------------
+@@ -303,8 +289,7 @@
+ #    '
+     cleanup_empty_lines
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: transform_to_multi_line
+ # Purpose: Convert one-liner function definitions back into multi-line format.
+ # ------------------------------------------------------------------------------
+@@ -316,8 +301,7 @@
+ #        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+ #    '
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Prevent infinite loops using TRANSFORMED_MODE
+ # ------------------------------------------------------------------------------
+ if [ -z "$TRANSFORMED_MODE" ]; then
+@@ -336,8 +320,7 @@
+     local func_name="$1"
+     printf "Enter in %s\n" "$func_name"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: exit_trap
+ # Purpose: Print a message when exiting a function.
+ # ------------------------------------------------------------------------------
+@@ -345,8 +328,7 @@
+     local func_name="$1"
+     printf "Exiting %s\n" "$func_name"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: wrap_function
+ # Purpose: Wrap any given function call to log entry and exit points.
+ # ------------------------------------------------------------------------------
+@@ -358,28 +340,23 @@
+     "$@"
+     trap - RETURN
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Example functions wrapped with logging.
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
+-
+- function _example_function() { ; echo "Executing example_function..."
++  function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+-
+-another_function() { 
++ another_function() { 
+     wrap_function "another_function" _another_function; }
+-
+-_another_function() { 
++ _another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: main
+ # Purpose: Entry point of the script.
+ # ------------------------------------------------------------------------------
+@@ -390,8 +367,7 @@
+     another_function
+     echo "Main function completed."
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: cleanup
+ # Purpose: Reverse the transformation back to multi-line format on exit.
+ # ------------------------------------------------------------------------------
+@@ -405,8 +381,7 @@
+     echo "Transformation complete. Restarting script within script session..."
+     exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Setup EXIT trap
+ # ------------------------------------------------------------------------------
+ trap cleanup EXIT
+--- ownscript.bak	2025-10-28 16:13:14.714198006 -0400
++++ ownscript	2025-10-28 16:13:14.710197960 -0400
+@@ -72,28 +72,23 @@
+     echo -e "  \033[1mView this help message:\033[0m"
+     echo -e "      ./$SCRIPT_NAME --help\n"
+  }
+-
+-    # Function: toggle_function_format
++     # Function: toggle_function_format
+ # Purpose:
+ #   Recursively parses a file (line by line) and toggles function definitions between:
+ #
+ #   • Expansion (for definitions of type A – without "function"):
+ #       example_func() { ... }
+-
+-    #       example_func() {
++     #       example_func() {
+ #           statement1;
+ #           statement2;
+ # }
+-
+-    #
++     #
+ #   • Collapse (for definitions of type B – with "function"):
+ #       function example_func() { ; #           statement1;
+ #           statement2;
+ # }
+-
+-    #       function example_func() { statement1; statement2; }
+-
+-    #     and if the last statement does not end with a semicolon, one is added immediately
++     #       function example_func() { statement1; statement2; }
++     #     and if the last statement does not end with a semicolon, one is added immediately
+ #     before the closing brace, followed by a space.
+ #
+ #   Nested functions are handled recursively.
+@@ -118,8 +113,7 @@
+     sub(/_([^_]*)\(/, "\\1(")
+   }   {print} ' "$SCRIPT_NAME"
+  }
+-
+-     # ------------------------------------------------------------------------------
++      # ------------------------------------------------------------------------------
+ #
+ # Function: reverse_changes
+ # Purpose: Generate a reversed patch and apply it.
+@@ -174,8 +168,7 @@
+         exit 0
+     fi
+  }
+-
+-safe_diff() { 
++ safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -200,8 +193,7 @@
+ rm "$OFILE" ; rm "$MFILE"
+ mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+  }
+-
+-       if [[ "$1" == "--help" ]]; then
++        if [[ "$1" == "--help" ]]; then
+     display_help
+     exit 0
+ fi
+@@ -218,8 +210,7 @@
+     fi
+     if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: manage_pass_counter
+ # Manages the PASS counter increment/decrement based on execution mode.
+ # If run directly, increments by 3. If run interactively, decrements by 2.
+@@ -238,8 +229,7 @@
+     # Update the PASS value in the script
+     safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: compare_pass_counters
+ # Compares PASS counters of the main script and the backup file, printing a message.
+ # ------------------------------------------------------------------------------
+@@ -252,8 +242,7 @@
+         echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+     fi
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: safe_sed
+ # Purpose: Safely execute sed commands while tracking changes.
+ # ------------------------------------------------------------------------------
+@@ -276,20 +265,17 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+-
+-cleanup_empty_lines() { 
++ cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: transform_to_one_line
+ # Purpose: Convert multi-line function definitions into one-liners.
+ # ------------------------------------------------------------------------------
+@@ -303,8 +289,7 @@
+ #    '
+     cleanup_empty_lines
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: transform_to_multi_line
+ # Purpose: Convert one-liner function definitions back into multi-line format.
+ # ------------------------------------------------------------------------------
+@@ -316,8 +301,7 @@
+ #        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+ #    '
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Prevent infinite loops using TRANSFORMED_MODE
+ # ------------------------------------------------------------------------------
+ if [ -z "$TRANSFORMED_MODE" ]; then
+@@ -336,8 +320,7 @@
+     local func_name="$1"
+     printf "Enter in %s\n" "$func_name"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: exit_trap
+ # Purpose: Print a message when exiting a function.
+ # ------------------------------------------------------------------------------
+@@ -345,8 +328,7 @@
+     local func_name="$1"
+     printf "Exiting %s\n" "$func_name"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: wrap_function
+ # Purpose: Wrap any given function call to log entry and exit points.
+ # ------------------------------------------------------------------------------
+@@ -358,28 +340,23 @@
+     "$@"
+     trap - RETURN
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Example functions wrapped with logging.
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
+-
+- function _example_function() { ; echo "Executing example_function..."
++  function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+-
+-another_function() { 
++ another_function() { 
+     wrap_function "another_function" _another_function; }
+-
+-_another_function() { 
++ _another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: main
+ # Purpose: Entry point of the script.
+ # ------------------------------------------------------------------------------
+@@ -390,8 +367,7 @@
+     another_function
+     echo "Main function completed."
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Function: cleanup
+ # Purpose: Reverse the transformation back to multi-line format on exit.
+ # ------------------------------------------------------------------------------
+@@ -405,8 +381,7 @@
+     echo "Transformation complete. Restarting script within script session..."
+     exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ # Setup EXIT trap
+ # ------------------------------------------------------------------------------
+ trap cleanup EXIT
+--- ownscript.bak	2025-10-28 16:13:14.730198190 -0400
++++ ownscript	2025-10-28 16:13:14.730198190 -0400
+@@ -168,7 +168,7 @@
+         exit 0
+     fi
+  }
+- safe_diff() { 
++safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -271,7 +271,7 @@
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+- cleanup_empty_lines() { 
++cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+@@ -350,9 +350,9 @@
+     nano ownscript
+     sleep 10
+  }
+- another_function() { 
++another_function() { 
+     wrap_function "another_function" _another_function; }
+- _another_function() { 
++_another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+--- ownscript.bak	2025-10-28 16:14:09.802831324 -0400
++++ ownscript	2025-10-28 16:14:09.802831324 -0400
+@@ -168,7 +174,8 @@
+         exit 0
+     fi
+  }
+- safe_diff() { 
++
++safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -265,13 +276,15 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
++
+         # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+- cleanup_empty_lines() { 
++
++cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+@@ -345,14 +364,17 @@
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
++
+   function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+- another_function() { 
++
++another_function() { 
+     wrap_function "another_function" _another_function; }
+- _another_function() { 
++
++_another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+--- ownscript.bak	2025-10-28 16:14:10.182835692 -0400
++++ ownscript	2025-10-28 16:14:10.178835646 -0400
+@@ -72,28 +72,23 @@
+     echo -e "  \033[1mView this help message:\033[0m"
+     echo -e "      ./$SCRIPT_NAME --help\n"
+  }
+-
+-     # Function: toggle_function_format
++      # Function: toggle_function_format
+ # Purpose:
+ #   Recursively parses a file (line by line) and toggles function definitions between:
+ #
+ #   • Expansion (for definitions of type A – without "function"):
+ #       example_func() { ... }
+-
+-     #       example_func() {
++      #       example_func() {
+ #           statement1;
+ #           statement2;
+ # }
+-
+-     #
++      #
+ #   • Collapse (for definitions of type B – with "function"):
+ #       function example_func() { ; #           statement1;
+ #           statement2;
+ # }
+-
+-     #       function example_func() { statement1; statement2; }
+-
+-     #     and if the last statement does not end with a semicolon, one is added immediately
++      #       function example_func() { statement1; statement2; }
++      #     and if the last statement does not end with a semicolon, one is added immediately
+ #     before the closing brace, followed by a space.
+ #
+ #   Nested functions are handled recursively.
+@@ -118,8 +113,7 @@
+     sub(/_([^_]*)\(/, "\\1(")
+   }   {print} ' "$SCRIPT_NAME"
+  }
+-
+-      # ------------------------------------------------------------------------------
++       # ------------------------------------------------------------------------------
+ #
+ # Function: reverse_changes
+ # Purpose: Generate a reversed patch and apply it.
+@@ -174,8 +168,7 @@
+         exit 0
+     fi
+  }
+-
+-safe_diff() { 
++ safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -200,8 +193,7 @@
+ rm "$OFILE" ; rm "$MFILE"
+ mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+  }
+-
+-        if [[ "$1" == "--help" ]]; then
++         if [[ "$1" == "--help" ]]; then
+     display_help
+     exit 0
+ fi
+@@ -218,8 +210,7 @@
+     fi
+     if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: manage_pass_counter
+ # Manages the PASS counter increment/decrement based on execution mode.
+ # If run directly, increments by 3. If run interactively, decrements by 2.
+@@ -238,8 +229,7 @@
+     # Update the PASS value in the script
+     safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: compare_pass_counters
+ # Compares PASS counters of the main script and the backup file, printing a message.
+ # ------------------------------------------------------------------------------
+@@ -252,8 +242,7 @@
+         echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+     fi
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: safe_sed
+ # Purpose: Safely execute sed commands while tracking changes.
+ # ------------------------------------------------------------------------------
+@@ -276,20 +265,17 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+-
+-cleanup_empty_lines() { 
++ cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: transform_to_one_line
+ # Purpose: Convert multi-line function definitions into one-liners.
+ # ------------------------------------------------------------------------------
+@@ -303,8 +289,7 @@
+ #    '
+     cleanup_empty_lines
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: transform_to_multi_line
+ # Purpose: Convert one-liner function definitions back into multi-line format.
+ # ------------------------------------------------------------------------------
+@@ -316,8 +301,7 @@
+ #        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+ #    '
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Prevent infinite loops using TRANSFORMED_MODE
+ # ------------------------------------------------------------------------------
+ if [ -z "$TRANSFORMED_MODE" ]; then
+@@ -336,8 +320,7 @@
+     local func_name="$1"
+     printf "Enter in %s\n" "$func_name"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: exit_trap
+ # Purpose: Print a message when exiting a function.
+ # ------------------------------------------------------------------------------
+@@ -345,8 +328,7 @@
+     local func_name="$1"
+     printf "Exiting %s\n" "$func_name"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: wrap_function
+ # Purpose: Wrap any given function call to log entry and exit points.
+ # ------------------------------------------------------------------------------
+@@ -358,28 +340,23 @@
+     "$@"
+     trap - RETURN
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Example functions wrapped with logging.
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
+-
+-  function _example_function() { ; echo "Executing example_function..."
++   function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+-
+-another_function() { 
++ another_function() { 
+     wrap_function "another_function" _another_function; }
+-
+-_another_function() { 
++ _another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: main
+ # Purpose: Entry point of the script.
+ # ------------------------------------------------------------------------------
+@@ -390,8 +367,7 @@
+     another_function
+     echo "Main function completed."
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: cleanup
+ # Purpose: Reverse the transformation back to multi-line format on exit.
+ # ------------------------------------------------------------------------------
+@@ -405,8 +381,7 @@
+     echo "Transformation complete. Restarting script within script session..."
+     exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Setup EXIT trap
+ # ------------------------------------------------------------------------------
+ trap cleanup EXIT
+--- ownscript.bak	2025-10-28 16:14:10.206835968 -0400
++++ ownscript	2025-10-28 16:14:10.202835922 -0400
+@@ -72,28 +72,23 @@
+     echo -e "  \033[1mView this help message:\033[0m"
+     echo -e "      ./$SCRIPT_NAME --help\n"
+  }
+-
+-     # Function: toggle_function_format
++      # Function: toggle_function_format
+ # Purpose:
+ #   Recursively parses a file (line by line) and toggles function definitions between:
+ #
+ #   • Expansion (for definitions of type A – without "function"):
+ #       example_func() { ... }
+-
+-     #       example_func() {
++      #       example_func() {
+ #           statement1;
+ #           statement2;
+ # }
+-
+-     #
++      #
+ #   • Collapse (for definitions of type B – with "function"):
+ #       function example_func() { ; #           statement1;
+ #           statement2;
+ # }
+-
+-     #       function example_func() { statement1; statement2; }
+-
+-     #     and if the last statement does not end with a semicolon, one is added immediately
++      #       function example_func() { statement1; statement2; }
++      #     and if the last statement does not end with a semicolon, one is added immediately
+ #     before the closing brace, followed by a space.
+ #
+ #   Nested functions are handled recursively.
+@@ -118,8 +113,7 @@
+     sub(/_([^_]*)\(/, "\\1(")
+   }   {print} ' "$SCRIPT_NAME"
+  }
+-
+-      # ------------------------------------------------------------------------------
++       # ------------------------------------------------------------------------------
+ #
+ # Function: reverse_changes
+ # Purpose: Generate a reversed patch and apply it.
+@@ -174,8 +168,7 @@
+         exit 0
+     fi
+  }
+-
+-safe_diff() { 
++ safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -200,8 +193,7 @@
+ rm "$OFILE" ; rm "$MFILE"
+ mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+  }
+-
+-        if [[ "$1" == "--help" ]]; then
++         if [[ "$1" == "--help" ]]; then
+     display_help
+     exit 0
+ fi
+@@ -218,8 +210,7 @@
+     fi
+     if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: manage_pass_counter
+ # Manages the PASS counter increment/decrement based on execution mode.
+ # If run directly, increments by 3. If run interactively, decrements by 2.
+@@ -238,8 +229,7 @@
+     # Update the PASS value in the script
+     safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: compare_pass_counters
+ # Compares PASS counters of the main script and the backup file, printing a message.
+ # ------------------------------------------------------------------------------
+@@ -252,8 +242,7 @@
+         echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+     fi
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: safe_sed
+ # Purpose: Safely execute sed commands while tracking changes.
+ # ------------------------------------------------------------------------------
+@@ -276,20 +265,17 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+-
+-cleanup_empty_lines() { 
++ cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: transform_to_one_line
+ # Purpose: Convert multi-line function definitions into one-liners.
+ # ------------------------------------------------------------------------------
+@@ -303,8 +289,7 @@
+ #    '
+     cleanup_empty_lines
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: transform_to_multi_line
+ # Purpose: Convert one-liner function definitions back into multi-line format.
+ # ------------------------------------------------------------------------------
+@@ -316,8 +301,7 @@
+ #        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+ #    '
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Prevent infinite loops using TRANSFORMED_MODE
+ # ------------------------------------------------------------------------------
+ if [ -z "$TRANSFORMED_MODE" ]; then
+@@ -336,8 +320,7 @@
+     local func_name="$1"
+     printf "Enter in %s\n" "$func_name"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: exit_trap
+ # Purpose: Print a message when exiting a function.
+ # ------------------------------------------------------------------------------
+@@ -345,8 +328,7 @@
+     local func_name="$1"
+     printf "Exiting %s\n" "$func_name"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: wrap_function
+ # Purpose: Wrap any given function call to log entry and exit points.
+ # ------------------------------------------------------------------------------
+@@ -358,28 +340,23 @@
+     "$@"
+     trap - RETURN
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Example functions wrapped with logging.
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
+-
+-  function _example_function() { ; echo "Executing example_function..."
++   function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+-
+-another_function() { 
++ another_function() { 
+     wrap_function "another_function" _another_function; }
+-
+-_another_function() { 
++ _another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: main
+ # Purpose: Entry point of the script.
+ # ------------------------------------------------------------------------------
+@@ -390,8 +367,7 @@
+     another_function
+     echo "Main function completed."
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Function: cleanup
+ # Purpose: Reverse the transformation back to multi-line format on exit.
+ # ------------------------------------------------------------------------------
+@@ -405,8 +381,7 @@
+     echo "Transformation complete. Restarting script within script session..."
+     exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+  }
+-
+-        # ------------------------------------------------------------------------------
++         # ------------------------------------------------------------------------------
+ # Setup EXIT trap
+ # ------------------------------------------------------------------------------
+ trap cleanup EXIT
+--- ownscript.bak	2025-10-28 16:14:10.222836152 -0400
++++ ownscript	2025-10-28 16:14:10.222836152 -0400
+@@ -168,7 +168,7 @@
+         exit 0
+     fi
+  }
+- safe_diff() { 
++safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -271,7 +271,7 @@
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+- cleanup_empty_lines() { 
++cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+@@ -350,9 +350,9 @@
+     nano ownscript
+     sleep 10
+  }
+- another_function() { 
++another_function() { 
+     wrap_function "another_function" _another_function; }
+- _another_function() { 
++_another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+--- ownscript.bak	2025-10-28 16:14:15.242893858 -0400
++++ ownscript	2025-10-28 16:14:15.242893858 -0400
+@@ -168,7 +174,8 @@
+         exit 0
+     fi
+  }
+- safe_diff() { 
++
++safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -265,13 +276,15 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
++
+          # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+- cleanup_empty_lines() { 
++
++cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+@@ -345,14 +364,17 @@
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
++
+    function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+- another_function() { 
++
++another_function() { 
+     wrap_function "another_function" _another_function; }
+- _another_function() { 
++
++_another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+--- ownscript.bak	2025-10-28 16:14:15.306894593 -0400
++++ ownscript	2025-10-28 16:14:15.306894593 -0400
+@@ -72,28 +72,23 @@
+     echo -e "  \033[1mView this help message:\033[0m"
+     echo -e "      ./$SCRIPT_NAME --help\n"
+  }
+-
+-      # Function: toggle_function_format
++       # Function: toggle_function_format
+ # Purpose:
+ #   Recursively parses a file (line by line) and toggles function definitions between:
+ #
+ #   • Expansion (for definitions of type A – without "function"):
+ #       example_func() { ... }
+-
+-      #       example_func() {
++       #       example_func() {
+ #           statement1;
+ #           statement2;
+ # }
+-
+-      #
++       #
+ #   • Collapse (for definitions of type B – with "function"):
+ #       function example_func() { ; #           statement1;
+ #           statement2;
+ # }
+-
+-      #       function example_func() { statement1; statement2; }
+-
+-      #     and if the last statement does not end with a semicolon, one is added immediately
++       #       function example_func() { statement1; statement2; }
++       #     and if the last statement does not end with a semicolon, one is added immediately
+ #     before the closing brace, followed by a space.
+ #
+ #   Nested functions are handled recursively.
+@@ -118,8 +113,7 @@
+     sub(/_([^_]*)\(/, "\\1(")
+   }   {print} ' "$SCRIPT_NAME"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ #
+ # Function: reverse_changes
+ # Purpose: Generate a reversed patch and apply it.
+@@ -174,8 +168,7 @@
+         exit 0
+     fi
+  }
+-
+-safe_diff() { 
++ safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -200,8 +193,7 @@
+ rm "$OFILE" ; rm "$MFILE"
+ mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+  }
+-
+-         if [[ "$1" == "--help" ]]; then
++          if [[ "$1" == "--help" ]]; then
+     display_help
+     exit 0
+ fi
+@@ -218,8 +210,7 @@
+     fi
+     if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: manage_pass_counter
+ # Manages the PASS counter increment/decrement based on execution mode.
+ # If run directly, increments by 3. If run interactively, decrements by 2.
+@@ -238,8 +229,7 @@
+     # Update the PASS value in the script
+     safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: compare_pass_counters
+ # Compares PASS counters of the main script and the backup file, printing a message.
+ # ------------------------------------------------------------------------------
+@@ -252,8 +242,7 @@
+         echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+     fi
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: safe_sed
+ # Purpose: Safely execute sed commands while tracking changes.
+ # ------------------------------------------------------------------------------
+@@ -276,20 +265,17 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+-
+-cleanup_empty_lines() { 
++ cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: transform_to_one_line
+ # Purpose: Convert multi-line function definitions into one-liners.
+ # ------------------------------------------------------------------------------
+@@ -303,8 +289,7 @@
+ #    '
+     cleanup_empty_lines
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: transform_to_multi_line
+ # Purpose: Convert one-liner function definitions back into multi-line format.
+ # ------------------------------------------------------------------------------
+@@ -316,8 +301,7 @@
+ #        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+ #    '
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Prevent infinite loops using TRANSFORMED_MODE
+ # ------------------------------------------------------------------------------
+ if [ -z "$TRANSFORMED_MODE" ]; then
+@@ -336,8 +320,7 @@
+     local func_name="$1"
+     printf "Enter in %s\n" "$func_name"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: exit_trap
+ # Purpose: Print a message when exiting a function.
+ # ------------------------------------------------------------------------------
+@@ -345,8 +328,7 @@
+     local func_name="$1"
+     printf "Exiting %s\n" "$func_name"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: wrap_function
+ # Purpose: Wrap any given function call to log entry and exit points.
+ # ------------------------------------------------------------------------------
+@@ -358,28 +340,23 @@
+     "$@"
+     trap - RETURN
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Example functions wrapped with logging.
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
+-
+-   function _example_function() { ; echo "Executing example_function..."
++    function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+-
+-another_function() { 
++ another_function() { 
+     wrap_function "another_function" _another_function; }
+-
+-_another_function() { 
++ _another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: main
+ # Purpose: Entry point of the script.
+ # ------------------------------------------------------------------------------
+@@ -390,8 +367,7 @@
+     another_function
+     echo "Main function completed."
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: cleanup
+ # Purpose: Reverse the transformation back to multi-line format on exit.
+ # ------------------------------------------------------------------------------
+@@ -405,8 +381,7 @@
+     echo "Transformation complete. Restarting script within script session..."
+     exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Setup EXIT trap
+ # ------------------------------------------------------------------------------
+ trap cleanup EXIT
+--- ownscript.bak	2025-10-28 16:14:15.330894869 -0400
++++ ownscript	2025-10-28 16:14:15.330894869 -0400
+@@ -72,28 +72,23 @@
+     echo -e "  \033[1mView this help message:\033[0m"
+     echo -e "      ./$SCRIPT_NAME --help\n"
+  }
+-
+-      # Function: toggle_function_format
++       # Function: toggle_function_format
+ # Purpose:
+ #   Recursively parses a file (line by line) and toggles function definitions between:
+ #
+ #   • Expansion (for definitions of type A – without "function"):
+ #       example_func() { ... }
+-
+-      #       example_func() {
++       #       example_func() {
+ #           statement1;
+ #           statement2;
+ # }
+-
+-      #
++       #
+ #   • Collapse (for definitions of type B – with "function"):
+ #       function example_func() { ; #           statement1;
+ #           statement2;
+ # }
+-
+-      #       function example_func() { statement1; statement2; }
+-
+-      #     and if the last statement does not end with a semicolon, one is added immediately
++       #       function example_func() { statement1; statement2; }
++       #     and if the last statement does not end with a semicolon, one is added immediately
+ #     before the closing brace, followed by a space.
+ #
+ #   Nested functions are handled recursively.
+@@ -118,8 +113,7 @@
+     sub(/_([^_]*)\(/, "\\1(")
+   }   {print} ' "$SCRIPT_NAME"
+  }
+-
+-       # ------------------------------------------------------------------------------
++        # ------------------------------------------------------------------------------
+ #
+ # Function: reverse_changes
+ # Purpose: Generate a reversed patch and apply it.
+@@ -174,8 +168,7 @@
+         exit 0
+     fi
+  }
+-
+-safe_diff() { 
++ safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -200,8 +193,7 @@
+ rm "$OFILE" ; rm "$MFILE"
+ mv "${OFILE}.orig" "$OFILE"  ; mv "${MFILE}.orig" "$MFILE" 
+  }
+-
+-         if [[ "$1" == "--help" ]]; then
++          if [[ "$1" == "--help" ]]; then
+     display_help
+     exit 0
+ fi
+@@ -218,8 +210,7 @@
+     fi
+     if [ -n "$1" ]; then SCRIPT_NAME[0]="${SCRIPT_NAME[1]}"; unset SCRIPT_NAME[1]; fi ; if [ -z "$current_pass" ] && [ -z "$1" ];then insert_pass_counter ; fi
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: manage_pass_counter
+ # Manages the PASS counter increment/decrement based on execution mode.
+ # If run directly, increments by 3. If run interactively, decrements by 2.
+@@ -238,8 +229,7 @@
+     # Update the PASS value in the script
+     safe_sed "s/$PASS_REGEX/# PASS=${new_pass}/" "$SCRIPT_NAME"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: compare_pass_counters
+ # Compares PASS counters of the main script and the backup file, printing a message.
+ # ------------------------------------------------------------------------------
+@@ -252,8 +242,7 @@
+         echo "${BACKUP_FILE} has run successfully $((backup_pass - script_pass)) times less than ${SCRIPT_NAME}."
+     fi
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: safe_sed
+ # Purpose: Safely execute sed commands while tracking changes.
+ # ------------------------------------------------------------------------------
+@@ -276,20 +265,17 @@
+     # Log changes after applying sed
+     safe_diff "${SCRIPT_NAME}" "positive" "${BACKUP_FILE}"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # ------------------------------------------------------------------------------
+ # Function: cleanup_empty_lines
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+-
+-cleanup_empty_lines() { 
++ cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: transform_to_one_line
+ # Purpose: Convert multi-line function definitions into one-liners.
+ # ------------------------------------------------------------------------------
+@@ -303,8 +289,7 @@
+ #    '
+     cleanup_empty_lines
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: transform_to_multi_line
+ # Purpose: Convert one-liner function definitions back into multi-line format.
+ # ------------------------------------------------------------------------------
+@@ -316,8 +301,7 @@
+ #        s/^((function[[:space:]]+)?[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*/\n\1\n    /g
+ #    '
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Prevent infinite loops using TRANSFORMED_MODE
+ # ------------------------------------------------------------------------------
+ if [ -z "$TRANSFORMED_MODE" ]; then
+@@ -336,8 +320,7 @@
+     local func_name="$1"
+     printf "Enter in %s\n" "$func_name"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: exit_trap
+ # Purpose: Print a message when exiting a function.
+ # ------------------------------------------------------------------------------
+@@ -345,8 +328,7 @@
+     local func_name="$1"
+     printf "Exiting %s\n" "$func_name"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: wrap_function
+ # Purpose: Wrap any given function call to log entry and exit points.
+ # ------------------------------------------------------------------------------
+@@ -358,28 +340,23 @@
+     "$@"
+     trap - RETURN
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Example functions wrapped with logging.
+ # ------------------------------------------------------------------------------
+ example_function() { 
+     wrap_function "example_function" _example_function; }
+-
+-   function _example_function() { ; echo "Executing example_function..."
++    function _example_function() { ; echo "Executing example_function..."
+    toggle_function_format
+     nano ownscript
+     sleep 10
+  }
+-
+-another_function() { 
++ another_function() { 
+     wrap_function "another_function" _another_function; }
+-
+-_another_function() { 
++ _another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: main
+ # Purpose: Entry point of the script.
+ # ------------------------------------------------------------------------------
+@@ -390,8 +367,7 @@
+     another_function
+     echo "Main function completed."
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Function: cleanup
+ # Purpose: Reverse the transformation back to multi-line format on exit.
+ # ------------------------------------------------------------------------------
+@@ -405,8 +381,7 @@
+     echo "Transformation complete. Restarting script within script session..."
+     exec script -q -c "./$SCRIPT_NAME" "$TRANS_LOG"
+  }
+-
+-         # ------------------------------------------------------------------------------
++          # ------------------------------------------------------------------------------
+ # Setup EXIT trap
+ # ------------------------------------------------------------------------------
+ trap cleanup EXIT
+--- ownscript.bak	2025-10-28 16:14:15.350895099 -0400
++++ ownscript	2025-10-28 16:14:15.346895053 -0400
+@@ -168,7 +168,7 @@
+         exit 0
+     fi
+  }
+- safe_diff() { 
++safe_diff() { 
+ OFILE="$1"
+ MODIFIER="$2"
+ MFILE="$3"
+@@ -271,7 +271,7 @@
+ # Purpose: Remove excessive empty lines and ensure a newline after closing braces.
+ # ------------------------------------------------------------------------------
+ unsafe_sed() { sed -i -E "$1" "$SCRIPT_NAME" ; }
+- cleanup_empty_lines() { 
++cleanup_empty_lines() { 
+     unsafe_sed '/^[[:space:]]*$/d;' 
+     unsafe_sed 's/[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*|;|#.*)?$/ }\n/g'
+  }
+@@ -350,9 +350,9 @@
+     nano ownscript
+     sleep 10
+  }
+- another_function() { 
++another_function() { 
+     wrap_function "another_function" _another_function; }
+- _another_function() { 
++_another_function() { 
+     echo "Executing another_function..."
+     sleep 1
+  }

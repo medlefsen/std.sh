@@ -1,0 +1,1 @@
+/home/cam/4liod/1R/3SRC/fix_all_generated_scripts.sh

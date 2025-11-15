@@ -1,0 +1,357 @@
+#!/bin/bash
+# checkpoint-integration.3src - DÃ©monstration d'intÃ©gration avec FDISCÂ²
+# Montre comment checkpoint.3src s'intÃ¨gre avec owns, carriage, et forloop
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+# Charge les composants du systÃ¨me FDISCÂ²
+source ./checkpoint.3src
+source ./carriage.3src 2>/dev/null || echo "carriage.3src non disponible"
+source ./owns.3src 2>/dev/null || echo "owns.3src non disponible"
+source ./forloop.3src 2>/dev/null || echo "forloop.3src non disponible"
+
+# Configuration harmonique
+INTEGRATION_FREQ=432
+INTEGRATION_MODE="${INTEGRATION_MODE:-demo}"
+
+# ============================================================================
+# CAS D'USAGE 1 : Sauvegarde Avant Modification Majeure
+# ============================================================================
+
+demo_pre_modification_backup() {
+    echo "=== DÃ©monstration : Sauvegarde avant modification majeure ==="
+    
+    local target_file="database.3src"
+    
+    # 1. VÃ©rifier l'Ã©tat actuel du fichier
+    echo "1. VÃ©rification de l'Ã©tat actuel..."
+    if checkpoint.3src verify "$target_file"; then
+        echo "   âœ“ Fichier valide syntaxiquement"
+    else
+        echo "   âš  Le fichier contient des erreurs"
+    fi
+    
+    # 2. CrÃ©er un checkpoint avec mÃ©tadonnÃ©es enrichies
+    echo "2. CrÃ©ation du checkpoint prÃ©-modification..."
+    checkpoint.3src create "$target_file" "pre_refactoring_$(date +%Y%m%d)"
+    
+    # 3. Si carriage est disponible, analyser la structure
+    if command -v carriage.3src &>/dev/null; then
+        echo "3. Analyse de la structure avec carriage..."
+        carriage.3src "$target_file"
+        
+        # Sauvegarder aussi l'analyse
+        cp -r .carriage "${CHECKPOINT_DIR}/analysis_$(date +%Y%m%d)"
+    fi
+    
+    echo "   âœ“ Checkpoint crÃ©Ã© avec analyse complÃ¨te"
+}
+
+# ============================================================================
+# CAS D'USAGE 2 : VÃ©rification en Masse avec forloop
+# ============================================================================
+
+demo_mass_verification() {
+    echo "=== DÃ©monstration : VÃ©rification en masse avec forloop ==="
+    
+    # CrÃ©er un rapport consolidÃ©
+    local report_file="${CHECKPOINT_DIR}/reports/mass_verification_$(date +%Y%m%d).report"
+    echo "# Rapport de vÃ©rification en masse - $(date)" > "$report_file"
+    echo "" >> "$report_file"
+    
+    # Si forloop est disponible, l'utiliser
+    if command -v forloop.3src &>/dev/null; then
+        echo "Utilisation de forloop pour traitement parallÃ¨le..."
+        
+        forloop.3src "*.3src" 'checkpoint.3src verify {} >> '"$report_file"' 2>&1'
+    else
+        # Fallback sans forloop
+        echo "Traitement sÃ©quentiel des fichiers..."
+        
+        for file in *.3src; do
+            [[ -f "$file" ]] || continue
+            echo "VÃ©rification de $file..." | tee -a "$report_file"
+            checkpoint.3src verify "$file" >> "$report_file" 2>&1
+            echo "---" >> "$report_file"
+        done
+    fi
+    
+    # RÃ©sumÃ©
+    echo ""
+    echo "RÃ©sumÃ© des vÃ©rifications :"
+    grep -c "SUCCESS" "$report_file" | xargs echo "  - Fichiers valides:"
+    grep -c "ERROR" "$report_file" | xargs echo "  - Fichiers avec erreurs:"
+    grep -c "WARNING" "$report_file" | xargs echo "  - Fichiers avec avertissements:"
+    
+    echo ""
+    echo "Rapport complet disponible : $report_file"
+}
+
+# ============================================================================
+# CAS D'USAGE 3 : IntÃ©gration avec owns.3src pour Tracking
+# ============================================================================
+
+demo_owns_integration() {
+    echo "=== DÃ©monstration : IntÃ©gration avec owns.3src ==="
+    
+    if ! command -v owns.3src &>/dev/null; then
+        echo "owns.3src non disponible pour cette dÃ©mo"
+        return
+    fi
+    
+    local test_file="test_integration.3src"
+    
+    # 1. CrÃ©er un fichier de test
+    cat > "$test_file" <<'EOF'
+#!/bin/bash
+# Fichier de test pour dÃ©monstration
+
+test_function() {
+    echo "Version 1"
+}
+
+main() {
+    test_function
+}
+
+main "$@"
+EOF
+    
+    # 2. Checkpoint initial
+    echo "1. CrÃ©ation du checkpoint initial..."
+    checkpoint.3src create "$test_file" "integration_v1"
+    
+    # 3. Enregistrer avec owns
+    echo "2. Enregistrement avec owns.3src..."
+    owns.3src register "$test_file"
+    
+    # 4. Modifier le fichier
+    echo "3. Modification du fichier..."
+    sed -i 's/Version 1/Version 2/' "$test_file"
+    
+    # 5. owns dÃ©tecte le changement
+    echo "4. DÃ©tection des changements avec owns..."
+    owns.3src diff "$test_file"
+    
+    # 6. Nouveau checkpoint automatique
+    echo "5. Checkpoint automatique aprÃ¨s modification..."
+    checkpoint.3src create "$test_file" "integration_v2" "auto"
+    
+    # 7. Comparer les versions
+    echo "6. Comparaison des versions..."
+    diff "${CHECKPOINT_DIR}/current/integration_v1.cp" \
+         "${CHECKPOINT_DIR}/current/integration_v2.cp" || true
+}
+
+# ============================================================================
+# CAS D'USAGE 4 : Checkpoint Harmonique Automatique
+# ============================================================================
+
+demo_harmonic_checkpoint() {
+    echo "=== DÃ©monstration : Checkpoint Harmonique Ã  432Hz ==="
+    
+    # Calcul de l'intervalle harmonique
+    local interval=$((432 / 60))  # 7.2 minutes en secondes
+    
+    echo "Configuration du checkpoint harmonique :"
+    echo "  - FrÃ©quence : ${INTEGRATION_FREQ}Hz"
+    echo "  - Intervalle : $interval minutes"
+    echo "  - Strand actuel : $(( ($(date +%s) % 7) + 1 ))/7"
+    
+    # Simuler un checkpoint harmonique
+    echo ""
+    echo "CrÃ©ation d'un checkpoint harmonique..."
+    
+    # Tag avec le strand actuel
+    local strand=$(( ($(date +%s) % 7) + 1 ))
+    local harmonic_name="harmonic_strand${strand}_$(date +%H%M%S)"
+    
+    # CrÃ©er checkpoints pour tous les .3src modifiÃ©s
+    find . -name "*.3src" -mmin -$interval -type f | while read -r file; do
+        echo "  - Checkpoint harmonique pour : $file"
+        checkpoint.3src create "$file" "${harmonic_name}_$(basename "$file" .3src)" "harmonic"
+    done
+    
+    echo ""
+    echo "âœ“ Checkpoints harmoniques crÃ©Ã©s selon le cycle des 7 strands"
+}
+
+# ============================================================================
+# CAS D'USAGE 5 : RÃ©cupÃ©ration d'Urgence
+# ============================================================================
+
+demo_emergency_recovery() {
+    echo "=== DÃ©monstration : RÃ©cupÃ©ration d'urgence ==="
+    
+    # Simuler une situation d'urgence
+    echo "Simulation d'une erreur critique..."
+    
+    # DÃ©clencher un checkpoint d'urgence
+    CHECKPOINT_EMERGENCY=true checkpoint.3src emergency "demo_error"
+    
+    echo ""
+    echo "Fichiers sauvegardÃ©s en urgence :"
+    ls -la "${CHECKPOINT_DIR}/emergency/"*demo_error* 2>/dev/null | tail -5
+    
+    echo ""
+    echo "âœ“ SystÃ¨me de rÃ©cupÃ©ration d'urgence opÃ©rationnel"
+}
+
+# ============================================================================
+# CAS D'USAGE 6 : Pipeline Complet avec Carriage
+# ============================================================================
+
+demo_complete_pipeline() {
+    echo "=== DÃ©monstration : Pipeline complet avec analyse Carriage ==="
+    
+    local test_file="pipeline_test.3src"
+    
+    # CrÃ©er un fichier avec erreurs intentionnelles
+    cat > "$test_file" <<'EOF'
+#!/bin/bash
+# Fichier avec erreurs pour dÃ©monstration
+
+function test_unclosed() {
+    if [[ -n "$1" ]]; then
+        echo "Test"
+    # fi manquant intentionnellement
+}
+
+while true; do
+    echo "Boucle"
+    # done manquant
+    
+main() {
+    test_unclosed
+}
+EOF
+    
+    echo "1. Analyse avec carriage.3src..."
+    if command -v carriage.3src &>/dev/null; then
+        carriage.3src "$test_file" || true
+    fi
+    
+    echo ""
+    echo "2. VÃ©rification avec checkpoint..."
+    checkpoint.3src verify "$test_file" || true
+    
+    echo ""
+    echo "3. Tentative de checkpoint (devrait marquer comme 'unstable')..."
+    checkpoint.3src create "$test_file" "pipeline_with_errors"
+    
+    echo ""
+    echo "4. VÃ©rification des mÃ©tadonnÃ©es..."
+    local meta_file="${CHECKPOINT_DIR}/current/pipeline_with_errors.cp.meta"
+    if [[ -f "$meta_file" ]]; then
+        jq '.type' "$meta_file"
+    fi
+    
+    # Nettoyer
+    rm -f "$test_file"
+}
+
+# ============================================================================
+# MENU PRINCIPAL DE DÃ‰MONSTRATION
+# ============================================================================
+
+show_integration_menu() {
+    while true; do
+        echo ""
+        echo "=== DÃ‰MONSTRATIONS D'INTÃ‰GRATION CHECKPOINT FDISCÂ² ==="
+        echo ""
+        echo "1) Sauvegarde avant modification majeure"
+        echo "2) VÃ©rification en masse avec forloop"
+        echo "3) IntÃ©gration avec owns.3src"
+        echo "4) Checkpoint harmonique automatique"
+        echo "5) RÃ©cupÃ©ration d'urgence"
+        echo "6) Pipeline complet avec Carriage"
+        echo "7) Toutes les dÃ©monstrations"
+        echo "q) Quitter"
+        echo ""
+        echo -n "Choix: "
+        
+        read -r choice
+        echo ""
+        
+        case "$choice" in
+            1) demo_pre_modification_backup ;;
+            2) demo_mass_verification ;;
+            3) demo_owns_integration ;;
+            4) demo_harmonic_checkpoint ;;
+            5) demo_emergency_recovery ;;
+            6) demo_complete_pipeline ;;
+            7) 
+                demo_pre_modification_backup
+                echo ""; read -p "Appuyez sur EntrÃ©e pour continuer..."
+                
+                demo_mass_verification
+                echo ""; read -p "Appuyez sur EntrÃ©e pour continuer..."
+                
+                demo_owns_integration
+                echo ""; read -p "Appuyez sur EntrÃ©e pour continuer..."
+                
+                demo_harmonic_checkpoint
+                echo ""; read -p "Appuyez sur EntrÃ©e pour continuer..."
+                
+                demo_emergency_recovery
+                echo ""; read -p "Appuyez sur EntrÃ©e pour continuer..."
+                
+                demo_complete_pipeline
+                ;;
+            q|Q) break ;;
+            *) echo "Choix invalide" ;;
+        esac
+    done
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE
+# ============================================================================
+
+main() {
+    echo "ðŸŽµ [${INTEGRATION_FREQ}Hz] DÃ©monstrations d'intÃ©gration Checkpoint FDISCÂ²"
+    echo ""
+    
+    # VÃ©rifier que checkpoint.3src est disponible
+    if [[ ! -f "./checkpoint.3src" ]]; then
+        echo "Erreur: checkpoint.3src non trouvÃ© dans le rÃ©pertoire courant"
+        exit 1
+    fi
+    
+    # Initialiser le systÃ¨me de checkpoint
+    echo "Initialisation du systÃ¨me de checkpoint..."
+    init_checkpoint_system
+    
+    # Mode dÃ©mo ou commande spÃ©cifique
+    if [[ $# -eq 0 || "$1" == "menu" ]]; then
+        show_integration_menu
+    else
+        case "$1" in
+            backup) demo_pre_modification_backup ;;
+            verify) demo_mass_verification ;;
+            owns) demo_owns_integration ;;
+            harmonic) demo_harmonic_checkpoint ;;
+            emergency) demo_emergency_recovery ;;
+            pipeline) demo_complete_pipeline ;;
+            all)
+                demo_pre_modification_backup
+                demo_mass_verification
+                demo_owns_integration
+                demo_harmonic_checkpoint
+                demo_emergency_recovery
+                demo_complete_pipeline
+                ;;
+            *)
+                echo "Usage: $0 [menu|backup|verify|owns|harmonic|emergency|pipeline|all]"
+                exit 1
+                ;;
+        esac
+    fi
+}
+
+# Point d'entrÃ©e
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

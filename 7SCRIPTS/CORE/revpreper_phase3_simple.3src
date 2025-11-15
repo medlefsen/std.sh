@@ -1,0 +1,126 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_phase3_simple.3src - REVPREPER Phase III (Simplified)
+# Purpose: PIC Classification using file-based approach
+# Version: 1.0.0 (simplified)
+# Date: 2025-11-02
+
+set -euo pipefail
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order.json"
+readonly PIC_CLASSIFICATION="$EXCAVATION_DIR/pic_classification.json"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "🏛️  REVPREPER Phase III - PIC Classification (Simplified)"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+[[ ! -f "$CASCADING_ORDER" ]] && echo "❌ Phase II incomplete" && exit 1
+
+# Extract unique scripts
+echo "📋 Extracting unique scripts..."
+scripts=$(jq -r '[.order[] | select(.type == "script") | .item] | unique | .[]' "$CASCADING_ORDER")
+count=$(echo "$scripts" | wc -l)
+echo "✓ Found $count unique scripts"
+echo ""
+
+# Classify scripts using temp file
+echo "📋 Classifying scripts..."
+temp_json=$(mktemp)
+
+con_count=0
+int_count=0
+pre_count=0
+
+idx=0
+while read -r script; do
+    [[ -z "$script" ]] && continue
+    ((idx++))
+
+    # Progress
+    if ((idx % 20 == 0)); then
+        echo -n "  Progress: $idx/$count"$'\r'
+    fi
+
+    # Simple classification logic
+    classification="con"
+    confidence="high"
+    reason="Active in codebase"
+
+    # Check deprecated/old
+    if [[ "$script" == *"deprecated"* ]] || [[ "$script" == *"old_"* ]]; then
+        classification="pre"
+        confidence="high"
+        reason="Deprecated naming"
+        ((pre_count++))
+    # Check experimental/test
+    elif [[ "$script" == *"experimental"* ]] || [[ "$script" == *"test"* ]]; then
+        classification="int"
+        confidence="medium"
+        reason="Experimental status"
+        ((int_count++))
+    # Default contemporary
+    else
+        classification="con"
+        confidence="high"
+        reason="Contemporary (default)"
+        ((con_count++))
+    fi
+
+    # Write JSON entry to temp file
+    jq -n \
+        --arg script "$script" \
+        --arg class "$classification" \
+        --arg conf "$confidence" \
+        --arg reason "$reason" \
+        '{
+            script: $script,
+            pic_status: $class,
+            confidence: $conf,
+            reason: $reason
+        }' >> "$temp_json"
+
+done <<< "$scripts"
+
+echo ""
+echo "✓ Classification complete"
+echo "  Contemporary (con): $con_count"
+echo "  Intermediate (int): $int_count"
+echo "  Precursor (pre): $pre_count"
+echo ""
+
+# Assemble final JSON
+echo "📋 Assembling JSON..."
+classifications=$(jq -s '.' "$temp_json")
+
+final=$(jq -n \
+    --argjson classifications "$classifications" \
+    --argjson total "$count" \
+    --argjson con "$con_count" \
+    --argjson int "$int_count" \
+    --argjson pre "$pre_count" \
+    '{
+        generation_date: (now | todate),
+        sra_step: "III - PIC Classification",
+        total_scripts: $total,
+        statistics: {
+            contemporary: $con,
+            intermediate: $int,
+            precursor: $pre
+        },
+        classifications: $classifications
+    }')
+
+echo "$final" > "$PIC_CLASSIFICATION"
+rm -f "$temp_json"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "✓ Phase III Complete"
+echo "  Total: $count"
+echo "  Contemporary: $con_count"
+echo "  Intermediate: $int_count"
+echo "  Precursor: $pre_count"
+echo "  Output: $PIC_CLASSIFICATION"
+echo "═══════════════════════════════════════════════════════════════"

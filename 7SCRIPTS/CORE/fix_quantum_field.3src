@@ -1,0 +1,310 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# fix_quantum_field.3src - Correctif pour l'initialisation du champ quantique
+# Version 1.0 - RÃ©solution des problÃ¨mes de chemin et permissions
+# =============================================================================
+
+# Configuration globale avec valeurs par dÃ©faut
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONDUCTOR_BASE="${CONDUCTOR_BASE:-$SCRIPT_DIR/conductor}"
+
+# Fonction de journalisation
+log_fix() {
+    local level="$1"
+    local message="$2"
+    echo "[FIX] [$level] $message"
+}
+
+# =============================================================================
+# VÃ‰RIFICATION ET CRÃ‰ATION DE LA STRUCTURE
+# =============================================================================
+
+ensure_conductor_structure() {
+    log_fix "INFO" "VÃ©rification de la structure conductor..."
+    
+    # CrÃ©er le rÃ©pertoire conductor s'il n'existe pas
+    if [[ ! -d "$CONDUCTOR_BASE" ]]; then
+        log_fix "WARN" "RÃ©pertoire conductor manquant - crÃ©ation..."
+        mkdir -p "$CONDUCTOR_BASE"
+    fi
+    
+    # CrÃ©er les sous-rÃ©pertoires nÃ©cessaires
+    local required_dirs=(
+        "quantum_states"
+        "strands"
+        "bridges"
+        "logs"
+        "cache"
+        "patterns"
+    )
+    
+    for dir in "${required_dirs[@]}"; do
+        local full_path="$CONDUCTOR_BASE/$dir"
+        if [[ ! -d "$full_path" ]]; then
+            log_fix "INFO" "CrÃ©ation de $dir..."
+            mkdir -p "$full_path"
+        fi
+    done
+    
+    log_fix "SUCCESS" "Structure conductor vÃ©rifiÃ©e"
+}
+
+# =============================================================================
+# INITIALISATION CORRIGÃ‰E DU CHAMP QUANTIQUE
+# =============================================================================
+
+init_quantum_field_fixed() {
+    log_fix "INFO" "Initialisation corrigÃ©e du champ quantique..."
+    
+    # S'assurer que la structure existe
+    ensure_conductor_structure
+    
+    # CrÃ©er les Ã©tats quantiques dans le bon rÃ©pertoire
+    local quantum_dir="$CONDUCTOR_BASE/quantum_states"
+    
+    # Ã‰tats quantiques Ã  3 qubits (000 Ã  222 en base 3)
+    for i in {0..2}; do
+        for j in {0..2}; do
+            for k in {0..2}; do
+                local state_file="$quantum_dir/quantum_${i}${j}${k}.state"
+                
+                # Calculer l'Ã©nergie basÃ©e sur la position
+                local energy=$(echo "scale=4; sqrt($i*$i + $j*$j + $k*$k) / sqrt(3)" | bc -l 2>/dev/null || echo "0")
+                
+                # CrÃ©er l'Ã©tat quantique
+                cat > "$state_file" << EOF
+{
+  "state": "${i}${j}${k}",
+  "energy": $energy,
+  "phase": 0,
+  "coherence": 1.0,
+  "timestamp": "$(date -Iseconds)",
+  "position": {
+    "x": $i,
+    "y": $j,
+    "z": $k
+  }
+}
+EOF
+                log_fix "CREATE" "Ã‰tat quantique crÃ©Ã©: quantum_${i}${j}${k}.state"
+            done
+        done
+    done
+    
+    log_fix "SUCCESS" "Champ quantique initialisÃ© avec succÃ¨s"
+}
+
+# =============================================================================
+# CORRECTION DES CHEMINS DANS BOOTSTRAP
+# =============================================================================
+
+patch_bootstrap_paths() {
+    log_fix "INFO" "Application des correctifs de chemin..."
+    
+    # CrÃ©er un fichier de configuration pour bootstrap
+    local config_file="$SCRIPT_DIR/quantum_config.sh"
+    
+    cat > "$config_file" << 'EOF'
+#!/bin/bash
+# quantum_config.sh - Configuration corrigÃ©e pour le champ quantique
+
+# Fonction pour obtenir le chemin absolu du script
+get_script_dir() {
+    local source="${BASH_SOURCE[0]}"
+    while [[ -h "$source" ]]; do
+        local dir="$(cd -P "$(dirname "$source")" && pwd)"
+        source="$(readlink "$source")"
+        [[ $source != /* ]] && source="$dir/$source"
+    done
+    echo "$(cd -P "$(dirname "$source")" && pwd)"
+}
+
+# Configuration avec chemins absolus
+export SCRIPT_DIR="$(get_script_dir)"
+export CONDUCTOR_BASE="${CONDUCTOR_BASE:-$SCRIPT_DIR/conductor}"
+
+# S'assurer que CONDUCTOR_BASE existe
+[[ ! -d "$CONDUCTOR_BASE" ]] && mkdir -p "$CONDUCTOR_BASE"
+
+# Fonction init_quantum_field corrigÃ©e
+init_quantum_field() {
+    echo "âš›ï¸ Activation du champ quantique..."
+    
+    # CrÃ©er le rÃ©pertoire quantum_states s'il n'existe pas
+    local quantum_dir="$CONDUCTOR_BASE/quantum_states"
+    mkdir -p "$quantum_dir"
+    
+    # Initialiser les Ã©tats quantiques
+    for i in {0..2}; do
+        for j in {0..2}; do
+            for k in {0..2}; do
+                local state_file="$quantum_dir/quantum_${i}${j}${k}.state"
+                local energy=$(echo "scale=4; sqrt($i*$i + $j*$j + $k*$k) / sqrt(3)" | bc -l 2>/dev/null || echo "0")
+                
+                jq -n \
+                    --arg s "${i}${j}${k}" \
+                    --arg e "$energy" \
+                    --argjson x "$i" \
+                    --argjson y "$j" \
+                    --argjson z "$k" \
+                    '{
+                        state: $s,
+                        energy: ($e | tonumber),
+                        phase: 0,
+                        coherence: 1.0,
+                        timestamp: now | todate,
+                        position: {x: $x, y: $y, z: $z}
+                    }' > "$state_file" 2>/dev/null || \
+                echo "{\"state\":\"${i}${j}${k}\",\"energy\":$energy,\"phase\":0,\"coherence\":1.0}" > "$state_file"
+            done
+        done
+    done
+    
+    echo "âœ… Champ quantique activÃ© dans $quantum_dir"
+}
+
+# Export de la fonction
+export -f init_quantum_field
+EOF
+    
+    chmod +x "$config_file"
+    log_fix "SUCCESS" "Configuration quantum_config.sh crÃ©Ã©e"
+}
+
+# =============================================================================
+# VÃ‰RIFICATION DE L'INTÃ‰GRATION
+# =============================================================================
+
+verify_quantum_integration() {
+    log_fix "INFO" "VÃ©rification de l'intÃ©gration quantique..."
+    
+    local quantum_dir="$CONDUCTOR_BASE/quantum_states"
+    local state_count=$(find "$quantum_dir" -name "quantum_*.state" 2>/dev/null | wc -l)
+    
+    if [[ $state_count -eq 27 ]]; then
+        log_fix "SUCCESS" "âœ… 27 Ã©tats quantiques trouvÃ©s (3Â³ = 27)"
+    else
+        log_fix "WARN" "âš ï¸  $state_count Ã©tats trouvÃ©s (attendu: 27)"
+    fi
+    
+    # VÃ©rifier quelques Ã©tats
+    for state in "000" "111" "222"; do
+        local state_file="$quantum_dir/quantum_${state}.state"
+        if [[ -f "$state_file" ]]; then
+            log_fix "CHECK" "âœ“ Ã‰tat quantum_${state}.state prÃ©sent"
+        else
+            log_fix "ERROR" "âœ— Ã‰tat quantum_${state}.state manquant"
+        fi
+    done
+    
+    # Calculer la cohÃ©rence globale
+    if command -v jq &>/dev/null; then
+        local total_coherence=$(
+            find "$quantum_dir" -name "quantum_*.state" -exec cat {} \; 2>/dev/null | \
+            jq -s 'map(.coherence // 0) | add / length' 2>/dev/null || echo "0"
+        )
+        log_fix "INFO" "CohÃ©rence quantique globale: $total_coherence"
+    fi
+}
+
+# =============================================================================
+# CRÃ‰ATION DU WRAPPER BOOTSTRAP
+# =============================================================================
+
+create_bootstrap_wrapper() {
+    log_fix "INFO" "CrÃ©ation du wrapper bootstrap..."
+    
+    local wrapper_file="$SCRIPT_DIR/bootstrap_wrapper.sh"
+    
+    cat > "$wrapper_file" << 'EOF'
+#!/bin/bash
+# bootstrap_wrapper.sh - Wrapper pour bootstrap avec chemins corrigÃ©s
+
+# Charger la configuration quantum
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ -f "$SCRIPT_DIR/quantum_config.sh" ]] && source "$SCRIPT_DIR/quantum_config.sh"
+
+# ExÃ©cuter bootstrap avec l'environnement correct
+if [[ -f "$SCRIPT_DIR/bootstrap.3src" ]]; then
+    source "$SCRIPT_DIR/bootstrap.3src"
+else
+    echo "âŒ bootstrap.3src non trouvÃ©"
+    exit 1
+fi
+EOF
+    
+    chmod +x "$wrapper_file"
+    log_fix "SUCCESS" "Wrapper bootstrap crÃ©Ã©: bootstrap_wrapper.sh"
+}
+
+# =============================================================================
+# POINT D'ENTRÃ‰E PRINCIPAL
+# =============================================================================
+
+main() {
+    echo "ðŸ”§ FIX QUANTUM FIELD - Correction des chemins et permissions"
+    echo "=========================================================="
+    
+    case "${1:-fix}" in
+        "fix")
+            ensure_conductor_structure
+            init_quantum_field_fixed
+            patch_bootstrap_paths
+            create_bootstrap_wrapper
+            verify_quantum_integration
+            
+            echo
+            echo "âœ… Correctifs appliquÃ©s avec succÃ¨s!"
+            echo
+            echo "Pour utiliser le systÃ¨me corrigÃ©:"
+            echo "  1. source ./quantum_config.sh"
+            echo "  2. source ./bootstrap_wrapper.sh"
+            echo
+            echo "Ou directement:"
+            echo "  ./fix_quantum_field.3src test"
+            ;;
+            
+        "test")
+            # Test d'intÃ©gration complet
+            log_fix "TEST" "Test d'intÃ©gration..."
+            
+            # Charger la configuration
+            [[ -f "$SCRIPT_DIR/quantum_config.sh" ]] && source "$SCRIPT_DIR/quantum_config.sh"
+            
+            # Initialiser le champ quantique
+            if declare -f init_quantum_field &>/dev/null; then
+                init_quantum_field
+            else
+                log_fix "ERROR" "Fonction init_quantum_field non trouvÃ©e"
+            fi
+            
+            # VÃ©rifier
+            verify_quantum_integration
+            ;;
+            
+        "clean")
+            # Nettoyer les fichiers erronÃ©s
+            log_fix "CLEAN" "Nettoyage des fichiers erronÃ©s..."
+            
+            # Supprimer les fichiers quantum Ã  la racine
+            sudo rm -f /quantum_*.state 2>/dev/null
+            
+            # Nettoyer et recrÃ©er la structure
+            rm -rf "$CONDUCTOR_BASE/quantum_states"
+            ensure_conductor_structure
+            
+            log_fix "SUCCESS" "Nettoyage terminÃ©"
+            ;;
+            
+        *)
+            echo "Usage: $0 {fix|test|clean}"
+            echo
+            echo "  fix   - Appliquer tous les correctifs"
+            echo "  test  - Tester l'intÃ©gration"
+            echo "  clean - Nettoyer les fichiers erronÃ©s"
+            ;;
+    esac
+}
+
+# ExÃ©cution
+main "$@"

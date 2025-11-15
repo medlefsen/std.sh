@@ -1,0 +1,224 @@
+#!/bin/bash
+# ════════════════════════════════════════════════════════════════════════════════
+# 🔍 RECEPTOR EXTRACTOR - Parse do.3src Case Statement
+# ════════════════════════════════════════════════════════════════════════════════
+# Purpose: Extract all receptors from do.3src dynamic case statement
+# Output: JSON receptor registry with metadata
+# ════════════════════════════════════════════════════════════════════════════════
+
+set -euo pipefail
+
+DO_SOURCE="${1:-/home/cam/do.3src}"
+OUTPUT_JSON="${2:-/home/cam/4liod/PHASE_STATE/receptor_registry.json}"
+
+if [[ ! -f "$DO_SOURCE" ]]; then
+    echo "ERROR: do.3src not found at: $DO_SOURCE" >&2
+    exit 1
+fi
+
+echo "Extracting receptors from: $DO_SOURCE"
+echo "Output: $OUTPUT_JSON"
+echo ""
+
+# ============================================================================
+# PARSE CASE STATEMENT
+# ============================================================================
+
+# Extract all case entries that call tmux with /var/www/3src/src/vendor/4liod/
+declare -A RECEPTORS
+declare -a RECEPTOR_LIST
+
+while IFS= read -r line; do
+    # Look for pattern: receptor_name)
+    if [[ "$line" =~ ^([a-zA-Z0-9_-]+)\) ]]; then
+        receptor_name="${BASH_REMATCH[1]}"
+
+        # Read next line to get the command
+        read -r next_line || continue
+
+        # Check if it's a tmux command to /var/www/3src/src/vendor/4liod/
+        if [[ "$next_line" =~ tmux.*4liod/([a-zA-Z0-9_-]+) ]]; then
+            program="${BASH_REMATCH[1]}"
+
+            RECEPTORS["$receptor_name"]="$program"
+            RECEPTOR_LIST+=("$receptor_name")
+
+            echo "Found receptor: $receptor_name → $program"
+        fi
+    fi
+done < "$DO_SOURCE"
+
+echo ""
+echo "Total receptors found: ${#RECEPTOR_LIST[@]}"
+
+# ============================================================================
+# CATEGORIZE BY TYPE (heuristic)
+# ============================================================================
+
+categorize_receptor() {
+    local name="$1"
+
+    case "$name" in
+        *debian*|*iso*) echo "debian" ;;
+        *drupal*) echo "drupal" ;;
+        *zfs*|*revert*|*copy) echo "zfs" ;;
+        *remaster*|*squashfs*) echo "remaster" ;;
+        test*) echo "test" ;;
+        *tar*|*plug*|*check*|*burn*|*get*) echo "utility" ;;
+        *) echo "other" ;;
+    esac
+}
+
+# ============================================================================
+# MAP TO STRANDS (heuristic)
+# ============================================================================
+
+map_to_strand() {
+    local category="$1"
+
+    case "$category" in
+        drupal) echo 1 ;;      # Strand 1: Orchestration
+        utility) echo 2 ;;     # Strand 2: Navigation
+        zfs) echo 3 ;;         # Strand 3: Distribution
+        debian) echo 4 ;;      # Strand 4: Extension
+        remaster) echo 5 ;;    # Strand 5: Validation
+        test) echo 6 ;;        # Strand 6: Pipeline
+        other) echo 7 ;;       # Strand 7: Recursion
+    esac
+}
+
+# ============================================================================
+# GENERATE JSON
+# ============================================================================
+
+mkdir -p "$(dirname "$OUTPUT_JSON")"
+
+cat > "$OUTPUT_JSON" <<'EOF_JSON_START'
+{
+  "metadata": {
+    "source": "do.3src",
+    "extraction_date": "DATE_PLACEHOLDER",
+    "total_receptors": TOTAL_PLACEHOLDER,
+    "extractor": "extract_receptors.3src",
+    "version": "1.0.0"
+  },
+  "receptors": {
+EOF_JSON_START
+
+# Replace placeholders
+sed -i "s/DATE_PLACEHOLDER/$(date -Iseconds)/" "$OUTPUT_JSON"
+sed -i "s/TOTAL_PLACEHOLDER/${#RECEPTOR_LIST[@]}/" "$OUTPUT_JSON"
+
+# Add each receptor
+first=true
+for receptor in "${RECEPTOR_LIST[@]}"; do
+    program="${RECEPTORS[$receptor]}"
+    category=$(categorize_receptor "$receptor")
+    strand=$(map_to_strand "$category")
+
+    if [[ "$first" != "true" ]]; then
+        echo "," >> "$OUTPUT_JSON"
+    fi
+    first=false
+
+    cat >> "$OUTPUT_JSON" <<EOF
+    "$receptor": {
+      "program": "$program",
+      "path": "/var/www/3src/src/vendor/4liod/$program",
+      "category": "$category",
+      "mapped_strand": $strand,
+      "tickle_command": "do.3src $receptor",
+      "active": true
+    }
+EOF
+done
+
+# Close JSON
+cat >> "$OUTPUT_JSON" <<'EOF_JSON_END'
+  },
+  "categories": {
+    "debian": "Debian ISO operations",
+    "drupal": "Drupal CMS operations",
+    "zfs": "ZFS filesystem operations",
+    "remaster": "System remaster operations",
+    "test": "Test harnesses",
+    "utility": "General utilities",
+    "other": "Uncategorized"
+  },
+  "strand_mapping": {
+    "1": "Orchestration (drupal)",
+    "2": "Navigation (utility)",
+    "3": "Distribution (zfs)",
+    "4": "Extension (debian)",
+    "5": "Validation (remaster)",
+    "6": "Pipeline (test)",
+    "7": "Recursion (other)"
+  }
+}
+EOF_JSON_END
+
+echo ""
+echo "✅ Receptor registry created: $OUTPUT_JSON"
+echo ""
+echo "Summary by category:"
+
+# Count by category
+declare -A category_counts
+for receptor in "${RECEPTOR_LIST[@]}"; do
+    category=$(categorize_receptor "$receptor")
+    if [[ -n "${category_counts[$category]:-}" ]]; then
+        ((category_counts[$category]++))
+    else
+        category_counts[$category]=1
+    fi
+done
+
+for category in "${!category_counts[@]}"; do
+    printf "  %-12s %3d receptors\n" "$category:" "${category_counts[$category]}"
+done | sort
+
+echo ""
+echo "Summary by strand:"
+
+# Count by strand
+declare -A strand_counts
+for receptor in "${RECEPTOR_LIST[@]}"; do
+    category=$(categorize_receptor "$receptor")
+    strand=$(map_to_strand "$category")
+    if [[ -n "${strand_counts[$strand]:-}" ]]; then
+        ((strand_counts[$strand]++))
+    else
+        strand_counts[$strand]=1
+    fi
+done
+
+for strand in {1..7}; do
+    count=${strand_counts[$strand]:-0}
+    printf "  Strand %d: %3d receptors\n" "$strand" "$count"
+done
+
+# ============================================================================
+# VALIDATION
+# ============================================================================
+
+echo ""
+echo "Validating JSON..."
+
+if command -v jq &>/dev/null; then
+    if jq empty "$OUTPUT_JSON" 2>/dev/null; then
+        echo "✅ JSON is valid"
+
+        # Show sample
+        echo ""
+        echo "Sample receptors:"
+        jq -r '.receptors | to_entries | .[0:3] | .[] | "  - \(.key) → \(.value.program) (Strand \(.value.mapped_strand))"' "$OUTPUT_JSON"
+    else
+        echo "❌ JSON validation failed" >&2
+        exit 1
+    fi
+else
+    echo "⚠️  jq not available, skipping validation"
+fi
+
+echo ""
+echo "Done! Use this registry for receptor tickling operations."

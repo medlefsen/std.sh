@@ -1,0 +1,74 @@
+# wmatrix_diagnostic.3src - Module de diagnostic intégré
+
+# Diagnostic approfondi utilisant la structure tétraédrique
+wmatrix_diagnostic_divert() {
+    local divert_command="$1"
+    
+    echo "🔍 Diagnostic Tétraédrique pour divert.3src"
+    echo "   Commande: $divert_command"
+    
+    # Analyse de la commande à travers les 4 zones
+    local diagnostic_results=()
+    
+    # Zone 1: Analyse chirale (symétrie de la commande)
+    local chirality=$(_wmatrix_analyze_chirality "$divert_command")
+    diagnostic_results+=("Zone1_Chirality:$chirality")
+    
+    # Zone 2: Analyse triangulaire (complexité)
+    local complexity=$(_wmatrix_analyze_triangular_complexity "$divert_command")
+    diagnostic_results+=("Zone2_Complexity:$complexity")
+    
+    # Zone 3: Analyse de convergence (cohérence)
+    local convergence=$(_wmatrix_analyze_convergence "$divert_command")
+    diagnostic_results+=("Zone3_Convergence:$convergence")
+    
+    # Zone 4: Analyse directionnelle (flux)
+    local flow=$(_wmatrix_analyze_directional_flow "$divert_command")
+    diagnostic_results+=("Zone4_Flow:$flow")
+    
+    # Génération du rapport
+    _wmatrix_generate_diagnostic_report "${diagnostic_results[@]}"
+}
+
+# Analyse de chiralité pour détecter les asymétries
+_wmatrix_analyze_chirality() {
+    local cmd="$1"
+    local left_tokens=0
+    local right_tokens=0
+    
+    # Comptage des tokens directionnels
+    [[ "$cmd" =~ \< ]] && ((left_tokens++))
+    [[ "$cmd" =~ \> ]] && ((right_tokens++))
+    [[ "$cmd" =~ lcd ]] && ((left_tokens++))
+    [[ "$cmd" =~ cd ]] && ((right_tokens++))
+    
+    local chirality_score=$((left_tokens - right_tokens))
+    
+    if [[ $chirality_score -eq 0 ]]; then
+        echo "balanced"
+    elif [[ $chirality_score -gt 0 ]]; then
+        echo "levogyre:$chirality_score"
+    else
+        echo "dextrogyre:${chirality_score#-}"
+    fi
+}
+
+# Visualisation de l'état tétraédrique dans Matrix
+_wmatrix_visualize_tetrahedral_state() {
+    echo "🎭 État Tétraédrique Matrix"
+    echo ""
+    echo "     Zone 1 (Centre)"
+    echo "         ◊"
+    echo "       /   \\"
+    echo "      /     \\"
+    echo "   Zone 2   Zone 2"
+    echo "    / \\   / \\"
+    echo "   /   \\ /   \\"
+    echo "  Zone3-◊-Zone3"
+    echo "   \\   / \\   /"
+    echo "    \\ /   \\ /"
+    echo "   Zone 4 Zone 4"
+    echo ""
+    echo "Alignement: $WMATRIX_TETRAHEDRAL_ALIGNMENT°"
+    echo "État Furrow: $WMATRIX_FURROW_STATE"
+}

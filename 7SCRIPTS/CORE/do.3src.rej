@@ -1,0 +1,11 @@
+--- CORE/do.3src
++++ CORE/do.3src
+@@ -21,7 +21,7 @@
+ # Active le module de cache si disponible
+ if [[ -f "$RDPATH/cache.4liod" ]]; then
+     source "$RDPATH/cache.4liod"
+-    export 3SRC_CONTEXT="active"
++    export SRC_CONTEXT="active"
+ 
+     # Initialise le cache au premier lancement
+     if [[ ! -d "$HOME/.cache/3src" ]]; then

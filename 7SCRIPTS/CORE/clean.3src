@@ -1,0 +1,31 @@
+#!/bin/bash
+if [[  -e ._. ]];then
+LASTFILE="`ls -1 ._./*.run|tail -n 1`"
+if [[ ! -z $LASTFILE ]];then
+PROJECT="`basename $LASTFILE |rev| cut -d_ -f2- |rev|sed 's/\.//'`"
+PROCESS="`ls -1 ._./*.run|tail -n 1|sed 's/._.\/'$PROJECT'._//'|sed 's/.run//'`"
+echo "Clean $PROJECT and remove $LASTFILE of $PROCESS" 
+rm $LASTFILE
+rm $PROJECT.log
+fi
+if [[ ! -z $PROCESS ]];then
+echo -e "Terminating process $PROCESS"
+RUN="`basename $LASTFILE`" watchdog.3src $LASTFILE $PROCESS
+kill -9 $PROCESS
+fi
+if [[ -e ._. ]];then
+echo -e "Removing temporary"
+rm -R ._./tmp 
+rmdir ._. --ignore-fail-on-non-empty
+fi
+if [[ ! -z $PROJECT ]];then
+echo -e "Removing $PROJECT"
+rm -R $PROJECT
+fi
+else
+if [[  -e output.stdout ]];then
+echo -e "Saving output.stdout to stdout.last"
+mv output.stdout stdout.last
+fi
+fi
+echo -e "Nothing else to do"

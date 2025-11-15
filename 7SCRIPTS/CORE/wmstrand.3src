@@ -1,0 +1,595 @@
+#!/bin/bash
+# wmstrand.3src - 7 Strands Crownstrand Architecture for WMatrix
+# Version: 2.0.0
+# Description: Implémentation des 7 strands ADN computationnels
+# Dependencies: wmcore.3src
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         ARCHITECTURE CROWNSTRAND
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# Les 7 Strands représentent une architecture ADN computationnelle:
+#   Strand 1 (Alpha)   : Noyau - Dextrogyre - 432.0 Hz
+#   Strand 2 (Beta)    : Interface - Levogyre - 432.2 Hz
+#   Strand 3 (Gamma)   : Intelligence - Dextrogyre - 432.4 Hz
+#   Strand 4 (Delta)   : Exécution - Levogyre - 432.6 Hz
+#   Strand 5 (Epsilon) : Optimisation - Dextrogyre - 432.8 Hz
+#   Strand 6 (Zeta)    : Harmonie - Levogyre - 433.0 Hz
+#   Strand 7 (Omega)   : Récursion - Retour vers Strand 1 - 433.2 Hz
+#
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source wmstrand.3src"
+    exit 1
+fi
+
+# Source les dépendances
+if [[ -f "wmcore.3src" ]]; then
+    source wmcore.3src
+else
+    echo "ERROR: wmcore.3src required but not found" >&2
+    return 1
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                         CONFIGURATION DES STRANDS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fréquences harmoniques des strands (en Hz)
+declare -ag CROWNSTRAND_FREQUENCIES=(
+    432.0  # Strand 1: Alpha
+    432.2  # Strand 2: Beta
+    432.4  # Strand 3: Gamma
+    432.6  # Strand 4: Delta
+    432.8  # Strand 5: Epsilon
+    433.0  # Strand 6: Zeta
+    433.2  # Strand 7: Omega
+)
+
+# Torsions des strands (direction hélicoïdale)
+declare -ag CROWNSTRAND_TORSIONS=(
+    "dextrogyre"  # Strand 1: Droite
+    "levogyre"    # Strand 2: Gauche
+    "dextrogyre"  # Strand 3: Droite
+    "levogyre"    # Strand 4: Gauche
+    "dextrogyre"  # Strand 5: Droite
+    "levogyre"    # Strand 6: Gauche
+    "neutral"     # Strand 7: Transition
+)
+
+# Fonctions principales de chaque strand
+declare -ag CROWNSTRAND_FUNCTIONS=(
+    "core_processing"      # Strand 1: Traitement noyau
+    "interface_handling"   # Strand 2: Gestion interface
+    "intelligence_engine"  # Strand 3: Moteur IA
+    "execution_pipeline"   # Strand 4: Pipeline exécution
+    "optimization_engine"  # Strand 5: Moteur optimisation
+    "harmony_synchronizer" # Strand 6: Synchronisation
+    "recursion_manager"    # Strand 7: Gestion récursion
+)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 1: ALPHA (NOYAU)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Alpha
+_wmatrix_strand_alpha() {
+    local strand_num=1
+    local frequency="${CROWNSTRAND_FREQUENCIES[0]}"
+    local torsion="${CROWNSTRAND_TORSIONS[0]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Alpha) initialized - $frequency Hz - $torsion"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Traitement du noyau
+        _wmatrix_strand_alpha_process
+        
+        # Propagation vers Strand 2
+        _wmatrix_strand_propagate 1 2
+        
+        # Synchronisation harmonique
+        _wmatrix_strand_harmonize $strand_num $frequency
+        
+        # Pause basée sur la fréquence
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Traitement spécifique du noyau
+_wmatrix_strand_alpha_process() {
+    # Validation des données entrantes
+    local input_data=$(_wmatrix_strand_read_input 1)
+    
+    if [[ -n "$input_data" ]]; then
+        # Traitement du code Matrix
+        local processed_data=$(_wmatrix_strand_validate_code "$input_data")
+        
+        # Calcul de la signature quantique
+        local quantum_signature=$(_wmatrix_strand_quantum_signature "$processed_data")
+        
+        # Écriture dans le pipeline
+        _wmatrix_strand_write_output 1 "$processed_data|$quantum_signature"
+        
+        # Mise à jour des métriques
+        _wmatrix_strand_update_metrics 1 "processed" 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 2: BETA (INTERFACE)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Beta
+_wmatrix_strand_beta() {
+    local strand_num=2
+    local frequency="${CROWNSTRAND_FREQUENCIES[1]}"
+    local torsion="${CROWNSTRAND_TORSIONS[1]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Beta) initialized - $frequency Hz - $torsion"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Gestion de l'interface
+        _wmatrix_strand_beta_interface
+        
+        # Propagation vers Strand 3
+        _wmatrix_strand_propagate 2 3
+        
+        # Synchronisation harmonique
+        _wmatrix_strand_harmonize $strand_num $frequency
+        
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Gestion de l'interface utilisateur
+_wmatrix_strand_beta_interface() {
+    # Lecture des commandes utilisateur
+    local user_input=$(_wmatrix_strand_read_user_input)
+    
+    if [[ -n "$user_input" ]]; then
+        # Transformation en format interne
+        local internal_format=$(_wmatrix_strand_transform_input "$user_input")
+        
+        # Validation de l'interface
+        if _wmatrix_strand_validate_interface "$internal_format"; then
+            _wmatrix_strand_write_output 2 "$internal_format"
+            _wmatrix_strand_update_metrics 2 "commands" 1
+        fi
+    fi
+    
+    # Mise à jour de l'affichage
+    _wmatrix_strand_update_display 2
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 3: GAMMA (INTELLIGENCE)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Gamma
+_wmatrix_strand_gamma() {
+    local strand_num=3
+    local frequency="${CROWNSTRAND_FREQUENCIES[2]}"
+    local torsion="${CROWNSTRAND_TORSIONS[2]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Gamma) initialized - $frequency Hz - $torsion"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Traitement intelligent
+        _wmatrix_strand_gamma_intelligence
+        
+        # Propagation vers Strand 4
+        _wmatrix_strand_propagate 3 4
+        
+        # Synchronisation harmonique
+        _wmatrix_strand_harmonize $strand_num $frequency
+        
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Moteur d'intelligence artificielle
+_wmatrix_strand_gamma_intelligence() {
+    local input_data=$(_wmatrix_strand_read_input 3)
+    
+    if [[ -n "$input_data" ]]; then
+        # Analyse sémantique
+        local semantic_analysis=$(_wmatrix_strand_semantic_analysis "$input_data")
+        
+        # Génération de patterns
+        local patterns=$(_wmatrix_strand_pattern_generation "$semantic_analysis")
+        
+        # Apprentissage adaptatif
+        _wmatrix_strand_adaptive_learning "$patterns"
+        
+        # Décision intelligente
+        local decision=$(_wmatrix_strand_make_decision "$patterns")
+        
+        _wmatrix_strand_write_output 3 "$decision"
+        _wmatrix_strand_update_metrics 3 "intelligence" 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 4: DELTA (EXÉCUTION)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Delta
+_wmatrix_strand_delta() {
+    local strand_num=4
+    local frequency="${CROWNSTRAND_FREQUENCIES[3]}"
+    local torsion="${CROWNSTRAND_TORSIONS[3]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Delta) initialized - $frequency Hz - $torsion"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Pipeline d'exécution
+        _wmatrix_strand_delta_execute
+        
+        # Propagation vers Strand 5
+        _wmatrix_strand_propagate 4 5
+        
+        # Synchronisation harmonique
+        _wmatrix_strand_harmonize $strand_num $frequency
+        
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Pipeline d'exécution
+_wmatrix_strand_delta_execute() {
+    local task=$(_wmatrix_strand_read_input 4)
+    
+    if [[ -n "$task" ]]; then
+        # Préparation de l'exécution
+        local prepared_task=$(_wmatrix_strand_prepare_execution "$task")
+        
+        # Exécution sécurisée
+        local result=$(_wmatrix_strand_safe_execute "$prepared_task")
+        
+        # Validation du résultat
+        if _wmatrix_strand_validate_result "$result"; then
+            _wmatrix_strand_write_output 4 "$result"
+            _wmatrix_strand_update_metrics 4 "executed" 1
+        else
+            _wmatrix_strand_handle_error 4 "$result"
+        fi
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 5: EPSILON (OPTIMISATION)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Epsilon
+_wmatrix_strand_epsilon() {
+    local strand_num=5
+    local frequency="${CROWNSTRAND_FREQUENCIES[4]}"
+    local torsion="${CROWNSTRAND_TORSIONS[4]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Epsilon) initialized - $frequency Hz - $torsion"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Moteur d'optimisation
+        _wmatrix_strand_epsilon_optimize
+        
+        # Propagation vers Strand 6
+        _wmatrix_strand_propagate 5 6
+        
+        # Synchronisation harmonique
+        _wmatrix_strand_harmonize $strand_num $frequency
+        
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Moteur d'optimisation
+_wmatrix_strand_epsilon_optimize() {
+    local data=$(_wmatrix_strand_read_input 5)
+    
+    if [[ -n "$data" ]]; then
+        # Analyse de performance
+        local performance=$(_wmatrix_strand_analyze_performance "$data")
+        
+        # Optimisation algorithmique
+        local optimized=$(_wmatrix_strand_algorithmic_optimization "$data" "$performance")
+        
+        # Compression des données
+        local compressed=$(_wmatrix_strand_compress_data "$optimized")
+        
+        # Cache intelligent
+        _wmatrix_strand_update_cache 5 "$compressed"
+        
+        _wmatrix_strand_write_output 5 "$compressed"
+        _wmatrix_strand_update_metrics 5 "optimized" 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 6: ZETA (HARMONIE)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Zeta
+_wmatrix_strand_zeta() {
+    local strand_num=6
+    local frequency="${CROWNSTRAND_FREQUENCIES[5]}"
+    local torsion="${CROWNSTRAND_TORSIONS[5]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Zeta) initialized - $frequency Hz - $torsion"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Synchronisation harmonique globale
+        _wmatrix_strand_zeta_harmonize
+        
+        # Propagation vers Strand 7
+        _wmatrix_strand_propagate 6 7
+        
+        # Résonance avec tous les strands
+        _wmatrix_strand_global_resonance $strand_num
+        
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Synchronisation harmonique
+_wmatrix_strand_zeta_harmonize() {
+    # Collecte des états de tous les strands
+    local strand_states=()
+    for i in {1..7}; do
+        strand_states+=($(_wmatrix_strand_get_state $i))
+    done
+    
+    # Calcul de la cohérence globale
+    local coherence=$(_wmatrix_strand_calculate_coherence "${strand_states[@]}")
+    
+    # Ajustement harmonique
+    if [[ $(echo "$coherence < 0.8" | bc) -eq 1 ]]; then
+        _wmatrix_strand_adjust_harmony "${strand_states[@]}"
+    fi
+    
+    # Synchronisation des fréquences
+    _wmatrix_strand_sync_frequencies
+    
+    _wmatrix_strand_update_metrics 6 "harmony" "$coherence"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      STRAND 7: OMEGA (RÉCURSION)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Fonction principale du Strand Omega
+_wmatrix_strand_omega() {
+    local strand_num=7
+    local frequency="${CROWNSTRAND_FREQUENCIES[6]}"
+    local torsion="${CROWNSTRAND_TORSIONS[6]}"
+    
+    _wmatrix_log "DEBUG" "Strand $strand_num (Omega) initialized - $frequency Hz - neutral"
+    
+    while [[ -f "$WMATRIX_STRAND_DIR/strand$strand_num/active" ]]; do
+        # Gestion de la récursion
+        _wmatrix_strand_omega_recurse
+        
+        # Boucle vers Strand 1 (récursion infinie)
+        _wmatrix_strand_propagate 7 1
+        
+        # Point de singularité
+        _wmatrix_strand_singularity_check
+        
+        sleep $(echo "scale=6; 1/$frequency" | bc)
+    done
+}
+
+# Gestion de la récursion et évolution
+_wmatrix_strand_omega_recurse() {
+    # Collecte des résultats de tous les strands
+    local cycle_data=$(_wmatrix_strand_collect_cycle_data)
+    
+    # Analyse du cycle complet
+    local cycle_analysis=$(_wmatrix_strand_analyze_cycle "$cycle_data")
+    
+    # Évolution du système
+    if _wmatrix_strand_should_evolve "$cycle_analysis"; then
+        _wmatrix_strand_evolve_system "$cycle_analysis"
+    fi
+    
+    # Préparation du nouveau cycle
+    local next_cycle=$(_wmatrix_strand_prepare_next_cycle "$cycle_analysis")
+    
+    # Injection dans Strand 1
+    _wmatrix_strand_write_output 7 "$next_cycle"
+    _wmatrix_strand_update_metrics 7 "cycles" 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      FONCTIONS COMMUNES AUX STRANDS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Propagation entre strands
+_wmatrix_strand_propagate() {
+    local from_strand=$1
+    local to_strand=$2
+    
+    local data=$(_wmatrix_strand_read_output $from_strand)
+    
+    if [[ -n "$data" ]]; then
+        _wmatrix_strand_write_input $to_strand "$data"
+        _wmatrix_log "TRACE" "Propagated data from Strand $from_strand to Strand $to_strand"
+    fi
+}
+
+# Harmonisation d'un strand
+_wmatrix_strand_harmonize() {
+    local strand_num=$1
+    local frequency=$2
+    
+    # Calcul de la phase
+    local phase=$(echo "scale=6; $(date +%s%N) * $frequency / 1000000000" | bc)
+    
+    # Ajustement de la phase
+    echo "$phase" > "$WMATRIX_STRAND_DIR/strand$strand_num/phase"
+}
+
+# Lecture de l'entrée d'un strand
+_wmatrix_strand_read_input() {
+    local strand_num=$1
+    local input_file="$WMATRIX_STRAND_DIR/strand$strand_num/input"
+    
+    if [[ -f "$input_file" ]] && [[ -s "$input_file" ]]; then
+        local data=$(head -1 "$input_file")
+        sed -i '1d' "$input_file"  # Retirer la première ligne
+        echo "$data"
+    fi
+}
+
+# Écriture de la sortie d'un strand
+_wmatrix_strand_write_output() {
+    local strand_num=$1
+    local data=$2
+    
+    echo "$data" >> "$WMATRIX_STRAND_DIR/strand$strand_num/output"
+}
+
+# Mise à jour des métriques
+_wmatrix_strand_update_metrics() {
+    local strand_num=$1
+    local metric_name=$2
+    local value=$3
+    
+    local metrics_file="$WMATRIX_STRAND_DIR/strand$strand_num/metrics"
+    echo "$(date +%s)|$metric_name|$value" >> "$metrics_file"
+}
+
+# Obtenir l'état d'un strand
+_wmatrix_strand_get_state() {
+    local strand_num=$1
+    local status_var="CROWNSTRAND_STRAND${strand_num}_STATUS"
+    echo "${!status_var:-inactive}"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      FONCTIONS QUANTIQUES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Calcul de signature quantique
+_wmatrix_strand_quantum_signature() {
+    local data="$1"
+    
+    # Simulation d'une signature quantique
+    local quantum_hash=$(echo "$data" | sha256sum | cut -d' ' -f1)
+    local quantum_state=$((RANDOM % 2))  # 0 ou 1 (qubit simulé)
+    
+    echo "${quantum_hash:0:16}|Q$quantum_state"
+}
+
+# Vérification de singularité
+_wmatrix_strand_singularity_check() {
+    # Vérifier si on approche d'une singularité
+    local total_activity=0
+    
+    for i in {1..7}; do
+        local metrics=$(_wmatrix_strand_get_metrics $i)
+        total_activity=$((total_activity + metrics))
+    done
+    
+    if [[ $total_activity -gt 10000 ]]; then
+        _wmatrix_log "WARN" "Approaching singularity: activity=$total_activity"
+        _wmatrix_strand_handle_singularity
+    fi
+}
+
+# Gestion de singularité
+_wmatrix_strand_handle_singularity() {
+    # Réinitialisation contrôlée
+    for i in {1..7}; do
+        > "$WMATRIX_STRAND_DIR/strand$i/input"
+        > "$WMATRIX_STRAND_DIR/strand$i/output"
+    done
+    
+    _wmatrix_log "INFO" "Singularity handled: system reset"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      INTERFACE DE CONTRÔLE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Démarrer tous les strands
+wmatrix_strand_start_all() {
+    echo "Starting Crownstrand System (7 Strands)..."
+    
+    for i in {1..7}; do
+        local mode_var="CROWNSTRAND_STRAND${i}_MODE"
+        local mode="${!mode_var:-auto}"
+        
+        if [[ "$mode" != "dormant" ]]; then
+            touch "$WMATRIX_STRAND_DIR/strand$i/active"
+            _wmatrix_start_strand $i "$mode"
+            echo "  Strand $i (${CROWNSTRAND_NAMES[$((i-1))]}) started"
+        fi
+    done
+    
+    echo "Crownstrand System active"
+}
+
+# Arrêter tous les strands
+wmatrix_strand_stop_all() {
+    echo "Stopping Crownstrand System..."
+    
+    for i in {1..7}; do
+        rm -f "$WMATRIX_STRAND_DIR/strand$i/active"
+        _wmatrix_stop_strand $i
+        echo "  Strand $i stopped"
+    done
+    
+    echo "Crownstrand System inactive"
+}
+
+# Afficher le statut des strands
+wmatrix_strand_status() {
+    echo "═══════════════════════════════════════════════════════════════════════"
+    echo "                    Crownstrand System Status                          "
+    echo "═══════════════════════════════════════════════════════════════════════"
+    
+    for i in {1..7}; do
+        local name="${CROWNSTRAND_NAMES[$((i-1))]}"
+        local freq="${CROWNSTRAND_FREQUENCIES[$((i-1))]}"
+        local torsion="${CROWNSTRAND_TORSIONS[$((i-1))]}"
+        local status_var="CROWNSTRAND_STRAND${i}_STATUS"
+        local status="${!status_var:-inactive}"
+        local pid_var="CROWNSTRAND_STRAND${i}_PID"
+        local pid="${!pid_var:-N/A}"
+        
+        local color=""
+        case "$status" in
+            active) color="\033[32m" ;;      # Vert
+            processing) color="\033[33m" ;;  # Jaune
+            error) color="\033[31m" ;;       # Rouge
+            *) color="\033[37m" ;;           # Blanc
+        esac
+        
+        printf "  Strand %d %-10s: ${color}%-10s\033[0m | %6.1f Hz | %-10s | PID: %s\n" \
+               $i "($name)" "$status" $freq "$torsion" "$pid"
+    done
+    
+    echo "═══════════════════════════════════════════════════════════════════════"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                      EXPORT DES FONCTIONS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Export des fonctions publiques
+export -f wmatrix_strand_start_all
+export -f wmatrix_strand_stop_all
+export -f wmatrix_strand_status
+
+# Export des fonctions de strand
+for i in {1..7}; do
+    export -f "_wmatrix_strand_$(echo ${CROWNSTRAND_NAMES[$((i-1))]} | tr '[:upper:]' '[:lower:]')"
+done
+
+# Message de chargement
+if [[ -t 1 ]]; then
+    echo "✅ wmstrand.3src loaded (Crownstrand 7-Strand Architecture)"
+fi

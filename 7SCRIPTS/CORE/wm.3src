@@ -1,0 +1,692 @@
+#!/bin/bash
+# init.3src - SystÃ¨me d'Initialisation ADN-InspirÃ© pour WMATRIX
+# Architecture auto-Ã©volutive avec configuration gÃ©nÃ©tique
+
+# ============================================================================
+# PROTECTION ET VARIABLES GLOBALES
+# ============================================================================
+
+# Protection contre l'exÃ©cution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source init.3src [config_file]"
+    exit 1
+fi
+
+# Variables globales du systÃ¨me d'initialisation
+declare -g WMINIT_VERSION="2.2-ADN"
+declare -g WMINIT_CONFIG_FILE="${1:-wmatrix.config.json}"
+declare -g WMINIT_BASE_DIR="$(pwd)"
+declare -g WMINIT_MODULES_DIR="$WMINIT_BASE_DIR"
+declare -g WMINIT_LOG_FILE="/tmp/wminit_$(date +%s).log"
+declare -g WMINIT_INITIALIZED=false
+declare -g WMINIT_STRAND_COUNT=7
+declare -g WMINIT_RA_POOL="/tmp/wminit_ra_pool"
+
+# Tableaux pour stocker l'Ã©tat des modules
+declare -gA WMINIT_MODULES_STATUS
+declare -gA WMINIT_MODULES_CONFIG
+declare -gA WMINIT_MODULES_CHECKSUM
+declare -gA WMINIT_STRAND_MAPPING
+
+# ============================================================================
+# FONCTIONS DE LOGGING ET AFFICHAGE
+# ============================================================================
+
+# Codes couleur pour l'affichage
+readonly RED='\033[0;31m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[1;33m'
+readonly BLUE='\033[0;34m'
+readonly PURPLE='\033[0;35m'
+readonly CYAN='\033[0;36m'
+readonly WHITE='\033[1;37m'
+readonly NC='\033[0m' # No Color
+
+# Fonction de logging avec niveau
+wminit_log() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    # Log dans le fichier
+    echo "[$timestamp] [$level] $message" >> "$WMINIT_LOG_FILE"
+    
+    # Affichage console selon le niveau
+    case "$level" in
+        "INFO")
+            echo -e "${BLUE}[INFO]${NC} $message"
+            ;;
+        "SUCCESS")
+            echo -e "${GREEN}[âœ“]${NC} $message"
+            ;;
+        "WARNING")
+            echo -e "${YELLOW}[âš ]${NC} $message"
+            ;;
+        "ERROR")
+            echo -e "${RED}[âœ—]${NC} $message"
+            ;;
+        "ADN")
+            echo -e "${PURPLE}[ðŸ§¬]${NC} $message"
+            ;;
+        "STRAND")
+            echo -e "${CYAN}[âˆž]${NC} $message"
+            ;;
+    esac
+}
+
+# ============================================================================
+# SYSTÃˆME RA (RECURSION ANOMALY) - COLLECTEUR D'ANOMALIES
+# ============================================================================
+
+# Initialise le pool RA pour collecter les anomalies
+wminit_ra_init() {
+    mkdir -p "$WMINIT_RA_POOL"
+    touch "$WMINIT_RA_POOL/anomalies.log"
+    touch "$WMINIT_RA_POOL/density.metric"
+    echo "0" > "$WMINIT_RA_POOL/density.metric"
+    
+    wminit_log "ADN" "Pool RA initialisÃ© - Collecteur d'anomalies actif"
+}
+
+# Collecte une anomalie
+wminit_ra_collect() {
+    local anomaly_type="$1"
+    local module="$2"
+    local details="$3"
+    local timestamp=$(date +%s)
+    
+    echo "$timestamp|$anomaly_type|$module|$details" >> "$WMINIT_RA_POOL/anomalies.log"
+    
+    # Augmente la densitÃ© d'anomalies
+    local current_density=$(cat "$WMINIT_RA_POOL/density.metric")
+    local new_density=$((current_density + 1))
+    echo "$new_density" > "$WMINIT_RA_POOL/density.metric"
+    
+    # Si densitÃ© critique, dÃ©clenche une rÃ©gÃ©nÃ©ration
+    if [[ $new_density -ge 10 ]]; then
+        wminit_ra_regenerate
+    fi
+}
+
+# RÃ©gÃ©nÃ©ration RA - Tsunami crÃ©atif
+wminit_ra_regenerate() {
+    wminit_log "ADN" "DensitÃ© critique atteinte - DÃ©clenchement rÃ©gÃ©nÃ©ration RA"
+    
+    # Analyse les patterns d'anomalies
+    local anomaly_patterns=$(sort "$WMINIT_RA_POOL/anomalies.log" | uniq -c | sort -nr)
+    
+    # Applique des corrections automatiques basÃ©es sur les patterns
+    while read -r count pattern; do
+        if [[ $count -gt 3 ]]; then
+            local module=$(echo "$pattern" | cut -d'|' -f3)
+            wminit_log "ADN" "Pattern rÃ©current dÃ©tectÃ© pour $module - Auto-correction"
+            
+            # Tente une rÃ©paration automatique
+            wminit_repair_module "$module"
+        fi
+    done <<< "$anomaly_patterns"
+    
+    # Reset la densitÃ©
+    echo "0" > "$WMINIT_RA_POOL/density.metric"
+    > "$WMINIT_RA_POOL/anomalies.log"
+}
+
+# ============================================================================
+# PARSEUR DE CONFIGURATION JSON ADN-INSPIRÃ‰
+# ============================================================================
+
+# Parse le fichier de configuration JSON
+wminit_parse_config() {
+    local config_file="$1"
+    
+    if [[ ! -f "$config_file" ]]; then
+        wminit_log "ERROR" "Fichier de configuration non trouvÃ©: $config_file"
+        return 1
+    fi
+    
+    wminit_log "INFO" "Parsing de la configuration ADN: $config_file"
+    
+    # Utilise jq si disponible, sinon fallback sur parsing bash
+    if command -v jq >/dev/null 2>&1; then
+        wminit_parse_config_jq "$config_file"
+    else
+        wminit_log "WARNING" "jq non installÃ© - Utilisation du parser bash natif"
+        wminit_parse_config_bash "$config_file"
+    fi
+}
+
+# Parse avec jq (mÃ©thode prÃ©fÃ©rÃ©e)
+wminit_parse_config_jq() {
+    local config_file="$1"
+    
+    # VÃ©rifie la signature ADN
+    local signature=$(jq -r '.adn_signature.checksum' "$config_file" 2>/dev/null)
+    if [[ -z "$signature" ]]; then
+        wminit_log "ERROR" "Signature ADN invalide dans la configuration"
+        return 1
+    fi
+    
+    wminit_log "ADN" "Signature ADN validÃ©e: $signature"
+    
+    # Parse les segments gÃ©nÃ©tiques
+    local segments=$(jq -r '.segments | keys[]' "$config_file" 2>/dev/null)
+    
+    for segment in $segments; do
+        wminit_log "STRAND" "Traitement du segment: $segment"
+        
+        # Parse les modules dans ce segment
+        local modules=$(jq -r ".segments.$segment.modules | keys[]" "$config_file" 2>/dev/null)
+        
+        for module in $modules; do
+            # Extrait la configuration du module
+            local enabled=$(jq -r ".segments.$segment.modules.$module.enabled" "$config_file")
+            local strand=$(jq -r ".segments.$segment.modules.$module.strand" "$config_file")
+            local priority=$(jq -r ".segments.$segment.modules.$module.priority" "$config_file")
+            local checksum=$(jq -r ".segments.$segment.modules.$module.checksum" "$config_file")
+            
+            # Parse les paramÃ¨tres spÃ©cifiques
+            local params=$(jq -r ".segments.$segment.modules.$module.params" "$config_file")
+            
+            # Stocke la configuration
+            WMINIT_MODULES_CONFIG["$module.enabled"]="$enabled"
+            WMINIT_MODULES_CONFIG["$module.strand"]="$strand"
+            WMINIT_MODULES_CONFIG["$module.priority"]="$priority"
+            WMINIT_MODULES_CONFIG["$module.params"]="$params"
+            WMINIT_MODULES_CHECKSUM["$module"]="$checksum"
+            
+            # Mapping strand
+            WMINIT_STRAND_MAPPING["strand_$strand"]+="$module "
+            
+            wminit_log "INFO" "Module $module configurÃ© (Strand $strand, PrioritÃ© $priority)"
+        done
+    done
+    
+    # Parse les Ã©quations fondamentales
+    local equations=$(jq -r '.equations[]' "$config_file" 2>/dev/null)
+    if [[ -n "$equations" ]]; then
+        wminit_log "ADN" "Ã‰quations fondamentales chargÃ©es"
+    fi
+    
+    # Parse les boucles de rÃ©gÃ©nÃ©ration
+    local loops=$(jq -r '.regeneration_loops | keys[]' "$config_file" 2>/dev/null)
+    for loop in $loops; do
+        local loop_config=$(jq -r ".regeneration_loops.$loop" "$config_file")
+        wminit_log "STRAND" "Boucle de rÃ©gÃ©nÃ©ration configurÃ©e: $loop"
+    done
+    
+    return 0
+}
+
+# Fallback parser bash (sans jq)
+wminit_parse_config_bash() {
+    local config_file="$1"
+    
+    wminit_log "WARNING" "Parser bash basique - FonctionnalitÃ©s limitÃ©es"
+    
+    # Parse basique ligne par ligne
+    while IFS= read -r line; do
+        # DÃ©tecte les modules activÃ©s
+        if [[ "$line" =~ \"enabled\":[[:space:]]*true ]]; then
+            local module_section=$(echo "$line" | grep -o '"[^"]*"[[:space:]]*:[[:space:]]*{' | head -1)
+            if [[ -n "$module_section" ]]; then
+                local module_name=$(echo "$module_section" | grep -o '"[^"]*"' | head -1 | tr -d '"')
+                WMINIT_MODULES_CONFIG["$module_name.enabled"]="true"
+                wminit_log "INFO" "Module activÃ© dÃ©tectÃ©: $module_name"
+            fi
+        fi
+    done < "$config_file"
+    
+    return 0
+}
+
+# ============================================================================
+# VÃ‰RIFICATION ET VALIDATION DES MODULES
+# ============================================================================
+
+# VÃ©rifie l'intÃ©gritÃ© d'un module
+wminit_verify_module() {
+    local module="$1"
+    local expected_checksum="${WMINIT_MODULES_CHECKSUM[$module]:-}"
+    
+    # VÃ©rifie l'existence du fichier
+    if [[ ! -f "$WMINIT_MODULES_DIR/$module" ]]; then
+        wminit_log "ERROR" "Module non trouvÃ©: $module"
+        WMINIT_MODULES_STATUS["$module"]="MISSING"
+        wminit_ra_collect "MODULE_MISSING" "$module" "Fichier introuvable"
+        return 1
+    fi
+    
+    # VÃ©rifie la syntaxe
+    if ! bash -n "$WMINIT_MODULES_DIR/$module" 2>/dev/null; then
+        wminit_log "ERROR" "Erreur de syntaxe dans: $module"
+        WMINIT_MODULES_STATUS["$module"]="SYNTAX_ERROR"
+        wminit_ra_collect "SYNTAX_ERROR" "$module" "Validation bash Ã©chouÃ©e"
+        return 1
+    fi
+    
+    # VÃ©rifie le checksum si fourni
+    if [[ -n "$expected_checksum" && "$expected_checksum" != "null" ]]; then
+        local actual_checksum=$(sha256sum "$WMINIT_MODULES_DIR/$module" | cut -d' ' -f1)
+        if [[ "$actual_checksum" != "$expected_checksum" ]]; then
+            wminit_log "WARNING" "Checksum incorrect pour: $module"
+            WMINIT_MODULES_STATUS["$module"]="CHECKSUM_MISMATCH"
+            wminit_ra_collect "CHECKSUM_MISMATCH" "$module" "Expected: $expected_checksum"
+        fi
+    fi
+    
+    # VÃ©rifie les permissions
+    if [[ ! -r "$WMINIT_MODULES_DIR/$module" ]]; then
+        wminit_log "ERROR" "Module non lisible: $module"
+        WMINIT_MODULES_STATUS["$module"]="PERMISSION_ERROR"
+        wminit_ra_collect "PERMISSION_ERROR" "$module" "Lecture impossible"
+        return 1
+    fi
+    
+    WMINIT_MODULES_STATUS["$module"]="VALID"
+    wminit_log "SUCCESS" "Module validÃ©: $module"
+    return 0
+}
+
+# ============================================================================
+# CHARGEMENT DES MODULES PAR STRAND
+# ============================================================================
+
+# Charge un module individuel
+wminit_load_module() {
+    local module="$1"
+    local enabled="${WMINIT_MODULES_CONFIG[$module.enabled]:-false}"
+    
+    if [[ "$enabled" != "true" ]]; then
+        wminit_log "INFO" "Module dÃ©sactivÃ©: $module"
+        return 0
+    fi
+    
+    # VÃ©rifie le module avant chargement
+    if ! wminit_verify_module "$module"; then
+        return 1
+    fi
+    
+    local strand="${WMINIT_MODULES_CONFIG[$module.strand]:-0}"
+    local priority="${WMINIT_MODULES_CONFIG[$module.priority]:-50}"
+    
+    wminit_log "STRAND" "Chargement du module $module sur Strand $strand"
+    
+    # Applique les paramÃ¨tres spÃ©cifiques si prÃ©sents
+    local params="${WMINIT_MODULES_CONFIG[$module.params]:-}"
+    if [[ -n "$params" && "$params" != "null" ]]; then
+        wminit_log "INFO" "Application des paramÃ¨tres: $params"
+        # Ici on pourrait parser et appliquer les paramÃ¨tres
+    fi
+    
+    # Source le module selon son type
+    case "$module" in
+        *.3src)
+            # Module bash sourceable
+            if source "$WMINIT_MODULES_DIR/$module"; then
+                WMINIT_MODULES_STATUS["$module"]="LOADED"
+                wminit_log "SUCCESS" "Module sourcÃ©: $module"
+            else
+                WMINIT_MODULES_STATUS["$module"]="LOAD_ERROR"
+                wminit_ra_collect "LOAD_ERROR" "$module" "Ã‰chec du sourcing"
+                return 1
+            fi
+            ;;
+            
+        *.2rl)
+            # Module React Layout - vÃ©rification seulement
+            if [[ -f "$WMINIT_MODULES_DIR/$module" ]]; then
+                WMINIT_MODULES_STATUS["$module"]="VERIFIED"
+                wminit_log "SUCCESS" "Module React vÃ©rifiÃ©: $module"
+            fi
+            ;;
+            
+        *)
+            wminit_log "WARNING" "Type de module inconnu: $module"
+            ;;
+    esac
+    
+    return 0
+}
+
+# Charge tous les modules d'un strand
+wminit_load_strand() {
+    local strand_id="$1"
+    local modules="${WMINIT_STRAND_MAPPING[strand_$strand_id]:-}"
+    
+    if [[ -z "$modules" ]]; then
+        wminit_log "INFO" "Aucun module pour Strand $strand_id"
+        return 0
+    fi
+    
+    wminit_log "STRAND" "Chargement Strand $strand_id: $modules"
+    
+    # Trie les modules par prioritÃ©
+    local sorted_modules=$(
+        for module in $modules; do
+            local priority="${WMINIT_MODULES_CONFIG[$module.priority]:-50}"
+            echo "$priority $module"
+        done | sort -n | cut -d' ' -f2
+    )
+    
+    # Charge chaque module dans l'ordre
+    local failed=0
+    for module in $sorted_modules; do
+        if ! wminit_load_module "$module"; then
+            ((failed++))
+        fi
+    done
+    
+    if [[ $failed -eq 0 ]]; then
+        wminit_log "SUCCESS" "Strand $strand_id chargÃ© complÃ¨tement"
+    else
+        wminit_log "WARNING" "Strand $strand_id chargÃ© avec $failed erreurs"
+        wminit_ra_collect "STRAND_PARTIAL" "$strand_id" "$failed modules en erreur"
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# RÃ‰PARATION AUTOMATIQUE DES MODULES
+# ============================================================================
+
+# Tente de rÃ©parer un module dÃ©faillant
+wminit_repair_module() {
+    local module="$1"
+    local status="${WMINIT_MODULES_STATUS[$module]:-UNKNOWN}"
+    
+    wminit_log "ADN" "Tentative de rÃ©paration pour: $module (Status: $status)"
+    
+    case "$status" in
+        "SYNTAX_ERROR")
+            # Tente une correction syntaxique
+            if command -v shellcheck >/dev/null 2>&1; then
+                wminit_log "INFO" "Analyse avec shellcheck..."
+                local errors=$(shellcheck -f gcc "$WMINIT_MODULES_DIR/$module" 2>&1)
+                wminit_log "INFO" "Erreurs dÃ©tectÃ©es: $errors"
+                
+                # Si des modules de correction sont disponibles
+                if [[ "${WMINIT_MODULES_CONFIG[wmcorrect.3src.enabled]}" == "true" ]]; then
+                    wminit_log "INFO" "Utilisation de wmcorrect.3src"
+                    # Ici on pourrait appeler wmcorrect si dÃ©jÃ  chargÃ©
+                fi
+            fi
+            ;;
+            
+        "MISSING")
+            # Tente de recrÃ©er depuis un template
+            wminit_log "WARNING" "Module manquant - VÃ©rification des alternatives"
+            # Pourrait chercher un .backup ou .template
+            ;;
+            
+        "PERMISSION_ERROR")
+            # Tente de corriger les permissions
+            wminit_log "INFO" "Correction des permissions..."
+            chmod +r "$WMINIT_MODULES_DIR/$module" 2>/dev/null
+            ;;
+    esac
+    
+    # Re-vÃ©rifie aprÃ¨s tentative de rÃ©paration
+    if wminit_verify_module "$module"; then
+        wminit_log "SUCCESS" "Module rÃ©parÃ© avec succÃ¨s"
+        return 0
+    else
+        wminit_log "ERROR" "RÃ©paration Ã©chouÃ©e"
+        return 1
+    fi
+}
+
+# ============================================================================
+# BOUCLES DE RÃ‰GÃ‰NÃ‰RATION (INSPIRÃ‰ES DE L'ADN)
+# ============================================================================
+
+# Boucle de rÃ©gÃ©nÃ©ration principale
+wminit_regeneration_loop() {
+    wminit_log "ADN" "Activation de la boucle de rÃ©gÃ©nÃ©ration"
+    
+    # VÃ©rifie l'Ã©tat de tous les modules
+    local total_modules=0
+    local failed_modules=0
+    
+    for module in "${!WMINIT_MODULES_STATUS[@]}"; do
+        ((total_modules++))
+        if [[ "${WMINIT_MODULES_STATUS[$module]}" != "LOADED" && 
+              "${WMINIT_MODULES_STATUS[$module]}" != "VERIFIED" && 
+              "${WMINIT_MODULES_STATUS[$module]}" != "VALID" ]]; then
+            ((failed_modules++))
+        fi
+    done
+    
+    # Calcule le taux de santÃ©
+    local health_rate=100
+    if [[ $total_modules -gt 0 ]]; then
+        health_rate=$(( (total_modules - failed_modules) * 100 / total_modules ))
+    fi
+    
+    wminit_log "ADN" "SantÃ© du systÃ¨me: $health_rate% ($failed_modules/$total_modules modules dÃ©faillants)"
+    
+    # Si santÃ© critique, dÃ©clenche rÃ©gÃ©nÃ©ration profonde
+    if [[ $health_rate -lt 70 ]]; then
+        wminit_log "WARNING" "SantÃ© critique - RÃ©gÃ©nÃ©ration profonde nÃ©cessaire"
+        
+        # Tente de rÃ©parer les modules dÃ©faillants
+        for module in "${!WMINIT_MODULES_STATUS[@]}"; do
+            if [[ "${WMINIT_MODULES_STATUS[$module]}" != "LOADED" && 
+                  "${WMINIT_MODULES_STATUS[$module]}" != "VERIFIED" ]]; then
+                wminit_repair_module "$module"
+            fi
+        done
+    fi
+}
+
+# ============================================================================
+# FONCTION D'INITIALISATION PRINCIPALE
+# ============================================================================
+
+# Initialise le systÃ¨me complet
+wminit_initialize() {
+    local config_file="${1:-$WMINIT_CONFIG_FILE}"
+    
+    # Affiche le banner ADN
+    cat << 'EOF'
+    â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—
+    â•‘                    ðŸ§¬ WMINIT v2.2-ADN ðŸ§¬                      â•‘
+    â•‘         SystÃ¨me d'Initialisation ADN-Computationnel           â•‘
+    â•‘              Auto-Ã‰volutif avec RÃ©gÃ©nÃ©ration RA               â•‘
+    â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+EOF
+    
+    wminit_log "ADN" "DÃ©marrage de l'initialisation ADN-Computationnelle"
+    wminit_log "INFO" "Configuration: $config_file"
+    wminit_log "INFO" "RÃ©pertoire: $WMINIT_BASE_DIR"
+    
+    # Initialise le systÃ¨me RA
+    wminit_ra_init
+    
+    # Parse la configuration
+    if ! wminit_parse_config "$config_file"; then
+        wminit_log "ERROR" "Ã‰chec du parsing de la configuration"
+        return 1
+    fi
+    
+    # Charge les modules par strand (7 strands comme l'ADN)
+    for strand in $(seq 1 $WMINIT_STRAND_COUNT); do
+        wminit_log "STRAND" "â•â•â• Traitement Strand $strand â•â•â•"
+        wminit_load_strand "$strand"
+    done
+    
+    # Strand 0 pour les modules non assignÃ©s
+    wminit_log "STRAND" "â•â•â• Traitement Strand 0 (Non assignÃ©s) â•â•â•"
+    wminit_load_strand 0
+    
+    # Active la boucle de rÃ©gÃ©nÃ©ration
+    wminit_regeneration_loop
+    
+    # Rapport final
+    wminit_report
+    
+    WMINIT_INITIALIZED=true
+    wminit_log "SUCCESS" "Initialisation complÃ©tÃ©e"
+    
+    # Nettoie si tout est OK
+    local anomaly_count=$(cat "$WMINIT_RA_POOL/density.metric")
+    if [[ $anomaly_count -eq 0 ]]; then
+        wminit_log "SUCCESS" "Aucune anomalie dÃ©tectÃ©e - SystÃ¨me sain"
+    else
+        wminit_log "WARNING" "$anomaly_count anomalies collectÃ©es dans le pool RA"
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# RAPPORT ET STATISTIQUES
+# ============================================================================
+
+# GÃ©nÃ¨re un rapport d'Ã©tat
+wminit_report() {
+    echo
+    echo "â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—"
+    echo "â•‘                     ðŸ“Š RAPPORT D'Ã‰TAT ðŸ“Š                      â•‘"
+    echo "â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # Statistiques par statut
+    local loaded=0 verified=0 failed=0 total=0
+    
+    for module in "${!WMINIT_MODULES_STATUS[@]}"; do
+        ((total++))
+        case "${WMINIT_MODULES_STATUS[$module]}" in
+            "LOADED"|"VERIFIED"|"VALID")
+                ((loaded++))
+                ;;
+            *)
+                ((failed++))
+                ;;
+        esac
+    done
+    
+    echo "ðŸ“ˆ Statistiques:"
+    echo "   Total modules: $total"
+    echo "   ChargÃ©s avec succÃ¨s: $loaded"
+    echo "   En erreur: $failed"
+    echo
+    
+    # DÃ©tail par strand
+    echo "ðŸ§¬ Distribution par Strand:"
+    for strand in $(seq 0 $WMINIT_STRAND_COUNT); do
+        local modules="${WMINIT_STRAND_MAPPING[strand_$strand]:-}"
+        if [[ -n "$modules" ]]; then
+            local count=$(echo "$modules" | wc -w)
+            echo "   Strand $strand: $count modules"
+        fi
+    done
+    echo
+    
+    # Modules en erreur
+    if [[ $failed -gt 0 ]]; then
+        echo "âŒ Modules en erreur:"
+        for module in "${!WMINIT_MODULES_STATUS[@]}"; do
+            if [[ "${WMINIT_MODULES_STATUS[$module]}" != "LOADED" && 
+                  "${WMINIT_MODULES_STATUS[$module]}" != "VERIFIED" && 
+                  "${WMINIT_MODULES_STATUS[$module]}" != "VALID" ]]; then
+                echo "   - $module: ${WMINIT_MODULES_STATUS[$module]}"
+            fi
+        done
+        echo
+    fi
+    
+    # Pool RA
+    local anomaly_count=$(cat "$WMINIT_RA_POOL/density.metric")
+    echo "ðŸ”„ Pool RA (Recursion Anomaly):"
+    echo "   Anomalies collectÃ©es: $anomaly_count"
+    echo "   Seuil de rÃ©gÃ©nÃ©ration: 10"
+    echo
+    
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+}
+
+# ============================================================================
+# FONCTIONS UTILITAIRES
+# ============================================================================
+
+# Affiche l'Ã©tat d'un module
+wminit_status() {
+    local module="${1:-}"
+    
+    if [[ -z "$module" ]]; then
+        # Affiche tous les statuts
+        echo "Ã‰tat de tous les modules:"
+        for mod in "${!WMINIT_MODULES_STATUS[@]}"; do
+            printf "  %-30s : %s\n" "$mod" "${WMINIT_MODULES_STATUS[$mod]}"
+        done
+    else
+        # Affiche le statut d'un module spÃ©cifique
+        echo "Ã‰tat de $module: ${WMINIT_MODULES_STATUS[$module]:-UNKNOWN}"
+    fi
+}
+
+# Recharge un module spÃ©cifique
+wminit_reload() {
+    local module="$1"
+    
+    if [[ -z "$module" ]]; then
+        wminit_log "ERROR" "Module Ã  recharger non spÃ©cifiÃ©"
+        return 1
+    fi
+    
+    wminit_log "INFO" "Rechargement du module: $module"
+    
+    # Reset le statut
+    WMINIT_MODULES_STATUS["$module"]=""
+    
+    # Recharge
+    wminit_load_module "$module"
+}
+
+# Affiche l'aide
+wminit_help() {
+    cat << EOF
+ðŸ§¬ WMINIT - SystÃ¨me d'Initialisation ADN-Computationnel
+
+UTILISATION:
+  source init.3src [config_file]
+
+FONCTIONS DISPONIBLES:
+  wminit_initialize [config]  - Initialise le systÃ¨me complet
+  wminit_status [module]      - Affiche l'Ã©tat des modules
+  wminit_reload <module>      - Recharge un module spÃ©cifique
+  wminit_report              - GÃ©nÃ¨re un rapport d'Ã©tat
+  wminit_ra_collect          - Collecte manuellement une anomalie
+  wminit_help                - Affiche cette aide
+
+CONFIGURATION:
+  Le fichier de configuration utilise une structure ADN-inspirÃ©e
+  avec segments gÃ©nÃ©tiques, strands, et boucles de rÃ©gÃ©nÃ©ration.
+
+SYSTÃˆME RA:
+  Le systÃ¨me RA (Recursion Anomaly) collecte automatiquement
+  les anomalies et dÃ©clenche des rÃ©gÃ©nÃ©rations crÃ©atives
+  quand la densitÃ© critique est atteinte.
+
+LOGS:
+  Les logs sont stockÃ©s dans: $WMINIT_LOG_FILE
+
+EOF
+}
+
+# ============================================================================
+# AUTO-INITIALISATION
+# ============================================================================
+
+# Si un fichier de configuration est fourni, initialise automatiquement
+if [[ -n "$WMINIT_CONFIG_FILE" && -f "$WMINIT_CONFIG_FILE" ]]; then
+    wminit_initialize "$WMINIT_CONFIG_FILE"
+else
+    wminit_log "INFO" "SystÃ¨me chargÃ©. Utilisez 'wminit_initialize' pour dÃ©marrer."
+    wminit_log "INFO" "Configuration par dÃ©faut: wmatrix.config.json"
+fi
+
+# Message de fin
+echo
+echo "ðŸ’« WMINIT prÃªt. Tapez 'wminit_help' pour l'aide."

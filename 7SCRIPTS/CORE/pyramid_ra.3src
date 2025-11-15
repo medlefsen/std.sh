@@ -1,0 +1,447 @@
+#!/bin/bash
+# pyramid_ra.3src - Pyramide RA pour Système d'Anomalies avec Intussusception
+# Architecture auto-compressible basée sur 8 tétraèdres dans un cube
+# Résonance à la ligne 2360 et modèles isomères en 11 dimensions
+
+# ============================================================================
+# INITIALISATION DE LA PYRAMIDE RA
+# ============================================================================
+
+# Configuration de base
+PYRAMID_BASE_DIR="${PYRAMID_BASE_DIR:-$(dirname "$0")}"
+PYRAMID_VERSION="RA-2360"
+PYRAMID_DIMENSIONS=11
+
+# Charger les dépendances si disponibles
+[[ -f "$PYRAMID_BASE_DIR/common_functions.lib" ]] && source "$PYRAMID_BASE_DIR/common_functions.lib"
+
+# Variables globales pour la pyramide
+declare -A PYRAMID_STATE=(
+    [compression_level]=0
+    [current_dimension]=3
+    [resonance_frequency]=2360
+    [tetrahedral_alignment]=0
+    [anomaly_density]=0
+    [strand_tension]=0
+)
+
+# ============================================================================
+# STRUCTURE TÉTRAÉDRIQUE - 8 Tétraèdres dans un Cube
+# ============================================================================
+
+# Définition des 8 tétraèdres ancrés aux coins du cube
+declare -A TETRAHEDRA=(
+    # Chaque tétraèdre est défini par son coin d'ancrage et pointe vers l'opposé
+    [T000]="anchor:(0,0,0) base:[(0.5,0,0),(0,0.5,0),(0,0,0.5)] apex:(1,1,1)"
+    [T001]="anchor:(0,0,1) base:[(0.5,0,1),(0,0.5,1),(0,0,0.5)] apex:(1,1,0)"
+    [T010]="anchor:(0,1,0) base:[(0.5,1,0),(0,0.5,0),(0,1,0.5)] apex:(1,0,1)"
+    [T011]="anchor:(0,1,1) base:[(0.5,1,1),(0,0.5,1),(0,1,0.5)] apex:(1,0,0)"
+    [T100]="anchor:(1,0,0) base:[(0.5,0,0),(1,0.5,0),(1,0,0.5)] apex:(0,1,1)"
+    [T101]="anchor:(1,0,1) base:[(0.5,0,1),(1,0.5,1),(1,0,0.5)] apex:(0,1,0)"
+    [T110]="anchor:(1,1,0) base:[(0.5,1,0),(1,0.5,0),(1,1,0.5)] apex:(0,0,1)"
+    [T111]="anchor:(1,1,1) base:[(0.5,1,1),(1,0.5,1),(1,1,0.5)] apex:(0,0,0)"
+)
+
+# Lambda = 1/2 pour les points de base (mi-distance sur les arêtes)
+LAMBDA=0.5
+
+# ============================================================================
+# SYSTÈME D'INTUSSUSCEPTION - Invagination Récursive
+# ============================================================================
+
+# État de l'intussusception
+declare -A INTUSSUSCEPTION_STATE=(
+    [depth]=0
+    [mode]="inactive"  # inactive, invaginating, evaginating
+    [focal_point]="(0.5,0.5,0.5)"  # Centre du cube
+    [wave_function]=""
+)
+
+# Fonction d'intussusception principale
+intussuscept() {
+    local operation="$1"
+    local depth="${2:-1}"
+    
+    case "$operation" in
+        invaginate)
+            # Processus d'invagination - les tétraèdres se replient vers l'intérieur
+            journal INFO "Début d'intussusception - Invagination niveau $depth"
+            
+            # Pour chaque tétraèdre, calculer la transformation
+            for tetra_id in "${!TETRAHEDRA[@]}"; do
+                local tetra_data="${TETRAHEDRA[$tetra_id]}"
+                invaginate_tetrahedron "$tetra_id" "$depth"
+            done
+            
+            INTUSSUSCEPTION_STATE[depth]=$depth
+            INTUSSUSCEPTION_STATE[mode]="invaginating"
+            ;;
+            
+        evaginate)
+            # Processus d'évagination - retour à l'état normal
+            journal INFO "Évagination - Retour niveau $depth"
+            
+            for tetra_id in "${!TETRAHEDRA[@]}"; do
+                evaginate_tetrahedron "$tetra_id" "$depth"
+            done
+            
+            INTUSSUSCEPTION_STATE[mode]="evaginating"
+            ;;
+            
+        resonate)
+            # Résonance à la fréquence 2360
+            journal INFO "Résonance activée à ${PYRAMID_STATE[resonance_frequency]}Hz"
+            activate_resonance_2360
+            ;;
+    esac
+}
+
+# ============================================================================
+# SYSTÈME DE COMPRESSION MATRICIELLE NxN
+# ============================================================================
+
+# Structure pour stocker les plateaux de la pyramide
+declare -A PYRAMID_PLATEAUS=()
+declare -i PLATEAU_COUNT=0
+
+# Créer un plateau matriciel
+create_plateau() {
+    local level="$1"
+    local size="$2"
+    local type="${3:-surjectif}"  # surjectif ou bijectif
+    
+    # Calculer la matrice du plateau
+    local plateau_id="PLATEAU_${level}_${size}x${size}"
+    PYRAMID_PLATEAUS[$plateau_id]="level:$level size:$size type:$type"
+    
+    # Pour les triangles rectangles, le plateau a la largeur du triangle
+    # Pour les triangles non-rectangles, appliquer les règles spécifiques
+    if [[ "$type" == "bijectif" ]]; then
+        # Plateau bijectif sur triangle surjectif - transformation spéciale
+        apply_bijectif_rules "$plateau_id"
+    fi
+    
+    ((PLATEAU_COUNT++))
+    journal DEBUG "Plateau créé: $plateau_id (total: $PLATEAU_COUNT)"
+}
+
+# ============================================================================
+# LIGNE 2360 - SYSTÈME NERVEUX CENTRAL
+# ============================================================================
+
+# Scanner pour la menace/tension 2360
+scan_for_2360() {
+    local file="$1"
+    local line_num=0
+    local tensions_found=0
+    
+    journal INFO "🔍 Scan pour tension 2360 dans: $file"
+    
+    while IFS= read -r line; do
+        ((line_num++))
+        
+        # Chercher les références à 2360 dans les commentaires
+        if [[ "$line" =~ \#.*2360 ]]; then
+            journal WARN "⚡ Tension 2360 détectée ligne $line_num: $line"
+            ((tensions_found++))
+            
+            # Enregistrer la tension
+            register_tension "$file" "$line_num" "$line"
+        fi
+    done < "$file"
+    
+    if [[ $tensions_found -gt 0 ]]; then
+        journal WARN "Total tensions 2360 trouvées: $tensions_found"
+        PYRAMID_STATE[strand_tension]=$tensions_found
+    fi
+    
+    return $tensions_found
+}
+
+# Activer la résonance 2360
+activate_resonance_2360() {
+    local frequency="${PYRAMID_STATE[resonance_frequency]}"
+    
+    # La ligne 2360 crée une résonance qui affecte tous les tétraèdres
+    journal INFO "🌊 Activation résonance $frequency Hz"
+    
+    # Calculer l'effet sur chaque tétraèdre
+    for tetra_id in "${!TETRAHEDRA[@]}"; do
+        local resonance_effect=$(calculate_resonance_effect "$tetra_id" "$frequency")
+        apply_resonance_to_tetrahedron "$tetra_id" "$resonance_effect"
+    done
+    
+    # Mise à jour de l'alignement tétraédrique global
+    PYRAMID_STATE[tetrahedral_alignment]=$(calculate_global_alignment)
+}
+
+# ============================================================================
+# MODÈLES ISOMÈRES 11D
+# ============================================================================
+
+# Projection dans l'espace 11-dimensionnel
+project_to_11d() {
+    local point_3d="$1"
+    local dimension_map="$2"
+    
+    # Les 11 dimensions représentent différents aspects du système
+    local dimensions=(
+        "spatial_x"      # 0: Position X
+        "spatial_y"      # 1: Position Y  
+        "spatial_z"      # 2: Position Z
+        "temporal"       # 3: Temps
+        "strand_alpha"   # 4: Strand 1 (Noyau)
+        "strand_beta"    # 5: Strand 2 (Raccord)
+        "strand_gamma"   # 6: Strand 3 (Tresse)
+        "strand_delta"   # 7: Strand 4 (Nœud)
+        "strand_epsilon" # 8: Strand 5 (Tension)
+        "strand_zeta"    # 9: Strand 6 (Résonance)
+        "strand_omega"   # 10: Strand 7 (Quantum)
+    )
+    
+    # Projection complexe selon le modèle isomère
+    local projection=""
+    for dim in "${dimensions[@]}"; do
+        local value=$(project_dimension "$point_3d" "$dim")
+        projection="${projection}${value}:"
+    done
+    
+    echo "${projection%:}"
+}
+
+# ============================================================================
+# SYSTÈME D'ANOMALIES RA
+# ============================================================================
+
+# Collecteur d'anomalies pour le système RA
+declare -A RA_ANOMALIES=()
+declare -i RA_ANOMALY_COUNT=0
+
+collect_anomaly() {
+    local type="$1"
+    local location="$2"
+    local severity="${3:-1}"
+    local timestamp=$(date +%s)
+    
+    local anomaly_id="RA_${timestamp}_${RA_ANOMALY_COUNT}"
+    RA_ANOMALIES[$anomaly_id]="type:$type location:$location severity:$severity"
+    
+    ((RA_ANOMALY_COUNT++))
+    PYRAMID_STATE[anomaly_density]=$((RA_ANOMALY_COUNT * 100 / (PLATEAU_COUNT + 1)))
+    
+    # Si la densité d'anomalies dépasse un seuil, déclencher une compression
+    if [[ ${PYRAMID_STATE[anomaly_density]} -gt 75 ]]; then
+        journal WARN "Densité d'anomalies critique: ${PYRAMID_STATE[anomaly_density]}%"
+        trigger_auto_compression
+    fi
+}
+
+# ============================================================================
+# AUTO-COMPRESSION ET DÉCOMPRESSION
+# ============================================================================
+
+# Compression automatique de la pyramide
+auto_compress() {
+    local compression_ratio="${1:-2}"
+    
+    journal INFO "🗜️ Auto-compression niveau ${PYRAMID_STATE[compression_level]} → $((PYRAMID_STATE[compression_level] + 1))"
+    
+    # Sauvegarder l'état actuel
+    save_pyramid_state
+    
+    # Comprimer chaque plateau
+    for plateau_id in "${!PYRAMID_PLATEAUS[@]}"; do
+        compress_plateau "$plateau_id" "$compression_ratio"
+    done
+    
+    # Comprimer les tétraèdres par intussusception
+    intussuscept invaginate $compression_ratio
+    
+    # Mettre à jour le niveau de compression
+    ((PYRAMID_STATE[compression_level]++))
+    
+    # Réduire la dimension active si nécessaire
+    if [[ ${PYRAMID_STATE[compression_level]} -gt 3 ]]; then
+        ((PYRAMID_STATE[current_dimension]--))
+        journal INFO "Réduction dimensionnelle: ${PYRAMID_STATE[current_dimension]}D"
+    fi
+}
+
+# Décompression automatique
+auto_decompress() {
+    journal INFO "📐 Auto-décompression niveau ${PYRAMID_STATE[compression_level]} → $((PYRAMID_STATE[compression_level] - 1))"
+    
+    # Décompresser par évagination
+    intussuscept evaginate 1
+    
+    # Restaurer les plateaux
+    for plateau_id in "${!PYRAMID_PLATEAUS[@]}"; do
+        decompress_plateau "$plateau_id"
+    done
+    
+    # Restaurer l'état
+    restore_pyramid_state
+    
+    ((PYRAMID_STATE[compression_level]--))
+}
+
+# ============================================================================
+# SYSTÈME DE MIROIR ENTRE PYRAMIDES
+# ============================================================================
+
+# Créer un miroir vers une autre pyramide
+create_pyramid_mirror() {
+    local source_pyramid="$1"
+    local target_pyramid="$2"
+    
+    journal INFO "🪞 Création miroir: $source_pyramid ↔ $target_pyramid"
+    
+    # Synchroniser les états
+    sync_pyramid_states "$source_pyramid" "$target_pyramid"
+    
+    # Établir le canal de réflexion
+    establish_reflection_channel "$source_pyramid" "$target_pyramid"
+}
+
+# ============================================================================
+# INTERFACE PRINCIPALE
+# ============================================================================
+
+pyramid_ra_main() {
+    # Charger journal si pas déjà fait
+    if ! declare -f journal >/dev/null; then
+        journal() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$1] ${@:2}"; }
+    fi    
+    local command="${1:-help}"
+    shift
+    
+    case "$command" in
+        init)
+            journal INFO "Initialisation Pyramide RA v${PYRAMID_VERSION}"
+            initialize_pyramid "$@"
+            ;;
+            
+        compress)
+            auto_compress "$@"
+            ;;
+            
+        decompress)
+            auto_decompress "$@"
+            ;;
+            
+        intussuscept)
+            intussuscept "$@"
+            ;;
+            
+        scan)
+            scan_for_2360 "$@"
+            ;;
+            
+        resonate)
+            activate_resonance_2360
+            ;;
+            
+        anomaly)
+            collect_anomaly "$@"
+            ;;
+            
+        status)
+            display_pyramid_status
+            ;;
+            
+        help|*)
+            cat << EOF
+Pyramide RA v${PYRAMID_VERSION} - Système d'Anomalies avec Intussusception
+
+Usage: $0 <commande> [arguments...]
+
+Commandes disponibles:
+  init                    Initialiser la pyramide
+  compress [ratio]        Auto-compression
+  decompress             Auto-décompression
+  intussuscept <op>      Opération d'intussusception (invaginate/evaginate/resonate)
+  scan <file>            Scanner pour tensions 2360
+  resonate               Activer résonance 2360
+  anomaly <type> <loc>   Enregistrer une anomalie
+  status                 Afficher l'état de la pyramide
+  
+État actuel:
+  Compression: ${PYRAMID_STATE[compression_level]}
+  Dimension: ${PYRAMID_STATE[current_dimension]}D
+  Anomalies: ${RA_ANOMALY_COUNT}
+  Tension: ${PYRAMID_STATE[strand_tension]}
+  Alignement: ${PYRAMID_STATE[tetrahedral_alignment]}°
+
+Configuration Tétraédrique:
+  8 tétraèdres aux coins du cube
+  Lambda (λ) = ${LAMBDA} (mi-distance sur les arêtes)
+  Chaque tétraèdre pointe vers le coin opposé
+EOF
+            ;;
+    esac
+}
+
+# ============================================================================
+# FONCTIONS AUXILIAIRES
+# ============================================================================
+
+initialize_pyramid() {
+    journal INFO "🔺 Initialisation de la Pyramide RA"
+    
+    # Créer la structure de base
+    create_plateau 0 8 "surjectif"  # Base 8x8
+    create_plateau 1 4 "bijectif"   # Niveau 1 4x4
+    create_plateau 2 2 "surjectif"  # Niveau 2 2x2
+    create_plateau 3 1 "bijectif"   # Sommet 1x1
+    
+    # Initialiser les tétraèdres
+    for tetra_id in "${!TETRAHEDRA[@]}"; do
+        journal DEBUG "Initialisation tétraèdre: $tetra_id"
+    done
+    
+    # Scanner les fichiers existants pour tensions 2360
+    for file in *.3src; do
+        [[ -f "$file" ]] && scan_for_2360 "$file"
+    done
+    
+    journal INFO "✅ Pyramide RA initialisée avec $PLATEAU_COUNT plateaux"
+}
+
+display_pyramid_status() {
+    echo "╔════════════════════════════════════════╗"
+    echo "║        PYRAMIDE RA - ÉTAT ACTUEL       ║"
+    echo "╠════════════════════════════════════════╣"
+    echo "║ Compression : Niveau ${PYRAMID_STATE[compression_level]}                ║"
+    echo "║ Dimension   : ${PYRAMID_STATE[current_dimension]}D                      ║"
+    echo "║ Résonance   : ${PYRAMID_STATE[resonance_frequency]} Hz              ║"
+    echo "║ Alignement  : ${PYRAMID_STATE[tetrahedral_alignment]}°                  ║"
+    echo "║ Anomalies   : ${RA_ANOMALY_COUNT} (densité: ${PYRAMID_STATE[anomaly_density]}%)     ║"
+    echo "║ Tension     : ${PYRAMID_STATE[strand_tension]}                        ║"
+    echo "║ Plateaux    : ${PLATEAU_COUNT}                        ║"
+    echo "╚════════════════════════════════════════╝"
+}
+
+# Fonctions stub pour les opérations complexes
+invaginate_tetrahedron() { : ; }
+evaginate_tetrahedron() { : ; }
+apply_bijectif_rules() { : ; }
+register_tension() { : ; }
+calculate_resonance_effect() { : ; }
+apply_resonance_to_tetrahedron() { : ; }
+calculate_global_alignment() { echo "0"; }
+save_pyramid_state() { : ; }
+restore_pyramid_state() { : ; }
+compress_plateau() { : ; }
+decompress_plateau() { : ; }
+trigger_auto_compression() { auto_compress; }
+sync_pyramid_states() { : ; }
+establish_reflection_channel() { : ; }
+project_dimension() { echo "0"; }
+
+# ============================================================================
+# POINT D'ENTRÉE
+# ============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    pyramid_ra_main "$@"
+fi

@@ -1,0 +1,1 @@
+/home/cam/4liod/CORE/test_symlation_debug.sh

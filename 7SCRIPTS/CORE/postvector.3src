@@ -1,0 +1,103 @@
+#!/bin/bash
+# romiii_menu_vector_spin.sh — Double menu ROMiii avec logique vectorielle FORTH/BACK et stub SPIN/PILE
+
+# Menus dynamiques
+generate_left_options() {
+  case "${OPTIONS2[$CURRENT2]}" in
+    "🔥 Feu") OPTIONS1=("💥 Explosion" "🔥 Flamme" "🌋 Volcan" "autre") ;;
+    "💧 Eau") OPTIONS1=("💦 Goutte" "🌊 Vague" "☔ Pluie" "autre") ;;
+    "🌬 Vent") OPTIONS1=("💨 Souffle" "🌪 Tornade" "🍃 Brise" "autre") ;;
+    "🪵 Bois") OPTIONS1=("🌲 Forêt" "🌳 Racine" "🪓 Tronc" "autre") ;;
+    *) OPTIONS1=("🌕 Lumière" "🌑 Ombre" "🌊 Fluidité" "🪨 Rigidité") ;;
+  esac
+}
+
+OPTIONS2=("🔥 Feu" "💧 Eau" "🌬 Vent" "🪵 Bois")
+generate_left_options
+
+CURRENT1=0
+CURRENT2=0
+ACTIVE_COLUMN=1
+
+VECTOR_DIRECTION="FORTH"
+VECTOR_POSITION="1/10"
+
+UP="⬆️"
+DOWN="⬇️"
+LEFT="⬅️"
+RIGHT="➡️"
+SELECTED="🔷"
+NORMAL="  "
+
+spin_reaction() {
+  echo "📡 SPIN:: Vector = $1 @ $2"
+  # Future hook: call external PILE system here
+}
+
+draw_menu() {
+  clear
+  echo "🔮 ROMiii — Dual Selector (Vecteur: $VECTOR_DIRECTION @ $VECTOR_POSITION)"
+  echo ""
+  for i in "${!OPTIONS1[@]}"; do
+    if [[ $i -eq $CURRENT1 ]]; then
+      printf "  %-20s" "$SELECTED ${OPTIONS1[$i]}"
+    else
+      printf "  %-20s" "$NORMAL ${OPTIONS1[$i]}"
+    fi
+
+    if [[ $i -eq $CURRENT2 ]]; then
+      printf "%s\n" "$SELECTED ${OPTIONS2[$i]}"
+    else
+      printf "%s\n" "$NORMAL ${OPTIONS2[$i]}"
+    fi
+  done
+  echo ""
+  echo "$UP/$DOWN pour naviguer  $LEFT/$RIGHT pour changer colonne  [ENTRÉE] pour valider"
+}
+
+while true; do
+  draw_menu
+
+  IFS= read -rsn1 key
+  if [[ $key == $'' ]]; then
+    read -rsn2 rest
+    case "$rest" in
+      "[A") # up
+        if [[ $ACTIVE_COLUMN == 1 ]]; then
+          ((CURRENT1--))
+          ((CURRENT1 < 0)) && CURRENT1=$((${#OPTIONS1[@]} - 1))
+        else
+          ((CURRENT2--))
+          ((CURRENT2 < 0)) && CURRENT2=$((${#OPTIONS2[@]} - 1))
+          generate_left_options
+        fi
+        ;;
+      "[B") # down
+        if [[ $ACTIVE_COLUMN == 1 ]]; then
+          ((CURRENT1++))
+          ((CURRENT1 >= ${#OPTIONS1[@]})) && CURRENT1=0
+        else
+          ((CURRENT2++))
+          ((CURRENT2 >= ${#OPTIONS2[@]})) && CURRENT2=0
+          generate_left_options
+        fi
+        ;;
+      "[C") # right
+        ACTIVE_COLUMN=2
+        VECTOR_DIRECTION="FORTH"
+        VECTOR_POSITION="1/10"
+        spin_reaction "$VECTOR_DIRECTION" "$VECTOR_POSITION"
+        ;;
+      "[D") # left
+        ACTIVE_COLUMN=1
+        VECTOR_DIRECTION="BACK"
+        VECTOR_POSITION="8/10"
+        spin_reaction "$VECTOR_DIRECTION" "$VECTOR_POSITION"
+        ;;
+    esac
+  elif [[ $key == "" ]]; then
+    echo ""
+    echo "✨ Tu as choisi: ${OPTIONS1[$CURRENT1]} & ${OPTIONS2[$CURRENT2]}"
+    break
+  fi
+done

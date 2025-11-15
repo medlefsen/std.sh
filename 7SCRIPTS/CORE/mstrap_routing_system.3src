@@ -1,0 +1,653 @@
+#!/bin/bash
+# mstrap_routing_system.3src - Système de routage intelligent intégré
+# Unifie divert.3src, owns.3src et unknot.3src avec décision de route intelligente
+
+# ============================================================================
+# PARTIE 1: SYSTÈME DE DÉTECTION ET ANALYSE AVANCÉE
+# ============================================================================
+
+# Analyseur de contexte enrichi avec patterns MStrap
+analyze_command_context() {
+    local cmd="$1"
+    local context=""
+    
+    # Vérifier si on est dans un contexte de projet spécifique
+    if [[ -n "$CURRENT_PROJECT" ]]; then
+        context="project:$CURRENT_PROJECT"
+    elif [[ -n "$CONDUCTOR_BASE" ]]; then
+        context="conductor:active"
+    elif [[ -n "$STRAND_LEVEL" ]]; then
+        context="strand:$STRAND_LEVEL"
+    else
+        context="standalone"
+    fi
+    
+    echo "$context"
+}
+
+# Analyseur de structure de commande amélioré
+analyze_command_structure_enhanced() {
+    local cmd="$1"
+    local context="$2"
+    
+    # Patterns de détection étendus
+    local sftp_patterns='(get|put|lcd|cd|ls|chmod|mget|mput|rm|mkdir|rmdir)'
+    local ssh_patterns='(ssh|scp|rsync)'
+    local local_patterns='^(/|\.|\\||<|>|sudo|apt|yum|dnf|brew)'
+    local docker_patterns='(docker|docker-compose|kubectl|helm)'
+    local strand_patterns='(strand[0-9]_|propagate_|quantum_)'
+    local batch_patterns='(\\[\\[.*\\]\\]|\\[.*\\].*\\[.*\\])'
+    
+    # Structure de résultat enrichie
+    local result='{'
+    result+='"type":"unknown",'
+    result+='"confidence":0.0,'
+    result+='"context":"'$context'",'
+    result+='"features":{},'
+    result+='"recommended_processor":""'
+    result+='}'
+    
+    # Détection multicritères
+    local type="unknown"
+    local confidence=0.0
+    local features=""
+    
+    # Analyse SFTP
+    if [[ "$cmd" =~ $sftp_patterns ]]; then
+        type="sftp"
+        confidence=0.9
+        features="file_transfer"
+        
+        # Boost confidence si dans un contexte divert
+        if [[ -f "$JOURNAL_FILE" ]]; then
+            confidence=0.95
+        fi
+    
+    # Analyse SSH
+    elif [[ "$cmd" =~ $ssh_patterns ]]; then
+        type="ssh"
+        confidence=0.85
+        features="remote_execution"
+        
+        # Check si c'est un transfert de fichier
+        if [[ "$cmd" =~ scp|rsync ]]; then
+            features="file_transfer,remote_execution"
+            confidence=0.9
+        fi
+    
+    # Analyse Local
+    elif [[ "$cmd" =~ $local_patterns ]]; then
+        type="local"
+        confidence=0.8
+        features="local_execution"
+        
+        # Vérifier les permissions requises
+        if [[ "$cmd" =~ ^sudo ]]; then
+            features="local_execution,elevated_privileges"
+            confidence=0.9
+        fi
+    
+    # Analyse Docker/K8s
+    elif [[ "$cmd" =~ $docker_patterns ]]; then
+        type="container"
+        confidence=0.95
+        features="container_management"
+    
+    # Analyse Strand (spécifique MStrap)
+    elif [[ "$cmd" =~ $strand_patterns ]]; then
+        type="strand"
+        confidence=0.95
+        features="quantum_computation,strand_propagation"
+    
+    # Analyse Batch
+    elif [[ "$cmd" =~ $batch_patterns ]]; then
+        type="batch"
+        confidence=0.85
+        features="batch_processing"
+        
+        # Analyser le contenu du batch
+        if [[ "$cmd" =~ $sftp_patterns ]]; then
+            type="batch_sftp"
+            confidence=0.9
+        fi
+    fi
+    
+    # Détection par unknot.3src si disponible
+    if declare -f unknot_deep_parse &>/dev/null; then
+        local unknot_analysis=$(unknot_deep_parse "$cmd")
+        # Fusionner avec l'analyse actuelle
+        if [[ -n "$unknot_analysis" ]]; then
+            confidence=$((confidence + 0.05))  # Boost de confiance
+        fi
+    fi
+    
+    # Construire la réponse JSON
+    echo '{
+        "type": "'$type'",
+        "confidence": '$confidence',
+        "context": "'$context'",
+        "features": "'$features'",
+        "recommended_processor": "'$(recommend_processor "$type" "$features")'"
+    }'
+}
+
+# Recommandation de processeur basée sur l'analyse
+recommend_processor() {
+    local type="$1"
+    local features="$2"
+    
+    case "$type" in
+        "sftp"|"batch_sftp")
+            echo "process_sftp_enhanced"
+            ;;
+        "ssh")
+            if [[ "$features" =~ file_transfer ]]; then
+                echo "process_scp_enhanced"
+            else
+                echo "process_ssh_enhanced"
+            fi
+            ;;
+        "local")
+            if [[ "$features" =~ elevated_privileges ]]; then
+                echo "process_local_elevated"
+            else
+                echo "process_local_standard"
+            fi
+            ;;
+        "container")
+            echo "process_container_command"
+            ;;
+        "strand")
+            echo "process_strand_command"
+            ;;
+        "batch")
+            echo "process_batch_intelligent"
+            ;;
+        *)
+            echo "process_generic_command"
+            ;;
+    esac
+}
+
+# ============================================================================
+# PARTIE 2: PROCESSEURS ENRICHIS
+# ============================================================================
+
+# Processeur SFTP amélioré avec gestion batch
+process_sftp_enhanced() {
+    local cmd="$1"
+    shift
+    
+    echo "🔄 Processing SFTP Enhanced: $cmd"
+    
+    # Vérifier si on a une session active
+    if [[ -n "$SFTP_SESSION_ID" ]]; then
+        echo "   ♻️ Réutilisation session SFTP: $SFTP_SESSION_ID"
+    else
+        # Créer une nouvelle session
+        SFTP_SESSION_ID=$(mktemp -u sftp_XXXXXX)
+        echo "   🆕 Nouvelle session SFTP: $SFTP_SESSION_ID"
+    fi
+    
+    # Si divert.3src est disponible, utiliser ses fonctions
+    if declare -f execute_sftp_batch &>/dev/null; then
+        # Préparer le batch
+        local batch_content="$cmd"
+        
+        # Ajouter des commandes supplémentaires si nécessaire
+        if [[ "$#" -gt 0 ]]; then
+            for arg in "$@"; do
+                batch_content+=$'\n'"$arg"
+            done
+        fi
+        
+        execute_sftp_batch "$batch_content"
+    else
+        # Fallback direct
+        sftp "$SERVER" <<< "$cmd"
+    fi
+}
+
+# Processeur SSH amélioré avec détection de capacités
+process_ssh_enhanced() {
+    local cmd="$1"
+    shift
+    
+    echo "🔐 Processing SSH Enhanced: $cmd"
+    
+    # Détecter les capacités du serveur distant
+    local server_caps=$(detect_server_capabilities)
+    
+    # Adapter la commande selon les capacités
+    if [[ "$server_caps" =~ "bash" ]]; then
+        ssh "$SERVER" "bash -c '$cmd' $*"
+    elif [[ "$server_caps" =~ "sh" ]]; then
+        ssh "$SERVER" "sh -c '$cmd' $*"
+    else
+        ssh "$SERVER" "$cmd $*"
+    fi
+}
+
+# Processeur local avec isolation et tracking
+process_local_standard() {
+    local cmd="$1"
+    shift
+    
+    echo "💻 Processing Local Standard: $cmd"
+    
+    # Si owns.3src est actif, tracker les changements
+    if declare -f owns_track_changes &>/dev/null; then
+        local before_state=$(capture_system_state)
+        
+        # Exécuter la commande
+        eval "$cmd" "$@"
+        local result=$?
+        
+        local after_state=$(capture_system_state)
+        owns_track_changes "$before_state" "$after_state" "$cmd"
+        
+        return $result
+    else
+        # Exécution simple
+        eval "$cmd" "$@"
+    fi
+}
+
+# Processeur pour commandes élevées
+process_local_elevated() {
+    local cmd="$1"
+    shift
+    
+    echo "⚡ Processing Local Elevated: $cmd"
+    
+    # Vérifier les permissions
+    if [[ $EUID -eq 0 ]]; then
+        # Déjà root
+        eval "$cmd" "$@"
+    else
+        # Demander l'élévation
+        echo "   🔑 Élévation de privilèges requise"
+        sudo bash -c "$cmd $*"
+    fi
+}
+
+# Processeur batch intelligent
+process_batch_intelligent() {
+    local batch_content="$1"
+    shift
+    
+    echo "📦 Processing Batch Intelligent"
+    
+    # Parser le batch pour identifier les types
+    local -a commands=()
+    local -a types=()
+    
+    while IFS= read -r line; do
+        [[ -z "$line" || "$line" =~ ^# ]] && continue
+        
+        local analysis=$(analyze_command_structure_enhanced "$line" "batch")
+        local cmd_type=$(echo "$analysis" | jq -r '.type')
+        
+        commands+=("$line")
+        types+=("$cmd_type")
+    done <<< "$batch_content"
+    
+    # Grouper par type pour optimisation
+    local current_type=""
+    local batch_buffer=""
+    
+    for i in "${!commands[@]}"; do
+        if [[ "${types[$i]}" != "$current_type" && -n "$batch_buffer" ]]; then
+            # Traiter le batch actuel
+            route_batch_by_type "$current_type" "$batch_buffer"
+            batch_buffer=""
+        fi
+        
+        current_type="${types[$i]}"
+        batch_buffer+="${commands[$i]}"$'\n'
+    done
+    
+    # Traiter le dernier batch
+    [[ -n "$batch_buffer" ]] && route_batch_by_type "$current_type" "$batch_buffer"
+}
+
+# ============================================================================
+# PARTIE 3: ROUTEUR PRINCIPAL INTELLIGENT
+# ============================================================================
+
+# Routeur principal avec décision intelligente
+route_command() {
+    local raw_command="$1"
+    shift
+    
+    echo "🧭 Routing Command: $raw_command"
+    
+    # Capturer le contexte actuel
+    local context=$(analyze_command_context "$raw_command")
+    echo "   📍 Context: $context"
+    
+    # Analyser la commande
+    local analysis=$(analyze_command_structure_enhanced "$raw_command" "$context")
+    echo "   🔍 Analysis: $analysis"
+    
+    local detected_type=$(echo "$analysis" | jq -r '.type')
+    local confidence=$(echo "$analysis" | jq -r '.confidence')
+    local processor=$(echo "$analysis" | jq -r '.recommended_processor')
+    
+    # Gestion de la confiance faible
+    if [[ $(echo "$confidence < 0.7" | bc -l) -eq 1 ]]; then
+        echo "   ⚠️ Confiance faible: $confidence"
+        
+        # Mode interactif si disponible
+        if [[ -t 0 ]]; then
+            echo "   📋 Types disponibles:"
+            echo "      1) sftp    - Transfert de fichiers SFTP"
+            echo "      2) ssh     - Commande SSH distante"
+            echo "      3) local   - Commande locale"
+            echo "      4) batch   - Traitement par lot"
+            echo "      5) strand  - Commande strand MStrap"
+            echo "      6) auto    - Décision automatique"
+            
+            read -p "   Sélectionner le type [1-6]: " user_choice
+            
+            case "$user_choice" in
+                1) detected_type="sftp" ;;
+                2) detected_type="ssh" ;;
+                3) detected_type="local" ;;
+                4) detected_type="batch" ;;
+                5) detected_type="strand" ;;
+                6) ;; # Garder la détection auto
+                *) echo "   ❌ Choix invalide, utilisation auto" ;;
+            esac
+            
+            # Recalculer le processeur si le type a changé
+            if [[ "$user_choice" != "6" && -n "$user_choice" ]]; then
+                processor=$(recommend_processor "$detected_type" "")
+            fi
+        fi
+    fi
+    
+    echo "   ✅ Type final: $detected_type (confiance: $confidence)"
+    echo "   🔧 Processeur: $processor"
+    
+    # Exécuter via le processeur approprié
+    if declare -f "$processor" &>/dev/null; then
+        "$processor" "$raw_command" "$@"
+    else
+        echo "   ⚠️ Processeur non trouvé, utilisation fallback"
+        process_generic_command "$raw_command" "$@"
+    fi
+}
+
+# Routeur spécialisé pour les batchs
+route_batch_by_type() {
+    local type="$1"
+    local batch_content="$2"
+    
+    echo "   📦 Routing batch type: $type"
+    
+    case "$type" in
+        "sftp")
+            process_sftp_enhanced "$batch_content"
+            ;;
+        "ssh")
+            # Créer un script temporaire pour SSH
+            local temp_script=$(mktemp)
+            echo "$batch_content" > "$temp_script"
+            process_ssh_enhanced "bash -s" < "$temp_script"
+            rm -f "$temp_script"
+            ;;
+        "local")
+            # Exécuter localement ligne par ligne
+            while IFS= read -r line; do
+                [[ -n "$line" ]] && process_local_standard "$line"
+            done <<< "$batch_content"
+            ;;
+        *)
+            echo "   ⚠️ Type de batch non supporté: $type"
+            ;;
+    esac
+}
+
+# ============================================================================
+# PARTIE 4: INTÉGRATION AVEC LE SYSTÈME EXISTANT
+# ============================================================================
+
+# Hook pour divert.3src
+integrate_with_divert() {
+    # Remplacer translate_commands pour utiliser le nouveau routeur
+    if declare -f translate_commands &>/dev/null; then
+        eval "translate_commands_original() { $(declare -f translate_commands | tail -n +2) }"
+        
+        translate_commands() {
+            echo "🔄 Using enhanced routing system"
+            
+            local i=0
+            while [[ $i -lt ${#PILE[@]} ]]; do
+                local token="${PILE[$i]}"
+                
+                # Construire la commande complète
+                local full_command="$token"
+                local j=$((i+1))
+                
+                # Collecter les arguments associés
+                while [[ $j -lt ${#PILE[@]} && ! "${PILE[$j]}" =~ ^\[ ]]; do
+                    full_command+=" ${PILE[$j]}"
+                    ((j++))
+                done
+                
+                # Router la commande
+                route_command "$full_command"
+                
+                i=$j
+            done
+        }
+    fi
+}
+
+# Hook pour owns.3src
+integrate_with_owns() {
+    # Enrichir programming_mapping avec le routeur
+    if declare -f programming_mapping &>/dev/null; then
+        eval "programming_mapping_original() { $(declare -f programming_mapping | tail -n +2) }"
+        
+        programming_mapping() {
+            # Si appelé avec le nouveau format
+            if [[ "$1" =~ ^(sftp|ssh|local|remote|batch)$ ]]; then
+                programming_mapping_original "$@"
+            else
+                # Sinon, utiliser le routeur intelligent
+                route_command "$@"
+            fi
+        }
+    fi
+}
+
+# Hook pour unknot.3src
+integrate_with_unknot() {
+    # Enrichir l'analyse avec unknot
+    if declare -f unknot_deep_parse &>/dev/null; then
+        echo "✅ Intégration unknot.3src activée"
+        
+        # unknot enrichit déjà analyze_command_structure_enhanced
+    fi
+}
+
+# ============================================================================
+# PARTIE 5: UTILITAIRES ET HELPERS
+# ============================================================================
+
+# Détection des capacités serveur
+detect_server_capabilities() {
+    local caps=""
+    
+    # Cache des capacités
+    if [[ -n "$SERVER_CAPS_CACHE" ]]; then
+        echo "$SERVER_CAPS_CACHE"
+        return
+    fi
+    
+    # Test rapide des capacités
+    if ssh -o ConnectTimeout=5 "$SERVER" "which bash" &>/dev/null; then
+        caps+="bash,"
+    fi
+    
+    if ssh -o ConnectTimeout=5 "$SERVER" "which python3" &>/dev/null; then
+        caps+="python3,"
+    fi
+    
+    if ssh -o ConnectTimeout=5 "$SERVER" "which docker" &>/dev/null; then
+        caps+="docker,"
+    fi
+    
+    SERVER_CAPS_CACHE="$caps"
+    echo "$caps"
+}
+
+# Capture de l'état système pour owns.3src
+capture_system_state() {
+    local state=""
+    
+    # Capturer les infos essentielles
+    state+="files:$(find . -type f -newer /tmp/last_state 2>/dev/null | wc -l),"
+    state+="processes:$(ps aux | wc -l),"
+    state+="memory:$(free | grep Mem | awk '{print $3}')"
+    
+    echo "$state"
+}
+
+process_generic_command() {
+    local cmd="$1"
+    shift
+    
+    echo "🔧 Processing Generic: $cmd"
+    
+    # Déterminer si la commande est locale ou distante
+    local is_local_command=false
+    
+    # Vérifications pour identifier une commande locale
+    # 1. Commence par / (chemin absolu)
+    [[ "$cmd" =~ ^/ ]] && is_local_command=true
+    
+    # 2. Commence par ./ ou ../ (chemin relatif)
+    [[ "$cmd" =~ ^\\.\\/ ]] && is_local_command=true
+    [[ "$cmd" =~ ^\\.\\.\/ ]] && is_local_command=true
+    
+    # 3. Contient des pipes, redirections ou autres opérateurs shell
+    # Note: on vérifie caractère par caractère pour éviter les erreurs de regex
+    case "$cmd" in
+        *\|*) is_local_command=true ;;
+        *\<*) is_local_command=true ;;
+        *\>*) is_local_command=true ;;
+        *\&*) is_local_command=true ;;
+        *\;*) is_local_command=true ;;
+    esac
+    
+    # 4. Commandes built-in du shell
+    case "${cmd%% *}" in
+        cd|pwd|echo|read|export|source|.) is_local_command=true ;;
+    esac
+    
+    # Exécution selon le type détecté
+    if [[ "$is_local_command" == "true" ]] || [[ -z "$SERVER" ]]; then
+        # Commande locale
+        echo "   📍 Exécution locale"
+        eval "$cmd" "$@"
+    else
+        # Commande distante
+        echo "   🌐 Exécution distante sur: $SERVER"
+        if [[ $# -gt 0 ]]; then
+            # Avec arguments additionnels
+            ssh "$SERVER" "$cmd $(printf '%q ' "$@")" 2>&1 || {
+                local exit_code=$?
+                echo "   ❌ Erreur SSH (code: $exit_code)"
+                return $exit_code
+            }
+        else
+            # Sans arguments additionnels
+            ssh "$SERVER" "$cmd" 2>&1 || {
+                local exit_code=$?
+                echo "   ❌ Erreur SSH (code: $exit_code)"
+                return $exit_code
+            }
+        fi
+    fi
+}
+
+process_generic_command_safe() {
+    local cmd="$1"
+    shift
+    
+    echo "🔧 Processing Generic: $cmd"
+    
+    # Si pas de serveur défini, exécution locale par défaut
+    if [[ -z "$SERVER" ]]; then
+        eval "$cmd" "$@"
+        return $?
+    fi
+    
+    # Utiliser une liste blanche pour les commandes distantes
+    # Tout le reste est considéré comme local par sécurité
+    local first_word="${cmd%% *}"
+    
+    # Liste des commandes typiquement exécutées à distance
+    local remote_commands="ls ps df free top htop wget curl git apt yum dnf systemctl service docker kubectl"
+    
+    # Vérifier si la commande est dans la liste blanche
+    local is_remote=false
+    for remote_cmd in $remote_commands; do
+        if [[ "$first_word" == "$remote_cmd" ]]; then
+            is_remote=true
+            break
+        fi
+    done
+    
+    # Si la commande contient des caractères spéciaux shell, forcer local
+    if [[ "$cmd" =~ ['\|\<\>\&\;\(\)'] ]]; then
+        is_remote=false
+    fi
+    
+    # Exécution
+    if [[ "$is_remote" == "true" ]]; then
+        echo "   🌐 Exécution distante sur: $SERVER"
+        ssh "$SERVER" "$cmd $*" 2>&1 || echo "   ❌ Erreur SSH: $?"
+    else
+        echo "   📍 Exécution locale"
+        eval "$cmd" "$@"
+    fi
+}
+# ============================================================================
+# PARTIE 6: INITIALISATION ET ACTIVATION
+# ============================================================================
+
+# Fonction d'initialisation du système de routage
+init_routing_system() {
+    echo "🚀 Initializing MStrap Intelligent Routing System"
+    
+    # Vérifier les dépendances
+    local missing_deps=()
+    
+    command -v jq &>/dev/null || missing_deps+=("jq")
+    command -v bc &>/dev/null || missing_deps+=("bc")
+    
+    if [[ ${#missing_deps[@]} -gt 0 ]]; then
+        echo "⚠️ Dépendances manquantes: ${missing_deps[*]}"
+        echo "   Installer avec: sudo apt-get install ${missing_deps[*]}"
+    fi
+    
+    # Intégrer avec les composants existants
+    integrate_with_divert
+    integrate_with_owns
+    integrate_with_unknot
+    
+    # Définir les alias utiles
+    alias route='route_command'
+    alias analyze='analyze_command_structure_enhanced'
+    
+    echo "✅ Routing system initialized"
+}
+
+# Auto-initialisation si sourcé
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    init_routing_system
+fi

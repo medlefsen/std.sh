@@ -1,0 +1,660 @@
+#!/bin/bash
+
+# wmpipe.3src - SystÃ¨me de Pipes Inter-Console avec Principe RA
+# ImplÃ©mentation du collecteur d'anomalies et redistributeur de flux
+
+# Protection contre l'exÃ©cution directe (doit Ãªtre sourcÃ©)
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source wmpipe.3src"
+    exit 1
+fi
+
+# Variables globales du systÃ¨me de pipes
+declare -g WMPIPE_MODE=""              # OWN ou NOW
+declare -g WMPIPE_DAEMON_PID=""
+declare -g WMPIPE_RUNNING=false
+declare -g WMPIPE_CONSOLE_ID="pipe_$$_$(date +%s%N)"
+declare -g WMPIPE_PIPE_DIR="/tmp/wmatrix_pipes"
+declare -g WMPIPE_RA_POOL="/tmp/wmatrix_pipes/ra_anomaly_pool"
+declare -g WMPIPE_ECHO_CONTROL="/tmp/wmatrix_pipes/echo_control"
+declare -g WMPIPE_VERBALIZATION="/tmp/wmatrix_pipes/verbalization"
+declare -g WMPIPE_PARAPERMUTATIONS="/tmp/wmatrix_pipes/parapermutations"
+
+# Ã‰tat des Ã©chos par utilisateur et console
+declare -g -A WMPIPE_ECHO_STATE
+declare -g -A WMPIPE_USER_CONSOLES
+declare -g -A WMPIPE_ANOMALY_TRANSFERS
+
+# ============================================================================
+# INITIALISATION ET DÃ‰TECTION DE MODE
+# ============================================================================
+
+# Initialise le systÃ¨me de pipes
+_wmpipe_init() {
+    # CrÃ©e la structure de rÃ©pertoires
+    mkdir -p "$WMPIPE_PIPE_DIR"/{users,consoles,transfers,mappings}
+    mkdir -p "$WMPIPE_RA_POOL"
+    mkdir -p "$WMPIPE_ECHO_CONTROL"
+    mkdir -p "$WMPIPE_VERBALIZATION"
+    mkdir -p "$WMPIPE_PARAPERMUTATIONS"
+    
+    # Fichiers de contrÃ´le
+    touch "$WMPIPE_PIPE_DIR/master.lock"
+    touch "$WMPIPE_PIPE_DIR/pipe_registry"
+    touch "$WMPIPE_PIPE_DIR/anomaly_log"
+    
+    # DÃ©tecte le mode de dÃ©marrage
+    _wmpipe_detect_mode
+}
+
+# DÃ©tecte si nous sommes en mode OWN (maÃ®tre) ou NOW (esclave)
+_wmpipe_detect_mode() {
+    if [[ -f "$WMPIPE_PIPE_DIR/master.lock" ]]; then
+        local master_pid=$(cat "$WMPIPE_PIPE_DIR/master.lock" 2>/dev/null)
+        
+        if [[ -n "$master_pid" && -d "/proc/$master_pid" ]]; then
+            # Un maÃ®tre existe dÃ©jÃ 
+            WMPIPE_MODE="NOW"
+            echo "WMPIPE: Mode NOW dÃ©tectÃ© (maÃ®tre PID: $master_pid)"
+        else
+            # Pas de maÃ®tre actif, nous devenons maÃ®tre
+            WMPIPE_MODE="OWN"
+            echo "$$" > "$WMPIPE_PIPE_DIR/master.lock"
+            echo "WMPIPE: Mode OWN activÃ© (nouveau maÃ®tre PID: $$)"
+        fi
+    else
+        # Premier dÃ©marrage, nous sommes maÃ®tre
+        WMPIPE_MODE="OWN"
+        echo "$$" > "$WMPIPE_PIPE_DIR/master.lock"
+        echo "WMPIPE: Mode OWN initialisÃ© (premier maÃ®tre PID: $$)"
+    fi
+    
+    # Enregistre cette instance
+    _wmpipe_register_instance
+}
+
+# Enregistre cette instance de pipe
+_wmpipe_register_instance() {
+    local username=$(whoami)
+    local working_dir=$(pwd)
+    local timestamp=$(date +%s)
+    
+    echo "$WMPIPE_CONSOLE_ID|$$|$username|$working_dir|$WMPIPE_MODE|$timestamp" >> "$WMPIPE_PIPE_DIR/pipe_registry"
+    
+    # Nettoie les enregistrements morts
+    _wmpipe_cleanup_registry
+}
+
+# Nettoie les enregistrements de pipes mortes
+_wmpipe_cleanup_registry() {
+    if [[ ! -f "$WMPIPE_PIPE_DIR/pipe_registry" ]]; then
+        return
+    fi
+    
+    local temp_file=$(mktemp)
+    
+    while IFS='|' read -r console_id pid username working_dir mode timestamp; do
+        if [[ -n "$pid" && -d "/proc/$pid" ]]; then
+            echo "$console_id|$pid|$username|$working_dir|$mode|$timestamp" >> "$temp_file"
+        fi
+    done < "$WMPIPE_PIPE_DIR/pipe_registry"
+    
+    mv "$temp_file" "$WMPIPE_PIPE_DIR/pipe_registry"
+}
+
+# ============================================================================
+# VÃ‰RIFICATION DES FICHIERS SYSTÃˆME (Point 7)
+# ============================================================================
+
+# VÃ©rifie l'intÃ©gritÃ© du systÃ¨me avant dÃ©marrage en mode OWN
+_wmpipe_verify_system_integrity() {
+    if [[ "$WMPIPE_MODE" != "OWN" ]]; then
+        return 0  # VÃ©rification seulement en mode OWN
+    fi
+    
+    echo "ðŸ” VÃ‰RIFICATION INTÃ‰GRITÃ‰ SYSTÃˆME (Mode OWN)"
+    echo ""
+    
+    # Charge la liste complÃ¨te des fichiers
+    local files_complete="../files.1a"
+    local files_1a="../1A/wmatrix.1a"
+    local files_last="../last/files.1a"
+    
+    # DÃ©termine le fichier de rÃ©fÃ©rence le plus rÃ©cent
+    local reference_file=""
+    if [[ -f "$files_last" ]]; then
+        reference_file="$files_last"
+        echo "ðŸ“‹ Utilisation de la liste: $files_last (plus rÃ©cente)"
+    elif [[ -f "$files_1a" ]]; then
+        reference_file="$files_1a"
+        echo "ðŸ“‹ Utilisation de la liste: $files_1a"
+    elif [[ -f "$files_complete" ]]; then
+        reference_file="$files_complete"
+        echo "ðŸ“‹ Utilisation de la liste: $files_complete"
+    else
+        echo "âš ï¸  Aucun fichier de rÃ©fÃ©rence trouvÃ©, utilisation de la liste interne"
+        _wmpipe_create_default_file_list
+        return 0
+    fi
+    
+    # Charge les listes et fait le croisement
+    local verified_files=()
+    local missing_files=()
+    local system_files=()
+    
+    # Charge les fichiers systÃ¨me de rÃ©fÃ©rence
+    if [[ -f "$files_complete" ]]; then
+        while IFS=' ' read -r filename rest; do
+            if [[ -n "$filename" && ! "$filename" =~ ^# ]]; then
+                system_files+=("$filename")
+            fi
+        done < "$files_complete"
+    fi
+    
+    # Charge les fichiers du systÃ¨me 1A
+    local files_1a_list=()
+    if [[ -f "$files_1a" ]]; then
+        while IFS=' ' read -r filename rest; do
+            if [[ -n "$filename" && ! "$filename" =~ ^# ]]; then
+                files_1a_list+=("$filename")
+            fi
+        done < "$files_1a"
+    fi
+    
+    # Croisement : garde seulement les fichiers prÃ©sents dans les deux listes
+    for file in "${system_files[@]}"; do
+        local found_in_1a=false
+        for file_1a in "${files_1a_list[@]}"; do
+            if [[ "$file" == "$file_1a" ]]; then
+                found_in_1a=true
+                break
+            fi
+        done
+        
+        if [[ "$found_in_1a" == true ]]; then
+            if [[ -f "$file" ]]; then
+                verified_files+=("$file")
+            else
+                missing_files+=("$file")
+            fi
+        fi
+    done
+    
+    # Rapport de vÃ©rification
+    echo ""
+    echo "ðŸ“Š RÃ‰SULTATS DE VÃ‰RIFICATION:"
+    echo "   Fichiers vÃ©rifiÃ©s: ${#verified_files[@]}"
+    echo "   Fichiers manquants: ${#missing_files[@]}"
+    
+    if [[ ${#missing_files[@]} -gt 0 ]]; then
+        echo ""
+        echo "âŒ FICHIERS MANQUANTS:"
+        for missing in "${missing_files[@]}"; do
+            echo "   â€¢ $missing"
+        done
+        echo ""
+        echo "âš ï¸  SystÃ¨me incomplet dÃ©tectÃ©"
+        return 1
+    else
+        echo ""
+        echo "âœ… SYSTÃˆME COMPLET - Tous les fichiers requis prÃ©sents"
+        
+        # Met Ã  jour wmcheck.3src avec la liste vÃ©rifiÃ©e
+        _wmpipe_update_wmcheck_files "${verified_files[@]}"
+        return 0
+    fi
+}
+
+# Met Ã  jour la liste des fichiers dans wmcheck.3src
+_wmpipe_update_wmcheck_files() {
+    local files=("$@")
+    
+    if [[ ! -f "wmcheck.3src" ]]; then
+        echo "âš ï¸  wmcheck.3src non trouvÃ©, impossible de mettre Ã  jour la liste"
+        return 1
+    fi
+    
+    # CrÃ©e la nouvelle liste des fichiers
+    local files_array="("
+    for file in "${files[@]}"; do
+        files_array+="\"$file\" "
+    done
+    files_array+=")"
+    
+    # Sauvegarde et mise Ã  jour
+    cp wmcheck.3src wmcheck.3src.pipe_backup
+    
+    # Remplace la ligne files=(...) dans wmcheck.3src
+    sed -i "/^files=(/,/)/c\\files=$files_array" wmcheck.3src
+    
+    echo "âœ… Liste des fichiers mise Ã  jour dans wmcheck.3src"
+}
+
+# ============================================================================
+# GESTION DES Ã‰CHOS ET CONTRÃ”LE (Point 1)
+# ============================================================================
+
+# DÃ©marre le daemon en mode OWN
+wmpipe_start_daemon() {
+    if [[ "$WMPIPE_MODE" != "OWN" ]]; then
+        echo "âŒ Daemon seulement disponible en mode OWN"
+        return 1
+    fi
+    
+    if [[ "$WMPIPE_RUNNING" == true ]]; then
+        echo "âš ï¸  Daemon dÃ©jÃ  en cours"
+        return 0
+    fi
+    
+    # VÃ©rification de l'intÃ©gritÃ© systÃ¨me
+    if ! _wmpipe_verify_system_integrity; then
+        echo "âŒ VÃ©rification systÃ¨me Ã©chouÃ©e, daemon non dÃ©marrÃ©"
+        return 1
+    fi
+    
+    echo "ðŸš€ DÃ©marrage du daemon WMPIPE en mode OWN..."
+    
+    WMPIPE_RUNNING=true
+    _wmpipe_daemon_loop &
+    WMPIPE_DAEMON_PID=$!
+    
+    echo "âœ… Daemon dÃ©marrÃ© (PID: $WMPIPE_DAEMON_PID)"
+    echo "   Mode: $WMPIPE_MODE"
+    echo "   Console ID: $WMPIPE_CONSOLE_ID"
+    
+    return 0
+}
+
+# Boucle principale du daemon
+_wmpipe_daemon_loop() {
+    trap '_wmpipe_daemon_cleanup' EXIT TERM INT
+    
+    echo "ðŸ‘ï¸  Daemon en Ã©coute des consoles Matrix..."
+    
+    while true; do
+        # Ã‰coute les nouvelles instances
+        _wmpipe_listen_for_consoles
+        
+        # Gestion des Ã©chos
+        _wmpipe_manage_echoes
+        
+        # Collecte des anomalies
+        _wmpipe_collect_anomalies
+        
+        # Traitement des transferts
+        _wmpipe_process_transfers
+        
+        sleep 1
+    done
+}
+
+# Ã‰coute et dÃ©tecte les nouvelles consoles
+_wmpipe_listen_for_consoles() {
+    # Scan des processus Matrix actifs
+    local matrix_processes=$(pgrep -f "wmatrix\|wmuser" 2>/dev/null)
+    
+    for pid in $matrix_processes; do
+        if [[ -d "/proc/$pid" ]]; then
+            local cmd=$(ps -p "$pid" -o args= 2>/dev/null)
+            local username=$(ps -p "$pid" -o user= 2>/dev/null)
+            
+            # Enregistre la console si nouvelle
+            _wmpipe_register_console "$pid" "$username" "$cmd"
+        fi
+    done
+}
+
+# Enregistre une console dÃ©tectÃ©e
+_wmpipe_register_console() {
+    local pid="$1"
+    local username="$2"
+    local cmd="$3"
+    
+    local console_key="${username}_${pid}"
+    
+    if [[ -z "${WMPIPE_USER_CONSOLES[$console_key]}" ]]; then
+        WMPIPE_USER_CONSOLES[$console_key]="active"
+        WMPIPE_ECHO_STATE[$console_key]="on"  # Ã‰chos activÃ©s par dÃ©faut
+        
+        echo "ðŸ“¡ Nouvelle console dÃ©tectÃ©e: $username (PID: $pid)"
+        
+        # CrÃ©e le fichier de contrÃ´le pour cette console
+        mkdir -p "$WMPIPE_ECHO_CONTROL/$username"
+        echo "on" > "$WMPIPE_ECHO_CONTROL/$username/$pid"
+    fi
+}
+
+# Gestion des Ã©chos par console
+_wmpipe_manage_echoes() {
+    # Traite les commandes de contrÃ´le d'Ã©cho
+    for echo_file in "$WMPIPE_ECHO_CONTROL"/*/*; do
+        if [[ -f "$echo_file" ]]; then
+            local username=$(basename "$(dirname "$echo_file")")
+            local pid=$(basename "$echo_file")
+            local console_key="${username}_${pid}"
+            local echo_state=$(cat "$echo_file")
+            
+            if [[ "$echo_state" != "${WMPIPE_ECHO_STATE[$console_key]}" ]]; then
+                WMPIPE_ECHO_STATE[$console_key]="$echo_state"
+                echo "ðŸ”Š Ã‰cho $echo_state pour console $username/$pid"
+                
+                # Applique le changement d'Ã©cho
+                _wmpipe_apply_echo_control "$username" "$pid" "$echo_state"
+            fi
+        fi
+    done
+}
+
+# Applique le contrÃ´le d'Ã©cho Ã  une console
+_wmpipe_apply_echo_control() {
+    local username="$1"
+    local pid="$2"
+    local state="$3"
+    
+    case "$state" in
+        "on")
+            # Active les Ã©chos pour cette console
+            echo "ECHO_ON|$(date +%s)" > "/tmp/wmatrix_queue/users/$username/echo_control"
+            ;;
+        "off")
+            # DÃ©sactive les Ã©chos
+            echo "ECHO_OFF|$(date +%s)" > "/tmp/wmatrix_queue/users/$username/echo_control"
+            ;;
+        "redirect")
+            # Redirige vers la console principale
+            echo "ECHO_REDIRECT|$WMPIPE_CONSOLE_ID|$(date +%s)" > "/tmp/wmatrix_queue/users/$username/echo_control"
+            ;;
+        "mask")
+            # Masque les Ã©chos
+            echo "ECHO_MASK|$(date +%s)" > "/tmp/wmatrix_queue/users/$username/echo_control"
+            ;;
+    esac
+}
+
+# ============================================================================
+# INJECTION ET MANIPULATION DE FILES (Points 2 et 3)
+# ============================================================================
+
+# Navigue vers un utilisateur/file spÃ©cifique
+wmpipe_navigate() {
+    local target="$1"  # format: user@directory ou user ou directory
+    
+    echo "ðŸ§­ Navigation vers: $target"
+    
+    if [[ "$target" =~ @ ]]; then
+        local username=$(echo "$target" | cut -d'@' -f1)
+        local directory=$(echo "$target" | cut -d'@' -f2)
+        _wmpipe_navigate_user_directory "$username" "$directory"
+    elif [[ -d "/tmp/wmatrix_queue/users/$target" ]]; then
+        _wmpipe_navigate_user "$target"
+    else
+        _wmpipe_navigate_directory "$target"
+    fi
+}
+
+# Navigation par utilisateur
+_wmpipe_navigate_user() {
+    local username="$1"
+    local user_queue="/tmp/wmatrix_queue/users/$username"
+    
+    if [[ -d "$user_queue" ]]; then
+        echo "ðŸ‘¤ Utilisateur: $username"
+        echo "ðŸ“ RÃ©pertoires trouvÃ©s:"
+        
+        find "$user_queue" -name "queue.list" | while read queue_file; do
+            local dir_path=$(dirname "$queue_file")
+            local dir_name=$(basename "$dir_path")
+            local queue_count=$(wc -l < "$queue_file" 2>/dev/null || echo "0")
+            
+            echo "   ðŸ“‹ $dir_name: $queue_count Ã©lÃ©ments"
+        done
+    else
+        echo "âŒ Utilisateur $username non trouvÃ©"
+    fi
+}
+
+# Injection de lignes ou caractÃ¨res dans une file
+wmpipe_inject() {
+    local target="$1"      # user@directory ou file d'attente
+    local content="$2"     # contenu Ã  injecter
+    local type="${3:-line}" # "line" ou "char"
+    local position="${4:-end}" # "start", "end", ou numÃ©ro de position
+    
+    echo "ðŸ’‰ Injection $type dans: $target"
+    echo "ðŸ“ Contenu: '${content:0:50}...'"
+    
+    # DÃ©termine la file cible
+    local queue_file=""
+    if [[ "$target" =~ @ ]]; then
+        local username=$(echo "$target" | cut -d'@' -f1)
+        local directory=$(echo "$target" | cut -d'@' -f2)
+        queue_file="/tmp/wmatrix_queue/users/$username/$directory/queue.list"
+    elif [[ -f "$target" ]]; then
+        queue_file="$target"
+    else
+        # Essaie la pool RA comme fallback
+        queue_file="$WMPIPE_RA_POOL/main_queue.list"
+        echo "ðŸŽ¯ Utilisation de la pool RA principale"
+    fi
+    
+    # Effectue l'injection selon le type
+    case "$type" in
+        "line")
+            _wmpipe_inject_line "$queue_file" "$content" "$position"
+            ;;
+        "char")
+            _wmpipe_inject_chars "$queue_file" "$content" "$position"
+            ;;
+        "code")
+            _wmpipe_inject_code "$queue_file" "$content" "$position"
+            ;;
+    esac
+}
+
+# Injection de ligne complÃ¨te
+_wmpipe_inject_line() {
+    local queue_file="$1"
+    local content="$2"
+    local position="$3"
+    
+    # CrÃ©e la file si elle n'existe pas
+    mkdir -p "$(dirname "$queue_file")"
+    touch "$queue_file"
+    
+    local queue_id="injected_$$_$(date +%s%N)"
+    local timestamp=$(date +%s)
+    local injector_id="$WMPIPE_CONSOLE_ID"
+    
+    # Formate la ligne selon le standard wmatrix
+    local formatted_line="$queue_id|$content|5|2|10|0.05|injection|PIPE|$timestamp|$injector_id"
+    
+    case "$position" in
+        "start")
+            # Ajoute au dÃ©but
+            local temp_file=$(mktemp)
+            echo "$formatted_line" > "$temp_file"
+            cat "$queue_file" >> "$temp_file"
+            mv "$temp_file" "$queue_file"
+            ;;
+        "end")
+            # Ajoute Ã  la fin
+            echo "$formatted_line" >> "$queue_file"
+            ;;
+        [0-9]*)
+            # Insertion Ã  une position spÃ©cifique
+            local temp_file=$(mktemp)
+            head -n "$position" "$queue_file" > "$temp_file"
+            echo "$formatted_line" >> "$temp_file"
+            tail -n +$((position + 1)) "$queue_file" >> "$temp_file"
+            mv "$temp_file" "$queue_file"
+            ;;
+    esac
+    
+    echo "âœ… Ligne injectÃ©e: $queue_id"
+    
+    # Log de l'injection
+    echo "INJECTION|$queue_id|$queue_file|$position|$(date +%s)" >> "$WMPIPE_PIPE_DIR/injection_log"
+}
+
+# Duplication avec options de gestion
+wmpipe_duplicate() {
+    local source="$1"      # source de duplication
+    local target="$2"      # cible de duplication
+    local action="${3:-keep}" # "keep", "delete", "memorize", "transfer"
+    local filter="${4:-*}"    # filtre pour sÃ©lectionner les Ã©lÃ©ments
+    
+    echo "ðŸ“‹ Duplication: $source â†’ $target"
+    echo "ðŸŽ›ï¸  Action sur original: $action"
+    
+    # Identifie les files source et cible
+    local source_file=$(_wmpipe_resolve_queue_path "$source")
+    local target_file=$(_wmpipe_resolve_queue_path "$target")
+    
+    if [[ ! -f "$source_file" ]]; then
+        echo "âŒ Source non trouvÃ©e: $source"
+        return 1
+    fi
+    
+    # CrÃ©e la cible si nÃ©cessaire
+    mkdir -p "$(dirname "$target_file")"
+    touch "$target_file"
+    
+    # Duplication selon le filtre
+    local duplicated_count=0
+    local temp_source=$(mktemp)
+    
+    while IFS='|' read -r queue_id code rate delay rows speed username permissions timestamp rest; do
+        # Applique le filtre
+        if [[ "$filter" == "*" ]] || echo "$code" | grep -q "$filter"; then
+            
+            case "$action" in
+                "keep")
+                    # Duplique et garde l'original
+                    local new_id="dup_${queue_id}_$(date +%s%N)"
+                    echo "$new_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|DUPLICATED" >> "$target_file"
+                    echo "$queue_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|$rest" >> "$temp_source"
+                    ;;
+                    
+                "delete")
+                    # Duplique et supprime l'original
+                    local new_id="mov_${queue_id}_$(date +%s%N)"
+                    echo "$new_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|MOVED" >> "$target_file"
+                    # N'ajoute pas Ã  temp_source (suppression)
+                    ;;
+                    
+                "memorize")
+                    # Duplique et mÃ©morise l'original
+                    local new_id="mem_${queue_id}_$(date +%s%N)"
+                    echo "$new_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|MEMORIZED" >> "$target_file"
+                    echo "$queue_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|MEMORIZED" >> "$WMPIPE_PIPE_DIR/memory_bank"
+                    # Supprime de la source
+                    ;;
+                    
+                "transfer")
+                    # Duplique avec un marqueur pour transfert
+                    local new_id="xfr_${queue_id}_$(date +%s%N)"
+                    echo "$new_id||$rate|$delay|$rows|$speed|$username|TRANSFER_MARKER|$timestamp|TRANSFER_FROM_$queue_id" >> "$target_file"
+                    echo "$queue_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|TRANSFERRED" >> "$temp_source"
+                    ;;
+            esac
+            
+            ((duplicated_count++))
+        else
+            # Garde les Ã©lÃ©ments non filtrÃ©s
+            echo "$queue_id|$code|$rate|$delay|$rows|$speed|$username|$permissions|$timestamp|$rest" >> "$temp_source"
+        fi
+    done < "$source_file"
+    
+    # Met Ã  jour la source selon l'action
+    if [[ "$action" == "delete" || "$action" == "memorize" ]]; then
+        mv "$temp_source" "$source_file"
+    else
+        rm "$temp_source"
+    fi
+    
+    echo "âœ… $duplicated_count Ã©lÃ©ments dupliquÃ©s"
+    
+    # Log de la duplication
+    echo "DUPLICATION|$source|$target|$action|$duplicated_count|$(date +%s)" >> "$WMPIPE_PIPE_DIR/duplication_log"
+}
+
+# ============================================================================
+# COLLECTE ET TRANSFERT D'ANOMALIES (Point 4)
+# ============================================================================
+
+# Collecte des anomalies du systÃ¨me
+_wmpipe_collect_anomalies() {
+    local anomaly_count=0
+    
+    # Scan des anomalies dans les files d'attente
+    for queue_file in /tmp/wmatrix_queue/*/queue.list /tmp/wmatrix_queue/users/*/queue.list; do
+        if [[ -f "$queue_file" ]]; then
+            # DÃ©tecte les anomalies : lignes malformÃ©es, IDs dupliquÃ©s, etc.
+            while IFS='|' read -r queue_id code rest; do
+                if [[ -z "$queue_id" || -z "$code" ]]; then
+                    # Anomalie dÃ©tectÃ©e : ligne malformÃ©e
+                    _wmpipe_capture_anomaly "MALFORMED_LINE" "$queue_file" "$queue_id|$code|$rest"
+                    ((anomaly_count++))
+                fi
+            done < "$queue_file"
+        fi
+    done
+    
+    # Scan des processus orphelins
+    local orphaned_processes=$(pgrep -f "matrix_temp" 2>/dev/null)
+    for pid in $orphaned_processes; do
+        if [[ -d "/proc/$pid" ]]; then
+            local age=$(( $(date +%s) - $(stat -c %Y "/proc/$pid" 2>/dev/null || echo 0) ))
+            if [[ $age -gt 300 ]]; then  # Plus de 5 minutes
+                _wmpipe_capture_anomaly "ORPHANED_PROCESS" "system" "PID:$pid AGE:${age}s"
+                ((anomaly_count++))
+            fi
+        fi
+    done
+    
+    # Si en mode NOW, transfÃ¨re automatiquement les anomalies
+    if [[ "$WMPIPE_MODE" == "NOW" && $anomaly_count -gt 0 ]]; then
+        _wmpipe_transfer_anomalies_auto
+    fi
+}
+
+# Capture une anomalie spÃ©cifique
+_wmpipe_capture_anomaly() {
+    local anomaly_type="$1"
+    local source="$2"
+    local details="$3"
+    local timestamp=$(date +%s)
+    local anomaly_id="anomaly_$$_$(date +%s%N)"
+    
+    # Stocke l'anomalie dans la pool RA
+    mkdir -p "$WMPIPE_RA_POOL"
+    echo "$anomaly_id|$anomaly_type|$source|$details|$timestamp|$WMPIPE_CONSOLE_ID" >> "$WMPIPE_RA_POOL/collected_anomalies"
+    
+    # Log l'anomalie
+    echo "ANOMALY_CAPTURED|$anomaly_id|$anomaly_type|$source|$(date '+%Y-%m-%d %H:%M:%S')" >> "$WMPIPE_PIPE_DIR/anomaly_log"
+}
+
+# Transfert automatique des anomalies en mode NOW
+_wmpipe_transfer_anomalies_auto() {
+    if [[ ! -f "$WMPIPE_RA_POOL/collected_anomalies" ]]; then
+        return
+    fi
+    
+    # Trouve la console maÃ®tre
+    local master_pid=$(cat "$WMPIPE_PIPE_DIR/master.lock" 2>/dev/null)
+    if [[ -n "$master_pid" && -d "/proc/$master_pid" ]]; then
+        
+        # TransfÃ¨re toutes les anomalies collectÃ©es
+        local transfer_file="$WMPIPE_PIPE_DIR/transfers/to_master_$(date +%s%N)"
+        cp "$WMPIPE_RA_POOL/collected_anomalies" "$transfer_file"
+        > "$WMPIPE_RA_POOL/collected_anomalies"  # Vide aprÃ¨s transfert
+        
+        echo "ðŸ“¤ Anomalies transfÃ©rÃ©es vers le maÃ®tre (PID: $master_pid)"
+        
+        # Marque le transfert
+        echo "TRANSFER_TO_MASTER|$transfer_file|$(date +%s)" >> "$WMPIPE_PIPE_DIR/transfer_log"
+    fi
+}
+
+source "$(dirname "$0")/wmsentry.3src"

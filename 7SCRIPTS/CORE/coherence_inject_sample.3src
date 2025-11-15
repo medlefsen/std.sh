@@ -1,0 +1,204 @@
+#!/bin/bash
+#3SRC pass=0
+# coherence_inject_sample.3src - Manual Sample Injection for Stress Test
+# Phase i.D - Allows triggering samples on-demand via signal interruption
+# Version: 1.0.0
+# Date: 2025-10-31
+
+set -euo pipefail
+
+# File paths
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PID_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_stress.pid"
+STATUS_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_stress_status.txt"
+LOG_FILE="${SCRIPT_DIR}/../PHASE_STATE/coherence_stress_log.txt"
+
+# Colors
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BCyan='\033[1;36m'
+readonly Color_Off='\033[0m'
+
+# Check if test is running
+check_test_running() {
+    if [[ ! -f "$PID_FILE" ]]; then
+        echo -e "${BRed}ERROR: No stress test PID file found${Color_Off}"
+        echo "Start test first with: ./coherence_stress_test.3src start"
+        return 1
+    fi
+
+    local pid=$(cat "$PID_FILE")
+    if ! ps -p "$pid" > /dev/null 2>&1; then
+        echo -e "${BRed}ERROR: Stress test process (PID $pid) not running${Color_Off}"
+        return 1
+    fi
+
+    echo "$pid"
+}
+
+# Inject sample by interrupting sleep
+inject_sample() {
+    local pid=$(check_test_running)
+    if [[ $? -ne 0 ]]; then
+        return 1
+    fi
+
+    echo -e "${BCyan}Injecting sample into stress test (PID $pid)...${Color_Off}"
+
+    # Find the sleep process child of the main test
+    local sleep_pid=$(pgrep -P "$pid" sleep 2>/dev/null | head -1)
+
+    if [[ -z "$sleep_pid" ]]; then
+        echo -e "${BYellow}⚠ No sleep process found - test may be between samples${Color_Off}"
+        echo "Sample will be taken at next scheduled interval."
+        return 0
+    fi
+
+    echo -e "${BCyan}Found sleep process: $sleep_pid${Color_Off}"
+    echo -e "${BCyan}Interrupting sleep to trigger immediate sample...${Color_Off}"
+
+    # Kill the sleep to trigger next iteration immediately
+    kill "$sleep_pid" 2>/dev/null || true
+
+    # Wait a moment for sample to be taken
+    sleep 3
+
+    # Check if new sample was logged
+    if [[ -f "$STATUS_FILE" ]]; then
+        source "$STATUS_FILE"
+        echo -e "${BGreen}✓ Sample injection triggered${Color_Off}"
+        echo -e "${BGreen}Current progress: $samples_taken samples taken${Color_Off}"
+
+        # Show last sample
+        if [[ -f "$LOG_FILE" ]]; then
+            echo ""
+            echo "Latest sample:"
+            tail -1 "$LOG_FILE" | grep "^2025"
+        fi
+    fi
+}
+
+# Skip to next sample immediately
+skip_wait() {
+    inject_sample
+}
+
+# Force complete test early (useful if impossible state detected)
+force_complete() {
+    local pid=$(check_test_running)
+    if [[ $? -ne 0 ]]; then
+        return 1
+    fi
+
+    echo -e "${BYellow}⚠ WARNING: Force completing stress test early${Color_Off}"
+    echo -n "Are you sure? This will terminate the test. (y/N): "
+    read -r confirm
+
+    if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
+        echo "Cancelled."
+        return 0
+    fi
+
+    echo -e "${BRed}Terminating stress test (PID $pid)...${Color_Off}"
+    kill "$pid" 2>/dev/null || true
+
+    # Update status
+    if [[ -f "$STATUS_FILE" ]]; then
+        sed -i "s/^status=.*/status=terminated/" "$STATUS_FILE" 2>/dev/null || true
+    fi
+
+    echo -e "${BGreen}✓ Test terminated${Color_Off}"
+    echo "Check results with: ./coherence_stress_test.3src results"
+}
+
+# Show current status
+show_status() {
+    local pid=$(check_test_running)
+    if [[ $? -ne 0 ]]; then
+        return 1
+    fi
+
+    echo -e "${BGreen}✓ Stress test running (PID $pid)${Color_Off}"
+    echo ""
+
+    if [[ -f "$STATUS_FILE" ]]; then
+        source "$STATUS_FILE"
+        echo "Samples taken: $samples_taken / $samples_target"
+        echo "Status: $status"
+    fi
+
+    echo ""
+    echo "Commands:"
+    echo "  - Inject sample now:  $0 inject"
+    echo "  - Force complete:     $0 complete"
+}
+
+# Main command interface
+case "${1:-help}" in
+    inject)
+        inject_sample
+        ;;
+    skip)
+        skip_wait
+        ;;
+    complete|force-complete)
+        force_complete
+        ;;
+    status)
+        show_status
+        ;;
+    help|--help|-h)
+        cat <<EOF
+${BGreen}coherence_inject_sample.3src v1.0.0${Color_Off}
+
+USAGE:
+  $0 <command>
+
+COMMANDS:
+  inject      Inject sample immediately (interrupt sleep)
+  skip        Skip wait period and take next sample now
+  complete    Force complete test early (with confirmation)
+  status      Show test status and injection capabilities
+  help        Show this help
+
+DESCRIPTION:
+  Manual sample injection for dynamic coherence stress test.
+
+  Allows triggering samples on-demand by interrupting the sleep
+  between scheduled samples. Useful for:
+  • Accelerating test completion
+  • Testing specific scenarios
+  • Early termination if IMPOSSIBLE state detected
+
+HOW IT WORKS:
+  • Finds the sleep process child of stress test
+  • Kills sleep to trigger immediate next sample
+  • Test continues normally after injection
+
+SAFETY:
+  • Only interrupts sleep, doesn't corrupt test
+  • Sample count and scheduling remain accurate
+  • Original strand states restored at end
+
+EXAMPLES:
+  $0 inject    # Take next sample now
+  $0 complete  # End test early (asks for confirmation)
+  $0 status    # Check if injection is possible
+
+TYPICAL USE CASE:
+  # After predictor shows IMPOSSIBLE
+  ./coherence_probability_predictor.3src predict
+  # Shows: IMPOSSIBLE - >100% coherence needed
+
+  ./coherence_inject_sample.3src complete
+  # Early termination to avoid wasting time
+
+EOF
+        ;;
+    *)
+        echo -e "${BRed}Unknown command: $1${Color_Off}"
+        echo "Use '$0 help' for usage"
+        exit 1
+        ;;
+esac

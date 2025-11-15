@@ -1,0 +1,1121 @@
+#!/bin/bash
+# system_validator.3src - HUD EDITION v3.0
+# Architecture de Validation avec Interface Console Stratifiée
+# Integration: system_validator.sh + .old + .last
+# Paradigm: HUD Console avec WM + Shell Dual-Prompt
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════
+# OPTIONS & MODES
+# ═══════════════════════════════════════════════════════════════════════
+
+MODE_HUD=true
+MODE_QUICK=false
+MODE_VERBOSE=false
+EXPORT_JSON=false
+OUTPUT_FILE=""
+
+# ═══════════════════════════════════════════════════════════════════════
+# AIDE
+# ═══════════════════════════════════════════════════════════════════════
+
+show_help() {
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════╗
+║        SYSTEM VALIDATOR v3.0 - HUD EDITION                        ║
+║               ROMiii-ALIOD Architecture Validator                 ║
+╚═══════════════════════════════════════════════════════════════════╝
+
+USAGE:
+    $0 [OPTIONS]
+
+OPTIONS:
+    --help, -h              Affiche cette aide
+    
+    --hud                   Mode HUD console (défaut)
+    --classic               Mode classique (sans HUD)
+    --quick, -q             Validation rapide
+    --verbose, -v           Mode verbeux
+    
+    --json                  Export résultats en JSON
+    --output FILE, -o FILE  Sauvegarde rapport dans FILE
+    
+    --system                Valide SYSTEM uniquement
+    --architecture          Valide ARCHITECTURE uniquement
+    --strands               Valide STRANDS 1-7 uniquement
+    --functions             Valide FUNCTIONS uniquement
+    --modules               Valide PYRAMID, CARRIAGE, DIVERT, OWNS
+
+PRIORITÉS VALIDÉES:
+    🔧 SYSTEM        - Bash, commandes, RDPATH
+    🏗️  ARCHITECTURE  - Structure 0CORE→5CRYPT (121 composants)
+    ⟁  STRAND1-7     - 7 conducteurs 432Hz + interface unifiée
+    📚 FUNCTIONS     - Bibliothèques communes + fonctions critiques
+    △  PYRAMID       - Configuration 3D/4D + rotation pile
+    ⚙  CARRIAGE      - Système transport dimensionnel
+    ⟲  DIVERT        - Batch SFTP/SSH operations
+    ◈  OWNS          - Tracking différentiel + ownscript
+
+COCKPIT 4⟡ INSTRUMENTS:
+    ▲ SYSTEM       - Score santé système
+    ▲ ARCH         - Score architecture 1R
+    ▲ STRANDS      - Score harmonie 432Hz
+    ▲ MODULES      - Score modules complémentaires
+
+EXEMPLES:
+    $0                          # Validation complète avec HUD
+    $0 --classic                # Mode classique sans HUD
+    $0 --quick                  # Validation rapide
+    $0 --json -o report.json    # Export JSON
+    $0 --strands --functions    # Strands + fonctions seulement
+
+SCORES:
+    90-100% : ✓ EXCELLENT    - Production ready
+    75-89%  : ⚡ BON          - Fonctionnel avec améliorations mineures
+    50-74%  : ⚠ ACCEPTABLE   - Nécessite améliorations
+    0-49%   : ✗ INSUFFISANT  - Corrections majeures requises
+
+EOF
+    exit 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# PARSE ARGUMENTS
+# ═══════════════════════════════════════════════════════════════════════
+
+parse_arguments() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --help|-h)
+                show_help
+                ;;
+            --hud)
+                MODE_HUD=true
+                shift
+                ;;
+            --classic)
+                MODE_HUD=false
+                shift
+                ;;
+            --quick|-q)
+                MODE_QUICK=true
+                shift
+                ;;
+            --verbose|-v)
+                MODE_VERBOSE=true
+                shift
+                ;;
+            --json)
+                EXPORT_JSON=true
+                shift
+                ;;
+            --output|-o)
+                OUTPUT_FILE="$2"
+                shift 2
+                ;;
+            *)
+                echo "Option inconnue: $1"
+                echo "Utilisez --help pour l'aide"
+                exit 1
+                ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# CONFIGURATION HUD & DIMENSIONS CONSOLE
+# ═══════════════════════════════════════════════════════════════════════
+
+# Dimensions console (lignes x colonnes)
+TERM_LINES=$(tput lines)
+TERM_COLS=$(tput cols)
+
+# Calcul des zones (proportions)
+WM_HEIGHT=$(( TERM_LINES / 4 ))                    # 25% supérieur pour WM
+SHELL_HEIGHT=$(( (TERM_LINES * 2) / 3 ))          # 66% pour Shell
+SHELL_START=$(( WM_HEIGHT - 2 ))                   # Shell empiète de 2 lignes
+
+# Marges
+MARGIN_LEFT=2
+MARGIN_TOP=1
+MARGIN_RIGHT=1
+MARGIN_BOTTOM=0
+
+# Zones de contenu effectif
+WM_CONTENT_START=$(( MARGIN_TOP + 1 ))
+WM_CONTENT_END=$(( WM_HEIGHT - 1 ))
+SHELL_CONTENT_START=$(( SHELL_START + MARGIN_TOP ))
+SHELL_CONTENT_WIDTH=$(( TERM_COLS - MARGIN_LEFT - MARGIN_RIGHT ))
+
+# Prompts
+PROMPT_PREMIERE_LINE=$(( WM_HEIGHT - 1 ))          # Empiète dans WM
+PROMPT_SECOND_LINE=$(( TERM_LINES - 2 ))           # Bas du shell
+
+# ═══════════════════════════════════════════════════════════════════════
+# PALETTE COULEURS & DINGBATS
+# ═══════════════════════════════════════════════════════════════════════
+
+# ANSI Colors
+C_RESET='\033[0m'
+C_BOLD='\033[1m'
+C_DIM='\033[2m'
+
+# Couleurs système
+C_WM_BG='\033[48;5;234m'        # Fond gris très foncé pour WM
+C_SHELL_BG='\033[48;5;232m'     # Fond noir pour Shell
+C_MARGIN='\033[38;5;240m'       # Gris moyen pour marges
+
+# Couleurs sémantiques
+C_SUCCESS='\033[38;5;46m'       # Vert vif
+C_WARN='\033[38;5;226m'         # Jaune
+C_ERROR='\033[38;5;196m'        # Rouge vif
+C_INFO='\033[38;5;39m'          # Cyan
+C_CRITICAL='\033[38;5;201m'     # Magenta
+
+# Couleurs strands (432Hz spectrum)
+C_STRAND1='\033[38;5;196m'      # Rouge (Alpha)
+C_STRAND2='\033[38;5;208m'      # Orange (Beta)
+C_STRAND3='\033[38;5;226m'      # Jaune (Gamma)
+C_STRAND4='\033[38;5;46m'       # Vert (Delta)
+C_STRAND5='\033[38;5;39m'       # Bleu (Epsilon)
+C_STRAND6='\033[38;5;99m'       # Indigo (Zeta)
+C_STRAND7='\033[38;5;201m'      # Violet (Omega)
+
+# Dingbats Unicode
+D_SUCCESS='✓'
+D_WARN='⚠'
+D_ERROR='✗'
+D_INFO='ℹ'
+D_CRITICAL='⚡'
+D_STRAND='⟁'
+D_PYRAMID='△'
+D_CARRIAGE='⚙'
+D_OWNS='◈'
+D_DIVERT='⟲'
+D_CORNER_TL='╔'
+D_CORNER_TR='╗'
+D_CORNER_BL='╚'
+D_CORNER_BR='╝'
+D_HLINE='═'
+D_VLINE='║'
+D_PROMPT='▸'
+
+# ═══════════════════════════════════════════════════════════════════════
+# CURSEUR & POSITIONNEMENT ANSI
+# ═══════════════════════════════════════════════════════════════════════
+
+# Déplacer curseur à position (ligne, colonne)
+cursor_to() {
+    local line=$1
+    local col=$2
+    printf '\033[%d;%dH' "$line" "$col"
+}
+
+# Sauvegarder/restaurer position curseur
+cursor_save() { printf '\033[s'; }
+cursor_restore() { printf '\033[u'; }
+
+# Effacer zones
+clear_screen() { printf '\033[2J'; }
+clear_line() { printf '\033[2K'; }
+clear_to_eol() { printf '\033[K'; }
+
+# Masquer/afficher curseur
+cursor_hide() { printf '\033[?25l'; }
+cursor_show() { printf '\033[?25h'; }
+
+# ═══════════════════════════════════════════════════════════════════════
+# STRUCTURE DE DONNÉES: RÉSULTATS VALIDATION
+# ═══════════════════════════════════════════════════════════════════════
+
+declare -A VALIDATION_RESULTS
+declare -A VALIDATION_COUNTS
+declare -a VALIDATION_PRIORITIES=(
+    "SYSTEM"
+    "ARCHITECTURE"
+    "STRAND1" "STRAND2" "STRAND3" "STRAND4" "STRAND5" "STRAND6" "STRAND7"
+    "FUNCTIONS"
+    "PYRAMID"
+    "CARRIAGE"
+    "DIVERT"
+    "OWNS"
+)
+
+# Initialiser compteurs
+for priority in "${VALIDATION_PRIORITIES[@]}"; do
+    VALIDATION_COUNTS["${priority}_SUCCESS"]=0
+    VALIDATION_COUNTS["${priority}_WARN"]=0
+    VALIDATION_COUNTS["${priority}_ERROR"]=0
+    VALIDATION_COUNTS["${priority}_TOTAL"]=0
+done
+
+# ═══════════════════════════════════════════════════════════════════════
+# LOGGING STRUCTURÉ DANS RÉSULTATS
+# ═══════════════════════════════════════════════════════════════════════
+
+log_result() {
+    local level="$1"      # SUCCESS, WARN, ERROR, INFO, CRITICAL
+    local priority="$2"   # SYSTEM, ARCHITECTURE, STRANDx, etc.
+    local message="$3"
+    local details="${4:-}" # Optionnel: détails supplémentaires
+    
+    # Incrémenter compteurs
+    case "$level" in
+        SUCCESS)
+            VALIDATION_COUNTS["${priority}_SUCCESS"]=$((VALIDATION_COUNTS["${priority}_SUCCESS"] + 1))
+            ;;
+        WARN)
+            VALIDATION_COUNTS["${priority}_WARN"]=$((VALIDATION_COUNTS["${priority}_WARN"] + 1))
+            ;;
+        ERROR|CRITICAL)
+            VALIDATION_COUNTS["${priority}_ERROR"]=$((VALIDATION_COUNTS["${priority}_ERROR"] + 1))
+            ;;
+    esac
+    
+    VALIDATION_COUNTS["${priority}_TOTAL"]=$((VALIDATION_COUNTS["${priority}_TOTAL"] + 1))
+    
+    # Stocker résultat
+    local key="${priority}_${VALIDATION_COUNTS[${priority}_TOTAL]}"
+    VALIDATION_RESULTS["${key}_LEVEL"]="$level"
+    VALIDATION_RESULTS["${key}_MESSAGE"]="$message"
+    VALIDATION_RESULTS["${key}_DETAILS"]="$details"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# RENDU WM: ZONE SUPÉRIEURE PROTÉGÉE
+# ═══════════════════════════════════════════════════════════════════════
+
+render_wm_header() {
+    cursor_to 1 1
+    printf "${C_WM_BG}${C_BOLD}"
+    
+    # Ligne supérieure complète
+    printf "%${TERM_COLS}s" " " | tr ' ' ' '
+    
+    # Titre centré
+    cursor_to 2 1
+    local title="⟁ ROMiii-ALIOD SYSTEM VALIDATOR v3.0 HUD ⟁"
+    local title_pos=$(( (TERM_COLS - ${#title}) / 2 ))
+    printf "%${TERM_COLS}s" " "
+    cursor_to 2 $title_pos
+    printf "${C_INFO}${title}${C_RESET}${C_WM_BG}"
+    
+    # Ligne séparatrice
+    cursor_to 3 1
+    printf "${C_MARGIN}"
+    printf "%${TERM_COLS}s" " " | tr ' ' '─'
+    
+    printf "${C_RESET}"
+}
+
+render_wm_status() {
+    local current_phase="$1"
+    local progress="$2"
+    
+    cursor_save
+    cursor_to 4 $((MARGIN_LEFT + 1))
+    
+    printf "${C_WM_BG}${C_DIM}Phase: ${C_RESET}${C_WM_BG}${C_BOLD}${current_phase}${C_RESET}${C_WM_BG}"
+    cursor_to 4 $((TERM_COLS - 20))
+    printf "${C_DIM}Progress: ${C_INFO}${progress}%%${C_RESET}"
+    
+    cursor_restore
+}
+
+# Matrice conscience temps-réel (simulation)
+render_wm_consciousness() {
+    local line_idx="$1"
+    local consciousness_text="$2"
+    
+    cursor_save
+    cursor_to $((WM_CONTENT_START + line_idx)) $((MARGIN_LEFT + 1))
+    
+    printf "${C_WM_BG}${C_DIM}→ ${C_RESET}${C_WM_BG}${consciousness_text}${C_RESET}"
+    clear_to_eol
+    
+    cursor_restore
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# RENDU SHELL: ZONE PRINCIPALE DE SORTIE
+# ═══════════════════════════════════════════════════════════════════════
+
+render_shell_init() {
+    # Dessiner bordure gauche
+    for ((line=SHELL_CONTENT_START; line<=TERM_LINES-3; line++)); do
+        cursor_to $line 1
+        printf "${C_MARGIN}${D_VLINE}${C_RESET}"
+    done
+    
+    # Positionner dans zone de contenu
+    cursor_to $SHELL_CONTENT_START $((MARGIN_LEFT + 1))
+}
+
+print_shell() {
+    local text="$1"
+    printf "%s\n" "$text"
+}
+
+print_shell_indent() {
+    local indent="$1"
+    local text="$2"
+    printf "%${indent}s%s\n" "" "$text"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# PROMPTS: PREMIÈRE (WM) & SECOND (SHELL)
+# ═══════════════════════════════════════════════════════════════════════
+
+render_prompt_premiere() {
+    local text="$1"
+    
+    cursor_save
+    cursor_to $PROMPT_PREMIERE_LINE $((MARGIN_LEFT))
+    printf "${C_BOLD}${C_INFO}[première]${C_RESET} ${C_DIM}${text}${C_RESET}"
+    clear_to_eol
+    cursor_restore
+}
+
+render_prompt_second() {
+    local text="$1"
+    
+    cursor_save
+    cursor_to $PROMPT_SECOND_LINE $((MARGIN_LEFT + 4))
+    printf "${C_BOLD}${C_SUCCESS}${D_PROMPT}${C_RESET} ${text}"
+    clear_to_eol
+    cursor_restore
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# SOMMAIRES PAR PRIORITÉ (CONSOLIDÉS, SANS REDONDANCE)
+# ═══════════════════════════════════════════════════════════════════════
+
+render_priority_summary() {
+    local priority="$1"
+    
+    local total=${VALIDATION_COUNTS["${priority}_TOTAL"]}
+    local success=${VALIDATION_COUNTS["${priority}_SUCCESS"]}
+    local warn=${VALIDATION_COUNTS["${priority}_WARN"]}
+    local error=${VALIDATION_COUNTS["${priority}_ERROR"]}
+    
+    # Si aucun test, skip
+    [[ $total -eq 0 ]] && return
+    
+    # Calculer score
+    local score=0
+    [[ $total -gt 0 ]] && score=$(( (success * 100) / total ))
+    
+    # Icône selon score
+    local icon="$D_SUCCESS"
+    local color="$C_SUCCESS"
+    if [[ $score -lt 50 ]]; then
+        icon="$D_CRITICAL"
+        color="$C_CRITICAL"
+    elif [[ $score -lt 75 ]]; then
+        icon="$D_WARN"
+        color="$C_WARN"
+    elif [[ $score -lt 90 ]]; then
+        icon="$D_INFO"
+        color="$C_INFO"
+    fi
+    
+    # Ligne sommaire compacte
+    printf "${color}${icon} ${C_BOLD}%-14s${C_RESET} " "$priority"
+    printf "${C_SUCCESS}${success}${C_RESET}/${C_DIM}${total}${C_RESET} "
+    
+    # Barre de progression visuelle
+    local bar_width=20
+    local filled=$(( (score * bar_width) / 100 ))
+    printf "["
+    printf "${color}"
+    printf "%${filled}s" "" | tr ' ' '█'
+    printf "${C_DIM}"
+    printf "%$((bar_width - filled))s" "" | tr ' ' '░'
+    printf "${C_RESET}] "
+    printf "${color}${score}%%${C_RESET}"
+    
+    # Warnings/Errors si présents
+    if [[ $warn -gt 0 ]] || [[ $error -gt 0 ]]; then
+        printf " ${C_DIM}("
+        [[ $warn -gt 0 ]] && printf "${C_WARN}${warn}⚠${C_RESET}${C_DIM}"
+        [[ $warn -gt 0 ]] && [[ $error -gt 0 ]] && printf " "
+        [[ $error -gt 0 ]] && printf "${C_ERROR}${error}✗${C_RESET}${C_DIM}"
+        printf ")${C_RESET}"
+    fi
+    
+    printf "\n"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# DÉTAILS PAR COLONNES (ÉLÉMENTS MANQUANTS)
+# ═══════════════════════════════════════════════════════════════════════
+
+render_missing_details() {
+    local priority="$1"
+    
+    local total=${VALIDATION_COUNTS["${priority}_TOTAL"]}
+    local has_errors=false
+    
+    # Collecter éléments manquants
+    local -a missing_items=()
+    
+    for ((i=1; i<=total; i++)); do
+        local key="${priority}_${i}"
+        local level="${VALIDATION_RESULTS[${key}_LEVEL]}"
+        
+        if [[ "$level" == "ERROR" ]] || [[ "$level" == "WARN" ]]; then
+            local msg="${VALIDATION_RESULTS[${key}_MESSAGE]}"
+            local details="${VALIDATION_RESULTS[${key}_DETAILS]}"
+            
+            # Extraire chemin si présent
+            if [[ "$msg" =~ manquant:\ (.+)$ ]]; then
+                missing_items+=("${BASH_REMATCH[1]}")
+                has_errors=true
+            elif [[ "$msg" =~ absent:\ (.+)$ ]]; then
+                missing_items+=("${BASH_REMATCH[1]}")
+                has_errors=true
+            fi
+        fi
+    done
+    
+    # Afficher si éléments manquants
+    if [[ $has_errors == true ]] && [[ ${#missing_items[@]} -gt 0 ]]; then
+        printf "\n${C_DIM}  Manquants:${C_RESET}\n"
+        
+        # Organisation en colonnes (3 colonnes max)
+        local col_width=35
+        local cols=3
+        local items_per_col=$(( (${#missing_items[@]} + cols - 1) / cols ))
+        
+        for ((row=0; row<items_per_col; row++)); do
+            printf "  "
+            for ((col=0; col<cols; col++)); do
+                local idx=$((col * items_per_col + row))
+                if [[ $idx -lt ${#missing_items[@]} ]]; then
+                    local item="${missing_items[$idx]}"
+                    # Tronquer si trop long
+                    if [[ ${#item} -gt $((col_width - 3)) ]]; then
+                        item="${item:0:$((col_width - 6))}..."
+                    fi
+                    printf "${C_ERROR}×${C_RESET} %-${col_width}s" "$item"
+                fi
+            done
+            printf "\n"
+        done
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# DÉTECTION ENVIRONNEMENT & RDPATH
+# ═══════════════════════════════════════════════════════════════════════
+
+detect_rdpath() {
+    local rdpath=""
+    
+    if [[ -n "${RDPATH:-}" ]] && [[ -d "$RDPATH/3SRC" ]]; then
+        rdpath="$RDPATH"
+    elif [[ -d "3SRC" ]] && [[ -d "4LIOD" ]]; then
+        rdpath="$(pwd)"
+    else
+        return 1
+    fi
+    
+    export RDPATH="$rdpath"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: SYSTÈME
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_system() {
+    render_wm_consciousness 0 "Validating system prerequisites..."
+    
+    # Bash version
+    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+        log_result "SUCCESS" "SYSTEM" "Bash ${BASH_VERSION}"
+    else
+        log_result "ERROR" "SYSTEM" "Bash version insuffisante: ${BASH_VERSION}"
+    fi
+    
+    # Commandes critiques
+    local cmds=("bc" "grep" "sed" "awk" "find")
+    for cmd in "${cmds[@]}"; do
+        if command -v "$cmd" &>/dev/null; then
+            log_result "SUCCESS" "SYSTEM" "Commande disponible: $cmd"
+        else
+            log_result "ERROR" "SYSTEM" "Commande manquante: $cmd"
+        fi
+    done
+    
+    # RDPATH
+    if detect_rdpath; then
+        log_result "SUCCESS" "SYSTEM" "RDPATH détecté: $RDPATH"
+    else
+        log_result "ERROR" "SYSTEM" "RDPATH non détecté"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: ARCHITECTURE 1R
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_architecture() {
+    render_wm_consciousness 1 "Scanning 1R architecture layers..."
+    
+    # Structure attendue: répertoires + fichiers clés
+    local -a arch_structure=(
+        "0CORE/concepts:quantum.0core,consciousness.0core,enantiomer.0core,strand.0core"
+        "0CORE/principles:duality.0core,recursion.0core,emergence.0core"
+        "0CORE/mathematics:prime.0core,group.0core,field.0core,dimension.0core"
+        "0CORE/paradigms:bashaskell.0core,ecoevolution.0core"
+        "1A:manifest.1a,topology.1a,structure.1a"
+        "2RL:symbols.2rl,spectrum.2rl,patterns.2rl"
+        "3SRC/conductor:strand_interface.3src"
+        "3SRC/support:telomere.3src,clean_bc_utils.3src"
+        "3SRC/utils:acquire.3src,divert.3src,owns.3src"
+        "3SRC/operations:forloop.3src"
+        "4LIOD/strand:"
+        "5CRYPT/core:encoding.5crypt,ring.5crypt"
+    )
+    
+    for entry in "${arch_structure[@]}"; do
+        IFS=':' read -r dir files <<< "$entry"
+        
+        if [[ -d "$RDPATH/$dir" ]]; then
+            log_result "SUCCESS" "ARCHITECTURE" "Répertoire présent" "$dir"
+            
+            # Vérifier fichiers
+            if [[ -n "$files" ]]; then
+                IFS=',' read -ra file_array <<< "$files"
+                for file in "${file_array[@]}"; do
+                    if [[ -f "$RDPATH/$dir/$file" ]]; then
+                        log_result "SUCCESS" "ARCHITECTURE" "Fichier présent" "$dir/$file"
+                    else
+                        log_result "ERROR" "ARCHITECTURE" "Fichier manquant: $dir/$file"
+                    fi
+                done
+            fi
+        else
+            log_result "ERROR" "ARCHITECTURE" "Répertoire manquant: $dir"
+        fi
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: STRANDS 1-7
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_strands() {
+    render_wm_consciousness 2 "Analyzing 7 conductor strands (432Hz)..."
+    
+    local -a strand_configs=(
+        "1:432.0:dextrogyre:Alpha:noyau"
+        "2:432.2:levogyre:Beta:interface"
+        "3:432.4:dextrogyre:Gamma:ia"
+        "4:432.6:levogyre:Delta:execution"
+        "5:432.8:dextrogyre:Epsilon:optimisation"
+        "6:433.0:levogyre:Zeta:harmonie"
+        "7:433.2:recursion:Omega:omega_to_alpha"
+    )
+    
+    for config in "${strand_configs[@]}"; do
+        IFS=':' read -r num freq type name role <<< "$config"
+        local priority="STRAND${num}"
+        
+        local strand_file="$RDPATH/4LIOD/strand/strand${num}.conductor.4liod"
+        
+        if [[ -f "$strand_file" ]]; then
+            log_result "SUCCESS" "$priority" "Conducteur présent"
+            
+            # Vérifier fréquence
+            if grep -q "FREQUENCY.*${freq}" "$strand_file" 2>/dev/null; then
+                log_result "SUCCESS" "$priority" "Fréquence ${freq}Hz"
+            else
+                log_result "WARN" "$priority" "Fréquence non standard"
+            fi
+            
+            # Vérifier chiralité
+            if grep -q "$type" "$strand_file" 2>/dev/null; then
+                log_result "SUCCESS" "$priority" "Chiralité $type"
+            fi
+        else
+            log_result "ERROR" "$priority" "Conducteur manquant: strand${num}.conductor.4liod"
+        fi
+    done
+    
+    # Interface unifiée
+    if [[ -f "$RDPATH/3SRC/conductor/strand_interface.3src" ]]; then
+        log_result "SUCCESS" "FUNCTIONS" "Interface Bash-Haskell unifiée"
+    else
+        log_result "ERROR" "FUNCTIONS" "Interface strand manquante"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: FONCTIONS COMMUNES
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_functions() {
+    render_wm_consciousness 3 "Loading pyramidal function library..."
+    
+    # Charger bibliothèque si existe
+    if [[ -f "$RDPATH/common_functions.lib" ]]; then
+        # shellcheck disable=SC1090
+        source "$RDPATH/common_functions.lib" 2>/dev/null && {
+            log_result "SUCCESS" "FUNCTIONS" "Bibliothèque commune chargée"
+        } || {
+            log_result "ERROR" "FUNCTIONS" "Erreur chargement bibliothèque"
+        }
+    else
+        log_result "WARN" "FUNCTIONS" "Bibliothèque commune absente"
+    fi
+    
+    # Vérifier fonctions critiques
+    local -a critical_funcs=("journal" "commands" "processus")
+    for func in "${critical_funcs[@]}"; do
+        if declare -f "$func" &>/dev/null; then
+            log_result "SUCCESS" "FUNCTIONS" "Fonction disponible: $func"
+        else
+            log_result "WARN" "FUNCTIONS" "Fonction manquante: $func"
+        fi
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: PYRAMID
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_pyramid() {
+    render_wm_consciousness 4 "Checking 3D/4D pyramid configuration..."
+    
+    if [[ -f "$RDPATH/pyramid_config.3src" ]]; then
+        log_result "SUCCESS" "PYRAMID" "Configuration pyramide présente"
+    else
+        log_result "WARN" "PYRAMID" "Configuration pyramide manquante"
+    fi
+    
+    # Rotation pile
+    if [[ -f "$RDPATH/rotation_pile.lib" ]]; then
+        log_result "SUCCESS" "PYRAMID" "Rotation pile EOF disponible"
+    else
+        log_result "WARN" "PYRAMID" "Rotation pile manquante"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: CARRIAGE
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_carriage() {
+    render_wm_consciousness 5 "Inspecting carriage transport system..."
+    
+    if [[ -f "$RDPATH/3SRC/transport/carriage.3src" ]]; then
+        log_result "SUCCESS" "CARRIAGE" "Système carriage présent"
+    else
+        log_result "WARN" "CARRIAGE" "Système carriage manquant"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: DIVERT
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_divert() {
+    render_wm_consciousness 6 "Analyzing divert batch operations..."
+    
+    if [[ -f "$RDPATH/3SRC/utils/divert.3src" ]]; then
+        log_result "SUCCESS" "DIVERT" "Module divert (SFTP/SSH)"
+    else
+        log_result "ERROR" "DIVERT" "Module divert manquant"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# VALIDATIONS: OWNS
+# ═══════════════════════════════════════════════════════════════════════
+
+validate_owns() {
+    render_wm_consciousness 7 "Verifying owns differential tracking..."
+    
+    if [[ -f "$RDPATH/3SRC/utils/owns.3src" ]]; then
+        log_result "SUCCESS" "OWNS" "Système tracking différentiel"
+    else
+        log_result "ERROR" "OWNS" "Système owns manquant"
+    fi
+    
+    if [[ -f "$RDPATH/ownscript" ]]; then
+        log_result "SUCCESS" "OWNS" "Script owns principal"
+    else
+        log_result "WARN" "OWNS" "Script owns absent"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# COCKPIT 4 POINTES: VISUALISATION REACT INSTRUMENT
+# ═══════════════════════════════════════════════════════════════════════
+
+render_cockpit_4pointes() {
+    local score_system=${1:-0}
+    local score_arch=${2:-0}
+    local score_strands=${3:-0}
+    local score_modules=${4:-0}
+    
+    cursor_save
+    
+    # Position dans WM (coin droit)
+    local cockpit_line=$((WM_CONTENT_START + 1))
+    local cockpit_col=$((TERM_COLS - 35))
+    
+    cursor_to $cockpit_line $cockpit_col
+    printf "${C_DIM}┌──────────────────────────────┐${C_RESET}"
+    
+    cursor_to $((cockpit_line + 1)) $cockpit_col
+    printf "${C_DIM}│${C_RESET} ${C_BOLD}COCKPIT 4⟡${C_RESET} ${C_DIM}Instruments  │${C_RESET}"
+    
+    cursor_to $((cockpit_line + 2)) $cockpit_col
+    printf "${C_DIM}├──────────────────────────────┤${C_RESET}"
+    
+    # Pointe 1: SYSTEM
+    cursor_to $((cockpit_line + 3)) $cockpit_col
+    local color_sys=$C_ERROR
+    [[ $score_system -ge 90 ]] && color_sys=$C_SUCCESS
+    [[ $score_system -ge 75 && $score_system -lt 90 ]] && color_sys=$C_WARN
+    printf "${C_DIM}│${C_RESET} ▲ SYSTEM      ${color_sys}%3d%%${C_RESET} ${C_DIM}│${C_RESET}" "$score_system"
+    
+    # Pointe 2: ARCHITECTURE
+    cursor_to $((cockpit_line + 4)) $cockpit_col
+    local color_arch=$C_ERROR
+    [[ $score_arch -ge 90 ]] && color_arch=$C_SUCCESS
+    [[ $score_arch -ge 75 && $score_arch -lt 90 ]] && color_arch=$C_WARN
+    printf "${C_DIM}│${C_RESET} ▲ ARCH        ${color_arch}%3d%%${C_RESET} ${C_DIM}│${C_RESET}" "$score_arch"
+    
+    # Pointe 3: STRANDS
+    cursor_to $((cockpit_line + 5)) $cockpit_col
+    local color_str=$C_ERROR
+    [[ $score_strands -ge 90 ]] && color_str=$C_SUCCESS
+    [[ $score_strands -ge 75 && $score_strands -lt 90 ]] && color_str=$C_WARN
+    printf "${C_DIM}│${C_RESET} ▲ STRANDS     ${color_str}%3d%%${C_RESET} ${C_DIM}│${C_RESET}" "$score_strands"
+    
+    # Pointe 4: MODULES
+    cursor_to $((cockpit_line + 6)) $cockpit_col
+    local color_mod=$C_ERROR
+    [[ $score_modules -ge 90 ]] && color_mod=$C_SUCCESS
+    [[ $score_modules -ge 75 && $score_modules -lt 90 ]] && color_mod=$C_WARN
+    printf "${C_DIM}│${C_RESET} ▲ MODULES     ${color_mod}%3d%%${C_RESET} ${C_DIM}│${C_RESET}" "$score_modules"
+    
+    cursor_to $((cockpit_line + 7)) $cockpit_col
+    printf "${C_DIM}└──────────────────────────────┘${C_RESET}"
+    
+    cursor_restore
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# MENU DYNAMIQUE DANS MARGE
+# ═══════════════════════════════════════════════════════════════════════
+
+render_dynamic_menu() {
+    local menu_items=("$@")
+    local menu_start=$((SHELL_CONTENT_START + 2))
+    
+    cursor_save
+    
+    for i in "${!menu_items[@]}"; do
+        cursor_to $((menu_start + i)) 1
+        printf "${C_MARGIN}${D_VLINE}${C_DIM}${menu_items[$i]}${C_RESET}"
+    done
+    
+    cursor_restore
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# CONTENEURS POUR ÉLÉMENTS PRÉSENTS (CONSOLIDÉS PAR CHEMIN)
+# ═══════════════════════════════════════════════════════════════════════
+
+render_present_elements() {
+    local priority="$1"
+    
+    local total=${VALIDATION_COUNTS["${priority}_TOTAL"]}
+    
+    # Collecter éléments présents
+    declare -A path_groups
+    
+    for ((i=1; i<=total; i++)); do
+        local key="${priority}_${i}"
+        local level="${VALIDATION_RESULTS[${key}_LEVEL]}"
+        
+        if [[ "$level" == "SUCCESS" ]]; then
+            local details="${VALIDATION_RESULTS[${key}_DETAILS]}"
+            
+            # Extraire chemin de base
+            if [[ "$details" =~ ^([^/]+/[^/]+) ]]; then
+                local base_path="${BASH_REMATCH[1]}"
+                local file=$(basename "$details")
+                
+                if [[ -z "${path_groups[$base_path]:-}" ]]; then
+                    path_groups["$base_path"]="$file"
+                else
+                    path_groups["$base_path"]="${path_groups[$base_path]}, $file"
+                fi
+            fi
+        fi
+    done
+    
+    # Afficher si éléments présents
+    if [[ ${#path_groups[@]} -gt 0 ]]; then
+        printf "\n${C_DIM}  Présents (par chemin):${C_RESET}\n"
+        
+        for path in "${!path_groups[@]}"; do
+            printf "  ${C_SUCCESS}✓${C_RESET} ${C_BOLD}%-20s${C_RESET} ${C_DIM}→${C_RESET} %s\n" \
+                "$path" "${path_groups[$path]}"
+        done
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# AFFICHAGE FINAL: RAPPORT CONSOLIDÉ AVANCÉ
+# ═══════════════════════════════════════════════════════════════════════
+
+render_final_report() {
+    render_shell_init
+    
+    echo ""
+    print_shell "${C_BOLD}╔═══════════════════════════════════════════════════════════════════╗${C_RESET}"
+    print_shell "${C_BOLD}║           RAPPORT DE VALIDATION - SOMMAIRES PAR PRIORITÉ         ║${C_RESET}"
+    print_shell "${C_BOLD}╚═══════════════════════════════════════════════════════════════════╝${C_RESET}"
+    echo ""
+    
+    # Sommaires consolidés
+    for priority in "${VALIDATION_PRIORITIES[@]}"; do
+        render_priority_summary "$priority"
+    done
+    
+    echo ""
+    print_shell "${C_BOLD}${D_HLINE}${D_HLINE}${D_HLINE} ÉLÉMENTS PRÉSENTS (CONSOLIDÉS PAR CHEMIN) ${D_HLINE}${D_HLINE}${D_HLINE}${C_RESET}"
+    echo ""
+    
+    # Conteneurs éléments présents par priorité
+    for priority in "ARCHITECTURE" "FUNCTIONS" "PYRAMID" "CARRIAGE" "DIVERT" "OWNS"; do
+        local success_count=${VALIDATION_COUNTS["${priority}_SUCCESS"]}
+        if [[ $success_count -gt 0 ]]; then
+            print_shell "${C_BOLD}${priority}:${C_RESET}"
+            render_present_elements "$priority"
+            echo ""
+        fi
+    done
+    
+    echo ""
+    print_shell "${C_BOLD}${D_HLINE}${D_HLINE}${D_HLINE} DÉTAILS DES ÉLÉMENTS MANQUANTS ${D_HLINE}${D_HLINE}${D_HLINE}${C_RESET}"
+    echo ""
+    
+    # Détails par priorité (seulement si erreurs)
+    for priority in "${VALIDATION_PRIORITIES[@]}"; do
+        local error_count=${VALIDATION_COUNTS["${priority}_ERROR"]}
+        if [[ $error_count -gt 0 ]]; then
+            print_shell "${C_BOLD}${priority}:${C_RESET}"
+            render_missing_details "$priority"
+            echo ""
+        fi
+    done
+    
+    # Score global avec pistes
+    local total_success=0
+    local total_tests=0
+    
+    for priority in "${VALIDATION_PRIORITIES[@]}"; do
+        total_success=$((total_success + VALIDATION_COUNTS["${priority}_SUCCESS"]))
+        total_tests=$((total_tests + VALIDATION_COUNTS["${priority}_TOTAL"]))
+    done
+    
+    local global_score=0
+    [[ $total_tests -gt 0 ]] && global_score=$(( (total_success * 100) / total_tests ))
+    
+    echo ""
+    print_shell "${C_BOLD}╔═══════════════════════════════════════════════════════════════════╗${C_RESET}"
+    printf "${C_BOLD}║${C_RESET}  SCORE GLOBAL: "
+    
+    if [[ $global_score -ge 90 ]]; then
+        printf "${C_SUCCESS}${global_score}%% ✓ EXCELLENT${C_RESET}"
+    elif [[ $global_score -ge 75 ]]; then
+        printf "${C_INFO}${global_score}%% ⚡ BON${C_RESET}"
+    elif [[ $global_score -ge 50 ]]; then
+        printf "${C_WARN}${global_score}%% ⚠ ACCEPTABLE${C_RESET}"
+    else
+        printf "${C_CRITICAL}${global_score}%% ✗ INSUFFISANT${C_RESET}"
+    fi
+    
+    printf "  (${total_success}/${total_tests} tests)%$((TERM_COLS - 50))s${C_BOLD}║${C_RESET}\n" ""
+    print_shell "${C_BOLD}╚═══════════════════════════════════════════════════════════════════╝${C_RESET}"
+    echo ""
+    
+    # Pistes/Sources pour correction
+    local error_total=0
+    for priority in "${VALIDATION_PRIORITIES[@]}"; do
+        error_total=$((error_total + VALIDATION_COUNTS["${priority}_ERROR"]))
+    done
+    
+    if [[ $error_total -gt 0 ]]; then
+        echo ""
+        print_shell "${C_BOLD}📍 PISTES & SOURCES:${C_RESET}"
+        print_shell "  ${C_DIM}• Relocalisation:${C_RESET} ./create_symbolic_links.sh"
+        print_shell "  ${C_DIM}• Correction paths:${C_RESET} ./fix_dependency_paths.sh"
+        print_shell "  ${C_DIM}• Bootstrap:${C_RESET} ./bootstrap.3src --repair"
+        print_shell "  ${C_DIM}• Sources internes:${C_RESET} Vérifier 3SRC/, 4LIOD/, CONFIG/"
+        print_shell "  ${C_DIM}• Sources externes:${C_RESET} Documentation RDPATH, commits Git"
+        echo ""
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# CALCUL SCORES COCKPIT
+# ═══════════════════════════════════════════════════════════════════════
+
+calculate_cockpit_scores() {
+    # Score SYSTEM
+    local sys_success=${VALIDATION_COUNTS["SYSTEM_SUCCESS"]}
+    local sys_total=${VALIDATION_COUNTS["SYSTEM_TOTAL"]}
+    local score_system=0
+    [[ $sys_total -gt 0 ]] && score_system=$(( (sys_success * 100) / sys_total ))
+    
+    # Score ARCHITECTURE
+    local arch_success=${VALIDATION_COUNTS["ARCHITECTURE_SUCCESS"]}
+    local arch_total=${VALIDATION_COUNTS["ARCHITECTURE_TOTAL"]}
+    local score_arch=0
+    [[ $arch_total -gt 0 ]] && score_arch=$(( (arch_success * 100) / arch_total ))
+    
+    # Score STRANDS (moyenne des 7)
+    local strand_success=0
+    local strand_total=0
+    for i in {1..7}; do
+        strand_success=$((strand_success + VALIDATION_COUNTS["STRAND${i}_SUCCESS"]))
+        strand_total=$((strand_total + VALIDATION_COUNTS["STRAND${i}_TOTAL"]))
+    done
+    local score_strands=0
+    [[ $strand_total -gt 0 ]] && score_strands=$(( (strand_success * 100) / strand_total ))
+    
+    # Score MODULES (FUNCTIONS, PYRAMID, CARRIAGE, DIVERT, OWNS)
+    local mod_success=0
+    local mod_total=0
+    for mod in "FUNCTIONS" "PYRAMID" "CARRIAGE" "DIVERT" "OWNS"; do
+        mod_success=$((mod_success + VALIDATION_COUNTS["${mod}_SUCCESS"]))
+        mod_total=$((mod_total + VALIDATION_COUNTS["${mod}_TOTAL"]))
+    done
+    local score_modules=0
+    [[ $mod_total -gt 0 ]] && score_modules=$(( (mod_success * 100) / mod_total ))
+    
+    echo "$score_system $score_arch $score_strands $score_modules"
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# MAIN: ORCHESTRATION VALIDATION
+# ═══════════════════════════════════════════════════════════════════════
+
+main() {
+    # Configuration initiale
+    cursor_hide
+    clear_screen
+    
+    # Initialiser WM
+    render_wm_header
+    render_prompt_premiere "Initialisation validation système..."
+    
+    # Menu dynamique dans marge
+    render_dynamic_menu "1→SYS" "2→ARCH" "3→STR" "4→FN" "5→PYR" "6→CAR" "7→DIV" "8→OWN"
+    
+    # Phase 1: SYSTEM
+    render_wm_status "SYSTEM" 10
+    render_prompt_second "Validating system prerequisites..."
+    render_wm_consciousness 0 "Checking Bash version, commands, RDPATH..."
+    validate_system
+    
+    # Mise à jour cockpit
+    read -r s_sys s_arch s_str s_mod <<< "$(calculate_cockpit_scores)"
+    render_cockpit_4pointes "$s_sys" 0 0 0
+    sleep 0.2
+    
+    # Phase 2: ARCHITECTURE
+    render_wm_status "ARCHITECTURE" 25
+    render_prompt_second "Scanning 1R architecture..."
+    render_wm_consciousness 1 "Analyzing 0CORE→1A→2RL→3SRC→4LIOD→5CRYPT layers..."
+    validate_architecture
+    
+    read -r s_sys s_arch s_str s_mod <<< "$(calculate_cockpit_scores)"
+    render_cockpit_4pointes "$s_sys" "$s_arch" 0 0
+    sleep 0.2
+    
+    # Phase 3-9: STRANDS
+    render_wm_status "STRANDS 1-7" 50
+    render_prompt_second "Analyzing conductor strands..."
+    render_wm_consciousness 2 "Verifying 432Hz harmonic alignment across 7 strands..."
+    validate_strands
+    
+    read -r s_sys s_arch s_str s_mod <<< "$(calculate_cockpit_scores)"
+    render_cockpit_4pointes "$s_sys" "$s_arch" "$s_str" 0
+    sleep 0.2
+    
+    # Phase 10: FUNCTIONS
+    render_wm_status "FUNCTIONS" 65
+    render_prompt_second "Loading function libraries..."
+    render_wm_consciousness 3 "Sourcing common_functions.lib, testing critical functions..."
+    validate_functions
+    sleep 0.2
+    
+    # Phase 11: PYRAMID
+    render_wm_status "PYRAMID" 75
+    render_prompt_second "Checking pyramid configuration..."
+    render_wm_consciousness 4 "Inspecting 3D/4D pyramid + rotation_pile.lib..."
+    validate_pyramid
+    sleep 0.2
+    
+    # Phase 12: CARRIAGE
+    render_wm_status "CARRIAGE" 85
+    render_prompt_second "Inspecting carriage system..."
+    render_wm_consciousness 5 "Verifying dimensional transport mechanisms..."
+    validate_carriage
+    sleep 0.2
+    
+    # Phase 13: DIVERT
+    render_wm_status "DIVERT" 92
+    render_prompt_second "Analyzing divert operations..."
+    render_wm_consciousness 6 "Checking SFTP/SSH batch processing capabilities..."
+    validate_divert
+    sleep 0.2
+    
+    # Phase 14: OWNS
+    render_wm_status "OWNS" 98
+    render_prompt_second "Verifying owns tracking..."
+    render_wm_consciousness 7 "Validating differential tracking system + ownscript..."
+    validate_owns
+    
+    # Cockpit final
+    read -r s_sys s_arch s_str s_mod <<< "$(calculate_cockpit_scores)"
+    render_cockpit_4pointes "$s_sys" "$s_arch" "$s_str" "$s_mod"
+    sleep 0.3
+    
+    # Finalisation
+    render_wm_status "COMPLETE" 100
+    render_prompt_premiere "Validation terminée - Génération rapport consolidé..."
+    render_wm_consciousness 8 "Consolidating results, eliminating redundancy..."
+    sleep 0.8
+    
+    # Afficher rapport final
+    clear_screen
+    render_final_report
+    
+    # Restaurer curseur
+    cursor_show
+}
+
+# Trap pour nettoyage
+cleanup() {
+    cursor_show
+    printf "${C_RESET}\n"
+}
+
+trap cleanup EXIT
+
+# Exécution
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

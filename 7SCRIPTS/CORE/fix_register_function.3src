@@ -1,0 +1,301 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# fix_register_function.3src - Correction spécifique de register_function
+# =============================================================================
+
+echo "🔧 CORRECTION SPÉCIFIQUE: register_function"
+echo "═══════════════════════════════════════════════════════════"
+
+# Analyser le problème actuel
+analyze_register_function_issue() {
+    echo "🔍 Analyse du problème register_function..."
+    
+    if [[ -f "crowns.3src" ]]; then
+        echo "✅ crowns.3src trouvé"
+        
+        # Chercher register_function avec contexte
+        local func_lines=$(grep -n "register_function" crowns.3src | head -5)
+        echo "📍 Occurrences trouvées:"
+        echo "$func_lines"
+        
+        # Vérifier si c'est une vraie définition de fonction
+        local real_func=$(grep -A 1 "^[[:space:]]*register_function[[:space:]]*(" crowns.3src)
+        if [[ -n "$real_func" ]]; then
+            echo "✅ Définition de fonction trouvée"
+        else
+            echo "❌ Pas de vraie définition de fonction trouvée"
+        fi
+    else
+        echo "❌ crowns.3src non trouvé"
+    fi
+}
+
+# Créer une fonction register_function fonctionnelle
+create_minimal_register_function() {
+    echo ""
+    echo "🔧 Création d'une register_function minimale..."
+    
+    cat > register_function_minimal.3src << 'EOF'
+#!/bin/bash
+# register_function_minimal.3src - Fonction registry minimale fonctionnelle
+
+# Variables globales pour le registry
+declare -gA FUNCTION_REGISTRY=()
+declare -gA FUNCTION_TYPES=()
+declare -gA FUNCTION_SOURCES=()
+
+# Fonction principale d'enregistrement
+register_function() {
+    local name="$1"
+    local type="${2:-generic}"
+    local source="${3:-unknown}"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    # Enregistrer dans les registries
+    FUNCTION_REGISTRY["$name"]="$timestamp"
+    FUNCTION_TYPES["$name"]="$type"
+    FUNCTION_SOURCES["$name"]="$source"
+    
+    echo "📝 Fonction enregistrée: $name ($type) depuis $source"
+}
+
+# Lister les fonctions enregistrées
+list_registered_functions() {
+    echo "📋 Fonctions enregistrées:"
+    for func in "${!FUNCTION_REGISTRY[@]}"; do
+        local timestamp="${FUNCTION_REGISTRY[$func]}"
+        local type="${FUNCTION_TYPES[$func]}"
+        local source="${FUNCTION_SOURCES[$func]}"
+        echo "  • $func [$type] ($source) - $timestamp"
+    done
+}
+
+# Vérifier si une fonction est enregistrée
+is_function_registered() {
+    local name="$1"
+    [[ -n "${FUNCTION_REGISTRY[$name]:-}" ]]
+}
+
+# Obtenir le type d'une fonction
+get_function_type() {
+    local name="$1"
+    echo "${FUNCTION_TYPES[$name]:-unknown}"
+}
+
+# Auto-enregistrement des fonctions courantes
+auto_register_current_functions() {
+    echo "🔄 Auto-enregistrement des fonctions disponibles..."
+    
+    # Enregistrer les fonctions wmcore
+    local wmcore_functions=("_wmatrix_log" "_wmatrix_test_safe" "_wmatrix_get_system_status")
+    for func in "${wmcore_functions[@]}"; do
+        if declare -f "$func" >/dev/null 2>&1; then
+            register_function "$func" "wmcore" "auto-detected"
+        fi
+    done
+    
+    # Enregistrer les fonctions inode
+    local inode_functions=("create_inode_zero" "verify_genesis_integrity")
+    for func in "${inode_functions[@]}"; do
+        if declare -f "$func" >/dev/null 2>&1; then
+            register_function "$func" "inode" "auto-detected"
+        fi
+    done
+    
+    # Enregistrer les fonctions de diagnostic
+    local diag_functions=("detect_pyramid_problems" "diagnose_mstrap_duplication")
+    for func in "${diag_functions[@]}"; do
+        if declare -f "$func" >/dev/null 2>&1; then
+            register_function "$func" "diagnostic" "auto-detected"
+        fi
+    done
+}
+
+# Initialisation du système de registry
+init_function_registry() {
+    echo "🚀 Initialisation du système de registry..."
+    
+    # Auto-enregistrement
+    auto_register_current_functions
+    
+    # Marquer le registry comme initialisé
+    export FUNCTION_REGISTRY_INITIALIZED=true
+    
+    echo "✅ Registry fonctionnel - $(echo ${!FUNCTION_REGISTRY[@]} | wc -w) fonctions enregistrées"
+}
+
+# Export des fonctions
+export -f register_function
+export -f list_registered_functions  
+export -f is_function_registered
+export -f get_function_type
+export -f auto_register_current_functions
+export -f init_function_registry
+
+# Initialisation automatique
+init_function_registry
+EOF
+    
+    # Charger la fonction
+    source register_function_minimal.3src
+    echo "✅ register_function_minimal.3src chargé"
+}
+
+# Tester la fonction registry
+test_register_function() {
+    echo ""
+    echo "🧪 Test de la fonction register_function..."
+    
+    if declare -f register_function >/dev/null 2>&1; then
+        echo "✅ register_function disponible"
+        
+        # Test d'enregistrement
+        register_function "test_function" "test" "manual"
+        
+        # Test de vérification
+        if is_function_registered "test_function"; then
+            echo "✅ Enregistrement fonctionnel"
+        else
+            echo "❌ Enregistrement défaillant"
+        fi
+        
+        # Afficher les fonctions enregistrées
+        echo ""
+        list_registered_functions
+        
+    else
+        echo "❌ register_function non disponible"
+        return 1
+    fi
+}
+
+# Intégrer dans le système existant
+integrate_with_system() {
+    echo ""
+    echo "🔗 Intégration avec le système existant..."
+    
+    # Créer une variable SUBSYSTEM_STATUS si elle n'existe pas
+    if ! declare -p SUBSYSTEM_STATUS >/dev/null 2>&1; then
+        declare -gA SUBSYSTEM_STATUS=(
+            [function_registry]="OPERATIONAL"
+            [inode_zero]="UNKNOWN"
+            [pyramid_system]="UNKNOWN"
+            [crownstrand_7]="UNKNOWN"
+        )
+        echo "✅ SUBSYSTEM_STATUS initialisé"
+    else
+        # Mettre à jour le statut
+        SUBSYSTEM_STATUS[function_registry]="OPERATIONAL"
+        echo "✅ SUBSYSTEM_STATUS mis à jour"
+    fi
+    
+    # Créer les stubs des autres fonctions manquantes si nécessaire
+    if ! declare -f all_subsystems_healthy >/dev/null 2>&1; then
+        all_subsystems_healthy() {
+            local healthy=true
+            for subsystem in "${!SUBSYSTEM_STATUS[@]}"; do
+                local status="${SUBSYSTEM_STATUS[$subsystem]}"
+                if [[ "$status" != "OPERATIONAL" && "$status" != "HEALTHY" ]]; then
+                    echo "❌ Sous-système $subsystem: $status"
+                    healthy=false
+                fi
+            done
+            $healthy
+        }
+        export -f all_subsystems_healthy
+        echo "✅ all_subsystems_healthy créé"
+    fi
+    
+    if ! declare -f regulator_log >/dev/null 2>&1; then
+        regulator_log() {
+            local level="$1"
+            local subsystem="$2" 
+            local message="$3"
+            echo "[$level] [$subsystem] $message"
+        }
+        export -f regulator_log
+        echo "✅ regulator_log créé"
+    fi
+    
+    if ! declare -f extract_function >/dev/null 2>&1; then
+        extract_function() {
+            local func_name="$1"
+            if declare -f "$func_name" >/dev/null 2>&1; then
+                declare -f "$func_name"
+            else
+                echo "# Fonction $func_name non trouvée"
+            fi
+        }
+        export -f extract_function
+        echo "✅ extract_function créé"
+    fi
+}
+
+# Vérification finale
+final_verification() {
+    echo ""
+    echo "🔍 VÉRIFICATION FINALE"
+    echo "═══════════════════════════════════════════════════════════"
+    
+    # Test 1: register_function
+    if declare -f register_function >/dev/null 2>&1; then
+        echo "✅ register_function: Disponible"
+    else
+        echo "❌ register_function: Non disponible"
+    fi
+    
+    # Test 2: SUBSYSTEM_STATUS
+    if declare -p SUBSYSTEM_STATUS >/dev/null 2>&1; then
+        echo "✅ SUBSYSTEM_STATUS: Défini"
+        echo "   function_registry: ${SUBSYSTEM_STATUS[function_registry]}"
+    else
+        echo "❌ SUBSYSTEM_STATUS: Non défini"
+    fi
+    
+    # Test 3: all_subsystems_healthy
+    if declare -f all_subsystems_healthy >/dev/null 2>&1; then
+        echo "✅ all_subsystems_healthy: Disponible"
+        if all_subsystems_healthy; then
+            echo "   Résultat: Système sain"
+        else
+            echo "   Résultat: Problèmes détectés"
+        fi
+    else
+        echo "❌ all_subsystems_healthy: Non disponible"
+    fi
+    
+    # Test 4: Autres fonctions
+    for func in regulator_log extract_function; do
+        if declare -f "$func" >/dev/null 2>&1; then
+            echo "✅ $func: Disponible"
+        else
+            echo "❌ $func: Non disponible"
+        fi
+    done
+}
+
+# Point d'entrée principal
+main() {
+    echo "🔧 CORRECTION register_function v1.0"
+    echo ""
+    
+    analyze_register_function_issue
+    create_minimal_register_function
+    test_register_function
+    integrate_with_system
+    final_verification
+    
+    echo ""
+    echo "🎯 CORRECTION TERMINÉE"
+    echo "Maintenant vous pouvez utiliser:"
+    echo "  - register_function <nom> <type> <source>"
+    echo "  - list_registered_functions"
+    echo "  - all_subsystems_healthy"
+    echo ""
+    echo "Le problème 'function_registry UNKNOWN' devrait être résolu."
+}
+
+# Exécution si appelé directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

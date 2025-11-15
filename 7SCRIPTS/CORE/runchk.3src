@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# ======= run.3src self-protection & mutation logic =======
+
+# 1. Self-awareness
+ORIGINAL_PATH="$(realpath "${BASH_SOURCE[0]}")"
+SCRIPT_NAME="$(basename "$ORIGINAL_PATH")"
+TIMESTAMP="$(date +"%Y%m%d-%H%M%S")"
+CALLER_PID=$PPID
+CALLER_COMMAND=$(ps -o args= "$CALLER_PID")
+
+# 2. Safe copy creation
+BACKUP_NAME="backup-${SCRIPT_NAME}-${TIMESTAMP}.bak"
+cp "$ORIGINAL_PATH" "/tmp/$BACKUP_NAME" && echo "📦 Backup made: /tmp/$BACKUP_NAME"
+
+# 3. Log mutation context
+LOG_FILE="${HOME}/.run3src.mutation.log"
+{
+  echo "🔁 [$TIMESTAMP]"
+  echo "🧩 Called as: $0"
+  echo "📜 Resolved: $ORIGINAL_PATH"
+  echo "📣 Caller: $CALLER_COMMAND"
+  echo "📦 Backup: /tmp/$BACKUP_NAME"
+  echo "----------------------------------"
+} >> "$LOG_FILE"
+
+# 4. Optional mutation placeholder
+if [[ "$1" == "--mutate" ]]; then
+  echo "⚙️ Performing safe mutation of: $SCRIPT_NAME"
+  
+  # Example: append a comment (replace with real logic)
+  echo "# mutated at $TIMESTAMP" >> "$ORIGINAL_PATH"
+fi
+
+# 5. Diagnostic mode
+if [[ "$1" == "--status" ]]; then
+  echo "🧠 Self: $SCRIPT_NAME"
+  echo "📁 Path: $ORIGINAL_PATH"
+  echo "📔 Last entries from log:"
+  tail -n 10 "$LOG_FILE"
+  exit 0
+fi

@@ -1,0 +1,164 @@
+#!/bin/bash
+# enhance_validator_classification.patch
+# Adds classification logic to validate_distributed_contexts.sh
+#
+# This patch adds the ability to classify existing CONTEXT.md files as ROOT/BRANCH/LEAF
+# and properly track STRAP.md and PRESCIENCE.md files in the three-tier hierarchy
+
+# Classification function to add to validate_distributed_contexts.sh
+cat << 'EOF_CLASSIFICATION'
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CONTEXT CLASSIFICATION (Three-Tier System)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+classify_context_file() {
+    local context_file="$1"
+
+    # Check explicit classification marker
+    if grep -q "^\*\*Classification\*\*: ROOT" "$context_file" 2>/dev/null; then
+        echo "ROOT"
+        return
+    elif grep -q "^\*\*Classification\*\*: BRANCH" "$context_file" 2>/dev/null; then
+        echo "BRANCH"
+        return
+    elif grep -q "^\*\*Classification\*\*: LEAF" "$context_file" 2>/dev/null; then
+        echo "LEAF"
+        return
+    fi
+
+    # Heuristic classification based on content and location
+    local dir=$(dirname "$context_file")
+    local rel_path="${dir#$PWD/}"
+    local depth=$(echo "$rel_path" | tr '/' '\n' | wc -l)
+    local line_count=$(wc -l < "$context_file" 2>/dev/null || echo 0)
+
+    # ROOT indicators
+    if [ $depth -le 1 ]; then
+        # Top-level directories are likely ROOT
+        case "$rel_path" in
+            0CORE|1R|CORE|arc|PHASE_STATE|PIC)
+                echo "ROOT"
+                return
+                ;;
+        esac
+    fi
+
+    # Check content structure for ROOT characteristics
+    if grep -qE "^##.*(Strategic|Architecture|Overview)" "$context_file" 2>/dev/null; then
+        if [ $line_count -ge 500 ] && [ $line_count -le 3000 ]; then
+            echo "ROOT"
+            return
+        fi
+    fi
+
+    # BRANCH indicators
+    if [ $depth -eq 2 ]; then
+        # Second-level directories are typically BRANCH
+        echo "BRANCH"
+        return
+    fi
+
+    # Check for subsystem documentation patterns
+    if grep -qE "^##.*(Subsystem|Module|Component) Documentation" "$context_file" 2>/dev/null; then
+        echo "BRANCH"
+        return
+    fi
+
+    # LEAF indicators (deep in hierarchy or very specific)
+    if [ $depth -ge 3 ]; then
+        echo "LEAF"
+        return
+    fi
+
+    # Default: classify by size
+    if [ $line_count -gt 3000 ]; then
+        echo "ROOT"
+    elif [ $line_count -gt 1000 ]; then
+        echo "BRANCH"
+    else
+        echo "LEAF"
+    fi
+}
+
+# Enhanced discovery function that handles all three file types
+discover_all_context_files() {
+    log_info "Discovering context files (STRAP, CONTEXT, PRESCIENCE)..."
+
+    local context_count=0
+    local strap_count=0
+    local prescience_count=0
+
+    local root_count=0
+    local branch_count=0
+    local leaf_count=0
+
+    # Discover CONTEXT.md files
+    while IFS= read -r context_file; do
+        ((context_count++))
+
+        local classification=$(classify_context_file "$context_file")
+
+        case "$classification" in
+            ROOT) ((root_count++)) ;;
+            BRANCH) ((branch_count++)) ;;
+            LEAF) ((leaf_count++)) ;;
+        esac
+
+        # Store classification
+        echo "$context_file|CONTEXT|$classification" >> "$TEMP_CONTEXT_LIST"
+
+    done < <(find "$PWD" -name "CONTEXT.md" 2>/dev/null)
+
+    # Discover STRAP.md files
+    while IFS= read -r strap_file; do
+        ((strap_count++))
+        echo "$strap_file|STRAP|AUTO" >> "$TEMP_CONTEXT_LIST"
+    done < <(find "$PWD" -name "STRAP.md" 2>/dev/null)
+
+    # Discover PRESCIENCE.md files
+    while IFS= read -r prescience_file; do
+        ((prescience_count++))
+        echo "$prescience_file|PRESCIENCE|MANUAL" >> "$TEMP_CONTEXT_LIST"
+    done < <(find "$PWD" -name "PRESCIENCE.md" 2>/dev/null)
+
+    # Report results
+    log_metric "Context Files by Type:"
+    log_metric "  CONTEXT.md:    $context_count"
+    log_metric "  STRAP.md:      $strap_count"
+    log_metric "  PRESCIENCE.md: $prescience_count"
+    log_metric "  Total:         $((context_count + strap_count + prescience_count))"
+    echo
+
+    log_metric "CONTEXT.md Classification:"
+    log_metric "  ROOT:   $root_count / 8 expected ($(( root_count * 100 / 8 ))%)"
+    log_metric "  BRANCH: $branch_count / 50 expected ($(( branch_count * 100 / 50 ))%)"
+    log_metric "  LEAF:   $leaf_count / 442 expected ($(( leaf_count * 100 / 442 ))%)"
+    echo
+
+    # Export for other functions
+    export CONTEXT_COUNT=$context_count
+    export STRAP_COUNT=$strap_count
+    export PRESCIENCE_COUNT=$prescience_count
+    export ROOT_COUNT=$root_count
+    export BRANCH_COUNT=$branch_count
+    export LEAF_COUNT=$leaf_count
+}
+
+EOF_CLASSIFICATION
+
+echo "# Classification Enhancement Patch"
+echo "# Apply to validate_distributed_contexts.sh"
+echo "#"
+echo "# MANUAL INTEGRATION STEPS:"
+echo "#"
+echo "# 1. Open validate_distributed_contexts.sh"
+echo "# 2. Find the section where contexts are discovered"
+echo "# 3. Replace or enhance with the functions above"
+echo "# 4. Update metrics reporting to use new counts"
+echo "#"
+echo "# Key Changes:"
+echo "# - Adds classify_context_file() function"
+echo "# - Enhances discovery to handle STRAP.md and PRESCIENCE.md"
+echo "# - Properly classifies CONTEXT.md as ROOT/BRANCH/LEAF"
+echo "# - Exports counts for use in other functions"

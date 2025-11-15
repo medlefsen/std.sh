@@ -1,0 +1,666 @@
+#!/bin/bash
+# verify_claude_install.3src - Verify and fix Claude Code CLI installation
+# PURPOSE: Ensure Claude Code is installed in user space without sudo
+# VERSION: 1.0.0
+# PN: 73
+
+set -euo pipefail
+
+# ==============================================================================
+# CONFIGURATION
+# ==============================================================================
+
+SCRIPT_NAME="$(basename "$0")"
+USER_BIN="${HOME}/.local/bin"
+USER_NPM_PREFIX="${HOME}/.npm-global"
+CLAUDE_BINARY="claude-code"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+# ==============================================================================
+# LOGGING
+# ==============================================================================
+
+log_info() {
+    echo -e "${BLUE}[INFO]${NC} $*"
+}
+
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $*"
+}
+
+log_warn() {
+    echo -e "${YELLOW}[WARN]${NC} $*"
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $*"
+}
+
+log_header() {
+    echo ""
+    echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BOLD}${CYAN}║  $*${NC}"
+    echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# ==============================================================================
+# DETECTION FUNCTIONS
+# ==============================================================================
+
+detect_claude_installation() {
+    # Check if claude-code is in PATH
+    if command -v "$CLAUDE_BINARY" &>/dev/null; then
+        local claude_path
+        claude_path="$(command -v "$CLAUDE_BINARY")"
+        echo "$claude_path"
+        return 0
+    else
+        return 1
+    fi
+}
+
+get_installation_type() {
+    # Determine if installation is system-wide or user-space
+    # Args: $1 = path to claude binary
+    local claude_path="$1"
+
+    if [[ "$claude_path" =~ ^/usr/ ]]; then
+        echo "system"
+    elif [[ "$claude_path" =~ ^"$HOME"/ ]]; then
+        echo "user"
+    else
+        echo "unknown"
+    fi
+}
+
+check_file_permissions() {
+    # Check if user owns the file and has execute permissions
+    # Args: $1 = path to file
+    local file_path="$1"
+
+    if [[ ! -f "$file_path" ]]; then
+        return 1
+    fi
+
+    # Check ownership
+    local file_owner
+    file_owner="$(stat -c '%U' "$file_path" 2>/dev/null || stat -f '%Su' "$file_path" 2>/dev/null)"
+
+    if [[ "$file_owner" != "$USER" ]]; then
+        log_warn "File owner: $file_owner (not $USER)"
+        return 1
+    fi
+
+    # Check execute permission
+    if [[ ! -x "$file_path" ]]; then
+        log_warn "File not executable: $file_path"
+        return 1
+    fi
+
+    return 0
+}
+
+check_npm_prefix() {
+    # Check if npm is configured for user-space installation
+    if command -v npm &>/dev/null; then
+        local npm_prefix
+        npm_prefix="$(npm config get prefix 2>/dev/null || echo "")"
+
+        if [[ -n "$npm_prefix" && "$npm_prefix" != "/usr"* ]]; then
+            echo "$npm_prefix"
+            return 0
+        fi
+    fi
+
+    return 1
+}
+
+# ==============================================================================
+# INSTALLATION VERIFICATION
+# ==============================================================================
+
+verify_installation() {
+    log_header "Claude Code Installation Verification"
+
+    local claude_path
+    local install_type
+    local needs_reinstall=0
+
+    # 1. Check if Claude Code is installed
+    log_info "Checking for Claude Code installation..."
+    if claude_path="$(detect_claude_installation)"; then
+        log_success "Found Claude Code at: $claude_path"
+
+        # 2. Check installation type
+        install_type="$(get_installation_type "$claude_path")"
+        log_info "Installation type: $install_type"
+
+        case "$install_type" in
+            system)
+                log_warn "Claude Code is installed system-wide (requires sudo)"
+                log_warn "Recommended: User-space installation in $USER_BIN or $USER_NPM_PREFIX"
+                needs_reinstall=1
+                ;;
+            user)
+                log_success "Claude Code is installed in user space"
+
+                # 3. Check permissions
+                log_info "Checking file permissions..."
+                if check_file_permissions "$claude_path"; then
+                    log_success "Permissions are correct"
+                    log_success "Owner: $USER"
+                    log_success "Executable: yes"
+                else
+                    log_warn "Permission issues detected"
+                    needs_reinstall=1
+                fi
+                ;;
+            unknown)
+                log_warn "Unknown installation location: $claude_path"
+                needs_reinstall=1
+                ;;
+        esac
+
+        # 4. Check version
+        log_info "Checking Claude Code version..."
+        if "$claude_path" --version &>/dev/null; then
+            local version
+            version="$("$claude_path" --version 2>&1 | head -1)"
+            log_success "Version: $version"
+        else
+            log_warn "Could not determine version"
+        fi
+
+    else
+        log_warn "Claude Code is not installed"
+        needs_reinstall=1
+    fi
+
+    # 5. Check npm configuration
+    log_info "Checking npm configuration..."
+    if npm_prefix="$(check_npm_prefix)"; then
+        log_success "npm prefix configured for user space: $npm_prefix"
+    else
+        log_warn "npm not configured for user-space installation"
+        log_info "Will configure during installation"
+    fi
+
+    echo ""
+    if [[ $needs_reinstall -eq 1 ]]; then
+        log_warn "⚠ Issues detected - reinstallation recommended"
+        return 1
+    else
+        log_success "✓ Claude Code installation is valid"
+        return 0
+    fi
+}
+
+# ==============================================================================
+# INSTALLATION FUNCTIONS
+# ==============================================================================
+
+setup_user_directories() {
+    log_info "Setting up user directories..."
+
+    # Create user bin directory
+    if [[ ! -d "$USER_BIN" ]]; then
+        mkdir -p "$USER_BIN"
+        log_success "Created: $USER_BIN"
+    fi
+
+    # Create npm global directory
+    if [[ ! -d "$USER_NPM_PREFIX" ]]; then
+        mkdir -p "$USER_NPM_PREFIX"
+        log_success "Created: $USER_NPM_PREFIX"
+    fi
+
+    # Add to PATH if not already there
+    if [[ ":$PATH:" != *":$USER_BIN:"* ]]; then
+        log_info "Adding $USER_BIN to PATH..."
+        echo "export PATH=\"$USER_BIN:\$PATH\"" >> "$HOME/.bashrc"
+        export PATH="$USER_BIN:$PATH"
+        log_success "Added to PATH (will be permanent after shell restart)"
+    fi
+
+    if [[ ":$PATH:" != *":$USER_NPM_PREFIX/bin:"* ]]; then
+        log_info "Adding $USER_NPM_PREFIX/bin to PATH..."
+        echo "export PATH=\"$USER_NPM_PREFIX/bin:\$PATH\"" >> "$HOME/.bashrc"
+        export PATH="$USER_NPM_PREFIX/bin:$PATH"
+        log_success "Added to PATH (will be permanent after shell restart)"
+    fi
+}
+
+configure_npm_userspace() {
+    log_info "Configuring npm for user-space installation..."
+
+    if ! command -v npm &>/dev/null; then
+        log_error "npm is not installed. Please install Node.js and npm first."
+        return 1
+    fi
+
+    # Set npm prefix to user directory
+    npm config set prefix "$USER_NPM_PREFIX"
+    log_success "npm prefix set to: $USER_NPM_PREFIX"
+
+    # Verify configuration
+    local npm_prefix
+    npm_prefix="$(npm config get prefix)"
+    if [[ "$npm_prefix" == "$USER_NPM_PREFIX" ]]; then
+        log_success "npm configuration verified"
+        return 0
+    else
+        log_error "npm configuration failed"
+        return 1
+    fi
+}
+
+remove_system_installation() {
+    # Remove system-wide installation if it exists
+    # This function only provides instructions since we can't use sudo
+
+    local system_paths=(
+        "/usr/local/bin/$CLAUDE_BINARY"
+        "/usr/bin/$CLAUDE_BINARY"
+    )
+
+    local found_system=0
+    for path in "${system_paths[@]}"; do
+        if [[ -f "$path" ]]; then
+            found_system=1
+            log_warn "System installation found at: $path"
+        fi
+    done
+
+    if [[ $found_system -eq 1 ]]; then
+        echo ""
+        log_warn "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        log_warn "System-wide installation detected."
+        log_warn "To remove it, run (requires sudo):"
+        echo ""
+        echo "  sudo rm -f /usr/local/bin/$CLAUDE_BINARY"
+        echo "  sudo rm -f /usr/bin/$CLAUDE_BINARY"
+        echo ""
+        log_warn "After removal, run this script again to install in user space."
+        log_warn "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo ""
+    fi
+}
+
+remove_installation() {
+    # Remove Claude Code installation (user-space and provide system instructions)
+    log_header "Removing Claude Code Installation"
+
+    local removed_anything=0
+
+    # 1. Check for system installation
+    local system_paths=(
+        "/usr/local/bin/$CLAUDE_BINARY"
+        "/usr/bin/$CLAUDE_BINARY"
+    )
+
+    local found_system=0
+    for path in "${system_paths[@]}"; do
+        if [[ -f "$path" ]]; then
+            found_system=1
+            log_warn "System installation found at: $path"
+        fi
+    done
+
+    if [[ $found_system -eq 1 ]]; then
+        echo ""
+        log_warn "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        log_warn "System-wide installation detected (requires sudo to remove)."
+        echo ""
+        log_info "To remove system installation, run:"
+        echo ""
+        echo "  ${BOLD}sudo rm -f /usr/local/bin/$CLAUDE_BINARY${NC}"
+        echo "  ${BOLD}sudo rm -f /usr/bin/$CLAUDE_BINARY${NC}"
+        echo ""
+
+        # Check if npm global also has it
+        if command -v npm &>/dev/null; then
+            local npm_root
+            npm_root="$(npm root -g 2>/dev/null || echo "")"
+            if [[ -n "$npm_root" && -d "$npm_root/@anthropic-ai/claude-code" ]]; then
+                echo "  ${BOLD}sudo npm uninstall -g @anthropic-ai/claude-code${NC}"
+                echo ""
+            fi
+        fi
+
+        log_warn "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo ""
+        removed_anything=1
+    fi
+
+    # 2. Remove user-space npm installation
+    if command -v npm &>/dev/null; then
+        log_info "Checking for npm installation..."
+
+        # Check both package names
+        local packages=("@anthropic-ai/claude-code" "claude-code")
+        for pkg in "${packages[@]}"; do
+            if npm list -g "$pkg" &>/dev/null; then
+                log_info "Removing npm package: $pkg"
+                if npm uninstall -g "$pkg" 2>/dev/null; then
+                    log_success "Removed: $pkg"
+                    removed_anything=1
+                else
+                    log_warn "Failed to remove: $pkg"
+                fi
+            fi
+        done
+    fi
+
+    # 3. Remove any direct binaries in user directories
+    local user_paths=(
+        "$USER_BIN/$CLAUDE_BINARY"
+        "$USER_NPM_PREFIX/bin/$CLAUDE_BINARY"
+    )
+
+    for path in "${user_paths[@]}"; do
+        if [[ -f "$path" || -L "$path" ]]; then
+            log_info "Removing binary: $path"
+            if rm -f "$path" 2>/dev/null; then
+                log_success "Removed: $path"
+                removed_anything=1
+            else
+                log_warn "Failed to remove: $path (permission denied)"
+            fi
+        fi
+    done
+
+    # 4. Clean up npm cache (optional)
+    if command -v npm &>/dev/null; then
+        log_info "Cleaning npm cache..."
+        npm cache clean --force &>/dev/null || true
+    fi
+
+    echo ""
+    if [[ $removed_anything -eq 1 ]]; then
+        log_success "Removal process completed"
+
+        # Verify it's gone
+        if ! command -v "$CLAUDE_BINARY" &>/dev/null; then
+            log_success "✓ Claude Code successfully removed from PATH"
+        else
+            log_warn "⚠ Claude Code still found in PATH: $(command -v "$CLAUDE_BINARY")"
+            log_info "You may need to restart your shell or source ~/.bashrc"
+        fi
+    else
+        log_info "No Claude Code installation found to remove"
+    fi
+
+    return 0
+}
+
+install_claude_npm() {
+    log_header "Installing Claude Code via npm (user space)"
+
+    # 1. Setup directories
+    setup_user_directories || return 1
+
+    # 2. Configure npm
+    configure_npm_userspace || return 1
+
+    # 3. Uninstall global version if exists
+    log_info "Checking for existing npm installation..."
+    if npm list -g "$CLAUDE_BINARY" &>/dev/null; then
+        log_info "Removing existing installation..."
+        npm uninstall -g "$CLAUDE_BINARY"
+    fi
+
+    # 4. Install Claude Code
+    log_info "Installing Claude Code..."
+    if npm install -g @anthropic-ai/claude-code; then
+        log_success "Installation completed"
+    else
+        log_error "Installation failed"
+        return 1
+    fi
+
+    # 5. Verify installation
+    echo ""
+    log_info "Verifying new installation..."
+    if command -v "$CLAUDE_BINARY" &>/dev/null; then
+        local claude_path
+        claude_path="$(command -v "$CLAUDE_BINARY")"
+        log_success "Claude Code installed at: $claude_path"
+
+        # Check permissions
+        if check_file_permissions "$claude_path"; then
+            log_success "Permissions verified"
+        fi
+
+        # Show version
+        local version
+        version="$("$claude_path" --version 2>&1 | head -1)"
+        log_success "Version: $version"
+
+        return 0
+    else
+        log_error "Installation verification failed"
+        log_warn "You may need to restart your shell or run: source ~/.bashrc"
+        return 1
+    fi
+}
+
+install_claude_direct() {
+    # Alternative installation method: direct download
+    log_header "Installing Claude Code via direct download (user space)"
+
+    log_warn "Direct download method not yet implemented"
+    log_info "Please use npm installation method"
+    log_info "Run: $SCRIPT_NAME --install"
+
+    return 1
+}
+
+# ==============================================================================
+# MAIN FUNCTIONS
+# ==============================================================================
+
+show_help() {
+    cat <<EOF
+${CYAN}${BOLD}$SCRIPT_NAME${NC} - Claude Code Installation Verifier
+
+${CYAN}Usage:${NC}
+  $SCRIPT_NAME [OPTIONS]
+
+${CYAN}Options:${NC}
+  --verify              Verify current installation (default)
+  --install             Install Claude Code in user space (no sudo)
+  --reinstall           Remove and reinstall Claude Code
+  --remove              Remove Claude Code installation
+  --fix-permissions     Fix permissions of existing installation
+  --show-config         Show current configuration
+  --help                Show this help message
+
+${CYAN}Examples:${NC}
+  $SCRIPT_NAME                    # Verify installation
+  $SCRIPT_NAME --install          # Install without sudo
+  $SCRIPT_NAME --reinstall        # Clean reinstall
+  $SCRIPT_NAME --remove           # Remove installation
+  $SCRIPT_NAME --fix-permissions  # Fix permission issues
+
+${CYAN}Description:${NC}
+  This script ensures Claude Code CLI is installed in user space
+  without requiring sudo privileges. It verifies:
+
+  • Installation location (user vs system)
+  • File ownership and permissions
+  • npm configuration for user-space
+  • Version and functionality
+
+${CYAN}User-Space Installation:${NC}
+  Binaries: $USER_BIN
+  npm global: $USER_NPM_PREFIX
+
+${CYAN}Requirements:${NC}
+  • Node.js and npm installed
+  • Internet connection for installation
+
+${CYAN}Version:${NC} 1.0.0
+${CYAN}PN:${NC} 73
+EOF
+}
+
+show_configuration() {
+    log_header "Current Configuration"
+
+    echo "User: $USER"
+    echo "Home: $HOME"
+    echo ""
+
+    echo "${BOLD}Installation Directories:${NC}"
+    echo "  User bin: $USER_BIN"
+    echo "  npm prefix: $USER_NPM_PREFIX"
+    echo ""
+
+    echo "${BOLD}PATH:${NC}"
+    echo "  $PATH" | tr ':' '\n' | sed 's/^/  /'
+    echo ""
+
+    if command -v npm &>/dev/null; then
+        echo "${BOLD}npm Configuration:${NC}"
+        echo "  Version: $(npm --version)"
+        echo "  Prefix: $(npm config get prefix)"
+        echo "  Global packages: $(npm config get prefix)/lib/node_modules"
+    else
+        echo "${BOLD}npm:${NC} Not installed"
+    fi
+    echo ""
+
+    if command -v "$CLAUDE_BINARY" &>/dev/null; then
+        echo "${BOLD}Claude Code:${NC}"
+        echo "  Path: $(command -v "$CLAUDE_BINARY")"
+        echo "  Version: $("$CLAUDE_BINARY" --version 2>&1 | head -1)"
+        local owner
+        owner="$(stat -c '%U' "$(command -v "$CLAUDE_BINARY")" 2>/dev/null || stat -f '%Su' "$(command -v "$CLAUDE_BINARY")" 2>/dev/null)"
+        echo "  Owner: $owner"
+    else
+        echo "${BOLD}Claude Code:${NC} Not installed"
+    fi
+}
+
+fix_permissions() {
+    log_header "Fixing Claude Code Permissions"
+
+    local claude_path
+    if ! claude_path="$(detect_claude_installation)"; then
+        log_error "Claude Code is not installed"
+        return 1
+    fi
+
+    log_info "Found Claude Code at: $claude_path"
+
+    # Check if we own the file
+    local file_owner
+    file_owner="$(stat -c '%U' "$claude_path" 2>/dev/null || stat -f '%Su' "$claude_path" 2>/dev/null)"
+
+    if [[ "$file_owner" != "$USER" ]]; then
+        log_error "Cannot fix permissions: file owned by $file_owner (not $USER)"
+        log_warn "This requires sudo or reinstallation in user space"
+        log_info "Run: $SCRIPT_NAME --reinstall"
+        return 1
+    fi
+
+    # Fix execute permission
+    if [[ ! -x "$claude_path" ]]; then
+        log_info "Adding execute permission..."
+        chmod +x "$claude_path"
+        log_success "Execute permission added"
+    else
+        log_success "Execute permission already set"
+    fi
+
+    # Verify
+    if check_file_permissions "$claude_path"; then
+        log_success "Permissions are now correct"
+        return 0
+    else
+        log_error "Permission fix failed"
+        return 1
+    fi
+}
+
+main() {
+    case "${1:-}" in
+        --verify)
+            verify_installation
+            ;;
+        --install)
+            # Check for system installation first
+            remove_system_installation
+
+            # Proceed with user-space installation
+            install_claude_npm
+            ;;
+        --reinstall)
+            log_header "Reinstalling Claude Code"
+
+            # Show system installation warning
+            remove_system_installation
+
+            # Remove user installation
+            if command -v "$CLAUDE_BINARY" &>/dev/null; then
+                local claude_path
+                claude_path="$(command -v "$CLAUDE_BINARY")"
+                local install_type
+                install_type="$(get_installation_type "$claude_path")"
+
+                if [[ "$install_type" == "user" ]]; then
+                    log_info "Removing user installation..."
+                    if command -v npm &>/dev/null; then
+                        npm uninstall -g "$CLAUDE_BINARY" 2>/dev/null || true
+                        npm uninstall -g @anthropic-ai/claude-code 2>/dev/null || true
+                    fi
+                    log_success "Removed existing installation"
+                fi
+            fi
+
+            # Install fresh
+            install_claude_npm
+            ;;
+        --remove|--uninstall)
+            remove_installation
+            ;;
+        --fix-permissions)
+            fix_permissions
+            ;;
+        --show-config)
+            show_configuration
+            ;;
+        --help|-h)
+            show_help
+            ;;
+        "")
+            # Default: verify
+            if verify_installation; then
+                exit 0
+            else
+                echo ""
+                log_info "To fix issues, run:"
+                log_info "  $SCRIPT_NAME --install      # Install in user space"
+                log_info "  $SCRIPT_NAME --reinstall    # Clean reinstall"
+                exit 1
+            fi
+            ;;
+        *)
+            log_error "Unknown option: $1"
+            echo "Use --help for usage information"
+            exit 1
+            ;;
+    esac
+}
+
+# Run main function
+main "$@"

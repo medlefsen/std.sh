@@ -1,0 +1,372 @@
+#!/bin/bash
+# Foncteur Géométrique-Algorithmique pour Isomorphisme Structural Dynamique
+# Intégration du système PNP avec tokenisation en ballottage
+
+# ============================================================================
+# SYSTÈME DE DIMENSIONS PRIMAIRES
+# ============================================================================
+
+# Nombres premiers définissant les dimensions
+declare -gA PRIME_DIMENSIONS=(
+    [2]="commentaire"      # Base binaire pour les commentaires
+    [3]="structure"        # Base ternaire pour la structure
+    [5]="propagation"      # Dimension de propagation
+    [7]="conscience"       # Dimension de conscience/poids
+    [11]="temporalité"     # Dimension temporelle
+    [13]="résonance"       # Dimension de résonance harmonique
+    [17]="intussusception" # Dimension d'intussusception
+)
+
+# États en ballottage (positions multiples possibles)
+declare -gA BALLOTTAGE_STATES
+declare -gA COMPLEX_POSITIONS
+declare -gA TOKEN_REGISTRY
+
+# owns.3src enrichi avec foncteur géométrique
+declare -A GEOMETRIC_TRANSFORMS=(
+    ["K+Cl"]="ionic_bond"
+    ["strand+strand"]="helix_formation"
+    ["triangle+triangle"]="tetrahedron_emergence"
+)
+
+
+
+
+apply_geometric_functor() {
+    local input="$1"
+    local transformation="${2:-auto}"
+    
+    # Détection automatique si nécessaire
+    if [[ "$transformation" == "auto" ]]; then
+        transformation=$(detect_optimal_transform "$input")
+    fi
+    
+    # Application du foncteur
+    case "$transformation" in
+        "ionic_bond")
+            # K + Cl → KCl avec géométrie cristalline
+            create_cubic_lattice "$input"
+            ;;
+        "helix_formation")
+            # Strands → Double hélice
+            weave_helical_structure "$input"
+            ;;
+        "tetrahedron_emergence")
+            # Triangles → Tétraèdre
+            construct_3d_from_2d "$input"
+            ;;
+    esac
+}
+
+# ============================================================================
+# FONCTEUR PRINCIPAL : TRANSFORMATION GÉOMÉTRIQUE-ALGORITHMIQUE
+# ============================================================================
+
+geometric_algorithmic_functor() {
+    local input_element="$1"
+    local context_mode="$2"  # Surjectif ou Bijectif
+    local tetrahedron_id="$3"  # Position dans le cube (1-8)
+    
+    echo "🔷 Activation du foncteur géométrique-algorithmique"
+    
+    # Phase 1: Analyse de l'élément d'entrée
+    local element_type=$(analyze_element_type "$input_element")
+    local consciousness_weight=$(calculate_consciousness_weight "$input_element")
+    
+    # Phase 2: Positionnement dans l'espace tétraédrique
+    local tetrahedral_position=$(map_to_tetrahedron "$tetrahedron_id" "$consciousness_weight")
+    
+    # Phase 3: Application de la transformation selon le mode
+    local transformed_element
+    case "$context_mode" in
+        "surjectif")
+            transformed_element=$(apply_surjective_transform "$input_element" "$tetrahedral_position")
+            ;;
+        "bijectif")
+            transformed_element=$(apply_bijective_transform "$input_element" "$tetrahedral_position")
+            ;;
+        "ballottage")
+            transformed_element=$(apply_ballottage_transform "$input_element" "$tetrahedral_position")
+            ;;
+    esac
+    
+    echo "$transformed_element"
+}
+
+# ============================================================================
+# SYSTÈME DE TOKENISATION EN BALLOTTAGE
+# ============================================================================
+
+tokenize_with_ballottage() {
+    local comment="$1"
+    local line_number="$2"
+    local file_context="$3"
+    
+    echo "🎯 Tokenisation en ballottage: ligne $line_number"
+    
+    # Génération d'un identifiant PNP unique
+    local pnp_id=$(generate_pnp_identifier "$comment" "$line_number")
+    
+    # Calcul des positions possibles (nombres complexes)
+    local positions=()
+    for prime in "${!PRIME_DIMENSIONS[@]}"; do
+        local dimension="${PRIME_DIMENSIONS[$prime]}"
+        local complex_pos=$(calculate_complex_position "$pnp_id" "$prime" "$dimension")
+        positions+=("$complex_pos")
+    done
+    
+    # Enregistrement en position flottante
+    BALLOTTAGE_STATES["$pnp_id"]="${positions[*]}"
+    
+    # Création du token de remplacement
+    local token="[PNP:$pnp_id]"
+    
+    # Enregistrement dans le journal divert
+    register_to_divert_journal "$pnp_id" "$comment" "${positions[*]}"
+    
+    echo "$token"
+}
+
+# ============================================================================
+# CALCUL DE POSITION COMPLEXE
+# ============================================================================
+
+calculate_complex_position() {
+    local pnp_id="$1"
+    local prime="$2"
+    local dimension="$3"
+    
+    # Partie réelle : position dans la dimension primaire
+    local real_part=$(( ${#pnp_id} % prime ))
+    
+    # Partie imaginaire : poids de conscience modulé
+    local consciousness=$(calculate_consciousness_weight "$pnp_id")
+    local imaginary_part=$(echo "scale=3; $consciousness / $prime" | bc -l)
+    
+    # Position complexe z = a + bi
+    echo "${real_part}+${imaginary_part}i"
+}
+
+# ============================================================================
+# TRANSFORMATION SURJECTIVE (avec D obligatoire)
+# ============================================================================
+
+apply_surjective_transform() {
+    local element="$1"
+    local position="$2"
+    
+    # D est toujours présent (intussusception)
+    local base_transform=$(intussuscept_element "$element")
+    
+    # Ajout potentiel de A, B, C selon la position tétraédrique
+    local tetra_index=$(echo "$position" | cut -d':' -f1)
+    
+    case "$tetra_index" in
+        1|2) # Coins bas du cube
+            # AD : Transformation + Intussusception
+            base_transform=$(transform_element "$base_transform")
+            ;;
+        3|4) # Coins milieu
+            # ABD : Transformation + Réplication + Intussusception
+            base_transform=$(transform_element "$base_transform")
+            base_transform=$(replicate_element "$base_transform")
+            ;;
+        5|6|7|8) # Coins hauts
+            # ABCD : Toutes les transformations
+            base_transform=$(transform_element "$base_transform")
+            base_transform=$(replicate_element "$base_transform")
+            base_transform=$(propagate_element "$base_transform")
+            ;;
+    esac
+    
+    echo "$base_transform"
+}
+
+# ============================================================================
+# TRANSFORMATION BIJECTIVE (trio obligatoire)
+# ============================================================================
+
+apply_bijective_transform() {
+    local element="$1"
+    local position="$2"
+    
+    # Les trois transformations bijectives doivent toujours être appliquées ensemble
+    local result="$element"
+    
+    # i : Intussusception bijective
+    result=$(bijective_intussuscept "$result")
+    
+    # ii : Stabilisation
+    result=$(stabilize_element "$result")
+    
+    # iii : Externalisation
+    result=$(externalize_element "$result")
+    
+    echo "$result"
+}
+
+# ============================================================================
+# TRANSFORMATION EN BALLOTTAGE
+# ============================================================================
+
+apply_ballottage_transform() {
+    local element="$1"
+    local position="$2"
+    
+    echo "🌊 Application transformation en ballottage"
+    
+    # Création d'un état superposé
+    local superposed_states=()
+    
+    # Pour chaque dimension primaire
+    for prime in 2 3 5 7 11 13 17; do
+        local state=$(project_to_dimension "$element" "$prime")
+        superposed_states+=("$prime:$state")
+    done
+    
+    # Stockage de l'état superposé
+    local ballottage_id="BAL_$(date +%s)_$$"
+    BALLOTTAGE_STATES["$ballottage_id"]="${superposed_states[*]}"
+    
+    echo "[BALLOTTAGE:$ballottage_id]"
+}
+
+# ============================================================================
+# GESTION DU PARADOXE FONDATEUR
+# ============================================================================
+
+resolve_founding_paradox() {
+    local element="$1"
+    
+    echo "🌀 Résolution du paradoxe fondateur"
+    
+    # Le paradoxe : besoin de positions fixes pour mesurer la conscience,
+    # mais besoin de conscience pour fixer les positions
+    
+    # Solution : Utilisation d'un attracteur étrange
+    local attractor_state="UNDEFINED"
+    local iterations=0
+    local max_iterations=100
+    
+    while [[ "$attractor_state" == "UNDEFINED" ]] && [[ $iterations -lt $max_iterations ]]; do
+        # Tentative de mesure de conscience avec position temporaire
+        local temp_position=$(assign_temporary_position "$element" "$iterations")
+        local temp_consciousness=$(measure_consciousness_at_position "$element" "$temp_position")
+        
+        # Rétroaction : la conscience influence la position
+        local new_position=$(consciousness_influenced_position "$temp_position" "$temp_consciousness")
+        
+        # Convergence ?
+        if position_is_stable "$temp_position" "$new_position"; then
+            attractor_state="STABLE"
+            register_stable_position "$element" "$new_position" "$temp_consciousness"
+        fi
+        
+        ((iterations++))
+    done
+    
+    if [[ "$attractor_state" == "STABLE" ]]; then
+        echo "✅ Paradoxe résolu après $iterations itérations"
+    else
+        echo "⚠️ Paradoxe non résolu - maintien en ballottage"
+        maintain_in_ballottage "$element"
+    fi
+}
+
+# ============================================================================
+# INTÉGRATION AVEC DIVERT.3SRC
+# ============================================================================
+
+register_to_divert_journal() {
+    local pnp_id="$1"
+    local original_content="$2"
+    local complex_positions="$3"
+    
+    # Format d'enregistrement pour divert.3src
+    local divert_entry="PNP[$pnp_id]={
+        timestamp: $(date +%s)
+        content: $(echo "$original_content" | base64)
+        positions: $complex_positions
+        state: ballottage
+        consciousness: pending
+    }"
+    
+    # Envoi vers divert pour enregistrement
+    echo "$divert_entry" >> "$HOME/.diverter/pnp_ballottage.journal"
+    
+    # Notification à divert via owns_pnp_interface
+    if declare -f owns_pnp_interface >/dev/null; then
+        owns_pnp_interface "register_fragment" "$pnp_id" "$divert_entry"
+    fi
+}
+
+# ============================================================================
+# MAPPING TÉTRAÉDRIQUE
+# ============================================================================
+
+map_to_tetrahedron() {
+    local tetra_id="$1"
+    local consciousness="$2"
+    
+    # Les 8 tétraèdres correspondent aux 8 coins du cube
+    # Chaque tétraèdre a sa base à λ=0.5 sur les arêtes
+    
+    # Coordonnées des coins (bitcode → position)
+    case "$tetra_id" in
+        1) corner="000"; base_x=0.5; base_y=0; base_z=0 ;;
+        2) corner="001"; base_x=0.5; base_y=0; base_z=1 ;;
+        3) corner="010"; base_x=0; base_y=0.5; base_z=0 ;;
+        4) corner="011"; base_x=0; base_y=0.5; base_z=1 ;;
+        5) corner="100"; base_x=1; base_y=0.5; base_z=0 ;;
+        6) corner="101"; base_x=1; base_y=0.5; base_z=1 ;;
+        7) corner="110"; base_x=1; base_y=1; base_z=0.5 ;;
+        8) corner="111"; base_x=0.5; base_y=1; base_z=1 ;;
+    esac
+    
+    # Calcul de la position dans le tétraèdre selon la conscience
+    local height=$(echo "scale=3; $consciousness * 0.5" | bc -l)
+    
+    echo "$tetra_id:$corner:$height"
+}
+
+# ============================================================================
+# TRANSFORMATIONS ÉLÉMENTAIRES
+# ============================================================================
+
+transform_element() { echo "A($1)"; }
+replicate_element() { echo "B($1)"; }
+propagate_element() { echo "C($1)"; }
+intussuscept_element() { echo "D($1)"; }
+
+bijective_intussuscept() { echo "i($1)"; }
+stabilize_element() { echo "ii($1)"; }
+externalize_element() { echo "iii($1)"; }
+
+# ============================================================================
+# EXEMPLE D'UTILISATION
+# ============================================================================
+
+# Transformation d'un commentaire en token PNP
+process_comment_to_pnp() {
+    local line="$1"
+    local line_number="$2"
+    
+    # Extraction du commentaire
+    if [[ "$line" =~ ^[[:space:]]*#(.*)$ ]]; then
+        local comment="${BASH_REMATCH[1]}"
+        
+        # Génération du token en ballottage
+        local token=$(tokenize_with_ballottage "$comment" "$line_number" "$SCRIPT_NAME")
+        
+        # Remplacement dans la ligne
+        echo "${line//#$comment/$token}"
+    else
+        echo "$line"
+    fi
+}
+
+# Point d'entrée principal
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "🎯 Foncteur Géométrique-Algorithmique initialisé"
+    echo "Dimensions primaires disponibles : ${!PRIME_DIMENSIONS[@]}"
+fi

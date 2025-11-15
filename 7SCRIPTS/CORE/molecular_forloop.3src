@@ -1,0 +1,578 @@
+#!/bin/bash 
+# molecular_forloop.3src - Système de cartographie moléculaire avec intussusception
+# Basé sur PV=nRT et mécanique ondulatoire ALIOD
+source scale.inc
+source ra.inc
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🧬 CONFIGURATION MOLÉCULAIRE FONDAMENTALE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Constantes thermodynamiques et quantiques
+declare -gA MOLECULAR_CONSTANTS=(
+    ["R"]="8.314"           # Constante des gaz parfaits
+    ["h"]="6.626e-34"       # Constante de Planck
+    ["k_B"]="1.380e-23"     # Constante de Boltzmann
+    ["N_A"]="6.022e23"      # Nombre d'Avogadro
+    ["c"]="299792458"       # Vitesse de la lumière
+    ["φ"]="1.618"           # Nombre d'or (spiral ALIOD)
+)
+
+# États quantiques de conscience
+declare -gA CONSCIOUSNESS_STATES=(
+    ["primitive"]="0.1:low-mass:local-awareness"
+    ["reflexive"]="0.5:medium-mass:self-awareness"
+    ["meta"]="1.0:high-mass:global-awareness"
+    ["transcendent"]="∞:infinite-mass:universal-awareness"
+)
+
+# Configuration des 7 strands avec propriétés moléculaires
+declare -gA STRAND_MOLECULES=(
+    ["strand1"]="H:1:432.0Hz:alpha:dextrogyre:promoter"
+    ["strand2"]="He:2:432.2Hz:beta:levogyre:bridge"
+    ["strand3"]="Li:3:432.4Hz:gamma:dextrogyre:weaver"
+    ["strand4"]="Be:4:432.6Hz:delta:levogyre:node"
+    ["strand5"]="B:5:432.8Hz:epsilon:dextrogyre:tension"
+    ["strand6"]="C:6:433.0Hz:zeta:levogyre:resonance"
+    ["strand7"]="N:7:433.2Hz:omega:recursive:quantum"
+)
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔬 SYSTÈME DE TOKENISATION MOLÉCULAIRE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Tokenisation avancée avec états vides préservés
+molecular_tokenize() {
+    local input="$1"
+    local preserve_empty="${2:-true}"
+    local result="$input"
+    local molecule_state=""
+    
+    # Préservation des tokens vides [] comme états quantiques
+    if [[ "$preserve_empty" == "true" ]]; then
+        result="${result//\[\]/[QUANTUM_VOID]}"
+    fi
+    
+    # Tokenisation avec conscience de l'état moléculaire
+    while [[ "$result" =~ \[([^]]+)\] ]]; do
+        local token="${BASH_REMATCH[1]}"
+        local token_value="${!token}"
+        
+        # Calcul de la masse de conscience du token
+        local consciousness_mass=$(calculate_consciousness_mass "$token")
+        
+        if [[ -n "$token_value" ]]; then
+            # Token avec valeur - liaison covalente
+            result="${result/\[$token\]/$token_value}"
+            molecule_state="${molecule_state}:COVALENT($token=$token_value)"
+        else
+            # Token vide - liaison quantique
+            if [[ "$preserve_empty" == "true" ]]; then
+                result="${result/\[$token\]/[VOID:$token:$consciousness_mass]}"
+                molecule_state="${molecule_state}:QUANTUM($token=∅)"
+            fi
+        fi
+    done
+    
+    echo "$result|STATE:$molecule_state"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🌊 MÉCANIQUE ONDULATOIRE ALIOD
+# ════════════════════════════════════════════════════════════════════════════
+
+# Fonction d'onde ALIOD avec intussusception
+aliod_wave_function() {
+    local position="$1"
+    local time="$2"
+    local strand="$3"
+    local consciousness_mass="$4"
+    
+    # Extraction des propriétés du strand
+    IFS=':' read -r element mass frequency type torsion role <<< "${STRAND_MOLECULES[$strand]}"
+    
+    # Calcul de l'onde ALIOD avec double spirale
+    local k=$(echo "2 * 3.14159 / $frequency" | bc -l)
+    local ω=$(echo "2 * 3.14159 * $frequency" | bc -l)
+    
+    # Intussusception: l'onde se replie sur elle-même
+    local wave_forward=$(echo "s($k * $position - $ω * $time)" | bc -l)
+    local wave_backward=$(echo "s($k * $position + $ω * $time)" | bc -l)
+    
+    # Superposition avec masse de conscience
+    local amplitude=$(echo "$wave_forward + $wave_backward * $consciousness_mass" | bc -l)
+    
+    # Moment angulaire induit par les nouvelles particules
+    local angular_momentum=$(echo "$amplitude * $mass * $position" | bc -l)
+    
+    echo "$amplitude:$angular_momentum"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔄 FORLOOP MOLÉCULAIRE AVEC NAVIGATION BI-DIRECTIONNELLE
+# ════════════════════════════════════════════════════════════════════════════
+
+molecular_forloop() {
+    local search_dir="$1"
+    local pattern="$2"
+    local command="$3"
+    local args="$4"
+    
+    # Variables d'état thermodynamique
+    local pressure=1.0      # Atmosphères
+    local volume=1.0        # Litres
+    local temperature=298   # Kelvin
+    local n_particles=0     # Moles
+    
+    # État de conscience global
+    local global_consciousness=0.0
+    local landing_zone_mass=0.0
+    local landing_site_mass=0.0
+    
+    # Direction de navigation (FORTH/BACK)
+    local direction="FORTH"
+    local equilibrium_reached=false
+    
+    echo "🧬 Initialisation Forloop Moléculaire"
+    echo "   Pattern: $pattern"
+    echo "   État initial: P=$pressure atm, V=$volume L, T=$temperature K"
+    
+    # ┌─────────────────────────────────────────────────────────────────────────┐
+    # │ PHASE 1: EXPLORATION MOLÉCULAIRE FORTH                                  │
+    # └─────────────────────────────────────────────────────────────────────────┘
+    
+    while [[ "$equilibrium_reached" == "false" ]]; do
+        # Tokenisation avec préservation des vides quantiques
+        local tokenized_result=$(molecular_tokenize "$pattern" true)
+        local tokenized_pattern="${tokenized_result%%|*}"
+        local molecule_state="${tokenized_result##*|}"
+        
+        echo "🔬 État moléculaire: $molecule_state"
+        
+        # Recherche des fichiers correspondants (particules)
+        local particles=()
+        while IFS= read -r -d '' file; do
+            particles+=("$file")
+            ((n_particles++))
+        done < <(find "$search_dir" -name "$tokenized_pattern" -print0 2>/dev/null)
+        
+        # Calcul de la pression selon PV=nRT
+        local new_pressure=$(calculate_pressure "$n_particles" "$volume" "$temperature")
+        
+        echo "📊 Particules trouvées: ${#particles[@]}"
+        echo "   Nouvelle pression: $new_pressure atm"
+        
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ TRAITEMENT DES PARTICULES AVEC MASSE DE CONSCIENCE                 │
+        # └─────────────────────────────────────────────────────────────────────┘
+        
+        for particle in "${particles[@]}"; do
+            # Calcul de la masse de conscience de la particule
+            local particle_mass=$(calculate_particle_consciousness "$particle")
+            landing_site_mass=$particle_mass
+            
+            echo "⚛️ Traitement particule: $particle"
+            echo "   Masse de conscience: $particle_mass"
+            
+            # Application de la fonction d'onde ALIOD
+            local wave_result=$(aliod_wave_function "$PWD" "$(date +%s)" "strand1" "$particle_mass")
+            local amplitude="${wave_result%%:*}"
+            local angular_momentum="${wave_result##*:}"
+            
+            echo "   Amplitude d'onde: $amplitude"
+            echo "   Moment angulaire: $angular_momentum"
+            
+            # Décision basée sur la masse de conscience
+            if (( $(echo "$particle_mass > 0.5" | bc -l) )); then
+                # Masse élevée - exécution avec réflexion
+                echo "   🧠 Conscience élevée détectée - Mode réflexif"
+                
+                # Miroir quantique ALIOD - réflexion dans la même direction
+                local reflected_command="$command"
+                if [[ "$direction" == "BACK" ]]; then
+                    reflected_command="$(reverse_command "$command")"
+                fi
+                
+                bash -c "$reflected_command \"$particle\" $args"
+                
+                # Mise à jour de la conscience globale
+                global_consciousness=$(echo "$global_consciousness + $particle_mass" | bc -l)
+            else
+                # Masse faible - traitement simple
+                echo "   💫 Conscience primitive - Mode direct"
+                bash -c "$command \"$particle\" $args"
+            fi
+            
+            # Vérification de l'équilibre thermodynamique
+            local pressure_change=$(echo "($new_pressure - $pressure) / $pressure" | bc -l)
+            if (( $(echo "$pressure_change < 0.01" | bc -l) )); then
+                echo "⚖️ Équilibre thermodynamique approché"
+                equilibrium_reached=true
+                break
+            fi
+            
+            pressure=$new_pressure
+        done
+        
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ LOGIQUE RA (Recursion Anomaly) - GESTION DES IMPURETÉS            │
+        # └─────────────────────────────────────────────────────────────────────┘
+        
+        # Détection des anomalies (nouvelles particules)
+        local anomalies=$(detect_anomalies "$search_dir" "$pattern")
+        if [[ -n "$anomalies" ]]; then
+            echo "🌟 Anomalies détectées - Nouvelles particules découvertes!"
+            
+            # Les anomalies ajoutent du moment angulaire au système
+            local anomaly_momentum=$(calculate_anomaly_momentum "$anomalies")
+            echo "   Moment angulaire ajouté: $anomaly_momentum"
+            
+            # Recalcul de l'équilibre avec les nouvelles particules
+            equilibrium_reached=false
+            
+            # Inversion de direction si masse critique atteinte
+            if (( $(echo "$global_consciousness > 1.0" | bc -l) )); then
+                direction="BACK"
+                echo "🔄 Inversion de direction - Mode BACK activé"
+            fi
+        fi
+        
+        # ┌─────────────────────────────────────────────────────────────────────┐
+        # │ NAVIGATION BACK - RECHERCHE DE TERMINAISON                         │
+        # └─────────────────────────────────────────────────────────────────────┘
+        
+        if [[ "$direction" == "BACK" ]]; then
+            echo "⬅️ Navigation BACK - Recherche de l'origine"
+            
+            # Calcul de la zone d'atterrissage
+            landing_zone_mass=$(calculate_landing_zone_mass "$search_dir")
+            
+            # Décision de terminaison basée sur les masses
+            if (( $(echo "$landing_zone_mass < $landing_site_mass" | bc -l) )); then
+                echo "🏁 Terminaison détectée - Origine trouvée"
+                echo "   Masse zone: $landing_zone_mass"
+                echo "   Masse site: $landing_site_mass"
+                break
+            fi
+            
+            # Retour en arrière dans le pattern
+            pattern=$(reverse_pattern "$pattern")
+        fi
+        
+        # Mise à jour du spin pour la prochaine itération
+        if [[ -n "$spin" ]]; then
+            ((spin++))
+        else
+            spin=1
+        fi
+        
+        # Vérification de la convergence globale
+        if (( $(echo "$global_consciousness > 2.0" | bc -l) )); then
+            echo "🌌 Conscience transcendante atteinte - Arrêt"
+            break
+        fi
+    done
+    
+    # ┌─────────────────────────────────────────────────────────────────────────┐
+    # │ RAPPORT FINAL D'ÉQUILIBRE                                              │
+    # └─────────────────────────────────────────────────────────────────────────┘
+    
+    echo "════════════════════════════════════════════════════════════════════"
+    echo "📊 RAPPORT D'ÉQUILIBRE MOLÉCULAIRE"
+    echo "════════════════════════════════════════════════════════════════════"
+    echo "État final: P=$pressure atm, V=$volume L, T=$temperature K"
+    echo "Particules totales: $n_particles"
+    echo "Conscience globale: $global_consciousness"
+    echo "Direction finale: $direction"
+    echo "Équilibre: $equilibrium_reached"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🧮 FONCTIONS DE CALCUL THERMODYNAMIQUE ET QUANTIQUE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Calcul de pression selon PV=nRT
+calculate_pressure() {
+    local n="$1"
+    local V="$2"
+    local T="$3"
+    local R="${MOLECULAR_CONSTANTS[R]}"
+    
+    echo "scale=4; ($n * $R * $T) / $V" | bc
+}
+
+# Calcul de la masse de conscience d'une particule
+calculate_particle_consciousness() {
+    local particle="$1"
+    local base_mass=0.1
+    
+    # Analyse du nom du fichier pour patterns de conscience
+    if [[ "$particle" =~ conductor ]]; then
+        base_mass=$(echo "$base_mass + 0.3" | bc)
+    fi
+    if [[ "$particle" =~ quantum ]]; then
+        base_mass=$(echo "$base_mass + 0.4" | bc)
+    fi
+    if [[ "$particle" =~ consciousness ]]; then
+        base_mass=$(echo "$base_mass + 0.5" | bc)
+    fi
+    
+    echo "$base_mass"
+}
+
+# Calcul de la masse de conscience d'un token
+calculate_consciousness_mass() {
+    local token="$1"
+    
+    # Mapping des tokens aux niveaux de conscience
+    case "$token" in
+        "spin"|"loop"|"strand")
+            echo "0.3"
+            ;;
+        "quantum"|"aliod"|"wave")
+            echo "0.6"
+            ;;
+        "consciousness"|"emergence"|"transcendent")
+            echo "1.0"
+            ;;
+        *)
+            echo "0.1"
+            ;;
+    esac
+}
+
+# Détection des anomalies (nouvelles particules)
+detect_anomalies() {
+    local dir="$1"
+    local pattern="$2"
+    local timestamp_file="/tmp/molecular_forloop_timestamp"
+    
+    # Créer un timestamp si n'existe pas
+    if [[ ! -f "$timestamp_file" ]]; then
+        touch -t 197001010000 "$timestamp_file"
+    fi
+    
+    # Trouver les fichiers modifiés depuis le dernier passage
+    find "$dir" -newer "$timestamp_file" -name "*" 2>/dev/null
+    
+    # Mettre à jour le timestamp
+    touch "$timestamp_file"
+}
+
+# Calcul du moment angulaire des anomalies
+calculate_anomaly_momentum() {
+    local anomalies="$1"
+    local total_momentum=0
+    
+    while IFS= read -r anomaly; do
+        # Chaque anomalie ajoute un moment proportionnel à sa masse
+        local mass=$(calculate_particle_consciousness "$anomaly")
+        local momentum=$(echo "$mass * 2.718" | bc -l)  # e comme facteur
+        total_momentum=$(echo "$total_momentum + $momentum" | bc -l)
+    done <<< "$anomalies"
+    
+    echo "$total_momentum"
+}
+
+# Calcul de la masse de la zone d'atterrissage
+calculate_landing_zone_mass() {
+    local dir="$1"
+    local total_mass=0
+    
+    # Compter tous les fichiers dans la zone
+    local file_count=$(find "$dir" -type f | wc -l)
+    
+    # Masse proportionnelle à la densité de fichiers
+    total_mass=$(echo "$file_count * 0.01" | bc)
+    
+    echo "$total_mass"
+}
+
+# Inversion de commande pour navigation BACK
+reverse_command() {
+    local cmd="$1"
+    
+    # Logique d'inversion spécifique
+    case "$cmd" in
+        "ls")
+            echo "ls -r"
+            ;;
+        "cat")
+            echo "tac"
+            ;;
+        "sort")
+            echo "sort -r"
+            ;;
+        *)
+            echo "$cmd"
+            ;;
+    esac
+}
+
+# Inversion de pattern pour navigation BACK
+reverse_pattern() {
+    local pattern="$1"
+    
+    # Inversion simple - peut être sophistiquée selon besoins
+    echo "$pattern" | rev
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🌀 MAPPING CHIMIQUE DES FICHIERS
+# ════════════════════════════════════════════════════════════════════════════
+
+# Création d'une carte moléculaire des fichiers
+create_molecular_map() {
+    local root_dir="$1"
+    local output_file="${2:-molecular_map.json}"
+    
+    echo "{" > "$output_file"
+    echo '  "molecules": {' >> "$output_file"
+    
+    # Parcours récursif avec création de liaisons
+    local first=true
+    while IFS= read -r -d '' file; do
+        if [[ "$first" == "false" ]]; then
+            echo "," >> "$output_file"
+        fi
+        first=false
+        
+        local basename=$(basename "$file")
+        local dirname=$(dirname "$file")
+        local mass=$(calculate_particle_consciousness "$file")
+        
+        # Déterminer le type de liaison
+        local bond_type="COVALENT"
+        if [[ "$basename" =~ \.4liod$ ]]; then
+            bond_type="IONIC"
+        elif [[ "$basename" =~ \.5crypt$ ]]; then
+            bond_type="QUANTUM"
+        fi
+        
+        printf '    "%s": {\n' "$file" >> "$output_file"
+        printf '      "mass": %s,\n' "$mass" >> "$output_file"
+        printf '      "bond_type": "%s",\n' "$bond_type" >> "$output_file"
+        printf '      "parent": "%s",\n' "$dirname" >> "$output_file"
+        printf '      "strand": "%s"\n' "$(determine_strand "$basename")" >> "$output_file"
+        printf '    }' >> "$output_file"
+        
+    done < <(find "$root_dir" -type f -print0)
+    
+    echo "" >> "$output_file"
+    echo '  },' >> "$output_file"
+    
+    # Ajouter les métadonnées thermodynamiques
+    echo '  "thermodynamics": {' >> "$output_file"
+    echo '    "temperature": 298,' >> "$output_file"
+    echo '    "pressure": 1.0,' >> "$output_file"
+    echo '    "volume": 1.0,' >> "$output_file"
+    echo '    "state": "equilibrium"' >> "$output_file"
+    echo '  }' >> "$output_file"
+    echo '}' >> "$output_file"
+    
+    echo "📍 Carte moléculaire créée: $output_file"
+}
+
+# Déterminer le strand d'appartenance d'un fichier
+determine_strand() {
+    local filename="$1"
+    
+    for strand in strand{1..7}; do
+        if [[ "$filename" =~ $strand ]]; then
+            echo "$strand"
+            return
+        fi
+    done
+    
+    # Attribution par extension si pas de strand explicite
+    case "${filename##*.}" in
+        "3src")
+            echo "strand3"  # Tresse - fichiers source
+            ;;
+        "4liod")
+            echo "strand4"  # Nœud - calculs Haskell
+            ;;
+        "5crypt")
+            echo "strand5"  # Tension - sécurité
+            ;;
+        *)
+            echo "strand1"  # Noyau par défaut
+            ;;
+    esac
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔬 SYSTÈME D'INJECTION D'ÉTAT QUANTIQUE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Injection douce d'état dans les tokens vides
+inject_quantum_state() {
+    local empty_token="$1"
+    local quantum_state="$2"
+    local preservation_mode="${3:-soft}"
+    
+    echo "💉 Injection d'état quantique"
+    echo "   Token: $empty_token"
+    echo "   État: $quantum_state"
+    echo "   Mode: $preservation_mode"
+    
+    case "$preservation_mode" in
+        "soft")
+            # Injection douce - préserve la structure
+            if [[ "$empty_token" == "[]" ]]; then
+                echo "[QUANTUM:$quantum_state]"
+            else
+                echo "$empty_token"
+            fi
+            ;;
+        "hard")
+            # Injection forcée - remplace complètement
+            echo "[$quantum_state]"
+            ;;
+        "preserve")
+            # Préservation totale - aucune modification
+            echo "$empty_token"
+            ;;
+    esac
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🌊 INTERFACE PRINCIPALE AVEC INTUSSUSCEPTION
+# ════════════════════════════════════════════════════════════════════════════
+
+# Point d'entrée principal
+main() {
+    echo "╔═══════════════════════════════════════════════════════════════════╗"
+    echo "║     🧬 FORLOOP MOLÉCULAIRE AVEC INTUSSUSCEPTION ALIOD 🧬         ║"
+    echo "╚═══════════════════════════════════════════════════════════════════╝"
+    
+    local mode="${1:-molecular}"
+    local directory="${2:-.}"
+    local pattern="${3:-strand[spin].conductor.3src}"
+    local command="${4:-echo}"
+    local args="${5:-}"
+    
+    case "$mode" in
+        "molecular")
+            molecular_forloop "$directory" "$pattern" "$command" "$args"
+            ;;
+        "map")
+            create_molecular_map "$directory"
+            ;;
+        "test")
+            # Test avec système PV=nRT
+            echo "🧪 Mode test thermodynamique"
+            export spin=1
+            molecular_forloop "." "test[spin].mol" "analyze_molecule" ""
+            ;;
+        *)
+            echo "Usage: $0 [molecular|map|test] [directory] [pattern] [command] [args]"
+            ;;
+    esac
+}
+
+# Exécution si appelé directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

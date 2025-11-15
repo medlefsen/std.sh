@@ -1,0 +1,525 @@
+#!/bin/bash
+# config_manager.3src - Gestionnaire Centralisé des Configurations Multi-Projet
+# Simplifie et centralise la gestion des fichiers .config.* avec validation et templates
+
+if [[ -f ./config_template.lib ]];then
+source ./config_template.lib
+fi
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source config_manager.3src"
+    exit 1
+fi
+
+# ============================================================================
+# VARIABLES GLOBALES GESTIONNAIRE CONFIG
+# ============================================================================
+
+declare -g CONFIG_MANAGER_VERSION="1.0-MULTI-PROJECT"
+declare -g CONFIG_TEMPLATE_DIR="$HOME/.config_templates"
+declare -g CONFIG_VALIDATION_LOG="$HOME/.config_validation.log"
+declare -g CONFIG_BACKUP_DIR="$HOME/.config_backups"
+
+# État des configurations
+declare -gA CONFIG_REGISTRY
+declare -gA CONFIG_VALIDATION_STATE
+declare -gA CONFIG_TEMPLATES
+
+# Templates de configuration prédéfinis
+declare -gA DEFAULT_TEMPLATES=(
+    ["development"]="dev_template"
+    ["staging"]="staging_template"
+    ["production"]="prod_template"
+    ["local"]="local_template"
+    ["testing"]="test_template"
+)
+
+# ============================================================================
+# INITIALISATION GESTIONNAIRE CONFIG
+# ============================================================================
+
+config_manager_init() {
+    echo "⚙️ Initialisation Gestionnaire de Configurations"
+    
+    # Création des répertoires
+    mkdir -p "$CONFIG_TEMPLATE_DIR" "$CONFIG_BACKUP_DIR"
+    touch "$CONFIG_VALIDATION_LOG"
+    
+    # Scan et validation des configurations existantes
+    discover_existing_configs
+    
+    # Création des templates par défaut
+    create_default_templates
+    
+    echo "✅ Gestionnaire de configurations prêt"
+}
+
+# Découvre et catalogue les configurations existantes
+discover_existing_configs() {
+    echo "🔍 Découverte des configurations existantes..."
+    
+    local config_count=0
+    for config_file in .config.*; do
+        if [[ -f "$config_file" && "$config_file" != ".config.*" ]]; then
+            local project_name="${config_file#.config.}"
+            analyze_config_file "$project_name" "$config_file"
+            ((config_count++))
+        fi
+    done
+    
+    echo "   Configurations découvertes: $config_count"
+}
+
+# Analyse un fichier de configuration
+analyze_config_file() {
+    local project="$1"
+    local config_file="$2"
+    
+    echo "📋 Analyse configuration: $project"
+    
+    # Validation de base
+    local validation_result=$(validate_config_syntax "$config_file")
+    CONFIG_VALIDATION_STATE["$project"]="$validation_result"
+    
+    # Extraction des métadonnées
+    extract_config_metadata "$project" "$config_file"
+    
+    # Évaluation de la sécurité
+    evaluate_config_security "$project" "$config_file"
+    
+    # Enregistrement dans le registre
+    CONFIG_REGISTRY["$project"]="$config_file"
+    
+    echo "   ✓ Configuration $project analysée"
+}
+
+# ============================================================================
+# VALIDATION DES CONFIGURATIONS
+# ============================================================================
+
+# Valide la syntaxe d'un fichier de configuration
+validate_config_syntax() {
+    local config_file="$1"
+    local errors=()
+    local warnings=()
+    
+    # Vérification existence des variables obligatoires
+    local required_vars=("BNAME" "DOMAIN" "EXT")
+    for var in "${required_vars[@]}"; do
+        if ! grep -q "^$var=" "$config_file"; then
+            errors+=("Variable obligatoire manquante: $var")
+        fi
+    done
+    
+    # Vérification format des variables
+    if grep -q "^DOMAIN=" "$config_file"; then
+        local domain=$(grep "^DOMAIN=" "$config_file" | cut -d'=' -f2)
+        if [[ ! "$domain" =~ ^[a-zA-Z0-9.-]+$ ]]; then
+            warnings+=("Format DOMAIN suspect: $domain")
+        fi
+    fi
+    
+    if grep -q "^PASSF=" "$config_file"; then
+        local passf=$(grep "^PASSF=" "$config_file" | cut -d'=' -f2)
+        if [[ ${#passf} -lt 6 ]]; then
+            warnings+=("Mot de passe court (< 6 caractères)")
+        fi
+    fi
+    
+    # Construction du résultat
+    local result="valid"
+    if [[ ${#errors[@]} -gt 0 ]]; then
+        result="invalid"
+    elif [[ ${#warnings[@]} -gt 0 ]]; then
+        result="warnings"
+    fi
+    
+    # Log des résultats
+    echo "$(date '+%Y-%m-%d %H:%M:%S') VALIDATION $config_file $result" >> "$CONFIG_VALIDATION_LOG"
+    for error in "${errors[@]}"; do
+        echo "$(date '+%Y-%m-%d %H:%M:%S') ERROR $config_file $error" >> "$CONFIG_VALIDATION_LOG"
+    done
+    for warning in "${warnings[@]}"; do
+        echo "$(date '+%Y-%m-%d %H:%M:%S') WARNING $config_file $warning" >> "$CONFIG_VALIDATION_LOG"
+    done
+    
+    echo "$result"
+}
+
+# Extrait les métadonnées d'une configuration
+extract_config_metadata() {
+    local project="$1"
+    local config_file="$2"
+    
+    # Extraction des informations clés
+    local bname=$(grep "^BNAME=" "$config_file" 2>/dev/null | cut -d'=' -f2)
+    local domain=$(grep "^DOMAIN=" "$config_file" 2>/dev/null | cut -d'=' -f2)
+    local ext=$(grep "^EXT=" "$config_file" 2>/dev/null | cut -d'=' -f2)
+    local trust_map=$(grep "^TRUST_MAP=" "$config_file" 2>/dev/null | cut -d'=' -f2-)
+    
+    # Stockage des métadonnées
+    CONFIG_REGISTRY["${project}_bname"]="$bname"
+    CONFIG_REGISTRY["${project}_domain"]="$domain"
+    CONFIG_REGISTRY["${project}_ext"]="$ext"
+    CONFIG_REGISTRY["${project}_full_host"]="$domain.$ext"
+    CONFIG_REGISTRY["${project}_trust_map"]="$trust_map"
+    CONFIG_REGISTRY["${project}_last_analyzed"]="$(date +%s)"
+}
+
+# Évalue la sécurité d'une configuration
+evaluate_config_security() {
+    local project="$1"
+    local config_file="$2"
+    
+    local security_score=0
+    local security_issues=()
+    
+    # Vérification mot de passe
+    if grep -q "^PASSF=" "$config_file"; then
+        local passf=$(grep "^PASSF=" "$config_file" | cut -d'=' -f2)
+        
+        # Critères de sécurité mot de passe
+        if [[ ${#passf} -ge 12 ]]; then
+            ((security_score += 30))
+        elif [[ ${#passf} -ge 8 ]]; then
+            ((security_score += 20))
+        else
+            security_issues+=("Mot de passe trop court")
+        fi
+        
+        if [[ "$passf" =~ [0-9] ]]; then
+            ((security_score += 10))
+        fi
+        
+        if [[ "$passf" =~ [A-Z] ]]; then
+            ((security_score += 10))
+        fi
+        
+        if [[ "$passf" =~ [a-z] ]]; then
+            ((security_score += 10))
+        fi
+        
+        if [[ "$passf" =~ [^a-zA-Z0-9] ]]; then
+            ((security_score += 20))
+        fi
+    else
+        security_issues+=("Aucun mot de passe défini")
+    fi
+    
+    # Vérification TRUST_MAP
+    if grep -q "^TRUST_MAP=" "$config_file"; then
+        ((security_score += 20))
+    else
+        security_issues+=("TRUST_MAP manquant")
+    fi
+    
+    # Stockage score sécurité
+    CONFIG_REGISTRY["${project}_security_score"]="$security_score"
+    CONFIG_REGISTRY["${project}_security_issues"]="${security_issues[*]}"
+    
+    echo "   🔐 Score sécurité: $security_score/100"
+}
+
+# ============================================================================
+# GÉNÉRATION DE CONFIGURATIONS À PARTIR DE TEMPLATES
+# ============================================================================
+
+# Génère une nouvelle configuration à partir d'un template
+generate_config_from_template() {
+    local project_name="$1"
+    local template_type="$2"
+    local output_file="${3:-.config.$project_name}"
+    
+    echo "🏗️ Génération configuration $project_name (template: $template_type)"
+    
+    local template_file="$CONFIG_TEMPLATE_DIR/${template_type}.template"
+    
+    if [[ ! -f "$template_file" ]]; then
+        echo "❌ Template non trouvé: $template_type"
+        return 1
+    fi
+    
+    # Sauvegarde si fichier existe
+    if [[ -f "$output_file" ]]; then
+        local backup_file="$CONFIG_BACKUP_DIR/$(basename "$output_file").backup_$(date +%s)"
+        cp "$output_file" "$backup_file"
+        echo "   💾 Sauvegarde: $backup_file"
+    fi
+    
+    # Collecte des variables de substitution
+    collect_substitution_variables "$project_name" "$template_type"
+    
+    # Génération de la configuration
+    substitute_template_variables "$template_file" "$output_file"
+    
+    # Validation de la configuration générée
+    local validation=$(validate_config_syntax "$output_file")
+    echo "   🔍 Validation: $validation"
+    
+    # Enregistrement dans le registre
+    CONFIG_REGISTRY["$project_name"]="$output_file"
+    
+    echo "   ✅ Configuration générée: $output_file"
+}
+
+# Collecte les variables de substitution
+collect_substitution_variables() {
+    local project_name="$1"
+    local template_type="$2"
+    
+    # Variables par défaut
+    SUBSTITUTION_VARS["PROJECT_NAME"]="$project_name"
+    SUBSTITUTION_VARS["USERNAME"]="$(whoami)"
+    SUBSTITUTION_VARS["TIMESTAMP"]="$(date +%s)"
+    SUBSTITUTION_VARS["RANDOM_TOKEN"]="$(printf '%05d' $((RANDOM * RANDOM % 100000)))"
+    
+    # Variables spécifiques au type de template
+    case "$template_type" in
+        "development")
+            SUBSTITUTION_VARS["DEV_DOMAIN"]="${project_name}-dev"
+            SUBSTITUTION_VARS["DEV_PASSWORD"]="dev123_$project_name"
+            SUBSTITUTION_VARS["DEV_TOKEN"]="DEV$(date +%j)$(whoami | md5sum | cut -c1-4)"
+            ;;
+        "staging")
+            SUBSTITUTION_VARS["STAGING_DOMAIN"]="${project_name}-staging"
+            SUBSTITUTION_VARS["STAGING_PASSWORD"]="stg_$(openssl rand -base64 12 | tr -d '/' | cut -c1-12)"
+            SUBSTITUTION_VARS["STAGING_TOKEN"]="STG$(date +%j)$(whoami | sha256sum | cut -c1-6)"
+            ;;
+        "production")
+            SUBSTITUTION_VARS["PROD_DOMAIN"]="$project_name"
+            SUBSTITUTION_VARS["PROD_PASSWORD"]="CHANGE_ME_PRODUCTION_$(openssl rand -base64 16 | tr -d '/' | cut -c1-16)"
+            SUBSTITUTION_VARS["PROD_TOKEN"]="PROD$(date +%j)$(whoami | sha256sum | cut -c1-8)"
+            ;;
+        "local")
+            SUBSTITUTION_VARS["LOCAL_PASSWORD"]="local123"
+            ;;
+        "testing")
+            SUBSTITUTION_VARS["TEST_DOMAIN"]="${project_name}-test"
+            SUBSTITUTION_VARS["TEST_PASSWORD"]="test_$(date +%s | tail -c 6)"
+            SUBSTITUTION_VARS["TEST_TOKEN"]="TEST$(date +%j)$(whoami | md5sum | cut -c1-4)"
+            ;;
+    esac
+    
+    # Variables interactives si nécessaire
+    if [[ "$template_type" == "production" ]]; then
+        echo "⚠️  Configuration PRODUCTION - Informations requises:"
+        read -p "Domaine production: " prod_domain
+        read -s -p "Mot de passe production (complexe): " prod_password
+        echo
+        
+        SUBSTITUTION_VARS["PROD_DOMAIN"]="$prod_domain"
+        SUBSTITUTION_VARS["PROD_PASSWORD"]="$prod_password"
+    fi
+}
+
+# Effectue les substitutions de variables dans le template
+substitute_template_variables() {
+    local template_file="$1"
+    local output_file="$2"
+    
+    # Copie le template
+    cp "$template_file" "$output_file"
+    
+    # Substitution des variables
+    for var in "${!SUBSTITUTION_VARS[@]}"; do
+        local value="${SUBSTITUTION_VARS[$var]}"
+        sed -i "s/{{$var}}/$value/g" "$output_file"
+    done
+    
+    # Nettoyage des variables non substituées
+    sed -i 's/{{[^}]*}}/UNDEFINED/g' "$output_file"
+}
+
+# ============================================================================
+# MIGRATION ET MISE À JOUR DES CONFIGURATIONS
+# ============================================================================
+
+# Migre une configuration vers un nouveau format
+migrate_config() {
+    local project="$1"
+    local target_template="$2"
+    local config_file="${CONFIG_REGISTRY[$project]}"
+    
+    echo "🔄 Migration configuration $project vers $target_template"
+    
+    if [[ -z "$config_file" || ! -f "$config_file" ]]; then
+        echo "❌ Configuration non trouvée: $project"
+        return 1
+    fi
+    
+    # Sauvegarde de la configuration actuelle
+    local backup_file="$CONFIG_BACKUP_DIR/$(basename "$config_file").migration_$(date +%s)"
+    cp "$config_file" "$backup_file"
+    echo "   💾 Sauvegarde migration: $backup_file"
+    
+    # Extraction des valeurs actuelles
+    local current_values=()
+    while IFS='=' read -r key value; do
+        if [[ -n "$key" && ! "$key" =~ ^# ]]; then
+            current_values["$key"]="$value"
+        fi
+    done < "$config_file"
+    
+    # Génération nouvelle configuration
+    generate_config_from_template "$project" "$target_template" "$config_file"
+    
+    # Préservation des valeurs personnalisées
+    for key in "${!current_values[@]}"; do
+        local value="${current_values[$key]}"
+        if grep -q "^$key=" "$config_file"; then
+            sed -i "s/^$key=.*/$key=$value/" "$config_file"
+        fi
+    done
+    
+    echo "   ✅ Migration terminée"
+}
+
+# Met à jour toutes les configurations obsolètes
+update_obsolete_configs() {
+    echo "🔄 Mise à jour des configurations obsolètes..."
+    
+    local updated_count=0
+    for project in "${!CONFIG_REGISTRY[@]}"; do
+        # Skip les métadonnées
+        if [[ "$project" =~ _[a-z_]+$ ]]; then
+            continue
+        fi
+        
+        local config_file="${CONFIG_REGISTRY[$project]}"
+        local last_analyzed="${CONFIG_REGISTRY["${project}_last_analyzed"]:-0}"
+        local current_time=$(date +%s)
+        local age=$((current_time - last_analyzed))
+        
+        # Mise à jour si plus de 30 jours
+        if [[ $age -gt 2592000 ]]; then
+            echo "   📅 Configuration obsolète: $project (${age}s)"
+            analyze_config_file "$project" "$config_file"
+            ((updated_count++))
+        fi
+    done
+    
+    echo "   ✅ Configurations mises à jour: $updated_count"
+}
+
+# ============================================================================
+# INTERFACE UTILISATEUR
+# ============================================================================
+
+# Affiche le statut de toutes les configurations
+config_manager_status() {
+    echo "⚙️ STATUT GESTIONNAIRE DE CONFIGURATIONS"
+    echo "════════════════════════════════════════"
+    echo ""
+    
+    local total_configs=0
+    local valid_configs=0
+    local warning_configs=0
+    local invalid_configs=0
+    
+    echo "📋 Configurations enregistrées:"
+    for project in "${!CONFIG_REGISTRY[@]}"; do
+        # Skip les métadonnées
+        if [[ "$project" =~ _[a-z_]+$ ]]; then
+            continue
+        fi
+        
+        ((total_configs++))
+        
+        local config_file="${CONFIG_REGISTRY[$project]}"
+        local validation="${CONFIG_VALIDATION_STATE[$project]:-unknown}"
+        local full_host="${CONFIG_REGISTRY["${project}_full_host"]:-N/A}"
+        local security_score="${CONFIG_REGISTRY["${project}_security_score"]:-0}"
+        
+        case "$validation" in
+            "valid") ((valid_configs++)); local status_icon="✅" ;;
+            "warnings") ((warning_configs++)); local status_icon="⚠️" ;;
+            "invalid") ((invalid_configs++)); local status_icon="❌" ;;
+            *) local status_icon="❓" ;;
+        esac
+        
+        printf "   %s %-15s │ %-25s │ Sécurité: %3d/100\n" \
+            "$status_icon" "$project" "$full_host" "$security_score"
+    done
+    
+    echo ""
+    echo "📊 Résumé:"
+    echo "   Total: $total_configs configurations"
+    echo "   Valides: $valid_configs"
+    echo "   Avertissements: $warning_configs"
+    echo "   Invalides: $invalid_configs"
+    
+    echo ""
+    echo "📝 Templates disponibles:"
+    for template in "${!DEFAULT_TEMPLATES[@]}"; do
+        local template_file="$CONFIG_TEMPLATE_DIR/${template}.template"
+        if [[ -f "$template_file" ]]; then
+            echo "   ✓ $template"
+        else
+            echo "   ✗ $template (manquant)"
+        fi
+    done
+}
+
+# Aide du gestionnaire de configurations
+config_manager_help() {
+    cat << EOF
+⚙️ CONFIG_MANAGER.3SRC - Gestionnaire Centralisé des Configurations
+
+UTILISATION:
+  source config_manager.3src
+
+FONCTIONS PRINCIPALES:
+  config_manager_status              - Affiche statut configurations
+  generate_config_from_template      - Génère config depuis template
+  validate_config_syntax            - Valide syntaxe configuration
+  migrate_config                    - Migre config vers nouveau format
+  update_obsolete_configs           - Met à jour configs obsolètes
+
+TEMPLATES DISPONIBLES:
+  development   - Environnement développement (sécurité basique)
+  staging       - Environnement staging (sécurité renforcée)
+  production    - Environnement production (sécurité maximale)
+  local         - Environnement local (tests)
+  testing       - Environnement test (isolé)
+
+VALIDATION:
+  • Variables obligatoires: BNAME, DOMAIN, EXT
+  • Format domaine: caractères alphanumériques et tirets
+  • Sécurité mot de passe: longueur, complexité, caractères spéciaux
+  • Présence TRUST_MAP pour sécurité avancée
+
+SÉCURITÉ:
+  • Sauvegarde automatique avant modification
+  • Score sécurité sur 100 points
+  • Validation continue des configurations
+  • Templates sécurisés par environnement
+
+EXEMPLES:
+  generate_config_from_template "newproject" "development"
+  migrate_config "oldproject" "staging"
+  validate_config_syntax ".config.myproject"
+
+INTÉGRATION:
+  • Compatible avec trust.3src
+  • Support divert_fixed.3src
+  • Integration propagation multi-hôte
+  • Backup automatique configurations
+
+EOF
+}
+
+# ============================================================================
+# AUTO-INITIALISATION
+# ============================================================================
+
+# Tableau associatif pour les variables de substitution
+declare -gA SUBSTITUTION_VARS
+
+# Initialise automatiquement si sourcé
+if [[ -z "$CONFIG_MANAGER_INITIALIZED" ]]; then
+    config_manager_init
+    CONFIG_MANAGER_INITIALIZED=true
+    echo "⚙️ Config Manager prêt - Gestion centralisée des .config.*"
+fi

@@ -1,0 +1,492 @@
+#!/usr/bin/env bash
+# CORE/do_strand_wrapper.3src
+# Strand-Aware Wrapper for do.3src
+#
+# Purpose: Add strand awareness to do.3src without modifying original
+# Created: 2025-10-30 (Integration Recommendation 1, Phase 2)
+# Usage: Can replace do.3src or be called as: do_strand_wrapper.3src [options] <do.3src args>
+
+set -euo pipefail
+
+# Source strand awareness
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/strand_aware.inc"
+
+# Source workflow tracking (optional - graceful if not available)
+if [[ -f "$SCRIPT_DIR/workflow_integration.inc" ]]; then
+    source "$SCRIPT_DIR/workflow_integration.inc"
+fi
+
+# Override MY_TOOL for correct detection
+export MY_TOOL="do.3src"
+export MY_STRAND=$(get_tool_strand "do.3src" 2>/dev/null || echo "1")
+
+# ============================================================================
+# STRAND-SPECIFIC OPTIONS
+# ============================================================================
+
+show_do_strand_help() {
+    cat <<'EOF'
+do.3src - Strand 1 (Alpha/Noyau) Orchestration Tool
+Frequency: 432.0 Hz ↻
+
+Strand-Aware Options:
+  --strand-info             Show strand information
+  --strand-status           Show activation status
+  --coherence               Monitor system coherence
+  --frequency               Show strand frequency
+  --strands                 List all active strands
+  --activate-strand <N>     Activate strand N
+  --beats                   Show beat frequencies
+
+Receptor Tickling (Fuzzer Mode):
+  --receptors               List all receptors
+  --tickle <name>           Execute receptor with spike detection
+  --receptor-info <name>    Show receptor metadata
+  --update-registry         Refresh receptor database from do.3src
+
+$(workflow_help_section 2>/dev/null || true)
+Original do.3src help:
+EOF
+
+    # Call original help if it exists
+    if [[ -f /home/cam/do.3src ]]; then
+        /home/cam/do.3src --help 2>/dev/null || echo "  (run 'do.3src' for usage)"
+    fi
+}
+
+monitor_coherence() {
+    source "$SCRIPT_DIR/strand_activator.3src"
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                      COHERENCE MONITORING MODE                            ║
+║                      Strand 1 (Alpha/Noyau)                               ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    while true; do
+        local coherence=$(measure_system_coherence)
+        local active=$(count_active_strands)
+        local config=$(get_active_configuration)
+        local timestamp=$(date "+%Y-%m-%d %H:%M:%S")
+
+        echo "[$timestamp]"
+        echo "  Active Strands: $active/7"
+        echo "  Configuration: $config"
+        echo "  System Coherence: $coherence"
+
+        # Per-strand status
+        echo "  Strand Status:"
+        for i in {1..7}; do
+            if is_strand_active "$i"; then
+                local tool=$(get_strand_tool "$i")
+                local state=$(get_strand_state "$i")
+                printf "    [✓] Strand %d: %s (resonance=%s)\n" "$i" "$tool" "$state"
+            fi
+        done
+
+        echo ""
+        sleep 5
+    done
+}
+
+show_frequency_analysis() {
+    source "$SCRIPT_DIR/strand_activator.3src"
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                      FREQUENCY ANALYSIS MODE                              ║
+║                      Strand 1 (Alpha/Noyau)                               ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    echo "Base Frequency: $(get_my_frequency) Hz $(get_my_chirality)"
+    echo ""
+    echo "All Strand Frequencies:"
+    for i in {1..7}; do
+        local tool=$(get_strand_tool "$i")
+        local freq=$(get_strand_frequency "$i")
+        local chirality=$(get_strand_chirality "$i")
+        local active=$(is_strand_active "$i" && echo "✓" || echo " ")
+        printf "  [%s] Strand %d: %6s Hz %s  (%s)\n" "$active" "$i" "$freq" "$chirality" "$tool"
+    done
+
+    echo ""
+    calculate_active_beats
+}
+
+list_active_strands() {
+    source "$SCRIPT_DIR/strand_activator.3src"
+    show_activation_status
+}
+
+# ============================================================================
+# RECEPTOR TICKLING (FUZZER MODE)
+# ============================================================================
+
+RECEPTOR_REGISTRY="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/receptor_registry.json"
+RECEPTOR_EXTRACTOR="${SCRIPT_DIR}/extract_receptors.3src"
+
+update_receptor_registry() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                      UPDATE RECEPTOR REGISTRY                             ║
+║                      Strand 1 (Alpha/Noyau) - Fuzzer Mode                 ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    # Check if extractor exists
+    if [[ ! -f "$RECEPTOR_EXTRACTOR" ]]; then
+        echo "❌ Receptor extractor not found: $RECEPTOR_EXTRACTOR" >&2
+        return 1
+    fi
+
+    # Backup existing registry if it exists
+    if [[ -f "$RECEPTOR_REGISTRY" ]]; then
+        local backup="${RECEPTOR_REGISTRY}.backup.$(date +%Y%m%d_%H%M%S)"
+        echo "Backing up existing registry to: $backup"
+        cp "$RECEPTOR_REGISTRY" "$backup"
+
+        # Get old receptor count
+        if command -v jq &>/dev/null; then
+            local old_count=$(jq -r '.metadata.total_receptors' "$RECEPTOR_REGISTRY" 2>/dev/null || echo "0")
+            echo "Previous registry: $old_count receptors"
+        fi
+    else
+        echo "No existing registry found, creating new one..."
+    fi
+
+    echo ""
+    echo "Extracting receptors from do.3src..."
+
+    # Run extractor
+    if "$RECEPTOR_EXTRACTOR"; then
+        echo ""
+        echo "✅ Registry updated successfully"
+
+        # Show new count
+        if command -v jq &>/dev/null; then
+            local new_count=$(jq -r '.metadata.total_receptors' "$RECEPTOR_REGISTRY")
+            local extraction_date=$(jq -r '.metadata.extraction_date' "$RECEPTOR_REGISTRY")
+            echo "New registry: $new_count receptors"
+            echo "Extraction date: $extraction_date"
+
+            # Compare counts if backup exists
+            if [[ -n "${old_count:-}" ]] && [[ "$old_count" != "0" ]]; then
+                local diff=$((new_count - old_count))
+                if [[ $diff -gt 0 ]]; then
+                    echo "📈 Added $diff new receptor(s)"
+                elif [[ $diff -lt 0 ]]; then
+                    echo "📉 Removed ${diff#-} receptor(s)"
+                else
+                    echo "No change in receptor count"
+                fi
+            fi
+        fi
+
+        return 0
+    else
+        echo "❌ Registry extraction failed" >&2
+        return 1
+    fi
+}
+
+list_receptors() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                      RECEPTOR REGISTRY (FUZZER MODE)                      ║
+║                      Strand 1 (Alpha/Noyau) - Orchestration               ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    if [[ ! -f "$RECEPTOR_REGISTRY" ]]; then
+        echo "⚠️  Receptor registry not found"
+        echo "Run: extract_receptors.3src to generate registry"
+        return 1
+    fi
+
+    if ! command -v jq &>/dev/null; then
+        echo "⚠️  jq not available, showing raw data"
+        cat "$RECEPTOR_REGISTRY"
+        return 0
+    fi
+
+    local total=$(jq -r '.metadata.total_receptors' "$RECEPTOR_REGISTRY")
+    echo "Total Receptors: $total"
+    echo ""
+
+    echo "By Category:"
+    jq -r '.categories | to_entries | .[] | "  \(.key): \(.value)"' "$RECEPTOR_REGISTRY"
+
+    echo ""
+    echo "By Strand:"
+    for strand in {1..7}; do
+        local count=$(jq -r "[.receptors[] | select(.mapped_strand == $strand)] | length" "$RECEPTOR_REGISTRY")
+        if [[ $count -gt 0 ]]; then
+            printf "  Strand %d: %2d receptors\n" "$strand" "$count"
+        fi
+    done
+
+    echo ""
+    echo "Sample Receptors:"
+    jq -r '.receptors | to_entries | .[0:5] | .[] | "  - \(.key) → \(.value.program) (Strand \(.value.mapped_strand), \(.value.category))"' "$RECEPTOR_REGISTRY"
+
+    echo ""
+    echo "Use: do.3src --tickle <receptor_name> to execute"
+}
+
+tickle_receptor() {
+    local receptor_name="$1"
+
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                      TICKLING RECEPTOR: $receptor_name
+║                      Strand 1 (Alpha/Noyau) - Fuzzer Mode                 ║
+EOF
+    if workflow_enabled 2>/dev/null; then
+        echo "║                      [WORKFLOW TRACKING ENABLED]                       ║"
+    fi
+    cat <<EOF
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+EOF
+
+    # Load receptor info
+    if [[ ! -f "$RECEPTOR_REGISTRY" ]]; then
+        echo "❌ Receptor registry not found" >&2
+        return 1
+    fi
+
+    if ! command -v jq &>/dev/null; then
+        echo "❌ jq required for receptor tickling" >&2
+        return 1
+    fi
+
+    # Check if receptor exists
+    local exists=$(jq -r ".receptors | has(\"$receptor_name\")" "$RECEPTOR_REGISTRY")
+    if [[ "$exists" != "true" ]]; then
+        echo "❌ Unknown receptor: $receptor_name" >&2
+        echo ""
+        echo "Available receptors:"
+        jq -r '.receptors | keys | .[]' "$RECEPTOR_REGISTRY" | head -10
+        return 1
+    fi
+
+    # Get receptor info
+    local program=$(jq -r ".receptors[\"$receptor_name\"].program" "$RECEPTOR_REGISTRY")
+    local category=$(jq -r ".receptors[\"$receptor_name\"].category" "$RECEPTOR_REGISTRY")
+    local strand=$(jq -r ".receptors[\"$receptor_name\"].mapped_strand" "$RECEPTOR_REGISTRY")
+    local command=$(jq -r ".receptors[\"$receptor_name\"].tickle_command" "$RECEPTOR_REGISTRY")
+
+    echo "Receptor: $receptor_name"
+    echo "Program: $program"
+    echo "Category: $category"
+    echo "Mapped Strand: $strand"
+    echo "Tickle Command: $command"
+    echo ""
+
+    # Execute tickle with spike detection
+    echo "[Tickling receptor...]"
+    local start_time=$(date +%s.%N)
+
+    # Execute and capture output
+    local output_file=$(mktemp)
+    local exit_code=0
+    local receptor_pid=""
+
+    # Start process in background to capture PID
+    timeout 10s /home/cam/do.3src "$receptor_name" > "$output_file" 2>&1 &
+    receptor_pid=$!
+
+    # Register with workflow tracker if available
+    if workflow_enabled 2>/dev/null; then
+        workflow_register_process "receptor:$receptor_name" "$receptor_pid" "receptor=$receptor_name,category=$category,strand=$strand" 2>/dev/null || true
+        echo "[Workflow tracking: PID $receptor_pid registered]"
+        echo ""
+    fi
+
+    # Wait for completion
+    if wait "$receptor_pid" 2>/dev/null; then
+        exit_code=0
+    else
+        exit_code=$?
+    fi
+
+    local end_time=$(date +%s.%N)
+    local duration=$(awk "BEGIN {printf \"%.3f\", $end_time - $start_time}")
+
+    # Spike detection
+    local output_size=$(wc -c < "$output_file")
+    local output_lines=$(wc -l < "$output_file")
+
+    echo ""
+    echo "[SPIKE DETECTED]"
+    echo "  Duration: ${duration}s"
+    echo "  Exit Code: $exit_code"
+    echo "  Output Size: $output_size bytes"
+    echo "  Output Lines: $output_lines"
+
+    # Spike pattern classification
+    if [[ $exit_code -eq 0 ]] && [[ $output_size -gt 0 ]]; then
+        echo "  Pattern: SUCCESS (exit 0, has output)"
+        echo "  Spike Quality: HIGH"
+    elif [[ $exit_code -eq 0 ]]; then
+        echo "  Pattern: SUCCESS_SILENT (exit 0, no output)"
+        echo "  Spike Quality: MEDIUM"
+    elif [[ $exit_code -eq 124 ]]; then
+        echo "  Pattern: TIMEOUT (exceeded 10s)"
+        echo "  Spike Quality: LOW"
+    else
+        echo "  Pattern: ERROR (exit $exit_code)"
+        echo "  Spike Quality: LOW"
+    fi
+
+    # Show workflow PID if tracking enabled
+    if workflow_enabled 2>/dev/null && [[ -n "$receptor_pid" ]]; then
+        echo "  Workflow PID: $receptor_pid"
+    fi
+
+    echo ""
+    echo "[Output Sample]"
+    head -20 "$output_file"
+
+    # Cleanup
+    rm -f "$output_file"
+
+    echo ""
+    echo "Tickle complete. Receptor responded."
+}
+
+show_receptor_info() {
+    local receptor_name="$1"
+
+    if [[ ! -f "$RECEPTOR_REGISTRY" ]]; then
+        echo "❌ Receptor registry not found" >&2
+        return 1
+    fi
+
+    if ! command -v jq &>/dev/null; then
+        echo "❌ jq required" >&2
+        return 1
+    fi
+
+    local exists=$(jq -r ".receptors | has(\"$receptor_name\")" "$RECEPTOR_REGISTRY")
+    if [[ "$exists" != "true" ]]; then
+        echo "❌ Unknown receptor: $receptor_name" >&2
+        return 1
+    fi
+
+    echo "Receptor Information:"
+    jq ".receptors[\"$receptor_name\"]" "$RECEPTOR_REGISTRY"
+}
+
+# ============================================================================
+# ARGUMENT PROCESSING
+# ============================================================================
+
+# Check for strand-specific options first
+case "${1:-}" in
+    --strand-info|--strand)
+        get_my_strand_info
+        exit 0
+        ;;
+    --strand-status)
+        if am_i_active; then
+            echo "Strand $MY_STRAND (Alpha/Noyau): ACTIVE ✓"
+            echo "Tool: do.3src"
+            echo "Function: Orchestration/Command"
+            exit 0
+        else
+            echo "Strand $MY_STRAND: INACTIVE"
+            echo "Run: strand_activator.3src activate 1"
+            exit 1
+        fi
+        ;;
+    --coherence)
+        monitor_coherence
+        exit 0
+        ;;
+    --frequency)
+        show_frequency_analysis
+        exit 0
+        ;;
+    --strands)
+        list_active_strands
+        exit 0
+        ;;
+    --activate-strand)
+        source "$SCRIPT_DIR/strand_activator.3src"
+        activate_strand "${2:-1}"
+        exit 0
+        ;;
+    --beats)
+        source "$SCRIPT_DIR/strand_activator.3src"
+        calculate_active_beats
+        exit 0
+        ;;
+    --strand-help)
+        show_do_strand_help
+        exit 0
+        ;;
+    --strand-banner)
+        show_strand_banner
+        exit 0
+        ;;
+    --receptors|--list-receptors)
+        list_receptors
+        exit 0
+        ;;
+    --tickle)
+        if [[ -z "${2:-}" ]]; then
+            echo "ERROR: Receptor name required" >&2
+            echo "Usage: do.3src --tickle <receptor_name>" >&2
+            echo "       do.3src --receptors  (to list available receptors)" >&2
+            exit 1
+        fi
+        tickle_receptor "$2"
+        exit 0
+        ;;
+    --receptor-info)
+        if [[ -z "${2:-}" ]]; then
+            echo "ERROR: Receptor name required" >&2
+            exit 1
+        fi
+        show_receptor_info "$2"
+        exit 0
+        ;;
+    --update-registry|--refresh-registry)
+        update_receptor_registry
+        exit 0
+        ;;
+    --workflow-*)
+        # Handle workflow commands if available
+        if workflow_handle_option "$@" 2>/dev/null; then
+            exit 0
+        else
+            echo "Workflow tracking not available or unknown workflow command: $1"
+            exit 1
+        fi
+        ;;
+esac
+
+# ============================================================================
+# DELEGATE TO ORIGINAL do.3src
+# ============================================================================
+
+# Announce activation if in messenger mode
+if [[ -n "${STRAND_MESSENGER_MODE:-}" ]]; then
+    report_working "delegating to do.3src: $*"
+fi
+
+# Execute original do.3src with all arguments
+if [[ -f /home/cam/do.3src ]]; then
+    exec /home/cam/do.3src "$@"
+else
+    echo "ERROR: Original do.3src not found at /home/cam/do.3src" >&2
+    exit 1
+fi

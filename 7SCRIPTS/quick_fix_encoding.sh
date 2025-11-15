@@ -1,0 +1,1 @@
+/home/cam/4liod/1R/3SRC/quick_fix_encoding.sh

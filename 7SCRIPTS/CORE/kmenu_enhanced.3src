@@ -1,0 +1,554 @@
+#!/bin/bash
+# kmenu_enhanced.3src - Système de Génération de Menus Dynamiques
+# Intégration complète avec analyse de dépendances et configurations multiples
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                            ÉTAT GLOBAL DU MENU                            ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+declare -g MENU_BACKEND=""  # kdialog, dialog, text
+declare -g MENU_STYLE="modern"  # modern, classic, minimal
+declare -ga MENU_HISTORY=()
+declare -gA MENU_CACHE=()
+declare -g FNCSELECTED=()
+
+# Détection automatique du backend
+detect_menu_backend() {
+    if command -v kdialog >/dev/null 2>&1 && [[ -n "$DISPLAY" ]]; then
+        MENU_BACKEND="kdialog"
+    elif command -v dialog >/dev/null 2>&1; then
+        MENU_BACKEND="dialog"
+    else
+        MENU_BACKEND="text"
+    fi
+    journal INFO "Backend de menu détecté: $MENU_BACKEND"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         GÉNÉRATEUR DE MENU PRINCIPAL                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+menu() {
+    local title="${1:-Sélection de Fonctions}"
+    local mode="${2:-multi}"  # single, multi, tree
+    
+    # Initialiser le backend si nécessaire
+    [[ -z "$MENU_BACKEND" ]] && detect_menu_backend
+    
+    journal INFO "Génération du menu: $title (mode: $mode)"
+    
+    # Construire la liste des éléments disponibles
+    local -a menu_items=()
+    local -a menu_values=()
+    
+    # Collecter les éléments selon le contexte
+    case "$mode" in
+        "function_select")
+            collect_function_items menu_items menu_values
+            ;;
+        "config_mode")
+            collect_config_items menu_items menu_values
+            ;;
+        "dependency_tree")
+            collect_dependency_tree menu_items menu_values
+            ;;
+        *)
+            collect_all_items menu_items menu_values
+            ;;
+    esac
+    
+    # Afficher le menu selon le backend
+    case "$MENU_BACKEND" in
+        "kdialog")
+            show_kdialog_menu "$title" "$mode" menu_items menu_values
+            ;;
+        "dialog")
+            show_dialog_menu "$title" "$mode" menu_items menu_values
+            ;;
+        *)
+            show_text_menu "$title" "$mode" menu_items menu_values
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      COLLECTEURS D'ÉLÉMENTS DE MENU                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Collecte les fonctions disponibles
+collect_function_items() {
+    local -n items=$1
+    local -n values=$2
+    
+    # Parcourir les répertoires standards
+    local dirs=("$PWD/fonctions" "$PWD/codes" "$PWD/programs" "$PWD/instances")
+    local file_num=1
+    
+    for dir in "${dirs[@]}"; do
+        [[ ! -d "$dir" ]] && continue
+        
+        while IFS= read -r file; do
+            [[ -z "$file" || "$file" == *"_code"* ]] && continue
+            
+            local basename=$(basename "$file")
+            local funcname="${basename%.*}"
+            
+            # Analyser les métadonnées si carriage a été exécuté
+            local metadata=""
+            if [[ -f "${file}.own" ]]; then
+                metadata=" [$(grep -o 'lines=[0-9]*' "${file}.own" | cut -d= -f2) lignes]"
+            fi
+            
+            items+=("$funcname$metadata")
+            values+=("$file")
+            ((file_num++))
+        done < <(find "$dir" -maxdepth 1 -type f -name "*.3src" -o -name "*.sh" 2>/dev/null | sort)
+    done
+    
+    journal DEBUG "Collecté ${#items[@]} fonctions"
+}
+
+# Collecte les modes de configuration
+collect_config_items() {
+    local -n items=$1
+    local -n values=$2
+    
+    # Ajouter les 8 modes de configuration
+    items+=("Minimal Convergent [000]" "Standard Fusionné [001]" "Étendu Divergent [010]")
+    items+=("Complet Fusionné [011]" "Dynamique Convergent [100]" "Adaptatif Divergent [101]")
+    items+=("Hybride Fusionné [110]" "Quantique Complet [111]")
+    
+    values+=("000" "001" "010" "011" "100" "101" "110" "111")
+    
+    # Ajouter les modes surjectifs
+    items+=("--- MODES SURJECTIFS ---" "Agrégation" "Cascade" "Multiplexage" "Compression")
+    values+=("" "aggregate" "cascade" "multiplex" "compress")
+    
+    # Ajouter les modes bijectifs
+    items+=("--- MODES BIJECTIFS ---" "Miroir" "Transformation" "Encodage")
+    values+=("" "mirror" "transform" "encode")
+}
+
+# Collecte l'arbre de dépendances
+collect_dependency_tree() {
+    local -n items=$1
+    local -n values=$2
+    
+    # Si les dépendances ont été analysées
+    if [[ -n "${!DEPENDENCIES[@]}" ]]; then
+        for func in "${!DEPENDENCIES[@]}"; do
+            local deps="${DEPENDENCIES[$func]}"
+            local indent=""
+            
+            # Fonction principale
+            items+=("▶ $func")
+            values+=("$func")
+            
+            # Ses dépendances
+            if [[ -n "$deps" ]]; then
+                for dep in $deps; do
+                    items+=("  └─ $dep")
+                    values+=("$dep")
+                done
+            fi
+        done
+    else
+        items+=("Aucune analyse de dépendances disponible")
+        values+=("")
+        items+=("Exécutez d'abord: $0 analyze")
+        values+=("")
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                         BACKENDS D'AFFICHAGE                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Backend KDialog (interface graphique KDE)
+show_kdialog_menu() {
+    local title="$1"
+    local mode="$2"
+    local -n items=$3
+    local -n values=$4
+    
+    local kdialog_args=()
+    
+    # Préparer les arguments pour kdialog
+    case "$mode" in
+        "multi"|"function_select")
+            kdialog_args+=(--checklist)
+            ;;
+        "single"|"config_mode")
+            kdialog_args+=(--radiolist)
+            ;;
+        "tree"|"dependency_tree")
+            kdialog_args+=(--menu)
+            ;;
+    esac
+    
+    kdialog_args+=("$title")
+    
+    # Ajouter les éléments
+    for i in "${!items[@]}"; do
+        kdialog_args+=("${values[$i]}" "${items[$i]}" off)
+    done
+    
+    # Exécuter kdialog et capturer le résultat
+    local result
+    result=$(kdialog "${kdialog_args[@]}" 2>/dev/null)
+    
+    # Traiter le résultat
+    if [[ -n "$result" ]]; then
+        FNCSELECTED=($result)
+        journal INFO "Sélection kdialog: ${FNCSELECTED[*]}"
+    fi
+}
+
+# Backend Dialog (interface texte ncurses)
+show_dialog_menu() {
+    local title="$1"
+    local mode="$2"
+    local -n items=$3
+    local -n values=$4
+    
+    local dialog_args=()
+    local temp_file=$(mktemp)
+    
+    # Configuration de dialog
+    case "$mode" in
+        "multi"|"function_select")
+            dialog_args+=(--checklist)
+            ;;
+        "single"|"config_mode")
+            dialog_args+=(--radiolist)
+            ;;
+        *)
+            dialog_args+=(--menu)
+            ;;
+    esac
+    
+    dialog_args+=("$title" 20 70 15)
+    
+    # Ajouter les éléments
+    for i in "${!items[@]}"; do
+        dialog_args+=("${values[$i]}" "${items[$i]}" off)
+    done
+    
+    # Exécuter dialog
+    dialog "${dialog_args[@]}" 2>"$temp_file"
+    
+    # Lire le résultat
+    if [[ -s "$temp_file" ]]; then
+        FNCSELECTED=($(cat "$temp_file"))
+        journal INFO "Sélection dialog: ${FNCSELECTED[*]}"
+    fi
+    
+    rm -f "$temp_file"
+    clear
+}
+
+# Backend texte simple
+show_text_menu() {
+    local title="$1"
+    local mode="$2"
+    local -n items=$3
+    local -n values=$4
+    
+    # Afficher l'en-tête
+    echo
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    printf "║ %-61s ║\n" "$title"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+    
+    # Afficher les options
+    for i in "${!items[@]}"; do
+        printf "%3d) %s\n" $((i+1)) "${items[$i]}"
+    done
+    echo
+    
+    # Demander la sélection
+    case "$mode" in
+        "multi"|"function_select")
+            echo "Entrez les numéros à sélectionner (séparés par des espaces):"
+            echo "Exemple: 1 3 5 ou 1-5 pour une plage"
+            ;;
+        "single"|"config_mode")
+            echo "Entrez le numéro de votre choix:"
+            ;;
+        *)
+            echo "Faites votre sélection:"
+            ;;
+    esac
+    
+    read -r selection
+    
+    # Parser la sélection
+    FNCSELECTED=()
+    for sel in $selection; do
+        if [[ "$sel" =~ ^([0-9]+)-([0-9]+)$ ]]; then
+            # Plage de nombres
+            local start="${BASH_REMATCH[1]}"
+            local end="${BASH_REMATCH[2]}"
+            for ((j=start; j<=end && j<=${#values[@]}; j++)); do
+                FNCSELECTED+=("${values[$((j-1))]}")
+            done
+        elif [[ "$sel" =~ ^[0-9]+$ ]] && [[ $sel -le ${#values[@]} ]]; then
+            # Nombre simple
+            FNCSELECTED+=("${values[$((sel-1))]}")
+        fi
+    done
+    
+    journal INFO "Sélection texte: ${FNCSELECTED[*]}"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      MENU WRAPPER POUR INSTANCES                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+menu_wrapper() {
+    local pids=("$@")
+    
+    # Collecter les informations sur les instances
+    local -a instance_items=()
+    local -a instance_values=()
+    
+    for pid in "${pids[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+            local cmd=$(ps -p "$pid" -o cmd= 2>/dev/null | head -c 50)
+            local status=$(ps -p "$pid" -o stat= 2>/dev/null)
+            local cpu=$(ps -p "$pid" -o %cpu= 2>/dev/null)
+            local mem=$(ps -p "$pid" -o %mem= 2>/dev/null)
+            
+            instance_items+=("PID $pid [$status] CPU:${cpu}% MEM:${mem}% - $cmd...")
+            instance_values+=("$pid")
+        fi
+    done
+    
+    # Ajouter les actions disponibles
+    instance_items+=("" "=== ACTIONS ===" "")
+    instance_values+=("" "" "")
+    
+    instance_items+=(
+        "📎 Rattacher un terminal (reptyr)"
+        "🚀 Nouvelle instance"
+        "🔍 Déboguer"
+        "⏸️  Pause (SIGSTOP)"
+        "▶️  Reprendre (SIGCONT)"
+        "🔴 Terminer"
+        "📊 Voir les logs"
+        "❌ Annuler"
+    )
+    
+    instance_values+=(
+        "attach" "new" "debug" "pause" "resume" "kill" "logs" "cancel"
+    )
+    
+    # Afficher le menu
+    show_text_menu "Gestion des Instances" "single" instance_items instance_values
+    
+    # Traiter l'action sélectionnée
+    if [[ ${#FNCSELECTED[@]} -gt 0 ]]; then
+        local action="${FNCSELECTED[0]}"
+        
+        case "$action" in
+            "attach")
+                handle_attach_instance "${pids[@]}"
+                ;;
+            "new")
+                handle_new_instance
+                ;;
+            "debug")
+                handle_debug_instance "${pids[@]}"
+                ;;
+            "pause")
+                handle_pause_instance "${pids[@]}"
+                ;;
+            "resume")
+                handle_resume_instance "${pids[@]}"
+                ;;
+            "kill")
+                handle_kill_instance "${pids[@]}"
+                ;;
+            "logs")
+                handle_view_logs "${pids[@]}"
+                ;;
+            [0-9]*)
+                # Un PID spécifique a été sélectionné
+                show_pid_menu "$action"
+                ;;
+        esac
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    FONCTIONS BUILDX ET X AMÉLIORÉES                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+buildX() {
+    # Version améliorée qui construit dynamiquement le menu
+    local search_dirs=("$PWD/fonctions" "$PWD/codes" "$PWD/programs" "$PWD/instances")
+    local -a all_items=()
+    
+    journal DEBUG "Construction du menu avec buildX"
+    
+    # Scanner tous les répertoires
+    for dir in "${search_dirs[@]}"; do
+        [[ ! -d "$dir" ]] && continue
+        
+        # Utiliser slabcat si disponible pour une analyse plus poussée
+        if [[ -f "$SCRIPT_DIR/slabcat.3src" ]]; then
+            local files=$(bash "$SCRIPT_DIR/slabcat.3src" --path "$dir" --list 2>/dev/null)
+            while IFS= read -r file; do
+                [[ -n "$file" ]] && all_items+=("$file")
+            done <<< "$files"
+        else
+            # Fallback sur find
+            while IFS= read -r file; do
+                all_items+=("$file")
+            done < <(find "$dir" -type f \( -name "*.3src" -o -name "*.sh" \) 2>/dev/null)
+        fi
+    done
+    
+    # Construire la commande grep agrégée
+    local grep_cmd=""
+    for item in "${FNCSELECTED[@]}"; do
+        if [[ -n "$grep_cmd" ]]; then
+            grep_cmd+=" | grep '$item'"
+        else
+            grep_cmd="grep '$item'"
+        fi
+    done
+    
+    echo "$grep_cmd"
+}
+
+X() {
+    # Wrapper amélioré pour l'exécution de commandes avec interface
+    local cmd="$1"
+    shift
+    
+    case "$MENU_BACKEND" in
+        "kdialog")
+            if [[ "$cmd" == "echo" ]]; then
+                kdialog --msgbox "$*"
+            elif [[ "$cmd" == "read" ]]; then
+                kdialog --inputbox "$*"
+            else
+                kdialog --passivepopup "Exécution: $cmd $*" 5
+                $cmd "$@"
+            fi
+            ;;
+        "dialog")
+            if [[ "$cmd" == "echo" ]]; then
+                dialog --msgbox "$*" 10 50
+            elif [[ "$cmd" == "read" ]]; then
+                dialog --inputbox "$*" 10 50
+            else
+                dialog --infobox "Exécution: $cmd $*" 5 50
+                $cmd "$@"
+            fi
+            clear
+            ;;
+        *)
+            # Mode texte standard
+            echo "▶ $cmd $*"
+            $cmd "$@"
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      GESTIONNAIRES D'ACTIONS                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+handle_attach_instance() {
+    local pids=("$@")
+    
+    if ! command -v reptyr >/dev/null 2>&1; then
+        X echo "reptyr n'est pas installé. Installation requise."
+        X read "Installer reptyr? (o/N): " install
+        if [[ "$install" =~ ^[Oo]$ ]]; then
+            sudo apt-get install -y reptyr || sudo yum install -y reptyr
+        fi
+        return
+    fi
+    
+    # Sélectionner le PID
+    menu "Sélectionner le PID à rattacher" "single"
+    if [[ ${#FNCSELECTED[@]} -gt 0 ]]; then
+        reptyr "${FNCSELECTED[0]}"
+    fi
+}
+
+handle_new_instance() {
+    X read "Script à exécuter: " script_path
+    
+    if [[ -f "$script_path" ]]; then
+        bash "$script_path" &
+        local new_pid=$!
+        journal INFO "Nouvelle instance lancée: PID $new_pid"
+        X echo "Instance démarrée avec PID: $new_pid"
+    else
+        X echo "Script non trouvé: $script_path"
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    INTÉGRATION AVEC LE SYSTÈME PRINCIPAL                  ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Fonction d'initialisation du menu
+init_menu_system() {
+    detect_menu_backend
+    
+    # Charger les configurations sauvegardées si elles existent
+    if [[ -f "$HOME/.kmenu_config" ]]; then
+        source "$HOME/.kmenu_config"
+    fi
+    
+    # Initialiser le cache
+    MENU_CACHE=()
+    
+    journal INFO "Système de menu initialisé avec backend: $MENU_BACKEND"
+}
+
+# Sauvegarder les préférences
+save_menu_preferences() {
+    cat > "$HOME/.kmenu_config" << EOF
+# Configuration du système de menu
+MENU_BACKEND="$MENU_BACKEND"
+MENU_STYLE="$MENU_STYLE"
+EOF
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                             POINT D'ENTRÉE                                ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Si exécuté directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Initialiser
+    init_menu_system
+    
+    # Parser les arguments
+    case "${1:-menu}" in
+        "test")
+            # Mode test
+            menu "Test du Système de Menu" "function_select"
+            echo "Fonctions sélectionnées: ${FNCSELECTED[*]}"
+            ;;
+        "wrapper")
+            # Tester menu_wrapper
+            shift
+            menu_wrapper "$@"
+            ;;
+        *)
+            # Menu par défaut
+            menu "Sélection de Fonctions" "multi"
+            ;;
+    esac
+fi
+
+# Exporter les fonctions pour utilisation externe
+export -f menu menu_wrapper buildX X

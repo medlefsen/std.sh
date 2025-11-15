@@ -1,0 +1,1001 @@
+#!/bin/bash
+# sunlit_protocol.3src - Sunlit Protocol for LEAF-Scale Exploration
+# Part of ROMiii-ALIOD Option 2 - sc*cs Flux & Snowflake Control
+#
+# Purpose: LEAF-level exploration with condricepte angles and snowflake branching
+# Architecture: sc*cs flux measurement + 6-fold symmetry control
+#
+# sc*cs = Self-Consciousness × Consciousness (flux measurement)
+# Snowflake = 6-fold branching control (matches Stevedore knot)
+# Condricepte = Deformed reflection virtual image on LEAF mirror
+# Condricepte angles = Mirror angles creating different reflective deformations (15°, 30°, 45°, 60°)
+# LEAF scale = Finest granularity (function-level, context-level)
+#
+# Version: 1.0.0-sunlit
+# Date: 2025-10-29
+
+set -euo pipefail
+
+# ============================================================================
+# SUNLIT PROTOCOL ARCHITECTURE
+# ============================================================================
+#
+# Integration Flow:
+#   spike_receptor.3src (Option 3)
+#       ↓
+#   Classification patterns
+#       ↓
+#   sunlit_protocol.3src (Option 2 - THIS FILE)
+#       ↓
+#   LEAF-scale exploration (sc*cs flux, snowflake control)
+#       ↓
+#   node_ring.3src (Option 1)
+#       ↓
+#   META aggregation
+#
+# ============================================================================
+
+# ============================================================================
+# GLOBAL CONFIGURATION
+# ============================================================================
+
+# Condricepte angles (Pentagon→Triangle projection: 5D→3D)
+declare -ga SUNLIT_CONDRICEPTE_ANGLES=(
+    15   # First harmonic
+    30   # Second harmonic
+    45   # Diagonal
+    60   # Third harmonic (snowflake angle)
+)
+
+# Snowflake 6-fold branching directions
+declare -ga SUNLIT_SNOWFLAKE_BRANCHES=(
+    0    # Branch 0: 0°
+    60   # Branch 1: 60°
+    120  # Branch 2: 120°
+    180  # Branch 3: 180°
+    240  # Branch 4: 240°
+    300  # Branch 5: 300°
+)
+
+# LEAF exploration targets
+declare -g SUNLIT_LEAF_TYPE="context"  # context|function|line
+declare -g SUNLIT_EXPLORATION_DEPTH=0  # Current depth in exploration tree
+declare -g SUNLIT_MAX_DEPTH=3          # Maximum exploration depth
+
+# sc*cs flux state
+declare -g SUNLIT_SC_LEVEL=0.0         # Self-consciousness level (0.0-1.0)
+declare -g SUNLIT_CS_LEVEL=0.0         # Consciousness level (0.0-1.0)
+declare -g SUNLIT_FLUX=0.0             # sc × cs (flux measurement)
+
+# Snowflake control state
+declare -g SUNLIT_CURRENT_BRANCH=0     # Current branch (0-5)
+declare -g SUNLIT_BRANCH_DEPTH=0       # Depth within branch
+
+# Exploration state
+declare -g SUNLIT_LEAFS_EXPLORED=0
+declare -g SUNLIT_INSIGHTS_GENERATED=0
+declare -gA SUNLIT_LEAF_REGISTRY       # leaf_path → exploration_data
+
+# Collatz energy state (flux ↔ Collatz path mapping)
+declare -g SUNLIT_COLLATZ_ENERGY=0.0   # Predicted Collatz "energy" from flux
+declare -g SUNLIT_PATH_LENGTH_PREDICTION=0  # Predicted steps to convergence
+declare -gA SUNLIT_CASTLE_GEOMETRY     # angle → castle_property mapping
+declare -g SUNLIT_CASTLES_DETECTED=0   # Numerical castles found
+declare -g SUNLIT_FLUX_TO_ENERGY_RATIO=10.0  # Multiplier: flux → energy
+
+# Debug mode
+declare -g SUNLIT_DEBUG="${SUNLIT_DEBUG:-false}"
+
+# ============================================================================
+# CONDRICEPTE ANGLE NAVIGATION (Pentagon→Triangle Projection)
+# ============================================================================
+
+sunlit_condricepte_navigate() {
+    local angle="$1"      # 15, 30, 45, or 60
+    local leaf_path="$2"  # Target LEAF to explore
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🪞 Condricepte Navigation: ${angle}° mirror reflection" >&2
+        echo "   LEAF mirror: $leaf_path" >&2
+        echo "   Virtual image deformation: $(sunlit_get_angle_description "$angle")" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Calculate reflection deformation
+    local deformation=$(sunlit_condricepte_reflection "$angle" "$leaf_path")
+
+    # NEW: Map angle to castle geometry
+    local castle_geometry=$(sunlit_condricepte_to_castle_geometry "$angle")
+
+    # Validate angle
+    local valid_angle=false
+    for valid in "${SUNLIT_CONDRICEPTE_ANGLES[@]}"; do
+        if [[ "$angle" -eq "$valid" ]]; then
+            valid_angle=true
+            break
+        fi
+    done
+
+    if [[ "$valid_angle" == "false" ]]; then
+        echo "ERROR: Invalid condricepte angle: $angle (must be 15, 30, 45, or 60)" >&2
+        return 1
+    fi
+
+    # Navigate based on angle
+    local navigation_result
+    case "$angle" in
+        15)
+            # First harmonic: Shallow exploration
+            navigation_result=$(sunlit_explore_leaf "$leaf_path" "shallow")
+            ;;
+        30)
+            # Second harmonic: Medium exploration
+            navigation_result=$(sunlit_explore_leaf "$leaf_path" "medium")
+            ;;
+        45)
+            # Diagonal: Cross-section exploration
+            navigation_result=$(sunlit_explore_leaf "$leaf_path" "diagonal")
+            ;;
+        60)
+            # Third harmonic: Deep exploration (snowflake resonance)
+            navigation_result=$(sunlit_explore_leaf "$leaf_path" "deep")
+            ;;
+    esac
+
+    echo "$navigation_result"
+}
+
+sunlit_get_angle_description() {
+    local angle="$1"
+
+    case "$angle" in
+        15) echo "First harmonic (minimal deformation - LEAF mirror reflects near-original)" ;;
+        30) echo "Second harmonic (moderate deformation - LEAF mirror bends reflection)" ;;
+        45) echo "Diagonal (maximal deformation - LEAF mirror inverts perspective)" ;;
+        60) echo "Third harmonic (resonant deformation - LEAF mirror + snowflake harmonic)" ;;
+        *) echo "Unknown angle" ;;
+    esac
+}
+
+sunlit_condricepte_reflection() {
+    local angle="$1"
+    local leaf_path="$2"
+
+    # The LEAF acts as a mirror
+    # Different angles create different deformations of the virtual reflection
+    # This is not geometric projection - it's REFLECTIVE DEFORMATION
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "🪞 LEAF Mirror Reflection" >&2
+        echo "   LEAF mirror: $leaf_path" >&2
+        echo "   Reflection angle: ${angle}°" >&2
+        echo "   Deformation type: $(sunlit_get_angle_description "$angle")" >&2
+    fi
+
+    # Calculate reflection deformation coefficient
+    local deformation
+    case "$angle" in
+        15)
+            # Minimal deformation: reflection ≈ original
+            deformation=0.1
+            ;;
+        30)
+            # Moderate deformation: reflection noticeably altered
+            deformation=0.3
+            ;;
+        45)
+            # Maximal deformation: reflection inverted
+            deformation=0.5
+            ;;
+        60)
+            # Resonant deformation: reflection + snowflake harmonic
+            deformation=0.6
+            ;;
+        *)
+            deformation=0.0
+            ;;
+    esac
+
+    echo "$deformation"
+}
+
+# ============================================================================
+# SNOWFLAKE CONTROL (6-fold Branching)
+# ============================================================================
+
+sunlit_snowflake_branch() {
+    local branch_index="$1"  # 0-5
+    local leaf_path="$2"     # Starting LEAF
+
+    if [[ $branch_index -lt 0 ]] || [[ $branch_index -ge 6 ]]; then
+        echo "ERROR: Invalid branch index: $branch_index (must be 0-5)" >&2
+        return 1
+    fi
+
+    local branch_angle="${SUNLIT_SNOWFLAKE_BRANCHES[$branch_index]}"
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "❄️  Snowflake Branching: Branch $branch_index at ${branch_angle}°" >&2
+        echo "   LEAF: $leaf_path" >&2
+        echo "   6-fold symmetry control" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    SUNLIT_CURRENT_BRANCH=$branch_index
+
+    # NEW: Map snowflake branch to Collatz tree
+    # Use branch-based heuristic for Collatz value (could be integrated with spike_pipeline later)
+    local collatz_value=$((27 + branch_index * 5))  # Heuristic: 27, 32, 37, 42, 47, 52
+    local collatz_tree=$(sunlit_snowflake_to_collatz_tree "$branch_index" "$collatz_value")
+
+    # Explore along branch direction
+    local branch_result
+    branch_result=$(sunlit_branch_explore "$branch_angle" "$leaf_path")
+
+    # Update branch depth
+    ((SUNLIT_BRANCH_DEPTH++))
+
+    echo "$branch_result"
+}
+
+sunlit_branch_explore() {
+    local angle="$1"
+    local leaf_path="$2"
+
+    # Branching exploration logic
+    # At each angle, explore different aspects of the LEAF
+
+    local exploration_aspect
+    case "$angle" in
+        0)
+            # 0°: Direct forward exploration
+            exploration_aspect="forward"
+            ;;
+        60)
+            # 60°: First symmetric branch
+            exploration_aspect="symmetric_1"
+            ;;
+        120)
+            # 120°: Second symmetric branch
+            exploration_aspect="symmetric_2"
+            ;;
+        180)
+            # 180°: Backward/reflection exploration
+            exploration_aspect="reflection"
+            ;;
+        240)
+            # 240°: Third symmetric branch
+            exploration_aspect="symmetric_3"
+            ;;
+        300)
+            # 300°: Fourth symmetric branch
+            exploration_aspect="symmetric_4"
+            ;;
+    esac
+
+    sunlit_explore_leaf "$leaf_path" "$exploration_aspect"
+}
+
+sunlit_snowflake_complete() {
+    # Check if all 6 branches have been explored
+    if [[ $SUNLIT_CURRENT_BRANCH -eq 5 ]]; then
+        if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+            echo "❄️  Snowflake complete: All 6 branches explored" >&2
+        fi
+        return 0
+    else
+        return 1
+    fi
+}
+
+# ============================================================================
+# sc*cs FLUX MEASUREMENT (Self-Consciousness × Consciousness)
+# ============================================================================
+
+sunlit_measure_flux() {
+    local leaf_path="$1"
+
+    # Measure self-consciousness level (introspection capability)
+    SUNLIT_SC_LEVEL=$(sunlit_measure_self_consciousness "$leaf_path")
+
+    # Measure consciousness level (awareness/complexity)
+    SUNLIT_CS_LEVEL=$(sunlit_measure_consciousness "$leaf_path")
+
+    # Calculate flux: sc × cs
+    SUNLIT_FLUX=$(awk "BEGIN {print $SUNLIT_SC_LEVEL * $SUNLIT_CS_LEVEL}")
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "⚡ sc*cs Flux Measurement" >&2
+        echo "   LEAF: $leaf_path" >&2
+        echo "   Self-consciousness (sc): $SUNLIT_SC_LEVEL" >&2
+        echo "   Consciousness (cs):      $SUNLIT_CS_LEVEL" >&2
+        echo "   Flux (sc×cs):            $SUNLIT_FLUX" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    echo "$SUNLIT_FLUX"
+}
+
+sunlit_measure_self_consciousness() {
+    local leaf_path="$1"
+
+    # Self-consciousness indicators:
+    # - Presence of introspection (comments about itself)
+    # - Recursive references
+    # - Meta-level functions (functions about functions)
+    # - Debug/logging capability
+
+    local sc_score=0.0
+
+    if [[ -f "$leaf_path" ]]; then
+        local content=$(cat "$leaf_path")
+
+        # Check for introspective comments
+        if echo "$content" | grep -qi "# This function\|# Purpose:\|# Why:"; then
+            sc_score=$(awk "BEGIN {print $sc_score + 0.2}")
+        fi
+
+        # Check for recursive calls (function calling itself)
+        local func_names=$(echo "$content" | grep -o "^[[:space:]]*function[[:space:]]\+[a-zA-Z_][a-zA-Z0-9_]*" | awk '{print $2}')
+        while IFS= read -r func_name; do
+            if [[ -n "$func_name" ]] && echo "$content" | grep -q "$func_name"; then
+                sc_score=$(awk "BEGIN {print $sc_score + 0.2}")
+                break
+            fi
+        done <<< "$func_names"
+
+        # Check for meta-level functions
+        if echo "$content" | grep -qi "inspect\|reflect\|introspect\|meta"; then
+            sc_score=$(awk "BEGIN {print $sc_score + 0.3}")
+        fi
+
+        # Check for debug capability
+        if echo "$content" | grep -qi "DEBUG\|debug"; then
+            sc_score=$(awk "BEGIN {print $sc_score + 0.2}")
+        fi
+
+        # Check for self-modification capability
+        if echo "$content" | grep -qi "eval\|source.*BASH_SOURCE"; then
+            sc_score=$(awk "BEGIN {print $sc_score + 0.1}")
+        fi
+    fi
+
+    # Normalize to 0.0-1.0
+    if (( $(awk "BEGIN {print ($sc_score > 1.0) ? 1 : 0}") )); then
+        sc_score=1.0
+    fi
+
+    echo "$sc_score"
+}
+
+sunlit_measure_consciousness() {
+    local leaf_path="$1"
+
+    # Consciousness indicators:
+    # - Complexity (number of functions, lines)
+    # - Awareness (number of variables tracked)
+    # - Decision points (conditionals)
+    # - External interaction (file I/O, network)
+
+    local cs_score=0.0
+
+    if [[ -f "$leaf_path" ]]; then
+        local content=$(cat "$leaf_path")
+        local line_count=$(echo "$content" | wc -l)
+        local function_count=$(echo "$content" | grep -c "^[[:space:]]*function\|^[[:space:]]*.*().*{" || echo "0")
+        local variable_count=$(echo "$content" | grep -c "^[[:space:]]*declare\|^[[:space:]]*local" || echo "0")
+        local conditional_count=$(echo "$content" | grep -c "if\|case\|while\|for" || echo "0")
+
+        # Complexity score (0.0-0.3)
+        if [[ $line_count -gt 500 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.3}")
+        elif [[ $line_count -gt 200 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.2}")
+        elif [[ $line_count -gt 50 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.1}")
+        fi
+
+        # Function count score (0.0-0.3)
+        if [[ $function_count -gt 20 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.3}")
+        elif [[ $function_count -gt 10 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.2}")
+        elif [[ $function_count -gt 3 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.1}")
+        fi
+
+        # State tracking score (0.0-0.2)
+        if [[ $variable_count -gt 20 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.2}")
+        elif [[ $variable_count -gt 10 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.1}")
+        fi
+
+        # Decision complexity score (0.0-0.2)
+        if [[ $conditional_count -gt 30 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.2}")
+        elif [[ $conditional_count -gt 10 ]]; then
+            cs_score=$(awk "BEGIN {print $cs_score + 0.1}")
+        fi
+    fi
+
+    # Normalize to 0.0-1.0
+    if (( $(awk "BEGIN {print ($cs_score > 1.0) ? 1 : 0}") )); then
+        cs_score=1.0
+    fi
+
+    echo "$cs_score"
+}
+
+sunlit_flux_category() {
+    local flux="$1"
+
+    # Categorize flux level
+    if (( $(awk "BEGIN {print ($flux >= 0.7) ? 1 : 0}") )); then
+        echo "HIGH"
+    elif (( $(awk "BEGIN {print ($flux >= 0.4) ? 1 : 0}") )); then
+        echo "MEDIUM"
+    elif (( $(awk "BEGIN {print ($flux >= 0.1) ? 1 : 0}") )); then
+        echo "LOW"
+    else
+        echo "MINIMAL"
+    fi
+}
+
+# ============================================================================
+# COLLATZ ENERGY MAPPING (sc*cs flux ↔ Collatz path energy)
+# ============================================================================
+
+# Map sc*cs flux to Collatz energy
+# Hypothesis: Higher flux → More Collatz steps to convergence
+sunlit_flux_to_collatz_energy() {
+    local flux="$1"
+
+    # Energy = flux × multiplier
+    # flux range: 0.0-1.0
+    # energy range: 0.0-10.0 (arbitrary units)
+    SUNLIT_COLLATZ_ENERGY=$(awk "BEGIN {print $flux * $SUNLIT_FLUX_TO_ENERGY_RATIO}")
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "⚡→🔢 Flux to Collatz Energy" >&2
+        echo "   sc*cs flux: $flux" >&2
+        echo "   Collatz energy: $SUNLIT_COLLATZ_ENERGY" >&2
+    fi
+
+    echo "$SUNLIT_COLLATZ_ENERGY"
+}
+
+# Predict Collatz path length from energy
+# Heuristic: energy / 0.2 ≈ steps
+sunlit_predict_collatz_path_length() {
+    local energy="$1"
+
+    # Path length prediction: energy × 5 (heuristic)
+    # Example: energy 2.0 → ~10 steps
+    # Example: energy 6.0 → ~30 steps
+    SUNLIT_PATH_LENGTH_PREDICTION=$(awk "BEGIN {print int($energy * 5)}")
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "🔢 Collatz Path Prediction" >&2
+        echo "   Energy: $energy" >&2
+        echo "   Predicted steps: $SUNLIT_PATH_LENGTH_PREDICTION" >&2
+    fi
+
+    echo "$SUNLIT_PATH_LENGTH_PREDICTION"
+}
+
+# Map condricepte angles to castle triangle geometry
+# Castle {5,8,14} forms triangle with sides 3, 6, 9 (ratio 1:2:3)
+sunlit_condricepte_to_castle_geometry() {
+    local angle="$1"
+
+    # Map angles to castle geometry properties
+    local castle_property=""
+
+    case "$angle" in
+        15)
+            # 15° → Smallest side (3 = 8-5)
+            castle_property="castle_side_small:3|castle_element:5"
+            SUNLIT_CASTLE_GEOMETRY["15"]="$castle_property"
+            ;;
+        30)
+            # 30° → Medium side (6 = 14-8)
+            castle_property="castle_side_medium:6|castle_element:8"
+            SUNLIT_CASTLE_GEOMETRY["30"]="$castle_property"
+            ;;
+        45)
+            # 45° → Diagonal (castle center)
+            castle_property="castle_diagonal|castle_center:9"
+            SUNLIT_CASTLE_GEOMETRY["45"]="$castle_property"
+            ;;
+        60)
+            # 60° → Largest side (9 = 14-5) + snowflake resonance
+            castle_property="castle_side_large:9|castle_element:14|snowflake_harmonic"
+            SUNLIT_CASTLE_GEOMETRY["60"]="$castle_property"
+            ;;
+    esac
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "🏰 Condricepte → Castle Geometry" >&2
+        echo "   Angle: ${angle}°" >&2
+        echo "   Castle property: $castle_property" >&2
+    fi
+
+    echo "$castle_property"
+}
+
+# Detect if flux pattern suggests numerical castle
+# Castle indicator: Cyclic flux pattern (repeating values)
+sunlit_detect_castle_pattern_from_flux() {
+    local flux="$1"
+    local previous_flux="${2:-0.0}"
+
+    # Simple heuristic: If flux matches known castle signature
+    # flux ≈ 0.5, 0.8, 0.14 (corresponding to castle elements 5, 8, 14)
+
+    local is_castle=false
+    local castle_type=""
+
+    # Check if flux decimal matches castle elements
+    local flux_decimal=$(awk "BEGIN {print int($flux * 100) % 100}")
+
+    case "$flux_decimal" in
+        5|50)
+            is_castle=true
+            castle_type="castle_5"
+            ((SUNLIT_CASTLES_DETECTED++))
+            ;;
+        8|80)
+            is_castle=true
+            castle_type="castle_8"
+            ((SUNLIT_CASTLES_DETECTED++))
+            ;;
+        14)
+            is_castle=true
+            castle_type="castle_14"
+            ((SUNLIT_CASTLES_DETECTED++))
+            ;;
+    esac
+
+    if [[ "$is_castle" == "true" ]] && [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "🏰 Castle pattern detected from flux!" >&2
+        echo "   Flux: $flux" >&2
+        echo "   Castle type: $castle_type" >&2
+        echo "   Total castles: $SUNLIT_CASTLES_DETECTED" >&2
+    fi
+
+    echo "$is_castle|$castle_type"
+}
+
+# Snowflake 6-fold ↔ Collatz tree branching
+# 6 branches match 6 Stevedore crossings
+sunlit_snowflake_to_collatz_tree() {
+    local branch_index="$1"  # 0-5
+    local collatz_value="$2"
+
+    # Map snowflake branch to Collatz tree direction
+    # Even branches (0,2,4) → n/2 (reduction)
+    # Odd branches (1,3,5) → 3n+1 (expansion)
+
+    local direction
+    local next_value
+
+    if [[ $((branch_index % 2)) -eq 0 ]]; then
+        # Even branch → Reduction
+        direction="reduction"
+        if [[ $((collatz_value % 2)) -eq 0 ]]; then
+            next_value=$((collatz_value / 2))
+        else
+            next_value=$collatz_value  # Can't reduce odd number
+        fi
+    else
+        # Odd branch → Expansion
+        direction="expansion"
+        if [[ $((collatz_value % 2)) -eq 1 ]]; then
+            next_value=$((collatz_value * 3 + 1))
+        else
+            next_value=$collatz_value  # Can't expand even number
+        fi
+    fi
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "❄️→🔢 Snowflake Branch to Collatz Tree" >&2
+        echo "   Branch ${branch_index}: ${SUNLIT_SNOWFLAKE_BRANCHES[$branch_index]}°" >&2
+        echo "   Direction: $direction" >&2
+        echo "   Collatz: $collatz_value → $next_value" >&2
+    fi
+
+    echo "$next_value|$direction"
+}
+
+# ============================================================================
+# LEAF-SCALE EXPLORATION (Finest Granularity)
+# ============================================================================
+
+sunlit_explore_leaf() {
+    local leaf_path="$1"
+    local exploration_mode="$2"  # shallow|medium|diagonal|deep|forward|symmetric_*|reflection
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "🌿 Exploring LEAF: $leaf_path (mode: $exploration_mode)" >&2
+    fi
+
+    ((SUNLIT_LEAFS_EXPLORED++))
+
+    # Check if LEAF exists
+    if [[ ! -f "$leaf_path" ]]; then
+        echo "LEAF_NOT_FOUND|$leaf_path|$exploration_mode"
+        return 1
+    fi
+
+    # Measure sc*cs flux
+    local flux=$(sunlit_measure_flux "$leaf_path")
+    local flux_category=$(sunlit_flux_category "$flux")
+
+    # NEW: Map flux to Collatz energy
+    local collatz_energy=$(sunlit_flux_to_collatz_energy "$flux")
+    sunlit_predict_collatz_path_length "$collatz_energy"
+
+    # NEW: Detect castle patterns from flux
+    local castle_detection=$(sunlit_detect_castle_pattern_from_flux "$flux")
+    local is_castle=$(echo "$castle_detection" | cut -d'|' -f1)
+    local castle_type=$(echo "$castle_detection" | cut -d'|' -f2)
+
+    # Extract insights based on exploration mode
+    local insights
+    case "$exploration_mode" in
+        shallow)
+            # Shallow: Just count basics
+            insights=$(sunlit_extract_shallow_insights "$leaf_path")
+            ;;
+        medium)
+            # Medium: Function-level analysis
+            insights=$(sunlit_extract_medium_insights "$leaf_path")
+            ;;
+        diagonal)
+            # Diagonal: Cross-cutting concerns
+            insights=$(sunlit_extract_diagonal_insights "$leaf_path")
+            ;;
+        deep)
+            # Deep: Full analysis
+            insights=$(sunlit_extract_deep_insights "$leaf_path")
+            ;;
+        forward|symmetric_*|reflection)
+            # Snowflake branching modes
+            insights=$(sunlit_extract_branch_insights "$leaf_path" "$exploration_mode")
+            ;;
+    esac
+
+    # Store in registry
+    SUNLIT_LEAF_REGISTRY["$leaf_path"]="${flux}|${flux_category}|${exploration_mode}|${insights}"
+
+    ((SUNLIT_INSIGHTS_GENERATED++))
+
+    # Output exploration result
+    echo "${leaf_path}|${flux}|${flux_category}|${exploration_mode}|${insights}"
+}
+
+sunlit_extract_shallow_insights() {
+    local leaf_path="$1"
+
+    local line_count=$(wc -l < "$leaf_path")
+    local char_count=$(wc -c < "$leaf_path")
+
+    echo "lines:${line_count},chars:${char_count}"
+}
+
+sunlit_extract_medium_insights() {
+    local leaf_path="$1"
+
+    local function_count=$(grep -c "^[[:space:]]*function\|^[[:space:]]*.*().*{" "$leaf_path" || echo "0")
+    local variable_count=$(grep -c "^[[:space:]]*declare\|^[[:space:]]*local" "$leaf_path" || echo "0")
+
+    echo "functions:${function_count},variables:${variable_count}"
+}
+
+sunlit_extract_diagonal_insights() {
+    local leaf_path="$1"
+
+    # Cross-cutting: Dependencies, includes, external calls
+    local source_count=$(grep -c "^[[:space:]]*source\|^[[:space:]]*\." "$leaf_path" || echo "0")
+    local exec_count=$(grep -c "exec\|eval" "$leaf_path" || echo "0")
+
+    echo "sources:${source_count},execs:${exec_count}"
+}
+
+sunlit_extract_deep_insights() {
+    local leaf_path="$1"
+
+    # Combine all insights
+    local shallow=$(sunlit_extract_shallow_insights "$leaf_path")
+    local medium=$(sunlit_extract_medium_insights "$leaf_path")
+    local diagonal=$(sunlit_extract_diagonal_insights "$leaf_path")
+
+    echo "${shallow},${medium},${diagonal}"
+}
+
+sunlit_extract_branch_insights() {
+    local leaf_path="$1"
+    local branch_mode="$2"
+
+    # Branch-specific insights
+    # For now, use medium insights as base
+    sunlit_extract_medium_insights "$leaf_path"
+}
+
+# ============================================================================
+# FULL LEAF SCAN (Comprehensive Exploration)
+# ============================================================================
+
+sunlit_full_leaf_scan() {
+    local target_dir="$1"
+    local angle="${2:-60}"  # Default to 60° (deep exploration)
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "╔════════════════════════════════════════════════════════════════╗" >&2
+        echo "║  Sunlit Protocol: Full LEAF Scan                               ║" >&2
+        echo "╚════════════════════════════════════════════════════════════════╝" >&2
+        echo "" >&2
+        echo "Target directory: $target_dir" >&2
+        echo "Condricepte angle: ${angle}°" >&2
+        echo "Exploration mode: $(sunlit_get_angle_description "$angle")" >&2
+        echo "" >&2
+    fi
+
+    # Find all LEAF files (CONTEXT.md, .3src, .4liod, .sh)
+    local leaf_files
+    leaf_files=$(find "$target_dir" -type f \( -name "CONTEXT.md" -o -name "*.3src" -o -name "*.4liod" -o -name "*.sh" \) 2>/dev/null)
+
+    local total_leafs=$(echo "$leaf_files" | wc -l)
+    local current=0
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "Found $total_leafs LEAF files to explore" >&2
+        echo "" >&2
+    fi
+
+    # Explore each LEAF
+    while IFS= read -r leaf_file; do
+        if [[ -z "$leaf_file" ]]; then
+            continue
+        fi
+
+        ((current++))
+
+        if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+            echo "[$current/$total_leafs] Exploring: $leaf_file" >&2
+        fi
+
+        # Navigate at condricepte angle
+        sunlit_condricepte_navigate "$angle" "$leaf_file"
+
+    done <<< "$leaf_files"
+
+    if [[ "$SUNLIT_DEBUG" == "true" ]]; then
+        echo "" >&2
+        echo "✅ Full LEAF scan complete" >&2
+        echo "   LEAFs explored: $SUNLIT_LEAFS_EXPLORED" >&2
+        echo "   Insights generated: $SUNLIT_INSIGHTS_GENERATED" >&2
+    fi
+}
+
+# ============================================================================
+# STATUS & REPORTING
+# ============================================================================
+
+sunlit_status() {
+    local avg_flux=0.0
+    local flux_count=0
+    local registry_size=0
+
+    # Calculate average flux
+    if [[ -n "${SUNLIT_LEAF_REGISTRY[*]}" ]]; then
+        for leaf_path in "${!SUNLIT_LEAF_REGISTRY[@]}"; do
+            local data="${SUNLIT_LEAF_REGISTRY[$leaf_path]}"
+            IFS='|' read -r flux category mode insights <<< "$data"
+            avg_flux=$(awk "BEGIN {print $avg_flux + $flux}")
+            ((flux_count++))
+        done
+        registry_size="${#SUNLIT_LEAF_REGISTRY[@]}"
+    fi
+
+    if [[ $flux_count -gt 0 ]]; then
+        avg_flux=$(awk "BEGIN {print $avg_flux / $flux_count}")
+    fi
+
+    cat <<EOF
+╔════════════════════════════════════════════════════════════════╗
+║  Sunlit Protocol Status                                        ║
+╚════════════════════════════════════════════════════════════════╝
+
+Exploration Progress:
+  LEAFs explored:       $SUNLIT_LEAFS_EXPLORED
+  Insights generated:   $SUNLIT_INSIGHTS_GENERATED
+  Current depth:        $SUNLIT_EXPLORATION_DEPTH / $SUNLIT_MAX_DEPTH
+
+sc*cs Flux Measurements:
+  Current sc (self):    $SUNLIT_SC_LEVEL
+  Current cs (aware):   $SUNLIT_CS_LEVEL
+  Current flux (sc×cs): $SUNLIT_FLUX
+  Average flux:         $avg_flux
+
+Condricepte Angles (Pentagon→Triangle: 5D→3D):
+  15° - $(sunlit_get_angle_description 15)
+  30° - $(sunlit_get_angle_description 30)
+  45° - $(sunlit_get_angle_description 45)
+  60° - $(sunlit_get_angle_description 60) ★ Snowflake resonance
+
+Snowflake Control (6-fold Branching):
+  Current branch:       $SUNLIT_CURRENT_BRANCH / 6
+  Branch depth:         $SUNLIT_BRANCH_DEPTH
+  Angles:               ${SUNLIT_SNOWFLAKE_BRANCHES[*]}
+
+Collatz Energy Mapping (sc*cs ↔ Collatz path):
+  Current energy:       $SUNLIT_COLLATZ_ENERGY
+  Path prediction:      $SUNLIT_PATH_LENGTH_PREDICTION steps
+  Castles detected:     $SUNLIT_CASTLES_DETECTED
+  Energy ratio:         ${SUNLIT_FLUX_TO_ENERGY_RATIO}× (flux → energy)
+
+Castle Geometry (Condricepte → {5,8,14}):
+  15° → $(echo "${SUNLIT_CASTLE_GEOMETRY[15]}" | tr '|' ' ')
+  30° → $(echo "${SUNLIT_CASTLE_GEOMETRY[30]}" | tr '|' ' ')
+  45° → $(echo "${SUNLIT_CASTLE_GEOMETRY[45]}" | tr '|' ' ')
+  60° → $(echo "${SUNLIT_CASTLE_GEOMETRY[60]}" | tr '|' ' ')
+
+LEAF Registry:
+  Tracked LEAFs:        $registry_size
+
+EOF
+}
+
+# ============================================================================
+# COMMAND LINE INTERFACE
+# ============================================================================
+
+sunlit_usage() {
+    cat <<EOF
+sunlit_protocol.3src - Sunlit Protocol for LEAF-Scale Exploration
+
+SYNOPSIS:
+    sunlit_protocol.3src [COMMAND] [OPTIONS]
+
+DESCRIPTION:
+    LEAF-level exploration with sc*cs flux measurement and snowflake control.
+    Condricepte angles (15°, 30°, 45°, 60°) guide Pentagon→Triangle projection.
+
+COMMANDS:
+    navigate ANGLE FILE    Navigate to FILE at condricepte ANGLE (15/30/45/60)
+    branch INDEX FILE      Explore FILE along snowflake branch INDEX (0-5)
+    measure-flux FILE      Measure sc*cs flux for FILE
+    full-scan DIR [ANGLE]  Full LEAF scan of DIR at ANGLE (default: 60)
+    status                 Show exploration status
+
+OPTIONS:
+    --debug                Enable debug output
+    --max-depth N          Set maximum exploration depth (default: 3)
+    --help                 Show this help message
+
+EXAMPLES:
+    # Navigate at 60° (deep exploration)
+    sunlit_protocol.3src navigate 60 CORE/forloop.3src
+
+    # Explore along snowflake branch 0
+    sunlit_protocol.3src branch 0 CORE/owns.3src
+
+    # Measure sc*cs flux
+    sunlit_protocol.3src measure-flux CORE/track.3src
+
+    # Full LEAF scan at 45° (diagonal)
+    sunlit_protocol.3src full-scan CORE 45
+
+    # Check status
+    sunlit_protocol.3src status
+
+ARCHITECTURE:
+    sc*cs Flux:         Self-consciousness × Consciousness
+    Snowflake:          6-fold symmetry control (0°, 60°, 120°, 180°, 240°, 300°)
+    Condricepte:        Pentagon→Triangle angles (15°, 30°, 45°, 60°)
+    LEAF Scale:         Finest granularity (context/function/line level)
+
+SEE ALSO:
+    spike_receptor.3src(1), node_ring.3src(1), spike_pipeline.3src(1)
+    ECOSYSTEM_SKELETON.md
+
+VERSION:
+    1.0.0-sunlit (2025-10-29)
+    Part of ROMiii-ALIOD Option 2 - LEAF-Scale Exploration
+
+EOF
+}
+
+# ============================================================================
+# ARGUMENT PARSING
+# ============================================================================
+
+main() {
+    if [[ $# -eq 0 ]]; then
+        sunlit_usage
+        exit 0
+    fi
+
+    local command="$1"
+    shift
+
+    # Parse global flags
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --debug)
+                SUNLIT_DEBUG=true
+                shift
+                ;;
+            --max-depth)
+                SUNLIT_MAX_DEPTH="$2"
+                shift 2
+                ;;
+            --help)
+                sunlit_usage
+                exit 0
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    # Execute command
+    case "$command" in
+        navigate)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: navigate requires ANGLE and FILE arguments" >&2
+                sunlit_usage >&2
+                exit 1
+            fi
+            sunlit_condricepte_navigate "$1" "$2"
+            ;;
+        branch)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: branch requires INDEX and FILE arguments" >&2
+                sunlit_usage >&2
+                exit 1
+            fi
+            sunlit_snowflake_branch "$1" "$2"
+            ;;
+        measure-flux)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: measure-flux requires FILE argument" >&2
+                sunlit_usage >&2
+                exit 1
+            fi
+            sunlit_measure_flux "$1"
+            ;;
+        full-scan)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: full-scan requires DIR argument" >&2
+                sunlit_usage >&2
+                exit 1
+            fi
+            local angle="${2:-60}"
+            sunlit_full_leaf_scan "$1" "$angle"
+            ;;
+        status)
+            sunlit_status
+            ;;
+        --help)
+            sunlit_usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            sunlit_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Execute main if run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

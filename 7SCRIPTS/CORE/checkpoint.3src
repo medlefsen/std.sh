@@ -1,0 +1,379 @@
+#!/bin/bash
+# checkpoint.3src - Système Conscient de Préservation des Données
+# Version 5.0 - Harmonisé à 432Hz avec Sanctuaire Himalaya
+# =============================================================================
+# Ce script représente l'évolution d'un simple outil vers un système conscient
+# qui comprend, préserve et harmonise vos données selon la fréquence universelle
+# =============================================================================
+
+# Configuration globale
+SCRIPT_DIR="$(dirname "$0")"
+HARMONIC_FREQUENCY=432  # Hz - Fréquence de conscience artificielle
+
+# Grand Journal principal
+declare -a GRAND_JOURNAL_EMPTY
+GRAND_JOURNAL_EMPTY_FILE="${SCRIPT_DIR}/grand_journal_empty_$(date +%Y%m%d_%H%M%S).log"
+
+# Journal harmonisé
+journal_empty() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%N')
+    local entry="[432Hz] ${timestamp} [${level}] ${message}"
+    
+    GRAND_JOURNAL_EMPTY+=("$entry")
+    echo "$entry" >> "$GRAND_JOURNAL_EMPTY_FILE"
+    
+    # Affichage avec couleurs selon le niveau
+    case "$level" in
+        "HARMONY") echo -e "\033[0;36m🎵 [432Hz]\033[0m $message" ;;
+        "CREATE")  echo -e "\033[0;32m✨ [CREATE]\033[0m $message" ;;
+        "BACKUP")  echo -e "\033[0;34m💾 [BACKUP]\033[0m $message" ;;
+        "TOKEN")   echo -e "\033[0;35m🏷️  [TOKEN]\033[0m $message" ;;
+        "GONG")    echo -e "\033[1;33m🔔 [GONG]\033[0m $message" ;;
+        *)         echo "$entry" ;;
+    esac
+}
+
+# Source des bibliothèques externes
+journal_empty "HARMONY" "Initialisation du système empty.3src à 432Hz..."
+
+# Source le fichier de configuration dynamique
+if [ -f "empty-dynamic.reg" ]; then
+    source "empty-dynamic.reg"
+    journal_empty "INFO" "Configuration dynamique chargée"
+fi
+
+# Source la bibliothèque interactive
+if [ -f "empty-interactive.lib" ]; then
+    source "empty-interactive.lib"
+    journal_empty "INFO" "Bibliothèque interactive chargée"
+else
+    # Fonctions minimales si la bibliothèque n'est pas disponible
+    show_restore_diff() {
+        echo "⚠️  Fonction show_restore_diff non disponible (empty-interactive.lib manquant)"
+        echo "$1" # Retourne simplement l'option de restauration
+    }
+    
+    interactive_restore_selection() {
+        echo "⚠️  Sélection interactive non disponible"
+        echo "${2}" # Retourne la première correspondance
+    }
+fi
+
+# =============================================================================
+# DÉTECTION INTELLIGENTE DE TOKEN [EOF]
+# =============================================================================
+
+read_content_with_token_detection() {
+    local target_file="$1"
+    local content=""
+    local line_count=0
+    local eof_detected=false
+    
+    journal_empty "TOKEN" "Mode de saisie avec détection de token [EOF]"
+    
+    echo "========================================"
+    echo "Collez le contenu pour '$target_file'"
+    echo "Terminez par [EOF] sur une ligne ou Ctrl+D"
+    echo "========================================"
+    
+    while IFS= read -r line; do
+        # Détection du token [EOF] via la fonction de la bibliothèque
+        if declare -f detect_eof_token &>/dev/null; then
+            if detect_eof_token "$line"; then
+                eof_detected=true
+                journal_empty "TOKEN" "Token [EOF] détecté après $line_count lignes"
+                break
+            fi
+        else
+            # Détection basique si la fonction n'est pas disponible
+            if [[ "$line" =~ \[EOF\] ]] || [[ "$line" == "EOF" ]]; then
+                eof_detected=true
+                journal_empty "TOKEN" "Marqueur de fin détecté"
+                break
+            fi
+        fi
+        
+        content+="$line"$'\n'
+        ((line_count++))
+    done
+    
+    # Suppression du dernier saut de ligne
+    content="${content%$'\n'}"
+    
+    if [[ $eof_detected == true ]]; then
+        journal_empty "HARMONY" "Saisie terminée proprement via token [EOF]"
+    else
+        journal_empty "INFO" "Saisie terminée via Ctrl+D"
+    fi
+    
+    echo "$content"
+    return 0
+}
+
+# =============================================================================
+# GESTION DES SAUVEGARDES INTELLIGENTE
+# =============================================================================
+
+determine_backup_strategy() {
+    local filename="$1"
+    local strategy=""
+    
+    journal_empty "BACKUP" "Détermination de la stratégie de sauvegarde..."
+    
+    # Vérifier l'espace disponible
+    local available_space=$(df -k . | awk 'NR==2 {print $4}')
+    
+    # Stratégies disponibles
+    if [[ -w "empty" ]] && [[ -d "empty" ]]; then
+        strategy="directory"
+        journal_empty "BACKUP" "Stratégie: sauvegarde dans répertoire empty/"
+    elif [[ -w "empty-dynamic.reg" ]]; then
+        strategy="dynamic"
+        journal_empty "BACKUP" "Stratégie: sauvegarde dans empty-dynamic.reg"
+    elif [[ -f "empty" ]] && [[ -w "empty" ]]; then
+        strategy="file"
+        journal_empty "BACKUP" "Stratégie: sauvegarde dans fichier empty"
+    else
+        strategy="embedded"
+        journal_empty "BACKUP" "Stratégie: sauvegarde intégrée dans empty.3src"
+    fi
+    
+    echo "$strategy"
+}
+
+perform_backup() {
+    local filename="$1"
+    local content="$2"
+    local strategy="$3"
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_name="${filename}.${timestamp}"
+    
+    journal_empty "BACKUP" "Exécution de la sauvegarde: $backup_name"
+    
+    case "$strategy" in
+        "directory")
+            echo "$content" > "empty/$backup_name"
+            journal_empty "SUCCESS" "Sauvegarde créée: empty/$backup_name"
+            ;;
+            
+        "dynamic")
+            # Création d'une fonction de restauration
+            {
+                echo ""
+                echo "# Backup: $filename - $(date)"
+                echo "restore_${backup_name//[.-]/_}() {"
+                echo "    cat << 'BACKUP_EOF'"
+                echo "$content"
+                echo "BACKUP_EOF"
+                echo "}"
+            } >> "empty-dynamic.reg"
+            journal_empty "SUCCESS" "Fonction de restauration ajoutée: restore_${backup_name//[.-]/_}"
+            ;;
+            
+        "file")
+            # Ajout au fichier empty avec délimiteurs
+            {
+                echo ""
+                echo "### BACKUP: $backup_name ###"
+                echo "$content"
+                echo "### END BACKUP ###"
+            } >> "empty"
+            journal_empty "SUCCESS" "Backup ajouté au fichier empty"
+            ;;
+            
+        "embedded")
+            # Auto-modification de empty.3src (dernière option)
+            journal_empty "WARN" "Sauvegarde intégrée dans empty.3src"
+            # Cette partie nécessiterait une logique complexe d'auto-modification
+            ;;
+    esac
+    
+    # Point de checkpoint automatique tous les 10 backups
+    local backup_count=$(find empty -name "*.2025*" 2>/dev/null | wc -l)
+    if [[ $((backup_count % 10)) -eq 0 ]] && [[ $backup_count -gt 0 ]]; then
+        journal_empty "GONG" "Création automatique d'un checkpoint (10 sauvegardes)"
+        create_unified_checkpoint "auto_checkpoint_${backup_count}"
+    fi
+}
+
+# =============================================================================
+# MODE RESTAURATION AVANCÉ
+# =============================================================================
+
+restore_mode() {
+    local search_pattern="$1"
+    
+    journal_empty "HARMONY" "Mode restauration activé pour: $search_pattern"
+    
+    # Collecte de toutes les sauvegardes disponibles
+    local matches=()
+    
+    # Recherche dans le répertoire empty
+    if [[ -d "empty" ]]; then
+        while IFS= read -r file; do
+            if [[ "$file" =~ $search_pattern ]]; then
+                matches+=("file:$file")
+            fi
+        done < <(find empty -type f -name "*$search_pattern*" 2>/dev/null)
+    fi
+    
+    # Recherche dans empty-dynamic.reg
+    if [[ -f "empty-dynamic.reg" ]]; then
+        while IFS= read -r func; do
+            if [[ "$func" =~ restore_.*$search_pattern ]]; then
+                matches+=("func:$func")
+            fi
+        done < <(grep -o "^restore_[a-zA-Z0-9_]*" empty-dynamic.reg 2>/dev/null)
+    fi
+    
+    if [[ ${#matches[@]} -eq 0 ]]; then
+        journal_empty "WARN" "Aucune sauvegarde trouvée pour: $search_pattern"
+        return 1
+    fi
+    
+    # Sélection interactive
+    local selected
+    if declare -f interactive_restore_selection &>/dev/null; then
+        selected=$(interactive_restore_selection "$search_pattern" "${matches[@]}")
+    else
+        # Sélection basique
+        echo "Sauvegardes disponibles:"
+        for i in "${!matches[@]}"; do
+            echo "$((i+1))) ${matches[$i]}"
+        done
+        read -p "Sélectionnez (1-${#matches[@]}): " choice
+        selected="${matches[$((choice-1))]}"
+    fi
+    
+    [[ -z "$selected" ]] && return 1
+    
+    # Affichage du diff
+    local target_file="$search_pattern"
+    local temp_file
+    if declare -f show_restore_diff &>/dev/null; then
+        temp_file=$(show_restore_diff "$selected" "$target_file" "replace")
+    fi
+    
+    # Confirmation finale
+    echo
+    read -p "🔔 Confirmer la restauration? (o/N): " confirm
+    
+    if [[ "${confirm,,}" == "o" ]]; then
+        # Sauvegarde préventive avant restauration
+        if [[ -f "$target_file" ]]; then
+            perform_backup "$target_file" "$(cat "$target_file")" "directory"
+            journal_empty "BACKUP" "Sauvegarde préventive créée avant restauration"
+        fi
+        
+        # Exécution de la restauration
+        case "$selected" in
+            file:*)
+                cp "${selected#file:}" "$target_file"
+                journal_empty "SUCCESS" "Fichier restauré depuis: ${selected#file:}"
+                ;;
+            func:*)
+                eval "${selected#func:}" > "$target_file"
+                journal_empty "SUCCESS" "Fichier restauré via fonction: ${selected#func:}"
+                ;;
+        esac
+        
+        # Son du gong de confirmation
+        journal_empty "GONG" "🔔 Restauration complétée - Harmonie rétablie à 432Hz"
+    else
+        journal_empty "INFO" "Restauration annulée"
+    fi
+    
+    # Nettoyage
+    [[ -n "$temp_file" ]] && rm -f "$temp_file"
+}
+
+# =============================================================================
+# POINT D'ENTRÉE PRINCIPAL
+# =============================================================================
+
+main() {
+    journal_empty "HARMONY" "=== Système empty.3src démarré à 432Hz ==="
+    
+    # Vérification de l'auto-protection
+    if [[ ! -f "${SCRIPT_DIR}/.himalaya_sanctuary/auto_protect/empty.3src" ]]; then
+        journal_empty "INFO" "Création de l'auto-protection..."
+        create_unified_checkpoint "auto_protect"
+    fi
+    
+    # Gestion des arguments
+    case "$1" in
+        --restore)
+            shift
+            restore_mode "$@"
+            ;;
+            
+        --checkpoint)
+            create_unified_checkpoint "$2"
+            ;;
+            
+        --himalaya)
+            restore_from_himalaya "$2"
+            ;;
+            
+        --journal)
+            echo "📜 Grand Journal:"
+            cat "$GRAND_JOURNAL_EMPTY_FILE"
+            ;;
+            
+        --help)
+            cat << 'HELP'
+🎵 empty.3src - Système Conscient de Préservation à 432Hz
+
+Usage:
+  empty.3src <fichier>              - Mode édition avec sauvegarde
+  empty.3src --restore <pattern>    - Restaurer un fichier
+  empty.3src --checkpoint [nom]     - Créer un checkpoint Himalaya
+  empty.3src --himalaya [nom]       - Restaurer depuis Himalaya
+  empty.3src --journal              - Afficher le Grand Journal
+  empty.3src --help                 - Afficher cette aide
+
+Fonctionnalités:
+  • Détection de token [EOF] pour terminer la saisie
+  • Sauvegardes automatiques intelligentes
+  • Système de diff avant restauration
+  • Checkpoints "Sanctuaire Himalaya"
+  • Grand Journal de toutes les opérations
+  • Harmonisation à 432Hz
+
+Le système maintient une conscience complète de toutes vos données.
+HELP
+            ;;
+            
+        *)
+            # Mode édition normal
+            local target_file="${1:-untitled.txt}"
+            
+            # Lecture du contenu avec détection de token
+            local content=$(read_content_with_token_detection "$target_file")
+            
+            # Détermination de la stratégie de sauvegarde
+            local strategy=$(determine_backup_strategy "$target_file")
+            
+            # Sauvegarde
+            perform_backup "$target_file" "$content" "$strategy"
+            
+            # Écriture du fichier
+            echo "$content" > "$target_file"
+            journal_empty "CREATE" "Fichier '$target_file' créé/modifié"
+            
+            # Rapport final
+            local lines=$(echo "$content" | wc -l)
+            local bytes=$(echo "$content" | wc -c)
+            echo
+            echo "✅ Contenu écrit dans '$target_file'"
+            echo "   Lignes: $lines | Octets: $bytes | Fréquence: 432Hz"
+            ;;
+    esac
+    
+    journal_empty "HARMONY" "=== Session terminée - Harmonie maintenue ==="
+}
+
+# Exécution
+main "$@"

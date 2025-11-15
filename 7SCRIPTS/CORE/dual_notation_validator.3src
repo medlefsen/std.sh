@@ -1,0 +1,569 @@
+#!/usr/bin/env bash
+# dual_notation_validator.3src - ||| Notation Semantic Equivalence Validator
+# Version: 1.0.0
+# Date: 2025-11-10
+#
+# PURPOSE:
+#   Validate Human|||Machine dual notation for semantic equivalence
+#   - Check presence of ||| separator
+#   - Extract and validate Human section
+#   - Extract and validate Machine section
+#   - Test semantic completeness
+#   - Generate validation reports
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly DOCS_DIR="${BASE_DIR}/DOCS"
+readonly BRISTLECONE_DIR="${BASE_DIR}/bristlecone"
+readonly REPORT_DIR="${BASE_DIR}/.dual_notation_reports"
+
+# Colors
+readonly GREEN='\033[0;32m'
+readonly BLUE='\033[0;34m'
+readonly YELLOW='\033[1;33m'
+readonly RED='\033[0;31m'
+readonly CYAN='\033[0;36m'
+readonly NC='\033[0m'
+
+# Logging
+log() { echo -e "${GREEN}[DUAL_VALIDATOR]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+error() { echo -e "${RED}[ERROR]${NC} $*"; }
+pass() { echo -e "${GREEN}[PASS]${NC} $*"; }
+fail() { echo -e "${RED}[FAIL]${NC} $*"; }
+
+# Create report directory
+mkdir -p "$REPORT_DIR"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SEPARATOR DETECTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+check_separator_presence() {
+    local file="$1"
+
+    if ! grep -q "|||" "$file" 2>/dev/null; then
+        return 1
+    fi
+
+    return 0
+}
+
+find_separator_line() {
+    local file="$1"
+
+    # Find the line number of the ||| separator
+    grep -n "^.*|||.*$" "$file" | head -1 | cut -d: -f1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION EXTRACTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+extract_human_section() {
+    local file="$1"
+    local separator_line="$2"
+
+    # Extract from "Human|||Machine" header to separator line
+    # Look for the line with "Human|||Machine" or similar header
+    local header_line=$(grep -n "Human|||Machine" "$file" | head -1 | cut -d: -f1)
+
+    if [ -z "$header_line" ]; then
+        # Try alternative format: "Human: ... ||| Machine: ..."
+        header_line=$(grep -n "Human:" "$file" | head -1 | cut -d: -f1)
+    fi
+
+    if [ -z "$header_line" ]; then
+        echo "ERROR: Cannot find Human|||Machine header" >&2
+        return 1
+    fi
+
+    # Find the separator line (═══...═══) after the header
+    local content_start=$((header_line + 1))
+    local sep_line=$(sed -n "${content_start},\$p" "$file" | grep -n "^═" | head -1 | cut -d: -f1)
+
+    if [ -z "$sep_line" ]; then
+        echo "ERROR: Cannot find content separator" >&2
+        return 1
+    fi
+
+    content_start=$((content_start + sep_line))
+
+    # Extract until we hit "|||" line
+    local triple_pipe_line=$(sed -n "${content_start},\$p" "$file" | grep -n "^|||$" | head -1 | cut -d: -f1)
+
+    if [ -z "$triple_pipe_line" ]; then
+        # Alternative: extract until "Machine:" line
+        triple_pipe_line=$(sed -n "${content_start},\$p" "$file" | grep -n "^Machine:" | head -1 | cut -d: -f1)
+    fi
+
+    if [ -z "$triple_pipe_line" ]; then
+        echo "ERROR: Cannot find ||| separator in content" >&2
+        return 1
+    fi
+
+    local content_end=$((content_start + triple_pipe_line - 2))
+
+    # Extract the human section
+    sed -n "${content_start},${content_end}p" "$file"
+}
+
+extract_machine_section() {
+    local file="$1"
+    local separator_line="$2"
+
+    # Find the ||| line in content
+    local header_line=$(grep -n "Human|||Machine" "$file" | head -1 | cut -d: -f1)
+
+    if [ -z "$header_line" ]; then
+        header_line=$(grep -n "Human:" "$file" | head -1 | cut -d: -f1)
+    fi
+
+    if [ -z "$header_line" ]; then
+        echo "ERROR: Cannot find Human|||Machine header" >&2
+        return 1
+    fi
+
+    local content_start=$((header_line + 1))
+
+    # Find the ||| separator line
+    local triple_pipe_line=$(sed -n "${content_start},\$p" "$file" | grep -n "^|||$" | head -1 | cut -d: -f1)
+
+    if [ -z "$triple_pipe_line" ]; then
+        echo "ERROR: Cannot find ||| separator" >&2
+        return 1
+    fi
+
+    local machine_start=$((content_start + triple_pipe_line))
+
+    # Extract until next separator (═══) or end of section
+    local next_sep=$(sed -n "${machine_start},\$p" "$file" | grep -n "^═" | head -1 | cut -d: -f1)
+
+    if [ -z "$next_sep" ]; then
+        # Extract to end of file
+        sed -n "${machine_start},\$p" "$file"
+    else
+        local machine_end=$((machine_start + next_sep - 2))
+        sed -n "${machine_start},${machine_end}p" "$file"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SEMANTIC VALIDATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+validate_human_completeness() {
+    local human_text="$1"
+
+    # Check for minimum content
+    local word_count=$(echo "$human_text" | wc -w)
+
+    if [ "$word_count" -lt 5 ]; then
+        echo "FAIL: Human section too short ($word_count words)"
+        return 1
+    fi
+
+    # Check for substance (not just whitespace/formatting)
+    local content_lines=$(echo "$human_text" | grep -v "^[[:space:]]*$" | grep -v "^Human:" | wc -l)
+
+    if [ "$content_lines" -lt 2 ]; then
+        echo "FAIL: Human section lacks content ($content_lines lines)"
+        return 1
+    fi
+
+    echo "PASS: Human section complete ($word_count words, $content_lines lines)"
+    return 0
+}
+
+validate_machine_completeness() {
+    local machine_text="$1"
+
+    # Check for JSON-like structure
+    if ! echo "$machine_text" | grep -q "{"; then
+        echo "FAIL: Machine section missing JSON structure"
+        return 1
+    fi
+
+    if ! echo "$machine_text" | grep -q "}"; then
+        echo "FAIL: Machine section missing JSON closing brace"
+        return 1
+    fi
+
+    # Check for key fields
+    local has_nxmot=false
+    local has_type=false
+
+    echo "$machine_text" | grep -qi '"nxmot"' && has_nxmot=true
+    echo "$machine_text" | grep -qi '"type"' && has_type=true
+
+    if [ "$has_nxmot" = false ]; then
+        echo "WARN: Machine section missing 'nxmot' field"
+    fi
+
+    if [ "$has_type" = false ]; then
+        echo "WARN: Machine section missing 'type' field"
+    fi
+
+    echo "PASS: Machine section has JSON structure"
+    return 0
+}
+
+check_semantic_correspondence() {
+    local human_text="$1"
+    local machine_text="$2"
+    local file="$3"
+
+    # Extract key concepts from human text (nouns, verbs)
+    local human_concepts=$(echo "$human_text" | tr '[:upper:]' '[:lower:]' | \
+        grep -oE '\b[a-z]{4,}\b' | sort -u)
+
+    # Extract machine field values
+    local machine_values=$(echo "$machine_text" | \
+        grep -oE '"[^"]+"\s*:\s*"[^"]+"' | \
+        grep -oE ':\s*"[^"]+"' | \
+        tr -d ':"' | tr '[:upper:]' '[:lower:]')
+
+    # Check for overlap
+    local matches=0
+    local total_concepts=0
+
+    while read -r concept; do
+        [ -z "$concept" ] && continue
+        total_concepts=$((total_concepts + 1))
+
+        if echo "$machine_values" | grep -qi "$concept"; then
+            matches=$((matches + 1))
+        fi
+    done <<< "$human_concepts"
+
+    if [ "$total_concepts" -eq 0 ]; then
+        echo "WARN: Could not extract concepts for comparison"
+        return 0
+    fi
+
+    local match_pct=$((matches * 100 / total_concepts))
+
+    if [ "$match_pct" -lt 10 ]; then
+        echo "WARN: Low semantic overlap ($match_pct%) between Human and Machine sections"
+        echo "  This may indicate semantic divergence"
+    else
+        echo "PASS: Reasonable semantic correspondence ($match_pct% concept overlap)"
+    fi
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# FILE VALIDATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+validate_file() {
+    local file="$1"
+    local report_file="${2:-}"
+
+    local basename=$(basename "$file")
+
+    echo ""
+    log "Validating: $basename"
+    echo "═══════════════════════════════════════════════════════════════"
+
+    local status="PASS"
+    local issues=0
+
+    # Check 1: Separator presence
+    if ! check_separator_presence "$file"; then
+        fail "No ||| separator found"
+        status="FAIL"
+        issues=$((issues + 1))
+
+        if [ -n "$report_file" ]; then
+            echo "$basename: FAIL - No ||| separator" >> "$report_file"
+        fi
+
+        return 1
+    else
+        pass "||| separator present"
+    fi
+
+    # Find separator
+    local sep_line=$(find_separator_line "$file")
+
+    # Check 2: Extract human section
+    local human_section=$(extract_human_section "$file" "$sep_line" 2>&1)
+    local extract_status=$?
+
+    if [ $extract_status -ne 0 ]; then
+        fail "Cannot extract Human section"
+        echo "$human_section"
+        status="FAIL"
+        issues=$((issues + 1))
+
+        if [ -n "$report_file" ]; then
+            echo "$basename: FAIL - Cannot extract Human section" >> "$report_file"
+        fi
+
+        return 1
+    else
+        pass "Human section extracted"
+    fi
+
+    # Check 3: Extract machine section
+    local machine_section=$(extract_machine_section "$file" "$sep_line" 2>&1)
+    extract_status=$?
+
+    if [ $extract_status -ne 0 ]; then
+        fail "Cannot extract Machine section"
+        echo "$machine_section"
+        status="FAIL"
+        issues=$((issues + 1))
+
+        if [ -n "$report_file" ]; then
+            echo "$basename: FAIL - Cannot extract Machine section" >> "$report_file"
+        fi
+
+        return 1
+    else
+        pass "Machine section extracted"
+    fi
+
+    # Check 4: Validate human completeness
+    local human_valid=$(validate_human_completeness "$human_section")
+    if [[ "$human_valid" == FAIL* ]]; then
+        warn "$human_valid"
+        issues=$((issues + 1))
+    else
+        info "$human_valid"
+    fi
+
+    # Check 5: Validate machine completeness
+    local machine_valid=$(validate_machine_completeness "$machine_section")
+    if [[ "$machine_valid" == FAIL* ]]; then
+        warn "$machine_valid"
+        issues=$((issues + 1))
+    else
+        info "$machine_valid"
+    fi
+
+    # Check 6: Semantic correspondence
+    local semantic_check=$(check_semantic_correspondence "$human_section" "$machine_section" "$file")
+    echo "$semantic_check" | while read -r line; do
+        if [[ "$line" == PASS* ]]; then
+            info "$line"
+        elif [[ "$line" == WARN* ]]; then
+            warn "$line"
+        elif [[ "$line" == FAIL* ]]; then
+            fail "$line"
+            issues=$((issues + 1))
+        else
+            echo "  $line"
+        fi
+    done
+
+    # Final status
+    echo ""
+    if [ "$issues" -eq 0 ]; then
+        pass "File validation: PASS (no issues)"
+
+        if [ -n "$report_file" ]; then
+            echo "$basename: PASS" >> "$report_file"
+        fi
+
+        return 0
+    else
+        warn "File validation: PASS with $issues warnings"
+
+        if [ -n "$report_file" ]; then
+            echo "$basename: PASS (with $issues warnings)" >> "$report_file"
+        fi
+
+        return 0
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# BATCH VALIDATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+validate_directory() {
+    local dir="$1"
+    local pattern="${2:-*}"
+
+    log "Batch validation: $dir/$pattern"
+
+    local report_file="$REPORT_DIR/validation_$(date +%Y%m%d_%H%M%S).txt"
+
+    echo "Dual Notation Validation Report" > "$report_file"
+    echo "Generated: $(date -Iseconds)" >> "$report_file"
+    echo "Directory: $dir" >> "$report_file"
+    echo "Pattern: $pattern" >> "$report_file"
+    echo "" >> "$report_file"
+
+    local total=0
+    local passed=0
+    local failed=0
+
+    while IFS= read -r file; do
+        total=$((total + 1))
+
+        if validate_file "$file" "$report_file"; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+        fi
+    done < <(find "$dir" -name "$pattern" -type f 2>/dev/null)
+
+    echo "" >> "$report_file"
+    echo "SUMMARY:" >> "$report_file"
+    echo "  Total files: $total" >> "$report_file"
+    echo "  Passed: $passed" >> "$report_file"
+    echo "  Failed: $failed" >> "$report_file"
+
+    # Display summary
+    echo ""
+    echo "═══════════════════════════════════════════════════════════════"
+    log "Validation Summary"
+    echo "═══════════════════════════════════════════════════════════════"
+    echo "  Total files validated: $total"
+    echo "  Passed: $passed"
+    echo "  Failed: $failed"
+    echo ""
+    echo "  Report: $report_file"
+    echo ""
+}
+
+validate_bristlecone_forest() {
+    local forest="${1:-}"
+
+    if [ -z "$forest" ]; then
+        log "Validating all Bristlecone forests..."
+
+        for f in answer symlate template manifest interface ultrathink; do
+            validate_directory "$BRISTLECONE_DIR/$f" "*"
+        done
+    else
+        log "Validating Bristlecone forest: $forest"
+        validate_directory "$BRISTLECONE_DIR/$forest" "*"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CLI INTERFACE
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_usage() {
+    cat <<USAGE
+dual_notation_validator.3src - ||| Notation Semantic Equivalence Validator
+
+USAGE:
+    $0 <command> [arguments]
+
+COMMANDS:
+    validate <file>              Validate single file
+    validate-dir <dir> [pattern] Validate all files in directory
+    validate-docs                Validate all DOCS/*.{6answer,7symlate,...}
+    validate-bristlecone [forest] Validate Bristlecone forest(s)
+    test                         Run test suite on example files
+
+EXAMPLES:
+    $0 validate ~/4liod/DOCS/nxmot_reflection.11ultrathink
+    $0 validate-dir ~/4liod/DOCS "*.6answer"
+    $0 validate-docs
+    $0 validate-bristlecone answer
+    $0 validate-bristlecone           # All sparse forests
+    $0 test
+
+VALIDATION CHECKS:
+    1. ||| separator presence
+    2. Human section extraction
+    3. Machine section extraction
+    4. Human section completeness (minimum content)
+    5. Machine section structure (JSON-like)
+    6. Semantic correspondence (concept overlap)
+
+OUTPUT:
+    - Console output with color-coded results
+    - Report file in ~/.dual_notation_reports/
+
+USAGE
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+case "${1:-help}" in
+    validate)
+        if [ -z "${2:-}" ]; then
+            error "Usage: $0 validate <file>"
+            exit 1
+        fi
+        validate_file "$2"
+        ;;
+
+    validate-dir)
+        if [ -z "${2:-}" ]; then
+            error "Usage: $0 validate-dir <directory> [pattern]"
+            exit 1
+        fi
+        validate_directory "$2" "${3:-*}"
+        ;;
+
+    validate-docs)
+        log "Validating DOCS directory for all NxMOT extensions..."
+        for ext in 6answer 7symlate 8template 9manifest 10interface 11ultrathink; do
+            if ls "$DOCS_DIR"/*."$ext" &>/dev/null; then
+                validate_directory "$DOCS_DIR" "*.$ext"
+            fi
+        done
+        ;;
+
+    validate-bristlecone)
+        validate_bristlecone_forest "${2:-}"
+        ;;
+
+    test)
+        log "Running test suite..."
+        echo "Test mode: validating known good files"
+        echo ""
+
+        # Test a few known files
+        test_files=(
+            "$DOCS_DIR/nxmot_reflection.11ultrathink"
+            "$DOCS_DIR/bristlecone_awareness.11ultrathink"
+            "$DOCS_DIR/bristlecone_api.10interface"
+            "$DOCS_DIR/nxmot_ecosystem.9manifest"
+        )
+
+        passed=0
+        total=${#test_files[@]}
+
+        for file in "${test_files[@]}"; do
+            if [ -f "$file" ]; then
+                if validate_file "$file"; then
+                    passed=$((passed + 1))
+                fi
+            else
+                warn "Test file not found: $file"
+            fi
+        done
+
+        echo ""
+        log "Test Results: $passed/$total passed"
+        ;;
+
+    help|--help|-h)
+        show_usage
+        ;;
+
+    *)
+        error "Unknown command: $1"
+        show_usage
+        exit 1
+        ;;
+esac

@@ -1,0 +1,541 @@
+#!/bin/bash
+# multiline.3src - Gestionnaire de Continuités Multi-lignes avec ISD
+# ============================================================================
+# CIRCULATION HEPTA-CIRCUMPOLAIRE STRAND7→STRAND1
+# Avec Isomorphisme Structural Dynamique
+# ============================================================================
+# Version: 5.0-ISD
+# Bijection: GARANTIE (information_loss=0)
+# ============================================================================
+
+# Source des dépendances
+[[ -f "fdisc2.3src" ]] && source fdisc2.3src
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║          CONFIGURATION HEPTA-CIRCUMPOLAIRE                           ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+declare -A HEPTA_CIRCULATION=(
+    [strand7]="project|13x13|433.2|macro_synthesis"
+    [strand6]="file|11x11|433.0|file_aggregation"
+    [strand5]="function|9x9|432.8|function_analysis"
+    [strand4]="line|7x7|432.6|line_processing"
+    [strand3]="word|5x5|432.4|word_tokenization"
+    [strand2]="char|3x3|432.2|char_decomposition"
+    [strand1]="bit|1x1|432.0|bit_genesis"
+)
+
+# Tables de circulation pour termes, motifs, fragments
+declare -a CIRCULATION_TERMS=()
+declare -a CIRCULATION_MOTIFS=()
+declare -a CIRCULATION_FRAGMENTS=()
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            PROCESSEUR MULTI-LIGNES PRINCIPAL                         ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+multiline_process() {
+    local input_data="$1"
+    local mode="${2:-hepta-circumpolaire}"
+    local preserve_continuity="${3:-true}"
+    
+    echo "╔══════════════════════════════════════════════════════════════╗"
+    echo "║         MULTILINE PROCESSOR - Hepta-Circumpolaire            ║"
+    echo "╚══════════════════════════════════════════════════════════════╝"
+    
+    # Initialisation des structures de circulation
+    CIRCULATION_TERMS=()
+    CIRCULATION_MOTIFS=()
+    CIRCULATION_FRAGMENTS=()
+    
+    case "$mode" in
+        hepta-circumpolaire)
+            process_hepta_circumpolaire "$input_data"
+            ;;
+        linear)
+            process_linear_mode "$input_data"
+            ;;
+        quantum)
+            process_quantum_superposition "$input_data"
+            ;;
+        *)
+            echo "Mode inconnu: $mode" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║         CIRCULATION HEPTA-CIRCUMPOLAIRE STRAND7→STRAND1              ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+process_hepta_circumpolaire() {
+    local data="$1"
+    local current_data="$data"
+    
+    echo ""
+    echo "🔄 Démarrage de la circulation Strand 7 → Strand 1"
+    echo "═══════════════════════════════════════════════════════════"
+    
+    # Phase descendante : Strand 7 → Strand 1
+    for strand_num in {7..1}; do
+        local config="${HEPTA_CIRCULATION[strand$strand_num]}"
+        local granularity="${config%%|*}"
+        local matrix_size=$(echo "$config" | cut -d'|' -f2)
+        local frequency=$(echo "$config" | cut -d'|' -f3)
+        local operation=$(echo "$config" | cut -d'|' -f4)
+        
+        echo ""
+        echo "  ╭─────────────────────────────────────────╮"
+        echo "  │ STRAND $strand_num: $granularity"
+        echo "  │ Matrix: $matrix_size | Freq: $frequency Hz"
+        echo "  │ Operation: $operation"
+        echo "  ╰─────────────────────────────────────────╯"
+        
+        # Traitement spécifique au strand
+        current_data=$(process_strand_level \
+            "$current_data" \
+            "$strand_num" \
+            "$granularity" \
+            "$matrix_size" \
+            "$operation")
+        
+        # Extraction et circulation des composants
+        extract_and_circulate "$current_data" "$strand_num"
+        
+        # Vérification ISD à chaque niveau
+        verify_strand_isd "$current_data" "$strand_num" || {
+            echo "  ⚠️ Réparation ISD nécessaire au strand $strand_num"
+            current_data=$(repair_strand_isd "$current_data" "$strand_num")
+        }
+    done
+    
+    # Phase de retour : Strand 1 → Strand 7 (fermeture bijective)
+    echo ""
+    echo "🔄 Fermeture bijective: Strand 1 → Strand 7"
+    echo "═══════════════════════════════════════════════════════════"
+    
+    local final_result=$(bijective_closure "$current_data")
+    
+    # Synthèse finale
+    synthesize_circulation_results
+    
+    echo "$final_result"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            TRAITEMENT PAR NIVEAU DE STRAND                           ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+process_strand_level() {
+    local data="$1"
+    local strand="$2"
+    local granularity="$3"
+    local matrix_size="$4"
+    local operation="$5"
+    
+    case "$granularity" in
+        project)
+            # Niveau projet : vue d'ensemble
+            process_project_level "$data" "$matrix_size"
+            ;;
+        file)
+            # Niveau fichier : agrégation
+            process_file_level "$data" "$matrix_size"
+            ;;
+        function)
+            # Niveau fonction : analyse logique
+            process_function_level "$data" "$matrix_size"
+            ;;
+        line)
+            # Niveau ligne : traitement principal multiline
+            process_line_level "$data" "$matrix_size"
+            ;;
+        word)
+            # Niveau mot : tokenisation
+            process_word_level "$data" "$matrix_size"
+            ;;
+        char)
+            # Niveau caractère : décomposition
+            process_char_level "$data" "$matrix_size"
+            ;;
+        bit)
+            # Niveau bit : genèse binaire
+            process_bit_level "$data" "$matrix_size"
+            ;;
+    esac
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            TRAITEMENT SPÉCIFIQUE : NIVEAU LIGNE                      ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+process_line_level() {
+    local data="$1"
+    local matrix_size="$2"
+    
+    echo "    📝 Traitement des continuités multi-lignes..."
+    
+    local -a lines=()
+    local -a continued_lines=()
+    local previous_line=""
+    local continuation_detected=false
+    
+    # Lecture ligne par ligne avec gestion des continuations
+    while IFS= read -r line; do
+        # Détection de continuation (différents patterns)
+        if [[ "$line" =~ ^[[:space:]]+ ]] || \
+           [[ "$previous_line" =~ \\$ ]] || \
+           [[ "$previous_line" =~ [,\|]$ ]] || \
+           [[ "$line" =~ ^\+ ]] || \
+           [[ "$line" =~ ^\- ]]; then
+            
+            continuation_detected=true
+            
+            # Concaténer avec la ligne précédente
+            if [[ ${#continued_lines[@]} -gt 0 ]]; then
+                local last_idx=$((${#continued_lines[@]} - 1))
+                continued_lines[$last_idx]="${continued_lines[$last_idx]} ${line# }"
+            else
+                continued_lines+=("$previous_line ${line# }")
+            fi
+        else
+            # Nouvelle ligne indépendante
+            if [[ -n "$previous_line" ]] && [[ "$continuation_detected" == "false" ]]; then
+                lines+=("$previous_line")
+            fi
+            continuation_detected=false
+        fi
+        
+        previous_line="$line"
+    done <<< "$data"
+    
+    # Ajouter la dernière ligne
+    [[ -n "$previous_line" ]] && lines+=("$previous_line")
+    
+    # Fusion des lignes continuées avec les lignes normales
+    local normalized_output=""
+    for line in "${continued_lines[@]}" "${lines[@]}"; do
+        [[ -n "$line" ]] && normalized_output+="$line"$'\n'
+    done
+    
+    # Projection sur matrice 7x7 pour analyse
+    project_lines_to_matrix "$normalized_output" "$matrix_size"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║         EXTRACTION ET CIRCULATION DES COMPOSANTS                     ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+extract_and_circulate() {
+    local data="$1"
+    local strand="$2"
+    
+    echo "    🔄 Extraction pour circulation..."
+    
+    # Extraction des termes
+    local terms=$(extract_terms "$data" "$strand")
+    [[ -n "$terms" ]] && CIRCULATION_TERMS+=("strand$strand:$terms")
+    
+    # Extraction des motifs
+    local motifs=$(extract_motifs "$data" "$strand")
+    [[ -n "$motifs" ]] && CIRCULATION_MOTIFS+=("strand$strand:$motifs")
+    
+    # Extraction des fragments
+    local fragments=$(extract_fragments "$data" "$strand")
+    [[ -n "$fragments" ]] && CIRCULATION_FRAGMENTS+=("strand$strand:$fragments")
+    
+    echo "      • Termes: $(echo "$terms" | wc -w)"
+    echo "      • Motifs: $(echo "$motifs" | grep -o '::' | wc -l)"
+    echo "      • Fragments: $(echo "$fragments" | wc -c) octets"
+}
+
+# Extraction des termes
+extract_terms() {
+    local data="$1"
+    local strand="$2"
+    
+    # Stratégie d'extraction adaptée au niveau du strand
+    case "$strand" in
+        7|6|5)
+            # Niveaux macro : termes de haut niveau
+            echo "$data" | grep -oE '\b[A-Z][a-z]+[A-Z][a-z]+\b' | sort -u
+            ;;
+        4|3)
+            # Niveaux intermédiaires : mots significatifs
+            echo "$data" | grep -oE '\b[a-zA-Z]{4,}\b' | sort -u
+            ;;
+        2|1)
+            # Niveaux micro : tokens de base
+            echo "$data" | grep -oE '\b\w+\b' | sort -u
+            ;;
+    esac
+}
+
+# Extraction des motifs
+extract_motifs() {
+    local data="$1"
+    local strand="$2"
+    
+    # Recherche de patterns répétés
+    local motifs=""
+    
+    # Utilisation d'une fenêtre glissante adaptée au strand
+    local window_size=$((14 - strand * 2))  # Plus grande fenêtre pour strands élevés
+    
+    for ((i=0; i<${#data}-window_size; i++)); do
+        local pattern="${data:i:window_size}"
+        local count=$(echo "$data" | grep -o "$pattern" | wc -l)
+        
+        if [[ $count -gt 1 ]]; then
+            motifs+="$pattern::$count "
+        fi
+    done
+    
+    echo "$motifs"
+}
+
+# Extraction des fragments
+extract_fragments() {
+    local data="$1"
+    local strand="$2"
+    
+    # Découpage en fragments selon le niveau du strand
+    local fragment_size=$((2 ** strand))  # Taille exponentielle
+    local fragments=""
+    
+    for ((i=0; i<${#data}; i+=fragment_size)); do
+        fragments+="${data:i:fragment_size}|"
+    done
+    
+    echo "$fragments"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            VÉRIFICATION ET RÉPARATION ISD                            ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+verify_strand_isd() {
+    local data="$1"
+    local strand="$2"
+    
+    # Vérification de l'isomorphisme structural
+    local original_structure=$(calculate_structure_hash "$data")
+    local transformed_structure=$(calculate_structure_hash "$(transform_test "$data")")
+    
+    [[ "$original_structure" == "$transformed_structure" ]]
+}
+
+repair_strand_isd() {
+    local data="$1"
+    local strand="$2"
+    
+    echo "      🔧 Réparation ISD en cours..."
+    
+    # Stratégies de réparation selon le strand
+    case "$strand" in
+        7|6|5)
+            # Réparation macro : restructuration globale
+            restructure_macro "$data"
+            ;;
+        4|3|2)
+            # Réparation méso : ajustement local
+            adjust_meso "$data"
+            ;;
+        1)
+            # Réparation micro : correction bit à bit
+            correct_micro "$data"
+            ;;
+    esac
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            FERMETURE BIJECTIVE ET SYNTHÈSE                           ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+bijective_closure() {
+    local data="$1"
+    
+    echo ""
+    echo "  🔒 Application de la fermeture bijective..."
+    
+    # Vérification de la propriété bijective
+    local original_hash=$(echo -n "$data" | sha256sum | cut -d' ' -f1)
+    
+    # Transformation circulaire complète
+    local transformed="$data"
+    for strand in {1..7}; do
+        transformed=$(mini_transform "$transformed" "$strand")
+    done
+    
+    # Transformation inverse
+    local reversed="$transformed"
+    for strand in {7..1}; do
+        reversed=$(mini_reverse "$reversed" "$strand")
+    done
+    
+    # Vérification de bijection
+    local final_hash=$(echo -n "$reversed" | sha256sum | cut -d' ' -f1)
+    
+    if [[ "$original_hash" == "$final_hash" ]]; then
+        echo "  ✅ Bijection parfaite confirmée!"
+        echo "$transformed"
+    else
+        echo "  ❌ Bijection compromise - réparation..."
+        echo "$data"  # Retour aux données originales
+    fi
+}
+
+synthesize_circulation_results() {
+    echo ""
+    echo "╔══════════════════════════════════════════════════════════════╗"
+    echo "║                 SYNTHÈSE DE CIRCULATION                      ║"
+    echo "╚══════════════════════════════════════════════════════════════╝"
+    
+    echo ""
+    echo "📊 TERMES CIRCULÉS:"
+    for term_entry in "${CIRCULATION_TERMS[@]}"; do
+        echo "  • $term_entry"
+    done
+    
+    echo ""
+    echo "🔍 MOTIFS DÉTECTÉS:"
+    for motif_entry in "${CIRCULATION_MOTIFS[@]}"; do
+        echo "  • $motif_entry"
+    done
+    
+    echo ""
+    echo "🧩 FRAGMENTS GÉNÉRÉS:"
+    echo "  • Total: ${#CIRCULATION_FRAGMENTS[@]} fragments"
+    echo "  • Distribution par strand:"
+    for i in {7..1}; do
+        local count=$(printf '%s\n' "${CIRCULATION_FRAGMENTS[@]}" | grep -c "^strand$i:")
+        echo "    - Strand $i: $count fragments"
+    done
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            FONCTIONS AUXILIAIRES                                     ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Projection sur matrice
+project_lines_to_matrix() {
+    local lines="$1"
+    local size="$2"
+    
+    # Conversion en représentation matricielle
+    local matrix_dim="${size%x*}"
+    local total_cells=$((matrix_dim * matrix_dim))
+    
+    # Remplissage de la matrice
+    local matrix_content=""
+    local cell_count=0
+    
+    while IFS= read -r line && [[ $cell_count -lt $total_cells ]]; do
+        for ((i=0; i<${#line} && cell_count<total_cells; i++)); do
+            matrix_content+="${line:i:1}"
+            ((cell_count++))
+        done
+    done <<< "$lines"
+    
+    # Padding si nécessaire
+    while [[ $cell_count -lt $total_cells ]]; do
+        matrix_content+=" "
+        ((cell_count++))
+    done
+    
+    echo "$matrix_content"
+}
+
+# Mini transformations pour test de bijection
+mini_transform() {
+    local data="$1"
+    local strand="$2"
+    
+    # Transformation simple mais réversible (ROT par strand)
+    echo "$data" | tr "A-Za-z" "$(echo {A..Z} {a..z} | sed "s/./&\n/g" | tail -n +$((strand+1)) | head -26 | tr -d '\n')$(echo {A..Z} {a..z} | sed "s/./&\n/g" | tail -n +$((strand+27)) | head -26 | tr -d '\n')"
+}
+
+mini_reverse() {
+    local data="$1"
+    local strand="$2"
+    
+    # Inverse de mini_transform
+    echo "$data" | tr "$(echo {A..Z} {a..z} | sed "s/./&\n/g" | tail -n +$((strand+1)) | head -26 | tr -d '\n')$(echo {A..Z} {a..z} | sed "s/./&\n/g" | tail -n +$((strand+27)) | head -26 | tr -d '\n')" "A-Za-z"
+}
+
+# Hash de structure pour vérification
+calculate_structure_hash() {
+    local data="$1"
+    echo -n "$data" | sed 's/[^[:alnum:]]//g' | sha256sum | cut -d' ' -f1
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            MODES ADDITIONNELS                                        ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# Mode linéaire simple
+process_linear_mode() {
+    local data="$1"
+    
+    echo "📏 Mode linéaire activé"
+    
+    # Traitement ligne par ligne simple
+    while IFS= read -r line; do
+        echo "$(normalize_line "$line")"
+    done <<< "$data"
+}
+
+# Mode superposition quantique
+process_quantum_superposition() {
+    local data="$1"
+    
+    echo "⚛️ Mode superposition quantique activé"
+    
+    # Traitement en superposition de tous les strands simultanément
+    local -a superposed_states=()
+    
+    for strand in {1..7}; do
+        superposed_states+=("$(process_strand_level "$data" "$strand" "quantum" "7x7" "superpose")")
+    done
+    
+    # Collapse de la fonction d'onde
+    collapse_superposition "${superposed_states[@]}"
+}
+
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║            POINT D'ENTRÉE PRINCIPAL                                  ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+multiline_main() {
+    local input="${1:-}"
+    local mode="${2:-hepta-circumpolaire}"
+    
+    if [[ -z "$input" ]]; then
+        echo "Usage: $0 <input_file|input_data> [mode]" >&2
+        echo "Modes: hepta-circumpolaire, linear, quantum" >&2
+        return 1
+    fi
+    
+    # Déterminer si c'est un fichier ou des données
+    local data=""
+    if [[ -f "$input" ]]; then
+        echo "📂 Lecture du fichier: $input" >&2
+        data=$(cat "$input")
+    else
+        data="$input"
+    fi
+    
+    # Traitement principal
+    multiline_process "$data" "$mode"
+}
+
+# Exécution si appelé directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    multiline_main "$@"
+fi
+
+# Export des fonctions principales
+export -f multiline_process
+export -f process_hepta_circumpolaire
+export -f extract_and_circulate

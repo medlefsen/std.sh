@@ -1,0 +1,9 @@
+#!/bin/bash
+if [[ ! -d src ]]; then 
+  mkdir src
+fi
+
+ln -s $PWD /var/www/3src
+ln -s $PWD /var/www/3src/src
+ln -s $PWD /var/www/3src/src/vendor
+ln -s $PWD 4liod

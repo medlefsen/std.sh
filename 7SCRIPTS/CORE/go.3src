@@ -1,0 +1,91 @@
+#!/bin/bash
+source /var/www/3src/src/vendor/4liod/color.inc
+source /var/www/3src/src/vendor/4liod/console.inc
+ # Change the terminal foreground to #FFFFFF
+    echo -ne "\033]10;#FFFFFF\007"
+    # Change the terminal background to #000000
+    echo -ne "\033]11;#000000\007"
+
+
+#Need for a project selector || decision base on last path [nm level] of nested dot [behavior for . <empty>]
+cd /var/www/3src/src/web/sites 
+
+
+
+# Set Session Name || need for Knights messaging
+SESSION="Knight"
+SESSIONEXISTS=$(tmux list-sessions | grep $SESSION)
+
+# Only create tmux session if it doesn't already exist
+if [ "$SESSIONEXISTS" = "" ];then
+    # Start New Session with our name
+    tmux new-session -d -s $SESSION
+
+    # Name first Pane and start zsh
+#    tmux rename-window -t 0 'Main'
+#    tmux send-keys -t 'Main' 'bash' C-m 'clear' C-m # Switch to bind script?
+
+    # setup Writing window
+#    tmux new-window -t $SESSION:1 -n 'Writing'
+#    tmux send-keys -t 'Writing' "nano" C-m
+
+    # Setup an additional shell
+#    tmux new-window -t $SESSION:2 -n 'Shell'
+#    tmux send-keys -t 'Shell' "zsh" C-m 'clear' C-m
+fi
+
+
+function _tmux() {
+    if [[ $# == 0 ]] && command tmux ls >& /dev/null; then
+        command tmux attach \; choose-tree -s
+    else
+# Attach Session, on the Main window
+tmux send-keys -t $SESSION:0 "$@" Enter &
+tmux attach-session -t $SESSION:0
+    fi
+}
+
+#alias tmux=_tmux
+
+if [ -z "`echo $2 |grep go`" ];then
+pid=$$
+GRUN=".${pid}_gorun"
+echo $GRUN
+touch $GRUN
+
+# Ajouter la détection du contexte ici
+CONTEXT_INFO=$(detect_execution_context)
+echo "Contexte d'exécution détecté: $CONTEXT_INFO"
+
+RUN="3src" bash watchdog.3src $GRUN $pid &
+
+wantTmuxExecute() {
+ GRUN=$GRUN  3src $2 ;
+}
+
+# send to tmux
+#type wantTmuxExecute | tail -n +2 > /dev/shm/wantInTmux.sh
+
+# execute tmux
+#tmux new-session -d 'source /dev/shm/wantInTmux.sh ; rm /dev/shm/wantInTmux.sh'
+#tmux send-keys 'wantTmuxExecute'
+tmux send-keys -t $SESSION:0 "SESSION=$SESSION 3src $2" Enter &
+if [[ "`tmux display-message -p '#S'`" = "$SESSION" ]]; then
+tmux attach-session -t $SESSION:0
+fi
+#tmux new-session -d '3src $2'
+#GRUN=$GRUN _tmux 3src $2
+rm $GRUN
+#colortail -f $STD & 
+#scope.3src $STD & 
+fi
+if [ -z "`echo $1 |grep go`" ];then
+exit
+else
+if [ -z "`echo $2`" ];then
+_tmux
+else
+exec bash $3
+fi
+fi
+

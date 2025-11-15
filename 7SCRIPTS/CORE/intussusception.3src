@@ -1,0 +1,179 @@
+#!/bin/bash
+
+# Tableaux associatifs pour stocker les compteurs et les triangles
+declare -A pattern_count      # Compte les occurrences de chaque pattern terminal
+declare -A triangle_patterns  # Stocke les séquences complètes (triangles)
+declare -A triangle_count     # Compte les occurrences de chaque triangle
+declare -A triangle_to_pattern # Mappe un triangle à son pattern terminal
+declare -A compressed_sequences # Stocke les séquences compressées
+
+# Fichier de sortie
+OUTPUT_FILE="intussuscept_sequences.txt"
+
+# Fonction pour générer la séquence Intussusceptienne pour un entier donné
+intussuscept() {
+    local n=$1
+    local start_n=$n
+    local max=$n
+    local sequence=()
+    local raw_sequence="$n"
+    
+    # Générer la séquence brute
+    while true; do
+        if (( n % 2 == 0 )); then
+            n=$(( n / 2 + 1 ))
+        else
+            n=$(( 3 * n - 1 ))
+        fi
+        
+        sequence+=($n)
+        
+        if (( n > max )); then
+            raw_sequence+=" → $n"
+            break
+        else
+            raw_sequence+=" → $n"
+        fi
+    done
+    
+    # Le dernier élément est le pattern terminal
+    local terminal_pattern=$n
+    
+    # Incrémenter le compteur pour ce pattern
+    if [[ -z ${pattern_count[$terminal_pattern]} ]]; then
+        pattern_count[$terminal_pattern]=1
+    else
+        ((pattern_count[$terminal_pattern]++))
+    fi
+    
+    local pattern_index=${pattern_count[$terminal_pattern]}
+    
+    # Construire la clé du triangle (séquence sans le pattern terminal)
+    local triangle_key=""
+    local triangle_sequence="$start_n"
+    
+    if [[ ${#sequence[@]} -gt 1 ]]; then
+        # Il y a des éléments intermédiaires
+        for ((i=0; i<${#sequence[@]}-1; i++)); do
+            triangle_sequence+=" → ${sequence[$i]}"
+        done
+        triangle_key="$triangle_sequence"
+    fi
+    
+    # Vérifier si ce triangle existe déjà
+    local compressed_output=""
+    local triangle_notation=""
+    
+    if [[ -n "$triangle_key" ]] && [[ -n ${triangle_patterns["$triangle_key"]} ]]; then
+        # Triangle déjà vu
+        ((triangle_count["$triangle_key"]++))
+        local tri_index=${triangle_count["$triangle_key"]}
+        triangle_notation="[$start_n:$tri_index]"
+        compressed_output="$triangle_notation→[$terminal_pattern:$pattern_index]"
+        
+        # Stocker la construction compressée
+        compressed_sequences[$start_n]="${compressed_sequences[$start_n]}+$triangle_notation"
+    else
+        # Nouveau triangle ou pas de triangle
+        if [[ -n "$triangle_key" ]]; then
+            triangle_patterns["$triangle_key"]=$terminal_pattern
+            triangle_count["$triangle_key"]=1
+            triangle_to_pattern["$triangle_key"]=$terminal_pattern
+        fi
+        compressed_output="$triangle_sequence → [$terminal_pattern:$pattern_index]"
+        compressed_sequences[$start_n]=""
+    fi
+    
+    # Format de sortie final
+    echo "$compressed_output"
+    
+    # Retourner aussi les informations pour l'écriture dans le fichier
+    echo "[$start_n]=\"$compressed_output:${compressed_sequences[$start_n]}\"" >> "$OUTPUT_FILE"
+}
+
+# Fonction pour afficher les statistiques
+show_statistics() {
+    echo -e "\n=== STATISTIQUES ==="
+    echo "Patterns terminaux trouvés:"
+    for pattern in "${!pattern_count[@]}"; do
+        echo "  [$pattern] : ${pattern_count[$pattern]} occurrence(s)"
+    done | sort -n -k2
+    
+    echo -e "\nTriangles détectés:"
+    for triangle in "${!triangle_count[@]}"; do
+        local terminal=${triangle_to_pattern["$triangle"]}
+        echo "  \"$triangle\" → [$terminal] : ${triangle_count[$triangle]} occurrence(s)"
+    done
+}
+
+# Fonction principale
+main() {
+    # Initialiser le fichier de sortie
+    > "$OUTPUT_FILE"
+    echo "# Séquences Intussusceptiennes avec indexation et compression" >> "$OUTPUT_FILE"
+    echo "# Format: [n]=\"séquence:construction_compressée\"" >> "$OUTPUT_FILE"
+    echo "" >> "$OUTPUT_FILE"
+    
+    # Paramètres
+    local start=1
+    local end=${1:-20}  # Par défaut : 20 si aucun argument fourni
+    
+    if [[ "$end" == "x" ]]; then
+        echo "Mode infini activé. Utilisez Ctrl+C pour arrêter."
+        end=999999999
+    fi
+    
+    echo "Génération des séquences de $start à $end..."
+    echo "=================================="
+    
+    # Générer les séquences
+    for (( i=start; i<=end; i++ )); do
+        intussuscept "$i"
+    done
+    
+    # Afficher les statistiques
+    show_statistics
+    
+    echo -e "\nSéquences sauvegardées dans: $OUTPUT_FILE"
+}
+
+# Fonction pour analyser une séquence existante et la décomposer
+analyze_sequence() {
+    local seq_file=$1
+    if [[ ! -f "$seq_file" ]]; then
+        echo "Fichier non trouvé: $seq_file"
+        return 1
+    fi
+    
+    echo "Analyse du fichier: $seq_file"
+    echo "================================"
+    
+    # Reconstruire les séquences à partir des notations compressées
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^\[([0-9]+)\]=\"(.+)\" ]]; then
+            local n="${BASH_REMATCH[1]}"
+            local content="${BASH_REMATCH[2]}"
+            
+            # Séparer la séquence et la construction
+            if [[ "$content" =~ ^(.+):(.*)$ ]]; then
+                local sequence="${BASH_REMATCH[1]}"
+                local construction="${BASH_REMATCH[2]}"
+                
+                echo "n=$n: $sequence"
+                if [[ -n "$construction" ]]; then
+                    echo "  Construction compressée: $construction"
+                fi
+            fi
+        fi
+    done < "$seq_file"
+}
+
+# Point d'entrée
+case "${2:-generate}" in
+    "analyze")
+        analyze_sequence "${3:-$OUTPUT_FILE}"
+        ;;
+    *)
+        main "$1"
+        ;;
+esac

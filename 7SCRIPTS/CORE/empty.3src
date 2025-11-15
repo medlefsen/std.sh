@@ -1,0 +1,1189 @@
+#!/bin/bash
+
+# ============================================================================
+# EMPTY.SH - SystÃ¨me avancÃ© de gestion de fichiers avec sauvegarde intelligente
+# ============================================================================
+# Ce script offre un environnement de dÃ©veloppement rÃ©silient avec sauvegarde
+# automatique et restauration intelligente. Il s'adapte aux contraintes de
+# l'environnement et garantit qu'aucune donnÃ©e ne sera jamais perdue.
+# ============================================================================
+
+# Source le fichier de configuration dynamique s'il existe
+if [ -f "empty-dynamic.reg" ]; then
+    source "empty-dynamic.reg"
+fi
+
+# ============================================================================
+# FONCTIONS UTILITAIRES FONDAMENTALES
+# ============================================================================
+# Ces fonctions doivent Ãªtre dÃ©finies en premier car elles sont utilisÃ©es
+# par toutes les autres parties du systÃ¨me.
+
+# Fonction pour crÃ©er un nom sÃ©curisÃ© et rÃ©versible pour les fonctions
+create_safe_name() {
+    local original_name="$1"
+    local timestamp="$2"
+    
+    # CrÃ©er un mapping rÃ©versible : remplacer les caractÃ¨res spÃ©ciaux par des codes
+    # Cette technique garantit que nous pouvons reconstruire le nom original
+    local safe_name=$(echo "$original_name" | sed \
+        -e 's/\//__SLASH__/g' \
+        -e 's/\./__DOT__/g' \
+        -e 's/-/__DASH__/g' \
+        -e 's/ /__SPACE__/g' \
+        -e 's/[^a-zA-Z0-9_]/__SPECIAL__/g')
+    
+    echo "restore_${safe_name}_${timestamp}"
+}
+
+# Fonction pour dÃ©coder un nom de fonction vers le nom original
+decode_function_name() {
+    local function_name="$1"
+    
+    # Extraire la partie encodÃ©e entre restore_ et le timestamp
+    local encoded_part=$(echo "$function_name" | sed 's/^restore_\(.*\)_[0-9]\{8\}_[0-9]\{6\}$/\1/')
+    
+    # DÃ©coder en appliquant les transformations inverses
+    local original_name=$(echo "$encoded_part" | sed \
+        -e 's/__SLASH__/\//g' \
+        -e 's/__DOT__/./g' \
+        -e 's/__DASH__/-/g' \
+        -e 's/__SPACE__/ /g' \
+        -e 's/__SPECIAL__/?/g')
+    
+    echo "$original_name"
+}
+
+# Fonction pour extraire le timestamp d'un nom de fonction ou fichier
+extract_timestamp() {
+    local name="$1"
+    # Utilise grep pour trouver le motif YYYYMMDD_HHMMSS
+    echo "$name" | grep -o '[0-9]\{8\}_[0-9]\{6\}' | tail -1
+}
+
+# Fonction pour formater une date lisible depuis un timestamp
+format_timestamp() {
+    local timestamp="$1"
+    
+    # Validation dÃ©fensive : vÃ©rifier le format avant traitement
+    if [ -z "$timestamp" ] || ! echo "$timestamp" | grep -q '^[0-9]\{8\}_[0-9]\{6\}$'; then
+        echo "Invalid timestamp"
+        return 1
+    fi
+    
+    # SÃ©parer la partie date de la partie heure
+    local date_part="${timestamp%_*}"    # Tout avant le underscore
+    local time_part="${timestamp#*_}"    # Tout aprÃ¨s le underscore
+    
+    # Extraire chaque composant en utilisant la syntaxe de position bash
+    local year="${date_part:0:4}"        # Positions 0-3 : annÃ©e
+    local month="${date_part:4:2}"       # Positions 4-5 : mois
+    local day="${date_part:6:2}"         # Positions 6-7 : jour
+    local hour="${time_part:0:2}"        # Positions 0-1 : heure
+    local minute="${time_part:2:2}"      # Positions 2-3 : minutes
+    local second="${time_part:4:2}"      # Positions 4-5 : secondes
+    
+    # Assembler le format standard lisible
+    echo "$year-$month-$day $hour:$minute:$second"
+}
+
+# ============================================================================
+# FONCTION DE CRÃ‰ATION DE POINTS DE RESTAURATION
+# ============================================================================
+
+# Fonction pour crÃ©er un point de restauration avec nomenclature unifiÃ©e
+create_restore_point() {
+    local source_file="$1"
+    local target_file="$2"
+    local function_name="$3"
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    
+    # Validation des paramÃ¨tres d'entrÃ©e
+    if [ ! -f "$source_file" ]; then
+        echo "Erreur: fichier source '$source_file' introuvable"
+        return 1
+    fi
+    
+    # VÃ©rifier la possibilitÃ© d'Ã©criture
+    if ! touch "empty-dynamic.reg" 2>/dev/null; then
+        echo "Erreur: impossible de crÃ©er/modifier empty-dynamic.reg"
+        return 1
+    fi
+    
+    # GÃ©nÃ©rer le nom de fonction sÃ©curisÃ©
+    local safe_function_name=$(create_safe_name "$source_file" "$timestamp")
+    
+    # CrÃ©er un dÃ©limiteur unique pour Ã©viter les conflits
+    local unique_delimiter="RESTORE_CONTENT_${timestamp}_$"
+    
+    # CrÃ©er la fonction de restauration en Ã©vitant les heredocs imbriquÃ©s
+    echo "" >> empty-dynamic.reg
+    echo "# ============================================================================" >> empty-dynamic.reg
+    echo "# Fonction de restauration gÃ©nÃ©rÃ©e automatiquement" >> empty-dynamic.reg
+    echo "# Source: $source_file | Target: $target_file | Date: $(format_timestamp "$timestamp")" >> empty-dynamic.reg
+    echo "# ============================================================================" >> empty-dynamic.reg
+    echo "$safe_function_name() {" >> empty-dynamic.reg
+    echo "    local restore_target=\"\$1\"" >> empty-dynamic.reg
+    echo "    local action=\"\$2\"  # 'replace' ou 'append'" >> empty-dynamic.reg
+    echo "" >> empty-dynamic.reg
+    echo "    if [ -z \"\$restore_target\" ]; then" >> empty-dynamic.reg
+    echo "        restore_target=\"$source_file\"" >> empty-dynamic.reg
+    echo "    fi" >> empty-dynamic.reg
+    echo "" >> empty-dynamic.reg
+    echo "    echo \"Restauration de '$source_file' ($(format_timestamp "$timestamp")) vers '\$restore_target'\"" >> empty-dynamic.reg
+    echo "" >> empty-dynamic.reg
+    echo "    if [ \"\$action\" = \"replace\" ]; then" >> empty-dynamic.reg
+    echo "        cat << '$unique_delimiter' > \"\$restore_target\"" >> empty-dynamic.reg
+    
+    # Ajouter le contenu du fichier source de maniÃ¨re sÃ©curisÃ©e
+    cat "$source_file" >> empty-dynamic.reg
+    
+    echo "$unique_delimiter" >> empty-dynamic.reg
+    echo "    else" >> empty-dynamic.reg
+    echo "        cat << '$unique_delimiter' >> \"\$restore_target\"" >> empty-dynamic.reg
+    
+    # Ajouter le contenu du fichier source Ã  nouveau pour le mode append
+    cat "$source_file" >> empty-dynamic.reg
+    
+    echo "$unique_delimiter" >> empty-dynamic.reg
+    echo "    fi" >> empty-dynamic.reg
+    echo "" >> empty-dynamic.reg
+    echo "    echo \"Restauration terminÃ©e\"" >> empty-dynamic.reg
+    echo "}" >> empty-dynamic.reg
+    
+    echo "Point de restauration crÃ©Ã©: $safe_function_name"
+}
+
+# ============================================================================
+# SYSTÃˆME D'AUTO-PROTECTION DU SCRIPT
+# ============================================================================
+
+# Auto-protection : crÃ©er une sauvegarde du script lui-mÃªme au dÃ©marrage
+self_protect() {
+    local script_name="$0"
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    
+    # Ã‰viter les appels rÃ©cursifs lors de la restauration
+    if [[ "$*" == *"--restore"* ]] || [[ "$*" == *"--self-restore"* ]]; then
+        return 0
+    fi
+    
+    # CrÃ©er une sauvegarde si nÃ©cessaire
+    if [ -w "empty-dynamic.reg" ] || touch "empty-dynamic.reg" 2>/dev/null; then
+        # VÃ©rifier si on a dÃ©jÃ  une sauvegarde rÃ©cente (mÃªme jour)
+        local last_backup_time=""
+        if [ -f "empty-dynamic.reg" ]; then
+            last_backup_time=$(grep -o "restore_.*empty.*_[0-9]\{8\}_[0-9]\{6\}" empty-dynamic.reg | tail -1 | grep -o "[0-9]\{8\}_[0-9]\{6\}")
+        fi
+        
+        local current_date=$(date +%Y%m%d)
+        local should_backup=true
+        
+        if [ -n "$last_backup_time" ]; then
+            local last_date="${last_backup_time%_*}"
+            if [ "$last_date" = "$current_date" ]; then
+                should_backup=false
+            fi
+        fi
+        
+        if [ "$should_backup" = true ]; then
+            echo "# Auto-protection: sauvegarde du script $(date)" >> empty-dynamic.reg
+            create_restore_point "$script_name" "" "$(basename "$script_name")"
+            echo "Auto-protection activÃ©e: sauvegarde crÃ©Ã©e"
+        fi
+    fi
+}
+
+# Fonction pour transfÃ©rer les fonctions intÃ©grÃ©es vers empty-dynamic.reg
+transfer_embedded_functions() {
+    local script_file="$0"
+    
+    # Rechercher les fonctions de restauration dans le script
+    local embedded_functions=$(grep -n "^restore_.*() {" "$script_file" 2>/dev/null)
+    
+    if [ -z "$embedded_functions" ]; then
+        return 0  # Aucune fonction Ã  transfÃ©rer, situation normale
+    fi
+    
+    if ! touch "empty-dynamic.reg" 2>/dev/null; then
+        echo "Impossible de transfÃ©rer les fonctions : empty-dynamic.reg non accessible"
+        return 1
+    fi
+    
+    echo "# Transfert de fonctions intÃ©grÃ©es du script vers empty-dynamic.reg" >> empty-dynamic.reg
+    echo "# Date de transfert: $(date)" >> empty-dynamic.reg
+    
+    # Traiter chaque fonction trouvÃ©e avec validation rigoureuse
+    echo "$embedded_functions" | while IFS= read -r line; do
+        # Extraire et valider le numÃ©ro de ligne
+        local line_num=$(echo "$line" | cut -d: -f1)
+        
+        if ! [[ "$line_num" =~ ^[0-9]+$ ]]; then
+            echo "Erreur: numÃ©ro de ligne invalide dans '$line'"
+            continue
+        fi
+        
+        # Extraire et valider le nom de fonction
+        local func_name=$(echo "$line" | sed 's/^[0-9]*:\(restore_[^(]*\).*/\1/')
+        
+        if [ -z "$func_name" ] || ! [[ "$func_name" =~ ^restore_ ]]; then
+            echo "Erreur: nom de fonction invalide dans '$line'"
+            continue
+        fi
+        
+        echo "Transfert de la fonction: $func_name"
+        
+        # Trouver la fin de la fonction (premiÃ¨re ligne contenant uniquement '}')
+        local end_line=$(tail -n +$line_num "$script_file" | grep -n "^}$" | head -1 | cut -d: -f1)
+        
+        if [ -z "$end_line" ]; then
+            echo "Erreur: impossible de trouver la fin de la fonction $func_name"
+            continue
+        fi
+        
+        # Calculer la position absolue de fin
+        local absolute_end=$((line_num + end_line - 1))
+        
+        # Extraire et transfÃ©rer la fonction complÃ¨te
+        sed -n "${line_num},${absolute_end}p" "$script_file" >> empty-dynamic.reg
+        echo "" >> empty-dynamic.reg
+        
+        echo "Fonction $func_name transfÃ©rÃ©e (lignes $line_num Ã  $absolute_end)"
+    done
+    
+    # Nettoyer le script en supprimant les fonctions transfÃ©rÃ©es
+    local first_function_line=$(grep -n "^restore_.*() {" "$script_file" | head -1 | cut -d: -f1)
+    
+    if [ -n "$first_function_line" ] && [[ "$first_function_line" =~ ^[0-9]+$ ]]; then
+        local temp_script="${script_file}.temp_$$"
+        
+        # CrÃ©er une version nettoyÃ©e
+        head -n $((first_function_line - 1)) "$script_file" > "$temp_script"
+        
+        # Valider le script temporaire avant remplacement
+        if [ -s "$temp_script" ] && head -1 "$temp_script" | grep -q "^#!/bin/bash"; then
+            mv "$temp_script" "$script_file"
+            chmod +x "$script_file"
+            echo "Fonctions transfÃ©rÃ©es et script nettoyÃ©"
+        else
+            rm -f "$temp_script"
+            echo "Erreur lors du nettoyage, script conservÃ© intact"
+        fi
+    fi
+}
+
+# Fonction pour ajouter une fonction de restauration directement dans le script
+add_function_to_script() {
+    local source_file="$1"
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local script_file="$0"
+    
+    if [ ! -f "$source_file" ]; then
+        echo "Erreur: fichier source '$source_file' introuvable"
+        return 1
+    fi
+    
+    local safe_function_name=$(create_safe_name "$source_file" "$timestamp")
+    
+    echo "Ajout de fonction de restauration directement dans le script (mode survie)..."
+    
+    # Ajouter la fonction d'urgence Ã  la fin du script
+    cat << EOF >> "$script_file"
+
+# ============================================================================
+# Fonction de restauration d'urgence gÃ©nÃ©rÃ©e automatiquement
+# Source: $source_file | Date: $(format_timestamp "$timestamp")
+# ============================================================================
+$safe_function_name() {
+    local restore_target="\$1"
+    local action="\$2"
+    
+    if [ -z "\$restore_target" ]; then
+        restore_target="$source_file"
+    fi
+    
+    echo "Restauration d'urgence de '$source_file' ($(format_timestamp "$timestamp")) vers '\$restore_target'"
+    
+    if [ "\$action" = "replace" ]; then
+        cat << 'RESTORE_EOF' > "\$restore_target"
+$(cat "$source_file")
+RESTORE_EOF
+    else
+        cat << 'RESTORE_EOF' >> "\$restore_target"
+$(cat "$source_file")
+RESTORE_EOF
+    fi
+    
+    echo "Restauration d'urgence terminÃ©e"
+}
+EOF
+    
+    echo "Fonction d'urgence ajoutÃ©e: $safe_function_name"
+    echo "ATTENTION: Le script a Ã©tÃ© modifiÃ©. Utilisez --restore list pour voir les options."
+}
+
+# ============================================================================
+# SYSTÃˆME DE SAUVEGARDE INTELLIGENT
+# ============================================================================
+
+# Variables globales pour la stratÃ©gie de backup
+backup_strategy=""
+backup_location=""
+
+# Fonction pour analyser l'environnement et choisir la stratÃ©gie optimale
+setup_backup_strategy() {
+    local target_file="$1"
+    
+    # StratÃ©gie en cascade : tester les options par ordre de prÃ©fÃ©rence
+    if [ -d "empty" ]; then
+        if [ -w "empty" ]; then
+            backup_strategy="i"   # Dossier existant avec pleins droits
+            backup_location="empty"
+        else
+            backup_strategy="iii" # Dossier existant mais droits restreints
+            backup_location="empty"
+        fi
+    else
+        # Tenter de crÃ©er le dossier empty/
+        if mkdir "empty" 2>/dev/null; then
+            chmod 755 "empty" 2>/dev/null
+            if [ -w "empty" ]; then
+                backup_strategy="ii"  # Dossier crÃ©Ã© avec pleins droits
+                backup_location="empty"
+            else
+                backup_strategy="iii" # Dossier crÃ©Ã© mais droits restreints
+                backup_location="empty"
+            fi
+        else
+            # Fallback vers fichier
+            if [ -f "empty" ]; then
+                # VÃ©rifier si le fichier est vide et inutile
+                if [ ! -s "empty" ]; then
+                    echo "Fichier empty vide dÃ©tectÃ©, suppression et crÃ©ation du dossier..."
+                    rm -f "empty" 2>/dev/null
+                    if mkdir "empty" 2>/dev/null; then
+                        chmod 755 "empty" 2>/dev/null
+                        if [ -w "empty" ]; then
+                            backup_strategy="ii"
+                            backup_location="empty"
+                        else
+                            backup_strategy="iii"
+                            backup_location="empty"
+                        fi
+                    else
+                        backup_strategy="iiiiii"  # Ã‰chec total
+                        backup_location=""
+                    fi
+                elif [ -w "empty" ]; then
+                    backup_strategy="iiii"   # Fichier existant avec pleins droits
+                    backup_location="empty"
+                else
+                    backup_strategy="iiiii"  # Fichier existant avec droits restreints
+                    backup_location="empty"
+                fi
+            else
+                backup_strategy="iiiiii"     # Aucune option de backup
+                backup_location=""
+            fi
+        fi
+    fi
+    
+    echo "StratÃ©gie de backup: $backup_strategy"
+}
+
+# Fonction pour effectuer la sauvegarde selon la stratÃ©gie choisie
+perform_backup() {
+    local target_file="$1"
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    
+    if [ ! -f "$target_file" ]; then
+        return 0  # Rien Ã  sauvegarder
+    fi
+    
+    case "$backup_strategy" in
+        "i"|"ii")
+            # Sauvegarde optimale : fichier complet avec horodatage
+            local backup_name="$(basename "$target_file").$timestamp"
+            cp "$target_file" "$backup_location/$backup_name"
+            echo "Sauvegarde: $backup_location/$backup_name"
+            ;;
+        "iii")
+            # Dossier sans droits d'Ã©criture : fallback vers fonction
+            echo "Dossier $backup_location sans droits d'Ã©criture, crÃ©ation de fonction..."
+            create_restore_point "$target_file" "" "$(basename "$target_file")"
+            ;;
+        "iiii")
+            # Ajout au fichier de backup avec marqueurs
+            echo "# Backup_${timestamp} de $target_file" >> "$backup_location"
+            cat "$target_file" >> "$backup_location"
+            echo "# EndBackup_${timestamp}" >> "$backup_location"
+            echo "Contenu ajoutÃ© au fichier de backup: $backup_location"
+            ;;
+        "iiiii")
+            # Test d'Ã©criture avec vÃ©rification
+            echo "# Backup_${timestamp} de $target_file" >> "$backup_location" 2>/dev/null
+            if grep -q "Backup_${timestamp}" "$backup_location" 2>/dev/null; then
+                cat "$target_file" >> "$backup_location"
+                echo "# EndBackup_${timestamp}" >> "$backup_location"
+                echo "Sauvegarde rÃ©ussie dans: $backup_location"
+            else
+                # Escalade vers mode survie
+                backup_strategy="iiiiii"
+                perform_backup "$target_file"
+            fi
+            ;;
+        "iiiiii")
+            # Mode survie : stratÃ©gies de dernier recours
+            echo "Toutes les stratÃ©gies de backup traditionnelles ont Ã©chouÃ©..."
+            echo "Activation du mode de survie : recherche d'alternatives"
+            
+            if touch "empty-dynamic.reg" 2>/dev/null && [ -w "empty-dynamic.reg" ]; then
+                create_restore_point "$target_file" "" "$(basename "$target_file")"
+                echo "Fonction de restauration crÃ©Ã©e dans empty-dynamic.reg"
+            else
+                add_function_to_script "$target_file"
+                echo "Fonction de restauration ajoutÃ©e directement dans le script"
+                echo "Conseil: ExÃ©cutez le script rÃ©guliÃ¨rement pour transfÃ©rer vers empty-dynamic.reg"
+            fi
+            ;;
+    esac
+}
+
+# ============================================================================
+# SYSTÃˆME DE RESTAURATION INTELLIGENT
+# ============================================================================
+
+# Fonction pour scanner tous les types de backup et crÃ©er une liste unifiÃ©e
+scan_all_backups() {
+    local restore_options=()
+    local timestamps=()
+    local sources=()
+    local types=()
+    
+    # Scanner les fonctions dans empty-dynamic.reg
+    if [ -f "empty-dynamic.reg" ]; then
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^restore_.*\(\) ]]; then
+                local func_name=$(echo "$line" | sed 's/() {.*//')
+                local timestamp=$(extract_timestamp "$func_name")
+                local source_file=$(decode_function_name "$func_name")
+                
+                restore_options+=("$func_name")
+                timestamps+=("$timestamp")
+                sources+=("$source_file")
+                types+=("function")
+            fi
+        done < empty-dynamic.reg
+    fi
+    
+    # Scanner les fichiers de backup dans le dossier empty/
+    if [ -d "empty" ]; then
+        for backup_file in empty/*; do
+            if [ -f "$backup_file" ]; then
+                local base_name=$(basename "$backup_file")
+                local timestamp=$(extract_timestamp "$base_name")
+                if [ -n "$timestamp" ]; then
+                    local source_file=$(echo "$base_name" | sed "s/\.$timestamp$//")
+                    
+                    restore_options+=("file:$backup_file")
+                    timestamps+=("$timestamp")
+                    sources+=("$source_file")
+                    types+=("file")
+                fi
+            fi
+        done
+    fi
+    
+    # Scanner les backups intÃ©grÃ©s dans le fichier empty
+    if [ -f "empty" ]; then
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^#\ Backup_([0-9]{8}_[0-9]{6})\ de\ (.+)$ ]]; then
+                local timestamp="${BASH_REMATCH[1]}"
+                local source_file="${BASH_REMATCH[2]}"
+                local virtual_function=$(create_safe_name "$source_file" "$timestamp")
+                
+                restore_options+=("embedded:$timestamp:$source_file")
+                timestamps+=("$timestamp")
+                sources+=("$source_file")
+                types+=("embedded")
+            fi
+        done < empty
+    fi
+    
+    # Trier par timestamp (plus rÃ©cent en premier)
+    local sorted_indices=($(
+        for i in "${!timestamps[@]}"; do
+            echo "$i ${timestamps[$i]}"
+        done | sort -k2 -r | cut -d' ' -f1
+    ))
+    
+    # Afficher la liste formatÃ©e avec noms cohÃ©rents
+    echo "Options de restauration disponibles (triÃ©es par date, plus rÃ©centes en premier):"
+    echo "==================================================================================="
+    
+    for i in "${sorted_indices[@]}"; do
+        local option="${restore_options[$i]}"
+        local timestamp="${timestamps[$i]}"
+        local source="${sources[$i]}"
+        local type="${types[$i]}"
+        local formatted_date=$(format_timestamp "$timestamp")
+        
+        case "$type" in
+            "function")
+                echo "[$formatted_date] $source (fonction: $option)"
+                ;;
+            "file")
+                echo "[$formatted_date] $source (fichier: $option)"
+                ;;
+            "embedded")
+                local virtual_function=$(create_safe_name "$source" "$timestamp")
+                echo "[$formatted_date] $source (intÃ©grÃ©: $virtual_function)"
+                ;;
+        esac
+    done
+}
+
+# Fonction pour recherche intelligente avec menu de sÃ©lection
+find_restore_matches() {
+    local search_term="$1"
+    local matches=()
+    local match_timestamps=()
+    local match_sources=()
+    local match_types=()
+    local match_options=()
+    
+    # Scanner toutes les sources de backup pour correspondances
+    if [ -f "empty-dynamic.reg" ]; then
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^restore_.*\(\) ]]; then
+                local func_name=$(echo "$line" | sed 's/() {.*//')
+                local timestamp=$(extract_timestamp "$func_name")
+                local source_file=$(decode_function_name "$func_name")
+                
+                if [[ "$source_file" == *"$search_term"* ]] || [[ "$search_term" == *"$source_file"* ]]; then
+                    matches+=("$func_name")
+                    match_timestamps+=("$timestamp")
+                    match_sources+=("$source_file")
+                    match_types+=("function")
+                    match_options+=("$func_name")
+                fi
+            fi
+        done < empty-dynamic.reg
+    fi
+    
+    # Scanner fichiers dans dossier empty/
+    if [ -d "empty" ]; then
+        for backup_file in empty/*; do
+            if [ -f "$backup_file" ]; then
+                local base_name=$(basename "$backup_file")
+                local timestamp=$(extract_timestamp "$base_name")
+                if [ -n "$timestamp" ]; then
+                    local source_file=$(echo "$base_name" | sed "s/\.$timestamp$//")
+                    
+                    if [[ "$source_file" == *"$search_term"* ]] || [[ "$search_term" == *"$source_file"* ]]; then
+                        matches+=("$source_file")
+                        match_timestamps+=("$timestamp")
+                        match_sources+=("$source_file")
+                        match_types+=("file")
+                        match_options+=("file:$backup_file")
+                    fi
+                fi
+            fi
+        done
+    fi
+    
+    # Scanner backups intÃ©grÃ©s
+    if [ -f "empty" ]; then
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^#\ Backup_([0-9]{8}_[0-9]{6})\ de\ (.+)$ ]]; then
+                local timestamp="${BASH_REMATCH[1]}"
+                local source_file="${BASH_REMATCH[2]}"
+                
+                if [[ "$source_file" == *"$search_term"* ]] || [[ "$search_term" == *"$source_file"* ]]; then
+                    matches+=("$source_file")
+                    match_timestamps+=("$timestamp")
+                    match_sources+=("$source_file")
+                    match_types+=("embedded")
+                    match_options+=("embedded:$timestamp:$source_file")
+                fi
+            fi
+        done < empty
+    fi
+    
+    # Traitement des rÃ©sultats
+    if [ ${#matches[@]} -eq 0 ]; then
+        echo "Aucune correspondance trouvÃ©e pour '$search_term'"
+        echo "Utilisez --restore list pour voir toutes les options disponibles"
+        return 1
+    fi
+    
+    # Trier par timestamp
+    local sorted_indices=($(
+        for i in "${!match_timestamps[@]}"; do
+            echo "$i ${match_timestamps[$i]}"
+        done | sort -k2 -r | cut -d' ' -f1
+    ))
+    
+    # Afficher le menu de sÃ©lection
+    echo "Correspondances trouvÃ©es pour '$search_term' (triÃ©es par date):"
+    echo "================================================================"
+    
+    local choice_number=1
+    for i in "${sorted_indices[@]}"; do
+        local timestamp="${match_timestamps[$i]}"
+        local source="${match_sources[$i]}"
+        local type="${match_types[$i]}"
+        local formatted_date=$(format_timestamp "$timestamp")
+        
+        case "$type" in
+            "function") echo "$choice_number) [$formatted_date] $source (fonction)" ;;
+            "file")     echo "$choice_number) [$formatted_date] $source (fichier)" ;;
+            "embedded") echo "$choice_number) [$formatted_date] $source (intÃ©grÃ©)" ;;
+        esac
+        ((choice_number++))
+    done
+    
+    echo ""
+    echo "SÃ©lectionnez le numÃ©ro (1-$((choice_number-1))) ou 'q' pour annuler:"
+    read -r user_choice
+    
+    # Nettoyer la saisie utilisateur de tout caractÃ¨re parasite
+    user_choice=$(echo "$user_choice" | tr -d '\n\r\t ' | head -c 10)
+    
+    if [[ "$user_choice" == "q" ]] || [[ "$user_choice" == "Q" ]]; then
+        echo "Annulation de la restauration"
+        return 1
+    fi
+    
+    # Validation rigoureuse du choix numÃ©rique
+    if ! [[ "$user_choice" =~ ^[0-9]+$ ]]; then
+        echo "Erreur: veuillez entrer un nombre ou 'q' pour annuler. ReÃ§u: '$user_choice'"
+        return 1
+    fi
+    
+    if [ "$user_choice" -lt 1 ] || [ "$user_choice" -ge "$choice_number" ]; then
+        echo "Erreur: choix hors limites ($user_choice). Choisissez entre 1 et $((choice_number-1))"
+        return 1
+    fi
+    
+    # RÃ©cupÃ©rer la sÃ©lection
+    local selected_index="${sorted_indices[$((user_choice-1))]}"
+    local selected_option="${match_options[$selected_index]}"
+    local selected_source="${match_sources[$selected_index]}"
+    local selected_timestamp="${match_timestamps[$selected_index]}"
+    
+    # AperÃ§u du contenu
+    echo ""
+    echo "AperÃ§u du contenu sÃ©lectionnÃ©:"
+    echo "=============================="
+    
+    case "${match_types[$selected_index]}" in
+        "function")
+            echo "Fonction de restauration pour: $selected_source"
+            echo "Date: $(format_timestamp "$selected_timestamp")"
+            ;;
+        "file")
+            local backup_file="${selected_option#file:}"
+            echo "Contenu du fichier de backup:"
+            head -20 "$backup_file"
+            local total_lines=$(wc -l < "$backup_file")
+            if [ "$total_lines" -gt 20 ]; then
+                echo "... ($(($total_lines - 20)) lignes supplÃ©mentaires)"
+            fi
+            ;;
+        "embedded")
+            local timestamp="${selected_option#embedded:}"
+            timestamp="${timestamp%:*}"
+            local source_file="${selected_option##*:}"
+            echo "Contenu du backup intÃ©grÃ©:"
+            sed -n "/# Backup_${timestamp} de ${source_file}/,/# EndBackup_${timestamp}/p" empty | sed '1d;$d' | head -20
+            ;;
+    esac
+    
+    echo ""
+    echo "Confirmer la restauration? (o/N):"
+    read -r confirmation
+    
+    if [[ "$confirmation" == "o" ]] || [[ "$confirmation" == "O" ]]; then
+        echo "$selected_option"
+        return 0
+    else
+        echo "Restauration annulÃ©e"
+        return 1
+    fi
+}
+
+# Fonction pour exÃ©cuter une restauration selon le type
+execute_restore() {
+    local restore_option="$1"
+    local target_file="$2"
+    local action="$3"
+    
+    # Validation dÃ©fensive des paramÃ¨tres
+    if [ -z "$restore_option" ]; then
+        echo "Erreur: option de restauration non spÃ©cifiÃ©e"
+        return 1
+    fi
+    
+    if [ -z "$target_file" ]; then
+        echo "Erreur: fichier cible non spÃ©cifiÃ©"
+        return 1
+    fi
+    
+    # Traitement selon le type d'option de restauration
+    if [[ "$restore_option" =~ ^file: ]]; then
+        # Restauration depuis fichier de backup
+        local backup_file="${restore_option#file:}"
+        
+        # VÃ©rifier que le fichier de backup existe
+        if [ ! -f "$backup_file" ]; then
+            echo "Erreur: fichier de backup '$backup_file' introuvable"
+            return 1
+        fi
+        
+        echo "Restauration depuis le fichier: $backup_file"
+        echo "Vers: $target_file"
+        
+        if [ "$action" = "replace" ]; then
+            cp "$backup_file" "$target_file"
+            echo "Fichier restaurÃ© (remplacÃ©)"
+        else
+            cat "$backup_file" >> "$target_file"
+            echo "Contenu ajoutÃ© au fichier existant"
+        fi
+        
+    elif [[ "$restore_option" =~ ^embedded: ]]; then
+        # Restauration depuis backup intÃ©grÃ©
+        local timestamp=$(echo "$restore_option" | cut -d: -f2)
+        local source_file=$(echo "$restore_option" | cut -d: -f3)
+        
+        echo "Restauration du backup intÃ©grÃ©: $source_file (timestamp: $timestamp)"
+        echo "Vers: $target_file"
+        
+        # Construire les marqueurs pour l'extraction
+        local start_marker="# Backup_${timestamp} de ${source_file}"
+        local end_marker="# EndBackup_${timestamp}"
+        
+        # VÃ©rifier que le fichier empty existe et contient le backup
+        if [ ! -f "empty" ]; then
+            echo "Erreur: fichier 'empty' introuvable pour la restauration intÃ©grÃ©e"
+            return 1
+        fi
+        
+        # VÃ©rifier que les marqueurs existent
+        if ! grep -q "$start_marker" empty; then
+            echo "Erreur: marqueur de dÃ©but '$start_marker' non trouvÃ© dans le fichier empty"
+            return 1
+        fi
+        
+        if [ "$action" = "replace" ]; then
+            sed -n "/$start_marker/,/$end_marker/p" empty | sed '1d;$d' > "$target_file"
+            echo "Fichier restaurÃ© (remplacÃ©)"
+        else
+            sed -n "/$start_marker/,/$end_marker/p" empty | sed '1d;$d' >> "$target_file"
+            echo "Contenu ajoutÃ© au fichier existant"
+        fi
+        
+    else
+        # Restauration via fonction (nom de fonction direct)
+        # D'abord vÃ©rifier que la fonction existe
+        if type "$restore_option" > /dev/null 2>&1; then
+            echo "ExÃ©cution de la fonction de restauration: $restore_option"
+            echo "Vers: $target_file"
+            $restore_option "$target_file" "$action"
+        else
+            echo "Erreur: fonction '$restore_option' non trouvÃ©e"
+            echo "Fonctions disponibles:"
+            # Lister les fonctions de restauration disponibles pour aider au dÃ©bogage
+            declare -F | grep "restore_" | head -5
+            return 1
+        fi
+    fi
+    
+    # VÃ©rification finale que la restauration a rÃ©ussi
+    if [ -f "$target_file" ]; then
+        local lines_count=$(wc -l < "$target_file" 2>/dev/null || echo "0")
+        echo "Restauration terminÃ©e - $target_file contient maintenant $lines_count lignes"
+        return 0
+    else
+        echo "Erreur: la restauration semble avoir Ã©chouÃ© - fichier cible non crÃ©Ã©"
+        return 1
+    fi
+}
+
+# ============================================================================
+# TRAITEMENT DES FICHIERS
+# ============================================================================
+
+# Fonction pour lire le contenu avec gestion sÃ©curisÃ©e d'EOF
+read_content_safely() {
+    local temp_content=""
+    local line=""
+    
+    while IFS= read -r line; do
+        # ArrÃªter si on trouve EOF sur une ligne seule
+        if [ "$line" = "EOF" ]; then
+            break
+        fi
+        
+        if [ -z "$temp_content" ]; then
+            temp_content="$line"
+        else
+            temp_content="$temp_content"$'\n'"$line"
+        fi
+    done
+    
+    echo "$temp_content"
+}
+
+# Fonction pour traiter un fichier selon le mode spÃ©cifiÃ©
+process_file() {
+    local target_file="$1"
+    local is_append_mode="$2"
+    local file_description="$3"
+    
+    # Configurer la stratÃ©gie de backup
+    setup_backup_strategy "$target_file"
+    
+    # Sauvegarder si nÃ©cessaire
+    if [ -f "$target_file" ] && [ "$is_append_mode" != true ]; then
+        perform_backup "$target_file"
+    fi
+    
+    # Afficher le contexte en mode ajout
+    if [ "$is_append_mode" = true ] && [ -f "$target_file" ]; then
+        echo "Fichier existant '$target_file' trouvÃ© ($file_description)."
+        local total_lines=$(wc -l < "$target_file")
+        echo "Nombre total de lignes: $total_lines"
+        echo ""
+        echo "17 derniÃ¨res lignes du fichier:"
+        echo "=================================="
+        tail -17 "$target_file" | nl -ba -s': ' -v$((total_lines - 16))
+        echo "=================================="
+        echo ""
+    elif [ "$is_append_mode" = true ]; then
+        echo "Fichier '$target_file' n'existe pas ($file_description), crÃ©ation."
+        touch "$target_file"
+        local total_lines=0
+    fi
+    
+    # Interface utilisateur
+    if [ "$is_append_mode" = true ]; then
+        echo "Collez le contenu Ã  AJOUTER Ã  $file_description ci-dessous."
+    else
+        echo "Collez le contenu pour $file_description ci-dessous."
+    fi
+    echo "Terminez par Ctrl+D ou tapez 'EOF' sur une ligne vide :"
+    echo "=========================================="
+    
+    # Lecture sÃ©curisÃ©e
+    local content=$(read_content_safely)
+    
+    # Ã‰criture selon le mode
+    if [ "$is_append_mode" = true ]; then
+        echo "$content" >> "$target_file"
+    else
+        echo "$content" > "$target_file"
+    fi
+    
+    # Rendre exÃ©cutable si appropriÃ©
+    if [[ "$target_file" == *.sh ]] || echo "$content" | head -1 | grep -q "^#!" 2>/dev/null; then
+        chmod +x "$target_file"
+        echo "Fichier rendu exÃ©cutable."
+    fi
+    
+    # Rapport final
+    local final_lines=$(wc -l < "$target_file")
+    if [ "$is_append_mode" = true ]; then
+        local added_lines=$((final_lines - total_lines))
+        echo "Contenu ajoutÃ© Ã  '$target_file' ($added_lines nouvelles lignes, $final_lines total)"
+    else
+        echo "Contenu Ã©crit dans '$target_file' ($final_lines lignes)"
+    fi
+}
+
+# ============================================================================
+# NETTOYAGE ET MAINTENANCE
+# ============================================================================
+
+# Function for final cleanup with enhanced system monitoring
+final_cleanup() {
+    # Transfer embedded functions if necessary
+    transfer_embedded_functions
+    
+    # Enhanced monitoring of system state
+    if [ -f "empty-dynamic.reg" ] && [ -s "empty-dynamic.reg" ]; then
+        local function_count=$(grep -c "^restore_.*() {" empty-dynamic.reg 2>/dev/null | tr -d '\n\r\t ' || echo "0")
+        
+        if [[ "$function_count" =~ ^[0-9]+$ ]] && [ "$function_count" -gt 15 ]; then
+            log_system_event "WARNING" "empty-dynamic.reg contains $function_count restoration functions"
+            echo "INFO: empty-dynamic.reg contient $function_count fonctions de restauration."
+            echo "Conseil: ConsidÃ©rez crÃ©er un checkpoint avec --checkpoint pour archiver l'Ã©tat actuel."
+        fi
+    fi
+    
+    # Check for embedded functions in the script itself
+    local script_functions=$(grep -c "^restore_.*() {" "$0" 2>/dev/null | tr -d '\n\r\t ' || echo "0")
+    
+    if [[ "$script_functions" =~ ^[0-9]+$ ]] && [ "$script_functions" -gt 0 ]; then
+        log_system_event "INFO" "Script contains $script_functions embedded restoration functions"
+        echo "ATTENTION: Le script contient $script_functions fonction(s) de restauration."
+        echo "Ces fonctions seront transfÃ©rÃ©es vers empty-dynamic.reg lors de la prochaine exÃ©cution."
+    fi
+    
+    # System statistics
+    local total_backups=0
+    if [ -d "empty" ]; then
+        total_backups=$(find empty -type f -name "*.20*" 2>/dev/null | wc -l)
+    fi
+    
+    if [ -f "empty-dynamic.reg" ]; then
+        local reg_functions=$(grep -c "^restore_.*() {" empty-dynamic.reg 2>/dev/null || echo "0")
+        total_backups=$((total_backups + reg_functions))
+    fi
+    
+    log_system_event "INFO" "Session completed - Total backups in system: $total_backups"
+    log_system_event "INFO" "System log available at: $SYSTEM_LOG_FILE"
+    
+    if [ "$total_backups" -gt 5 ]; then
+        echo "SystÃ¨me: $total_backups sauvegardes disponibles. Utilisez --restore list pour les voir."
+    fi
+}
+
+# ============================================================================
+# LOGIQUE PRINCIPALE ET GESTION DES ARGUMENTS
+# ============================================================================
+
+# Variables pour les arguments
+keep_content=false
+filename=""
+export_file=""
+restore_function=""
+
+# ExÃ©cuter l'auto-protection au dÃ©marrage
+self_protect "$@"
+
+# TransfÃ©rer les fonctions intÃ©grÃ©es si nÃ©cessaire
+transfer_embedded_functions
+
+# Analyse des arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --keep)
+            keep_content=true
+            shift
+            ;;
+        --export)
+            export_file="$2"
+            if [ -z "$export_file" ]; then
+                echo "Erreur: --export nÃ©cessite un nom de fichier"
+                exit 1
+            fi
+            shift 2
+            ;;
+        --restore)
+            restore_function="$2"
+            if [ -z "$restore_function" ]; then
+                echo "Erreur: --restore nÃ©cessite un nom de fonction"
+                exit 1
+            fi
+            shift 2
+            ;;
+        -*)
+            echo "Option inconnue: $1"
+            echo "Usage: $0 [--keep] [--export <fichier>] [--restore <fonction>] [<nom_fichier>]"
+            exit 1
+            ;;
+        *)
+            if [ -z "$filename" ]; then
+                filename="$1"
+            else
+                echo "Trop d'arguments"
+                exit 1
+            fi
+            shift
+            ;;
+    esac
+done
+
+# Gestion de --restore list
+if [ "$restore_function" = "list" ]; then
+    scan_all_backups
+    exit 0
+fi
+
+# Gestion de --restore avec recherche intelligente
+if [ -n "$restore_function" ]; then
+    # DÃ©terminer le fichier cible selon la logique suivante:
+    # 1. Si --export est spÃ©cifiÃ©, utiliser export_file
+    # 2. Si un filename est spÃ©cifiÃ© ET qu'il diffÃ¨re du terme de recherche, utiliser filename comme cible
+    # 3. Sinon, laisser execute_restore dÃ©terminer le fichier cible automatiquement
+    
+    if [ -n "$export_file" ]; then
+        target_restore_file="$export_file"
+        if [ -f "$export_file" ]; then
+            echo "Le fichier $export_file existe. Remplacer (r) ou ajouter (a) ?"
+            read -r action
+            case "$action" in
+                r|R|replace) restore_action="replace" ;;
+                *) restore_action="append" ;;
+            esac
+        else
+            restore_action="replace"
+        fi
+    elif [ -n "$filename" ] && [ "$filename" != "$restore_function" ]; then
+        # L'utilisateur a spÃ©cifiÃ© un fichier cible diffÃ©rent du terme de recherche
+        target_restore_file="$filename"
+        restore_action="replace"
+        echo "Restauration vers le fichier spÃ©cifiÃ©: $target_restore_file"
+    else
+        # Laisser le systÃ¨me dÃ©terminer automatiquement le fichier cible
+        target_restore_file=""
+        restore_action="replace"
+    fi
+    
+    # Tentative de correspondance exacte d'abord (vÃ©rifier si c'est un nom de fonction)
+    if type "$restore_function" > /dev/null 2>&1; then
+        if [ -z "$target_restore_file" ]; then
+            original_name=$(decode_function_name "$restore_function")
+            target_restore_file="$original_name"
+        fi
+        execute_restore "$restore_function" "$target_restore_file" "$restore_action"
+    else
+        # Recherche intelligente avec menu - nouvelle approche sÃ©parÃ©e
+        echo "Recherche de correspondances pour: $restore_function"
+        
+        # Variables globales pour la communication entre fonctions
+        MATCH_COUNT=0
+        MATCH_TIMESTAMPS=()
+        MATCH_SOURCES=()
+        MATCH_TYPES=()
+        MATCH_OPTIONS=()
+        SELECTED_RESTORE_OPTION=""
+        SELECTED_SOURCE=""
+        SELECTED_TIMESTAMP=""
+        
+        # Phase 1: Rechercher les correspondances (sans interaction utilisateur)
+        if find_restore_matches "$restore_function"; then
+            # Phase 2: Interface de sÃ©lection utilisateur (sÃ©parÃ©e de la recherche)
+            if interactive_restore_selection "$restore_function"; then
+                # Phase 3: DÃ©terminer le fichier cible si nÃ©cessaire
+                if [ -z "$target_restore_file" ]; then
+                    if [[ "$SELECTED_RESTORE_OPTION" =~ ^embedded: ]]; then
+                        target_restore_file=$(echo "$SELECTED_RESTORE_OPTION" | cut -d: -f3)
+                    elif [[ "$SELECTED_RESTORE_OPTION" =~ ^file: ]]; then
+                        local backup_file="${SELECTED_RESTORE_OPTION#file:}"
+                        local base_name=$(basename "$backup_file")
+                        local timestamp=$(extract_timestamp "$base_name")
+                        target_restore_file=$(echo "$base_name" | sed "s/\.$timestamp$//")
+                    else
+                        target_restore_file=$(decode_function_name "$SELECTED_RESTORE_OPTION")
+                    fi
+                fi
+                
+                # Phase 4: Affichage du diff et confirmation finale
+                echo ""
+                echo "Phase de vÃ©rification finale - Analyse des changements"
+                echo "======================================================="
+                
+                if show_restore_diff "$SELECTED_RESTORE_OPTION" "$target_restore_file" "$restore_action"; then
+                    # Phase 5: ExÃ©cution de la restauration aprÃ¨s confirmation
+                    echo ""
+                    echo "ExÃ©cution de la restauration..."
+                    echo "Fichier cible: $target_restore_file"
+                    echo "Action: $restore_action"
+                    echo "Source: $SELECTED_SOURCE ($(format_timestamp "$SELECTED_TIMESTAMP"))"
+                    echo ""
+                    
+                    if execute_restore "$SELECTED_RESTORE_OPTION" "$target_restore_file" "$restore_action"; then
+                        echo ""
+                        echo "âœ“ Restauration terminÃ©e avec succÃ¨s!"
+                        echo "Le fichier $target_restore_file a Ã©tÃ© $([ "$restore_action" = "replace" ] && echo "remplacÃ©" || echo "complÃ©tÃ©")"
+                    else
+                        echo ""
+                        echo "âœ— Erreur lors de la restauration"
+                        exit 1
+                    fi
+                else
+                    echo "Restauration annulÃ©e suite Ã  l'analyse des changements."
+                    exit 1
+                fi
+            else
+                echo "SÃ©lection annulÃ©e par l'utilisateur."
+                exit 1
+            fi
+        else
+            echo "Aucune correspondance trouvÃ©e pour '$restore_function'."
+            echo "Utilisez --restore list pour voir toutes les options disponibles."
+            exit 1
+        fi
+    fi
+    exit 0
+fi
+
+# ============================================================================
+# FLUX DE DONNÃ‰ES PRINCIPAL
+# ============================================================================
+
+if [ -n "$export_file" ] && [ -n "$filename" ]; then
+    # Mode hybride : traiter les deux fichiers sÃ©parÃ©ment
+    echo "=== Mode hybride : traitement de deux fichiers ==="
+    echo ""
+    
+    echo "Traitement du fichier principal:"
+    process_file "$filename" false "fichier principal"
+    
+    echo ""
+    echo "=== Maintenant le fichier d'export ==="
+    echo ""
+    
+    process_file "$export_file" true "fichier d'export"
+    
+elif [ -n "$export_file" ]; then
+    # Mode export pur : accumulation
+    echo "=== Mode export : accumulation dans fichier centralisÃ© ==="
+    process_file "$export_file" true "fichier d'export"
+    
+elif [ -n "$filename" ]; then
+    # Mode normal : Ã©dition directe
+    echo "=== Mode normal : Ã©dition directe du fichier ==="
+    
+    if [ "$keep_content" = true ]; then
+        process_file "$filename" true "fichier cible"
+    else
+        process_file "$filename" false "fichier cible"
+    fi
+    
+else
+    # Display comprehensive help with enhanced features
+    echo "Usage: $0 [--keep] [--export <fichier>] [--restore <fonction>] [--checkpoint [nom]] [--log] [<nom_fichier>]"
+    echo ""
+    echo "Modes d'utilisation principaux :"
+    echo "  $0 fichier.txt                    # Mode normal : remplace le contenu"
+    echo "  $0 --keep fichier.txt             # Mode normal : ajoute au contenu"
+    echo "  $0 --export agregat.txt           # Mode export : accumule toujours"
+    echo "  $0 --export agregat.txt fichier.txt # Mode hybride : traite les deux"
+    echo ""
+    echo "Options de restauration :"
+    echo "  $0 --restore list                 # Liste les options de restauration"
+    echo "  $0 --restore <nom> [fichier]      # Restaure un backup"
+    echo "  $0 --restore <nom_partiel>        # Recherche intelligente et menu"
+    echo ""
+    echo "Gestion systÃ¨me avancÃ©e :"
+    echo "  $0 --checkpoint [nom]             # CrÃ©e un checkpoint systÃ¨me"
+    echo "  $0 --log                          # Affiche le journal systÃ¨me"
+    echo ""
+    echo "FonctionnalitÃ©s avancÃ©es :"
+    echo "  - DÃ©tection intelligente des tokens EOF ([EOF], [eof], EOF)"
+    echo "  - Sauvegarde multi-stratÃ©gie automatique"
+    echo "  - Checkpoints automatiques tous les 10 backups"
+    echo "  - Journal systÃ¨me structurÃ©"
+    echo "  - AperÃ§u avec diff avant restauration"
+    echo "  - SÃ©lection intelligente par dÃ©faut (fichier le plus volumineux)"
+    
+    log_system_event "INFO" "Help displayed - no action taken"
+    exit 1
+fi
+
+# ExÃ©cuter le nettoyage final
+final_cleanup

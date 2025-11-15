@@ -1,0 +1,2 @@
+2025-05-07 04:34:57 : exécution pour la boutique 'pnpc' (nouvelle boutique ? oui)
+2025-05-07 05:06:55 : exécution pour la boutique 'pnpc' (nouvelle boutique ? non)

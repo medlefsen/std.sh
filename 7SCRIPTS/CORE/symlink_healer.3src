@@ -1,0 +1,413 @@
+#!/usr/bin/env bash
+# symlink_healer.3src - Symlink Healer via Symlation
+# Version: 1.0.0 - Self-correcting symlink analyzer using symlation framework
+# NxMOT: N=3 (Bash generator)
+#
+# Human|||Machine
+# ═══════════════════════════════════════════════════════════════════════════
+# Human: Analyzes broken symlinks through singularity/plurality lens.
+#        Uses symlation to derive corrections from observed patterns rather
+#        than hardcoded rules. Recognizes that singular names (Singleton*)
+#        reveal intentional temporality. Plural occurrences (inode_zero_link)
+#        reveal singular conceptual targets.
+# |||
+# Machine: {
+#   "tool": "symlink_healer.3src",
+#   "nxmot": 3,
+#   "method": "symlation",
+#   "pattern": "f{correction ← symlation(broken_symlink_pattern)}",
+#   "philosophy": "Singularity reveals through plurality, plurality through singularity"
+# }
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Configuration
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly VERSION="1.0.0"
+readonly RESULTS_DIR="/tmp/symlink_healer_results"
+
+# Colors
+readonly RED='\033[0;31m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[0;33m'
+readonly BLUE='\033[0;34m'
+readonly MAGENTA='\033[0;35m'
+readonly CYAN='\033[0;36m'
+readonly RESET='\033[0m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Symlation-Based Pattern Recognition
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Philosophy: Singularity/Plurality Dialectic
+# ───────────────────────────────────────────
+#
+# Observation 1: Names ending in "Singleton*" are EXPLICITLY singular
+#   → Implies: Transient, ephemeral, one-at-a-time existence
+#   → Correction: DELETE (broken = instance ended, meant to be)
+#
+# Observation 2: Multiple symlinks pointing to same conceptual target
+#   → Example: inode_zero_link appears 3 times, all point to ".inode/0"
+#   → Implies: Singular conceptual target, plural references
+#   → Correction: RECREATE singular target, preserve plural references
+#
+# Observation 3: Names containing "latest" are singular but rotating
+#   → Implies: One "latest" exists at a time, but target changes
+#   → Correction: UPDATE to current or DELETE if no current exists
+#
+# Observation 4: Relative symlinks ("../foo") in plural locations
+#   → Example: .idea appears multiple times, all relative
+#   → Implies: Plural manifestations of singular IDE pattern
+#   → Correction: DELETE (IDE regenerates) or IGNORE (non-critical)
+#
+# Observation 5: npm/node_modules symlinks
+#   → Pattern: ../package/bin/cli
+#   → Implies: Dependency tree structure, may be incomplete
+#   → Correction: DEPENDS - if package exists: FIX, else: DELETE
+
+derive_symlink_pattern() {
+    local link="$1"
+    local target="$2"
+    local basename
+    basename=$(basename "$link")
+
+    # Pattern Recognition via Symlation
+
+    # Pattern 1: Singleton* = Ephemeral Singular
+    if [[ "$basename" =~ ^Singleton ]]; then
+        echo "EPHEMERAL_SINGULAR|DELETE|$link|Singleton pattern → intentionally transient"
+        return 0
+    fi
+
+    # Pattern 2: inode_zero_link = Conceptual Singular, Plural References
+    if [[ "$basename" == "inode_zero_link" ]]; then
+        # Extract the intended target (before corrupted data)
+        local intended_target=".inode/0"
+        echo "CONCEPTUAL_SINGULAR|RECREATE_TARGET|$link|$intended_target|Multiple refs → singular target"
+        return 0
+    fi
+
+    # Pattern 3: latest_* = Rotating Singular
+    if [[ "$basename" =~ ^latest ]]; then
+        echo "ROTATING_SINGULAR|DELETE_OR_UPDATE|$link|Latest pattern → outdated reference"
+        return 0
+    fi
+
+    # Pattern 4: .idea = IDE Metadata Plural
+    if [[ "$basename" == ".idea" ]]; then
+        echo "IDE_METADATA_PLURAL|DELETE|$link|IDE regenerates"
+        return 0
+    fi
+
+    # Pattern 5: Browser locks (lock, socket, cookie)
+    if [[ "$basename" =~ ^(lock|.*Socket|.*Cookie)$ ]]; then
+        echo "PROCESS_LOCK|DELETE|$link|Process lock → session ended"
+        return 0
+    fi
+
+    # Pattern 6: npm/node_modules symlinks
+    if [[ "$link" =~ node_modules/.bin/ ]]; then
+        # Check if parent package exists
+        local package_dir=$(dirname "$(dirname "$link")")
+        if [[ -d "$package_dir" ]]; then
+            echo "NPM_SYMLINK|FIX_OR_DELETE|$link|npm structure → package incomplete"
+        else
+            echo "NPM_SYMLINK|DELETE|$link|npm structure → package removed"
+        fi
+        return 0
+    fi
+
+    # Generic: Unknown pattern
+    echo "UNKNOWN|ANALYZE|$link|Unknown pattern → manual review"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Discovery & Analysis
+# ═══════════════════════════════════════════════════════════════════════════
+
+discover_broken_symlinks() {
+    local scan_root="$1"
+
+    echo -e "${CYAN}╔═══════════════════════════════════════════════════════════════════════════╗${RESET}"
+    echo -e "${CYAN}║  Symlink Healer - Symlation-Based Analysis                               ║${RESET}"
+    echo -e "${CYAN}║  Philosophy: Singularity reveals through plurality                        ║${RESET}"
+    echo -e "${CYAN}╚═══════════════════════════════════════════════════════════════════════════╝${RESET}"
+    echo ""
+
+    mkdir -p "$RESULTS_DIR"
+    local analysis_file="$RESULTS_DIR/analysis_$(date +%Y%m%d_%H%M%S).tsv"
+
+    echo -e "PATTERN\tACTION\tLINK\tTARGET\tREASONING" > "$analysis_file"
+
+    echo -e "${BLUE}[INFO]${RESET} Discovering broken symlinks in: $scan_root"
+    echo ""
+
+    local total=0
+    local ephemeral=0
+    local conceptual=0
+    local rotating=0
+    local ide_meta=0
+    local process_lock=0
+    local npm=0
+    local unknown=0
+
+    while IFS= read -r link; do
+        total=$((total + 1))
+
+        local target
+        target=$(readlink "$link" 2>/dev/null || echo "UNKNOWN")
+
+        # Derive pattern via symlation
+        local analysis
+        analysis=$(derive_symlink_pattern "$link" "$target")
+
+        IFS='|' read -r pattern action link_path detail reasoning <<< "$analysis"
+
+        # Count by pattern
+        case "$pattern" in
+            EPHEMERAL_SINGULAR) ephemeral=$((ephemeral + 1)) ;;
+            CONCEPTUAL_SINGULAR) conceptual=$((conceptual + 1)) ;;
+            ROTATING_SINGULAR) rotating=$((rotating + 1)) ;;
+            IDE_METADATA_PLURAL) ide_meta=$((ide_meta + 1)) ;;
+            PROCESS_LOCK) process_lock=$((process_lock + 1)) ;;
+            NPM_SYMLINK) npm=$((npm + 1)) ;;
+            UNKNOWN) unknown=$((unknown + 1)) ;;
+        esac
+
+        # Log to analysis file
+        echo -e "${pattern}\t${action}\t${link_path}\t${detail}\t${reasoning}" >> "$analysis_file"
+
+        # Display with color
+        local color="$YELLOW"
+        case "$action" in
+            DELETE) color="$RED" ;;
+            RECREATE_TARGET) color="$GREEN" ;;
+            FIX_OR_DELETE) color="$MAGENTA" ;;
+            ANALYZE) color="$CYAN" ;;
+        esac
+
+        echo -e "${color}[$pattern]${RESET} $action"
+        echo -e "  Link: $link_path"
+        echo -e "  Target: $detail"
+        echo -e "  Reasoning: $reasoning"
+        echo ""
+
+    done < <(find "$scan_root" -type l ! -name "*.3src" -exec test ! -e {} \; -print 2>/dev/null)
+
+    # Summary
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${RESET}"
+    echo -e "${CYAN}Summary: Singularity/Plurality Analysis${RESET}"
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${RESET}"
+    echo ""
+    echo "Total broken symlinks found: $total"
+    echo ""
+    echo "Pattern Distribution:"
+    echo -e "  ${RED}Ephemeral Singular${RESET} (Singleton*): $ephemeral"
+    echo -e "  ${GREEN}Conceptual Singular${RESET} (inode_zero): $conceptual"
+    echo -e "  ${YELLOW}Rotating Singular${RESET} (latest_*): $rotating"
+    echo -e "  ${MAGENTA}IDE Metadata Plural${RESET} (.idea): $ide_meta"
+    echo -e "  ${RED}Process Locks${RESET} (lock/socket/cookie): $process_lock"
+    echo -e "  ${BLUE}NPM Symlinks${RESET} (node_modules): $npm"
+    echo -e "  ${CYAN}Unknown Patterns${RESET}: $unknown"
+    echo ""
+    echo -e "${GREEN}[SAVED]${RESET} Analysis file: $analysis_file"
+    echo ""
+
+    # Philosophical Observation
+    echo -e "${MAGENTA}╔═══════════════════════════════════════════════════════════════════════════╗${RESET}"
+    echo -e "${MAGENTA}║  Philosophical Observation                                                ║${RESET}"
+    echo -e "${MAGENTA}╚═══════════════════════════════════════════════════════════════════════════╝${RESET}"
+    echo ""
+    echo "Singularity reveals itself through plurality:"
+    echo ""
+    echo "  • $ephemeral Singleton* names → EXPLICITLY singular (transient by design)"
+    echo "  • $conceptual inode_zero_link refs → IMPLICITLY singular (one conceptual target)"
+    echo "  • $rotating 'latest' pointers → TEMPORALLY singular (one at a time)"
+    echo ""
+    echo "Plurality reveals itself through repetition:"
+    echo ""
+    echo "  • $ide_meta .idea symlinks → Plural manifestations of singular IDE pattern"
+    echo "  • $process_lock process locks → Plural sessions, each singular in time"
+    echo ""
+    echo -e "${CYAN}Conclusion: The existence of plural forms indicates the singularity of essence.${RESET}"
+    echo -e "${CYAN}            The existence of singular names indicates the plurality of instances.${RESET}"
+    echo ""
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Healing Actions
+# ═══════════════════════════════════════════════════════════════════════════
+
+heal_symlinks() {
+    local analysis_file="$1"
+
+    if [[ ! -f "$analysis_file" ]]; then
+        echo -e "${RED}[ERROR]${RESET} Analysis file not found: $analysis_file"
+        exit 1
+    fi
+
+    echo -e "${CYAN}╔═══════════════════════════════════════════════════════════════════════════╗${RESET}"
+    echo -e "${CYAN}║  Symlink Healing - Applying Corrections                                  ║${RESET}"
+    echo -e "${CYAN}╚═══════════════════════════════════════════════════════════════════════════╝${RESET}"
+    echo ""
+
+    local deleted=0
+    local recreated=0
+    local skipped=0
+
+    while IFS=$'\t' read -r pattern action link target reasoning; do
+        # Skip header
+        if [[ "$pattern" == "PATTERN" ]]; then
+            continue
+        fi
+
+        case "$action" in
+            DELETE)
+                echo -e "${YELLOW}[DELETE]${RESET} $link"
+                rm -f "$link"
+                deleted=$((deleted + 1))
+                ;;
+
+            RECREATE_TARGET)
+                echo -e "${GREEN}[RECREATE]${RESET} Target: $target for link: $link"
+                # Create the .inode/0 target if it doesn't exist
+                local target_dir=$(dirname "$target")
+                local link_dir=$(dirname "$link")
+                local full_target="${link_dir}/${target}"
+
+                mkdir -p "$(dirname "$full_target")"
+                touch "$full_target"
+                echo "Inode Zero - Genesis Singularity Point" > "$full_target"
+
+                recreated=$((recreated + 1))
+                echo -e "${GREEN}  ✓${RESET} Created: $full_target"
+                ;;
+
+            DELETE_OR_UPDATE)
+                echo -e "${YELLOW}[DELETE]${RESET} $link (rotating singular)"
+                rm -f "$link"
+                deleted=$((deleted + 1))
+                ;;
+
+            FIX_OR_DELETE)
+                echo -e "${YELLOW}[DELETE]${RESET} $link (incomplete npm structure)"
+                rm -f "$link"
+                deleted=$((deleted + 1))
+                ;;
+
+            ANALYZE)
+                echo -e "${CYAN}[SKIP]${RESET} $link (unknown pattern - manual review)"
+                skipped=$((skipped + 1))
+                ;;
+
+            *)
+                echo -e "${CYAN}[SKIP]${RESET} $link (unrecognized action)"
+                skipped=$((skipped + 1))
+                ;;
+        esac
+
+    done < "$analysis_file"
+
+    echo ""
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${RESET}"
+    echo -e "${CYAN}Healing Summary${RESET}"
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${RESET}"
+    echo ""
+    echo -e "  ${RED}Deleted:${RESET} $deleted symlinks"
+    echo -e "  ${GREEN}Recreated:${RESET} $recreated targets"
+    echo -e "  ${CYAN}Skipped:${RESET} $skipped (manual review)"
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CLI Interface
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-analyze}"
+    local scan_root="${2:-/home/3src}"
+
+    case "$command" in
+        analyze)
+            discover_broken_symlinks "$scan_root"
+            ;;
+
+        heal)
+            local latest_analysis=$(ls -t "$RESULTS_DIR"/analysis_*.tsv 2>/dev/null | head -1)
+            if [[ -z "$latest_analysis" ]]; then
+                echo -e "${RED}[ERROR]${RESET} No analysis file found. Run 'analyze' first."
+                exit 1
+            fi
+
+            echo -e "${YELLOW}[WARNING]${RESET} This will modify symlinks based on: $(basename "$latest_analysis")"
+            echo -n "Continue? [y/N] "
+            read -r confirm
+            if [[ "$confirm" =~ ^[Yy]$ ]]; then
+                heal_symlinks "$latest_analysis"
+            else
+                echo -e "${CYAN}[ABORTED]${RESET} No changes made"
+            fi
+            ;;
+
+        help|--help|-h)
+            cat << 'HELP'
+Symlink Healer - Symlation-Based Symlink Analysis & Correction
+
+USAGE:
+    symlink_healer.3src [COMMAND] [SCAN_ROOT]
+
+COMMANDS:
+    analyze     Discover and analyze broken symlinks (default)
+    heal        Apply corrections from latest analysis
+    help        Show this help message
+
+PHILOSOPHY:
+    Uses symlation to derive patterns from symlink names and structures:
+
+    • Singularity reveals through plurality:
+      - "Singleton*" names → explicitly singular (transient)
+      - "inode_zero_link" × 3 → implicitly singular (one conceptual target)
+
+    • Plurality reveals through repetition:
+      - Multiple .idea symlinks → plural manifestations of singular pattern
+      - Multiple process locks → plural sessions, each temporally singular
+
+PATTERNS RECOGNIZED:
+    1. EPHEMERAL_SINGULAR (Singleton*) → DELETE
+    2. CONCEPTUAL_SINGULAR (inode_zero) → RECREATE_TARGET
+    3. ROTATING_SINGULAR (latest_*) → DELETE_OR_UPDATE
+    4. IDE_METADATA_PLURAL (.idea) → DELETE
+    5. PROCESS_LOCK (lock/socket/cookie) → DELETE
+    6. NPM_SYMLINK (node_modules/.bin/*) → FIX_OR_DELETE
+
+EXAMPLES:
+    # Analyze broken symlinks in /home/3src
+    ./symlink_healer.3src analyze /home/3src
+
+    # Apply corrections
+    ./symlink_healer.3src heal
+
+    # Analyze custom directory
+    ./symlink_healer.3src analyze /path/to/dir
+
+HELP
+            ;;
+
+        *)
+            echo -e "${RED}[ERROR]${RESET} Unknown command: $1"
+            echo "Run 'symlink_healer.3src help' for usage information"
+            exit 1
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Execution
+# ═══════════════════════════════════════════════════════════════════════════
+
+main "$@"

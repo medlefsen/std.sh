@@ -1,0 +1,122 @@
+#!/bin/bash
+[[ -f "./unified_config_system.3src" ]] && source ./unified_config_system.3src
+# Source de la configuration centralisée des chemins
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src || {
+    echo "❌ conductor_config.3src manquant"
+    exit 1
+}
+
+# Source de la configuration centralisée des chemins
+[[ -f "./conductor_config.3src" ]] && source ./conductor_config.3src || {
+    echo "❌ conductor_config.3src manquant"
+    exit 1
+}
+
+# sync_quantum_state.3src
+
+echo "🔄 Synchronisation de l'état quantique global..."
+
+# Déterminer le contexte d'exécution
+if [[ -f "/.dockerenv" || -f "/var/www/*/chroot.marker" ]]; then
+    export EXECUTION_CONTEXT="chroot"
+else
+    export EXECUTION_CONTEXT="local"
+fi
+
+echo "📍 Contexte: $EXECUTION_CONTEXT"
+echo "📁 Base: $CONDUCTOR_BASE"
+
+# Créer un état global cohérent
+cat > "$CONDUCTOR_BASE/global.state" <<EOF
+{
+    "context": "$EXECUTION_CONTEXT",
+    "base_path": "$CONDUCTOR_BASE",
+    "initialized": "$(date -Iseconds)",
+    "strands": {
+        "1": {"loaded": false, "coherence": 1.0},
+        "2": {"loaded": false, "coherence": 1.0},
+        "3": {"loaded": false, "coherence": 1.0},
+        "4": {"loaded": false, "coherence": 1.0},
+        "5": {"loaded": false, "coherence": 1.0},
+        "6": {"loaded": false, "coherence": 1.0},
+        "7": {"loaded": false, "coherence": 1.0}
+    },
+    "quantum_signature": 0,
+    "omega_proximity": 0,
+    "recursive_depth": 0
+}
+EOF
+
+# Fonction pour mettre à jour l'état d'un strand
+update_strand_state() {
+    local strand_num="$1"
+    local loaded="${2:-true}"
+    local coherence="${3:-1.0}"
+    
+    if command -v jq >/dev/null; then
+        local temp_file=$(mktemp)
+        jq --arg n "$strand_num" --arg l "$loaded" --argjson c "$coherence" \
+           '.strands[$n] = {"loaded": ($l == "true"), "coherence": $c}' \
+           "$CONDUCTOR_BASE/global.state" > "$temp_file"
+        mv "$temp_file" "$CONDUCTOR_BASE/global.state"
+    fi
+}
+
+# Fonction pour calculer la signature quantique globale
+calculate_global_quantum_signature() {
+    local signature=0
+    
+    # Somme des énergies de tous les états quantiques
+    for state_file in "$CONDUCTOR_BASE"/quantum_*.state; do
+        if [[ -f "$state_file" ]]; then
+            local energy=$(jq -r '.energy // 0' "$state_file" 2>/dev/null || echo "0")
+            signature=$(echo "$signature + $energy" | bc -l)
+        fi
+    done
+    
+    # Ajouter la contribution des strands
+    for i in {1..7}; do
+        if [[ -f "$CONDUCTOR_BASE/strand${i}.state" ]]; then
+            local strand_energy=$(jq -r '.energy // 0' "$CONDUCTOR_BASE/strand${i}.state" 2>/dev/null || echo "0")
+            signature=$(echo "$signature + $strand_energy * $i" | bc -l)
+        fi
+    done
+    
+    echo "$signature"
+}
+
+# Synchroniser tous les strands
+echo "🔄 Synchronisation des strands..."
+
+for i in {1..7}; do
+    if [[ -f "./strand${i}.conductor.3src" ]]; then
+        # Créer un fichier d'état pour chaque strand
+        cat > "$CONDUCTOR_BASE/strand${i}.state" <<EOF
+{
+    "number": $i,
+    "loaded": false,
+    "energy": $(echo "scale=4; $i / 7" | bc -l),
+    "coherence": 1.0,
+    "connections": [],
+    "last_sync": "$(date -Iseconds)"
+}
+EOF
+        echo "  ✅ Strand$i état créé"
+    fi
+done
+
+# Calculer et enregistrer la signature quantique globale
+GLOBAL_QUANTUM_SIGNATURE=$(calculate_global_quantum_signature)
+echo "📊 Signature quantique globale: $GLOBAL_QUANTUM_SIGNATURE"
+
+# Exporter les variables pour cohérence
+export CONDUCTOR_BASE
+export EXECUTION_CONTEXT
+export GLOBAL_QUANTUM_SIGNATURE
+
+echo "✅ Synchronisation complète"
+echo ""
+echo "💡 Pour maintenir la cohérence :"
+echo "  1. Source ce script avant d'exécuter les strands"
+echo "  2. Utiliser 'source sync_quantum_state.3src' dans bootstrap.3src"
+echo "  3. Vérifier régulièrement avec 'jq . $CONDUCTOR_BASE/global.state'"

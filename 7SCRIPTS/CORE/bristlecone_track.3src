@@ -1,0 +1,386 @@
+#!/usr/bin/env bash
+# bristlecone_track.3src - File Tracking Through Bristlecone Symlinks
+# Version: 1.0.0
+# Date: 2025-11-10
+#
+# PURPOSE:
+#   Track files through Bristlecone forest symlinks
+#   - Discover which files are symlinked in which forests
+#   - Track symlink target changes
+#   - Map file evolution across forests
+#   - Integration with owns.3src tracking
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly BRISTLECONE_DIR="${BASE_DIR}/bristlecone"
+readonly TRACK_DB="${BASE_DIR}/.bristlecone_track"
+
+# Colors
+readonly GREEN='\033[0;32m'
+readonly BLUE='\033[0;34m'
+readonly YELLOW='\033[1;33m'
+readonly CYAN='\033[0;36m'
+readonly RED='\033[0;31m'
+readonly NC='\033[0m'
+
+# Logging
+log() { echo -e "${GREEN}[BRISTLECONE_TRACK]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+error() { echo -e "${RED}[ERROR]${NC} $*"; }
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DATABASE MANAGEMENT
+# ═══════════════════════════════════════════════════════════════════════════
+
+init_database() {
+    log "Initializing tracking database at $TRACK_DB"
+
+    mkdir -p "$TRACK_DB"
+
+    # Create index files if they don't exist
+    touch "$TRACK_DB/symlink_index.tsv"     # symlink -> target mapping
+    touch "$TRACK_DB/target_index.tsv"      # target -> symlinks mapping
+    touch "$TRACK_DB/forest_index.tsv"      # forest -> files mapping
+    touch "$TRACK_DB/history.log"           # change history
+
+    info "Database initialized"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SYMLINK DISCOVERY
+# ═══════════════════════════════════════════════════════════════════════════
+
+discover_symlinks() {
+    if [ ! -d "$BRISTLECONE_DIR" ]; then
+        error "Bristlecone directory not found: $BRISTLECONE_DIR"
+        return 1
+    fi
+
+    log "Discovering symlinks in Bristlecone forests..."
+
+    local temp_symlinks="/tmp/bristlecone_symlinks_$$"
+    local temp_targets="/tmp/bristlecone_targets_$$"
+    local temp_forests="/tmp/bristlecone_forests_$$"
+
+    > "$temp_symlinks"
+    > "$temp_targets"
+    > "$temp_forests"
+
+    # Discover all symlinks
+    local count=0
+    while IFS= read -r symlink; do
+        local target=$(readlink -f "$symlink" 2>/dev/null || echo "BROKEN")
+        local basename=$(basename "$symlink")
+        local forest=$(basename "$(dirname "$symlink")")
+
+        # Add to symlink index: symlink <TAB> target <TAB> basename <TAB> forest
+        echo -e "${symlink}\t${target}\t${basename}\t${forest}" >> "$temp_symlinks"
+
+        # Add to target index: target <TAB> symlink <TAB> forest
+        if [ "$target" != "BROKEN" ]; then
+            echo -e "${target}\t${symlink}\t${forest}" >> "$temp_targets"
+        fi
+
+        # Add to forest index: forest <TAB> basename <TAB> symlink
+        echo -e "${forest}\t${basename}\t${symlink}" >> "$temp_forests"
+
+        count=$((count + 1))
+    done < <(find "$BRISTLECONE_DIR" -type l 2>/dev/null)
+
+    # Sort and replace index files
+    sort -t$'\t' -k1,1 "$temp_symlinks" > "$TRACK_DB/symlink_index.tsv"
+    sort -t$'\t' -k1,1 "$temp_targets" > "$TRACK_DB/target_index.tsv"
+    sort -t$'\t' -k1,1 "$temp_forests" > "$TRACK_DB/forest_index.tsv"
+
+    # Cleanup
+    rm -f "$temp_symlinks" "$temp_targets" "$temp_forests"
+
+    log "Discovered $count symlinks"
+
+    # Log discovery
+    echo "$(date -Iseconds) DISCOVERY $count symlinks" >> "$TRACK_DB/history.log"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# QUERY FUNCTIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+query_file() {
+    local file_path="$1"
+
+    # Normalize path
+    file_path=$(realpath "$file_path" 2>/dev/null || echo "$file_path")
+
+    log "Querying file: $file_path"
+
+    # Check if this is a target (has symlinks pointing to it)
+    if grep -q "^${file_path}" "$TRACK_DB/target_index.tsv" 2>/dev/null; then
+        info "File is symlinked in the following forests:"
+
+        while IFS=$'\t' read -r target symlink forest; do
+            echo "  Forest: $forest"
+            echo "    Symlink: $symlink"
+        done < <(grep "^${file_path}" "$TRACK_DB/target_index.tsv")
+    else
+        info "File is not currently symlinked in any forest"
+    fi
+
+    # Check if this is a symlink itself
+    if grep -q "^${file_path}" "$TRACK_DB/symlink_index.tsv" 2>/dev/null; then
+        info "File is a symlink:"
+
+        while IFS=$'\t' read -r symlink target basename forest; do
+            echo "  Target: $target"
+            echo "  Forest: $forest"
+            echo "  Basename: $basename"
+        done < <(grep "^${file_path}" "$TRACK_DB/symlink_index.tsv")
+    fi
+}
+
+query_forest() {
+    local forest_name="$1"
+
+    log "Querying forest: $forest_name"
+
+    if ! grep -q "^${forest_name}" "$TRACK_DB/forest_index.tsv" 2>/dev/null; then
+        warn "Forest not found or empty: $forest_name"
+        return 1
+    fi
+
+    local count=$(grep -c "^${forest_name}" "$TRACK_DB/forest_index.tsv")
+    info "Forest $forest_name contains $count files:"
+
+    grep "^${forest_name}" "$TRACK_DB/forest_index.tsv" | while IFS=$'\t' read -r forest basename symlink; do
+        echo "  $basename"
+    done
+}
+
+query_basename() {
+    local basename="$1"
+
+    log "Querying basename: $basename"
+
+    # Find all symlinks with this basename
+    local results=$(awk -F'\t' -v bn="$basename" '$3 == bn { print $4 "\t" $1 "\t" $2 }' "$TRACK_DB/symlink_index.tsv")
+
+    if [ -z "$results" ]; then
+        warn "Basename not found in any forest: $basename"
+        return 1
+    fi
+
+    info "Basename $basename appears in:"
+    echo "$results" | while IFS=$'\t' read -r forest symlink target; do
+        echo "  Forest: $forest"
+        echo "    Symlink: $symlink"
+        echo "    Target: $target"
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HEALTH TRACKING
+# ═══════════════════════════════════════════════════════════════════════════
+
+track_health() {
+    log "Tracking Bristlecone health..."
+
+    local total=0
+    local broken=0
+
+    while IFS=$'\t' read -r symlink target basename forest; do
+        total=$((total + 1))
+
+        if [ "$target" = "BROKEN" ] || [ ! -e "$target" ]; then
+            broken=$((broken + 1))
+            warn "Broken symlink: $symlink (forest: $forest)"
+        fi
+    done < "$TRACK_DB/symlink_index.tsv"
+
+    local healthy=$((total - broken))
+    local health_pct=$(awk "BEGIN { printf \"%.1f\", ($healthy / $total) * 100 }")
+
+    log "Health Status:"
+    echo "  Total symlinks: $total"
+    echo "  Healthy: $healthy"
+    echo "  Broken: $broken"
+    echo "  Health: ${health_pct}%"
+
+    # Log health check
+    echo "$(date -Iseconds) HEALTH total=$total healthy=$healthy broken=$broken" >> "$TRACK_DB/history.log"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CHANGE DETECTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+detect_changes() {
+    log "Detecting changes since last discovery..."
+
+    # Create temporary current state
+    local temp_current="/tmp/bristlecone_current_$$"
+
+    find "$BRISTLECONE_DIR" -type l 2>/dev/null | while read -r symlink; do
+        local target=$(readlink -f "$symlink" 2>/dev/null || echo "BROKEN")
+        echo -e "${symlink}\t${target}"
+    done | sort > "$temp_current"
+
+    # Compare with database
+    local temp_old="/tmp/bristlecone_old_$$"
+    awk -F'\t' '{print $1 "\t" $2}' "$TRACK_DB/symlink_index.tsv" | sort > "$temp_old"
+
+    # Find differences
+    local added=$(comm -13 "$temp_old" "$temp_current" | wc -l)
+    local removed=$(comm -23 "$temp_old" "$temp_current" | wc -l)
+    local changed=$(comm -12 "$temp_old" "$temp_current" | wc -l)
+
+    info "Changes detected:"
+    echo "  Added symlinks: $added"
+    echo "  Removed symlinks: $removed"
+    echo "  Unchanged: $changed"
+
+    if [ $added -gt 0 ]; then
+        info "Added symlinks:"
+        comm -13 "$temp_old" "$temp_current" | while IFS=$'\t' read -r symlink target; do
+            echo "  + $symlink -> $target"
+        done
+    fi
+
+    if [ $removed -gt 0 ]; then
+        warn "Removed symlinks:"
+        comm -23 "$temp_old" "$temp_current" | while IFS=$'\t' read -r symlink target; do
+            echo "  - $symlink"
+        done
+    fi
+
+    # Cleanup
+    rm -f "$temp_current" "$temp_old"
+
+    # Log changes
+    echo "$(date -Iseconds) CHANGES added=$added removed=$removed" >> "$TRACK_DB/history.log"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# STATISTICS
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_statistics() {
+    log "Bristlecone Statistics"
+
+    # Total symlinks
+    local total=$(wc -l < "$TRACK_DB/symlink_index.tsv")
+    echo "Total symlinks: $total"
+
+    # Symlinks per forest
+    echo ""
+    echo "Symlinks per forest:"
+    awk -F'\t' '{print $4}' "$TRACK_DB/symlink_index.tsv" | sort | uniq -c | while read count forest; do
+        printf "  %-15s %d symlinks\n" "$forest:" "$count"
+    done
+
+    # Unique targets
+    local unique_targets=$(awk -F'\t' '$2 != "BROKEN" {print $2}' "$TRACK_DB/target_index.tsv" | sort -u | wc -l)
+    echo ""
+    echo "Unique target files: $unique_targets"
+
+    # Most symlinked files
+    echo ""
+    echo "Most symlinked files (top 10):"
+    awk -F'\t' '$2 != "BROKEN" {print $2}' "$TRACK_DB/target_index.tsv" | sort | uniq -c | sort -rn | head -10 | while read count file; do
+        local basename=$(basename "$file")
+        printf "  %2d forests: %s\n" "$count" "$basename"
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CLI INTERFACE
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_usage() {
+    cat <<USAGE
+bristlecone_track.3src - File Tracking Through Bristlecone Symlinks
+
+USAGE:
+    $0 <command> [arguments]
+
+COMMANDS:
+    init                 Initialize tracking database
+    discover             Discover all symlinks in Bristlecone forests
+    query <file>         Query where a file is symlinked
+    query-forest <name>  Query all files in a forest
+    query-basename <bn>  Query all forests containing a basename
+    health               Check symlink health status
+    changes              Detect changes since last discovery
+    stats                Show statistics
+    update               Discover and detect changes (convenience)
+
+EXAMPLES:
+    $0 init                              # Initialize database
+    $0 discover                          # Scan all forests
+    $0 query /home/cam/4liod/CORE/owns.3src    # Where is owns.3src symlinked?
+    $0 query-forest cam                  # List all files in cam/ forest
+    $0 query-basename owns.3src          # Find owns.3src in all forests
+    $0 health                            # Check for broken symlinks
+    $0 update                            # Discover + check changes
+
+USAGE
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+case "${1:-help}" in
+    init)
+        init_database
+        ;;
+    discover)
+        discover_symlinks
+        ;;
+    query)
+        if [ -z "${2:-}" ]; then
+            error "Usage: $0 query <file_path>"
+            exit 1
+        fi
+        query_file "$2"
+        ;;
+    query-forest)
+        if [ -z "${2:-}" ]; then
+            error "Usage: $0 query-forest <forest_name>"
+            exit 1
+        fi
+        query_forest "$2"
+        ;;
+    query-basename)
+        if [ -z "${2:-}" ]; then
+            error "Usage: $0 query-basename <basename>"
+            exit 1
+        fi
+        query_basename "$2"
+        ;;
+    health)
+        track_health
+        ;;
+    changes)
+        detect_changes
+        ;;
+    stats)
+        show_statistics
+        ;;
+    update)
+        discover_symlinks
+        detect_changes
+        ;;
+    help|--help|-h)
+        show_usage
+        ;;
+    *)
+        error "Unknown command: $1"
+        show_usage
+        exit 1
+        ;;
+esac

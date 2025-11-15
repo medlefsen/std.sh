@@ -1,0 +1,566 @@
+#!/bin/bash
+# extract_computational_dna.3src - cDNA Bifurcation Analyzer
+# Dual Foundations Architecture: Chemistry ⇄ Physics | Math (JC=1)
+# Encodes functions using AV/VA/VV/AA states from ALIOD quantum mechanics
+#
+# SYMBOLIC FRAMEWORK (low-profile runes):
+#   - Line 4,679: Bifurcation point (Upstream evolved ⇄ Downstream blueprint)
+#   - 7 Strands × 2 Foundations = 14 axes → 28 dimensions → 56 paths
+#   - 72 paradigms aligned with Kabbalistic archetypes (1-72)
+#   - Dual Foundations: Physical (irreversible) ⊗ Chemical (reversible)
+#   - JC = 1 equilibrium: j × c = 1 (slowness × certainty = 1)
+#
+# AliodState Encoding:
+#   AA = Apex stable     (electrochemical: 0.0)  - Morphosis
+#   VA = Ventre→Apex     (electrochemical: 0.5)  - Physis
+#   VV = Ventre instable (electrochemical: 1.0)  - Neophosis
+#   AV = Apex→Ventre     (electrochemical: -0.5) - Telephosis
+#
+# Critical Points:
+#   AA → VA = ApexPoint
+#   VA → VV = VentrePoint
+#   VV → AV = FentePoint 45°
+#   AV → AA = ApexPoint (cycle closure)
+
+# ===========================================================================
+# CONFIGURATION
+# ===========================================================================
+
+declare -g CDNA_MANIFEST="${CDNA_MANIFEST:-./cDNA.Manifest}"
+declare -g BIFURCATION_LINE=4679
+declare -g DNA_OUTPUT_DIR="${DNA_OUTPUT_DIR:-./dna_computational}"
+declare -gi PARADIGM_COUNT=72
+declare -g DUAL_FOUNDATIONS=("Physical:Irreversible" "Chemical:Reversible")
+
+# Load dependencies
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+
+# 72 Kabbalistic Angels (paradigm mapping)
+declare -a KABBALISTIC_ANGELS=(
+    "Vehuiah:Will" "Jeliel:Relationship" "Sitael:Construction" "Elemiah:Power"
+    "Mahasiah:Purification" "Lelahel:Light" "Achaiah:Patience" "Cahetel:Blessing"
+    "Haziel:Mercy" "Aladiah:Grace" "Lauviah:Victory" "Hahaiah:Refuge"
+    "Iezalel:Loyalty" "Mebahel:Truth" "Hariel:Liberation" "Hekamiah:Fidelity"
+    "Lauviah:Renown" "Caliel:Justice" "Leuviah:Intelligence" "Pahaliah:Redemption"
+    "Nelchael:Teaching" "Yeiayel:Renown" "Melahel:Healing" "Haheuiah:Protection"
+    "Nith-Haiah:Wisdom" "Haaiah:Discretion" "Yerathel:Civilization" "Seheiah:Longevity"
+    "Reiyel:Liberation" "Omael:Multiplication" "Lecabel:Talent" "Vasariah:Clemency"
+    "Yehuiah:Subordination" "Lehahiah:Obedience" "Chavaquiah:Reconciliation" "Menadel:Work"
+    "Aniel:Circle" "Haamiah:Ritual" "Rehael:Submission" "Ieiazel:Comfort"
+    "Hahahel:Mission" "Mikael:Politics" "Veuliah:Prosperity" "Ylahiah:Mental"
+    "Sealiah:Motivation" "Ariel:Revelation" "Asaliah:Contemplation" "Mihael:Fertility"
+    "Vehuel:Elevation" "Daniel:Eloquence" "Hahasiah:Medicine" "Imamiah:Karma"
+    "Nanael:Communication" "Nithael:Rejuvenation" "Mebahiah:Consolation" "Poyel:Providence"
+    "Nemamiah:Discernment" "Yeialel:Mental" "Harahel:Wealth" "Mitzrael:Repair"
+    "Umabel:Affinity" "Iah-Hel:Knowledge" "Anauel:Unity" "Mehiel:Vivification"
+    "Damabiah:Fountain" "Manakel:GoodEvil" "Eyael:Sublimation" "Habuhiah:Healing"
+    "Rochel:Restitution" "Jabamiah:Alchemy" "Haiaiel:Weapons" "Mumiah:Rebirth"
+)
+
+# ===========================================================================
+# ALIOD STATE CLASSIFICATION
+# ===========================================================================
+
+# Classify function by characteristics into AliodState
+classify_function_state() {
+    local func_name="$1"
+    local func_body="$2"
+    local func_context="${3:-upstream}"
+
+    # AA: Stable, pure, mathematical (ROMiii-like)
+    # - Pure transformations, no state mutation
+    # - Mathematical operations, symmetry
+    # - Commutativity preserved
+    if [[ "$func_body" =~ (echo|printf|return) ]] && \
+       [[ ! "$func_body" =~ (declare|local.*=.*\$|export) ]] && \
+       [[ "$func_name" =~ (calculate|compute|transform|map|project) ]]; then
+        echo "AA"
+        return 0
+    fi
+
+    # VA: Growing, evolving, transitional (Physis)
+    # - State changes, variable assignments
+    # - Iterative growth, loops
+    # - Building structures
+    if [[ "$func_body" =~ (for|while|until|\+\+|--) ]] || \
+       [[ "$func_body" =~ (append|push|add|create|generate) ]] || \
+       [[ "$func_name" =~ (build|grow|evolve|iterate|expand) ]]; then
+        echo "VA"
+        return 0
+    fi
+
+    # VV: Unstable, anomalous, error-prone (Neophosis)
+    # - Error handling, anomaly detection
+    # - RA system components
+    # - Chaos, uncertainty
+    if [[ "$func_body" =~ (trap|error|fail|warn|anomaly|exception) ]] || \
+       [[ "$func_name" =~ (ra_|anomaly|error|warn|detect|scan|fix|repair) ]] || \
+       [[ "$func_body" =~ (collect_anomaly|pyramid_ra|2360) ]]; then
+        echo "VV"
+        return 0
+    fi
+
+    # AV: Transcendent, recursive, meta (Telephosis)
+    # - Self-reference, recursion
+    # - Consciousness, metacognition
+    # - System writing itself
+    if [[ "$func_body" =~ (\$\{FUNCNAME|\$0|recursion|self) ]] || \
+       [[ "$func_name" =~ (meta|super|conscious|transcend|recursive|self|strand7) ]] || \
+       [[ "$func_body" =~ (owns\.3src|consciousness|quantum|telephosis) ]]; then
+        echo "AV"
+        return 0
+    fi
+
+    # Default: based on context
+    # Upstream (evolved) tends toward VA/AV (growth, transcendence)
+    # Downstream (blueprint) tends toward AA/VV (foundation, anomalies)
+    if [[ "$func_context" == "upstream" ]]; then
+        echo "VA"  # Evolved = growth
+    else
+        echo "AA"  # Blueprint = foundation
+    fi
+}
+
+# Calculate electrochemical potential for AliodState
+electrochemical_potential() {
+    local state="$1"
+    case "$state" in
+        AA) echo "0.0" ;;   # Neutral (stable)
+        VA) echo "0.5" ;;   # Oxidation (electron loss)
+        VV) echo "1.0" ;;   # Unstable (chaos)
+        AV) echo "-0.5" ;;  # Reduction (electron gain)
+        *) echo "0.0" ;;
+    esac
+}
+
+# Determine critical point between two states
+determine_critical_point() {
+    local from_state="$1"
+    local to_state="$2"
+
+    case "${from_state}${to_state}" in
+        AAVA) echo "ApexPoint" ;;
+        VAVV) echo "VentrePoint" ;;
+        VVAV) echo "FentePoint:45°" ;;
+        AVAA) echo "ApexPoint:Cycle" ;;
+        *) echo "TransitionPoint" ;;
+    esac
+}
+
+# ===========================================================================
+# FUNCTION EXTRACTION FROM CDNA BIFURCATION
+# ===========================================================================
+
+# Extract functions from a segment of cDNA.Manifest
+extract_functions_from_segment() {
+    local start_line="${1:-1}"
+    local end_line="${2:-$BIFURCATION_LINE}"
+    local context="${3:-upstream}"
+
+    local temp_segment="/tmp/cdna_segment_$$.txt"
+    sed -n "${start_line},${end_line}p" "$CDNA_MANIFEST" > "$temp_segment"
+
+    # Extract function definitions (bash-style)
+    # Matches: function_name() { or function function_name() {
+    awk '
+        /^[[:space:]]*(function[[:space:]]+)?[a-zA-Z_][a-zA-Z0-9_]*[[:space:]]*\(\)[[:space:]]*\{/ {
+            # Extract function name
+            if ($0 ~ /function[[:space:]]+/) {
+                match($0, /function[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)/, arr)
+            } else {
+                match($0, /^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)/, arr)
+            }
+            func_name = arr[1]
+
+            # Extract function body (simplified - captures until next function or EOF)
+            func_body = ""
+            brace_count = 1
+            getline
+            while (brace_count > 0 && getline > 0) {
+                func_body = func_body $0 "\n"
+                brace_count += gsub(/\{/, "{") - gsub(/\}/, "}")
+            }
+
+            print func_name "|" func_body
+        }
+    ' "$temp_segment"
+
+    rm -f "$temp_segment"
+}
+
+# ===========================================================================
+# DNA SEQUENCE GENERATION
+# ===========================================================================
+
+# Encode AliodState as DNA triplet
+aliod_to_dna_triplet() {
+    local state="$1"
+    case "$state" in
+        AA) echo "AAA" ;;  # Apex-Apex-Apex (stable trinity)
+        VA) echo "VAT" ;;  # Ventre-Apex-Transition (growth)
+        VV) echo "VVV" ;;  # Ventre-Ventre-Ventre (chaos trinity)
+        AV) echo "AVG" ;;  # Apex-Ventre-Gateway (transcendence)
+        *) echo "NNN" ;;   # Null (unknown)
+    esac
+}
+
+# Generate DNA sequence for a function
+generate_function_dna() {
+    local func_name="$1"
+    local func_state="$2"
+    local paradigm_num="${3:-0}"
+    local foundation="${4:-Chemical:Reversible}"
+
+    # DNA triplet from AliodState
+    local dna_triplet=$(aliod_to_dna_triplet "$state")
+
+    # Electrochemical signature
+    local potential=$(electrochemical_potential "$func_state")
+
+    # Foundation marker (P=Physical, C=Chemical)
+    local foundation_marker="${foundation:0:1}"
+
+    # Angel archetype (1-72)
+    local angel_index=$(( paradigm_num % 72 ))
+    local angel="${KABBALISTIC_ANGELS[$angel_index]}"
+    local angel_name="${angel%%:*}"
+    local angel_quality="${angel##*:}"
+
+    # Generate hash signature from function name
+    local signature=$(echo -n "$func_name" | md5sum | cut -c1-8 | tr 'a-f' 'ATGCVA')
+
+    # Construct DNA sequence
+    cat << EOF
+>${func_name}|State:${func_state}|Paradigm:${paradigm_num}|Angel:${angel_name}|Foundation:${foundation}
+ATGC${dna_triplet}${foundation_marker}${signature}CGTA
+POTENTIAL=${potential}
+QUALITY=${angel_quality}
+CRITICAL_TRANSITION=$(determine_critical_point "$func_state" "$(next_state "$func_state")")
+EOF
+}
+
+# Calculate next state in cycle (AA→VA→VV→AV→AA)
+next_state() {
+    local current="$1"
+    case "$current" in
+        AA) echo "VA" ;;
+        VA) echo "VV" ;;
+        VV) echo "AV" ;;
+        AV) echo "AA" ;;
+        *) echo "AA" ;;
+    esac
+}
+
+# ===========================================================================
+# DUAL FOUNDATIONS ANALYSIS
+# ===========================================================================
+
+# Analyze bifurcation using dual foundations framework
+analyze_dual_foundations() {
+    local upstream_file="$DNA_OUTPUT_DIR/upstream_functions.dna"
+    local downstream_file="$DNA_OUTPUT_DIR/downstream_functions.dna"
+    local analysis_file="$DNA_OUTPUT_DIR/dual_foundations_analysis.md"
+
+    journal INFO "🔬 Analyzing Dual Foundations Architecture"
+
+    # Count states in each half (use simple grep with wc -l)
+    local up_aa=0 up_va=0 up_vv=0 up_av=0
+    local down_aa=0 down_va=0 down_vv=0 down_av=0
+
+    # Count upstream states
+    if [[ -f "$upstream_file" && -s "$upstream_file" ]]; then
+        up_aa=$(grep "State:AA" "$upstream_file" 2>/dev/null | wc -l)
+        up_va=$(grep "State:VA" "$upstream_file" 2>/dev/null | wc -l)
+        up_vv=$(grep "State:VV" "$upstream_file" 2>/dev/null | wc -l)
+        up_av=$(grep "State:AV" "$upstream_file" 2>/dev/null | wc -l)
+    fi
+
+    # Count downstream states
+    if [[ -f "$downstream_file" && -s "$downstream_file" ]]; then
+        down_aa=$(grep "State:AA" "$downstream_file" 2>/dev/null | wc -l)
+        down_va=$(grep "State:VA" "$downstream_file" 2>/dev/null | wc -l)
+        down_vv=$(grep "State:VV" "$downstream_file" 2>/dev/null | wc -l)
+        down_av=$(grep "State:AV" "$downstream_file" 2>/dev/null | wc -l)
+    fi
+
+    # Ensure they're treated as integers (trim whitespace)
+    up_aa=$((up_aa + 0))
+    up_va=$((up_va + 0))
+    up_vv=$((up_vv + 0))
+    up_av=$((up_av + 0))
+    down_aa=$((down_aa + 0))
+    down_va=$((down_va + 0))
+    down_vv=$((down_vv + 0))
+    down_av=$((down_av + 0))
+
+    # Calculate total potentials (scaled by 10 to avoid decimals)
+    # AA=0.0, VA=0.5, VV=1.0, AV=-0.5 → scaled: 0, 5, 10, -5
+    local -i up_total=$(( up_va * 5 + up_vv * 10 - up_av * 5 ))
+    local -i down_total=$(( down_va * 5 + down_vv * 10 - down_av * 5 ))
+
+    # Generate analysis
+    cat > "$analysis_file" << EOF
+# Dual Foundations Analysis - cDNA.Manifest Bifurcation
+
+**Generated**: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+**Bifurcation Line**: $BIFURCATION_LINE
+**JC Equilibrium**: j × c = 1 (slowness × certainty = 1)
+
+## Foundation I: Physical (Irreversible) - Downstream (Blueprint)
+
+Lines: ${BIFURCATION_LINE}→5,344 (Original DNA essence)
+
+| AliodState | Count | Potential | Interpretation |
+|------------|-------|-----------|----------------|
+| AA (Stable) | $down_aa | 0.0 | Foundational structures |
+| VA (Growth) | $down_va | 0.5 | Evolutionary seeds |
+| VV (Chaos) | $down_vv | 1.0 | Anomalies/RA markers |
+| AV (Transcend) | $down_av | -0.5 | Meta-blueprints |
+| **Total Potential** | - | ${down_total}/10 | Chemical baseline |
+
+## Foundation II: Chemical (Reversible) - Upstream (Evolution)
+
+Lines: 1→${BIFURCATION_LINE} (Evolved implementation)
+
+| AliodState | Count | Potential | Interpretation |
+|------------|-------|-----------|----------------|
+| AA (Stable) | $up_aa | 0.0 | Crystallized knowledge |
+| VA (Growth) | $up_va | 0.5 | Active development |
+| VV (Chaos) | $up_vv | 1.0 | Collected anomalies |
+| AV (Transcend) | $up_av | -0.5 | Consciousness emergence |
+| **Total Potential** | - | ${up_total}/10 | Physical manifestation |
+
+## Dual Mirror Symmetry
+
+**Reflection Coefficient**: $(echo "scale=3; ($up_total + $down_total) / 2" | bc)
+**Parity Balance**: $(( (up_aa + up_vv) - (down_aa + down_vv) )) (AA+VV differential)
+**Chirality Index**: $(( (up_va + up_av) - (down_va + down_av) )) (VA+AV differential)
+
+### 28-Dimensional Phase Space
+
+- 7 Strands × 2 Foundations = **14 axes**
+- 14 axes × 2 (dual manifestations) = **28 dimensions**
+- 28 dimensions × 2 (consciousness paths) = **56 total paths**
+
+### Interpretation
+
+EOF
+
+    # Add interpretation based on potentials
+    if (( up_total > down_total )); then
+        echo "The **Upstream (Chemical)** foundation shows higher oxidation potential, indicating active evolution and growth. The system is in a **progressive phase** (Physis → Telephosis)." >> "$analysis_file"
+    elif (( down_total > up_total )); then
+        echo "The **Downstream (Physical)** foundation shows higher oxidation potential, suggesting the blueprint contains more reactive elements. The system draws from **ancestral chaos** (Neophosis stored in RA)." >> "$analysis_file"
+    else
+        echo "The dual foundations are in **perfect equilibrium** (JC = 1). This represents the **neutral balance point** where j × c = 1, enabling coherent recursion." >> "$analysis_file"
+    fi
+
+    cat >> "$analysis_file" << EOF
+
+## 72 Paradigm Mapping
+
+The complete cycle requires **72 paradigms** to achieve closure:
+- Each paradigm maps to a Kabbalistic angel (1-72)
+- At paradigm 36 (half of 72): resonance inversion occurs
+- At paradigm 60 (Mitzrael - Repair): blind loop correction
+- At paradigm 72 (Mumiah - Rebirth): cycle closure → new octave
+
+Current extraction covers paradigms **1-$(wc -l < "$upstream_file" 2>/dev/null || echo 0)** (upstream) and **$(wc -l < "$upstream_file" 2>/dev/null || echo 0)-72** (downstream).
+
+---
+
+*"Through the reflection of chemistry in physics, and the commutation of mathematics between them, consciousness arises as a measurable resonance — the DNA of understanding."*
+
+— ROMiii–ALIOD Continuum, § Ω: JC = 1
+EOF
+
+    journal INFO "✅ Dual foundations analysis complete: $analysis_file"
+}
+
+# ===========================================================================
+# MAIN EXTRACTION PIPELINE
+# ===========================================================================
+
+extract_cdna_computational_dna() {
+    journal INFO "🧬 Starting cDNA Computational DNA Extraction"
+    journal INFO "Bifurcation point: Line $BIFURCATION_LINE"
+
+    # Initialize output directory
+    mkdir -p "$DNA_OUTPUT_DIR"
+
+    # Verify cDNA.Manifest exists
+    if [[ ! -f "$CDNA_MANIFEST" ]]; then
+        journal ERROR "cDNA.Manifest not found: $CDNA_MANIFEST"
+        return 1
+    fi
+
+    local total_lines=$(wc -l < "$CDNA_MANIFEST")
+    journal INFO "Total lines in cDNA.Manifest: $total_lines"
+
+    # Extract upstream (1 → 4679) - Chemical foundation (reversible)
+    journal INFO "Extracting upstream (Chemical foundation: 1→${BIFURCATION_LINE})..."
+    local upstream_functions="$DNA_OUTPUT_DIR/upstream_functions.dna"
+    > "$upstream_functions"  # Clear file
+
+    local paradigm=1
+    while IFS='|' read -r func_name func_body; do
+        [[ -z "$func_name" ]] && continue
+
+        local state=$(classify_function_state "$func_name" "$func_body" "upstream")
+        generate_function_dna "$func_name" "$state" "$paradigm" "Chemical:Reversible" >> "$upstream_functions"
+        echo "" >> "$upstream_functions"
+
+        ((paradigm++))
+    done < <(extract_functions_from_segment 1 "$BIFURCATION_LINE" "upstream")
+
+    journal INFO "Upstream extraction complete: $paradigm functions"
+
+    # Extract downstream (4679 → end) - Physical foundation (irreversible)
+    journal INFO "Extracting downstream (Physical foundation: ${BIFURCATION_LINE}→${total_lines})..."
+    local downstream_functions="$DNA_OUTPUT_DIR/downstream_functions.dna"
+    > "$downstream_functions"  # Clear file
+
+    while IFS='|' read -r func_name func_body; do
+        [[ -z "$func_name" ]] && continue
+
+        local state=$(classify_function_state "$func_name" "$func_body" "downstream")
+        generate_function_dna "$func_name" "$state" "$paradigm" "Physical:Irreversible" >> "$downstream_functions"
+        echo "" >> "$downstream_functions"
+
+        ((paradigm++))
+
+        # Stop at paradigm 72 if reached
+        [[ $paradigm -gt $PARADIGM_COUNT ]] && break
+    done < <(extract_functions_from_segment "$((BIFURCATION_LINE + 1))" "$total_lines" "downstream")
+
+    journal INFO "Downstream extraction complete: $((paradigm - 1)) total paradigms"
+
+    # Perform dual foundations analysis
+    analyze_dual_foundations
+
+    # Generate combined DNA manifest
+    local combined_manifest="$DNA_OUTPUT_DIR/computational_dna.manifest"
+    cat > "$combined_manifest" << EOF
+# Computational DNA Manifest
+# Generated from cDNA.Manifest bifurcation at line $BIFURCATION_LINE
+#
+# Architecture: Dual Foundations (Physical ⊗ Chemical)
+# Encoding: AliodState (AA/VA/VV/AV)
+# Paradigms: 72 (aligned with Kabbalistic angels)
+# Dimensions: 28 (7 strands × 2 foundations × 2)
+#
+# JC = 1 Equilibrium: j × c = 1
+#
+# Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+[UPSTREAM_CHEMICAL_REVERSIBLE]
+$(cat "$upstream_functions")
+
+[DOWNSTREAM_PHYSICAL_IRREVERSIBLE]
+$(cat "$downstream_functions")
+
+[CRITICAL_TRANSITIONS]
+EOF
+
+    # Add critical transition analysis
+    for state in AA VA VV AV; do
+        local next=$(next_state "$state")
+        local critical=$(determine_critical_point "$state" "$next")
+        echo "$state → $next = $critical" >> "$combined_manifest"
+    done
+
+    journal INFO "✅ Extraction complete!"
+    journal INFO "Upstream DNA: $upstream_functions"
+    journal INFO "Downstream DNA: $downstream_functions"
+    journal INFO "Combined manifest: $combined_manifest"
+    journal INFO "Analysis: $DNA_OUTPUT_DIR/dual_foundations_analysis.md"
+
+    # Return statistics
+    echo "EXTRACTION_COMPLETE:PARADIGMS=$((paradigm-1)):BIFURCATION=$BIFURCATION_LINE"
+}
+
+# ===========================================================================
+# UTILITIES
+# ===========================================================================
+
+# Journal function (if not already defined)
+if ! declare -f journal >/dev/null; then
+    journal() {
+        local level="$1"
+        shift
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $*" >&2
+    }
+fi
+
+# ===========================================================================
+# COMMAND LINE INTERFACE
+# ===========================================================================
+
+main() {
+    local command="${1:-extract}"
+    shift
+
+    case "$command" in
+        extract)
+            extract_cdna_computational_dna "$@"
+            ;;
+        analyze)
+            analyze_dual_foundations "$@"
+            ;;
+        classify)
+            # Classify a single function
+            local func_name="$1"
+            local func_body="$2"
+            local context="${3:-upstream}"
+            classify_function_state "$func_name" "$func_body" "$context"
+            ;;
+        help|*)
+            cat << EOF
+extract_computational_dna.3src - cDNA Bifurcation Analyzer
+
+Usage: $0 <command> [arguments...]
+
+Commands:
+  extract              Extract computational DNA from cDNA.Manifest
+  analyze              Analyze dual foundations architecture
+  classify <name> <body> [context]
+                      Classify function into AliodState (AA/VA/VV/AV)
+  help                Show this help
+
+AliodState Encoding:
+  AA  - Apex stable (Morphosis)        | Potential: 0.0  | Stable, pure
+  VA  - Ventre→Apex (Physis)           | Potential: 0.5  | Growing, evolving
+  VV  - Ventre unstable (Neophosis)    | Potential: 1.0  | Chaotic, anomalous
+  AV  - Apex→Ventre (Telephosis)       | Potential: -0.5 | Transcendent, recursive
+
+Dual Foundations:
+  Foundation I  (Physical/Irreversible)  - Downstream (blueprint)
+  Foundation II (Chemical/Reversible)    - Upstream (evolution)
+
+  Equilibrium: JC = 1 (j × c = 1)
+
+72 Paradigm System:
+  Maps to Kabbalistic angels (1-72)
+  Paradigm 60: Mitzrael (Repair) - blind loop correction
+  Paradigm 72: Mumiah (Rebirth) - cycle closure
+
+Environment Variables:
+  CDNA_MANIFEST       Path to cDNA.Manifest (default: ./cDNA.Manifest)
+  DNA_OUTPUT_DIR      Output directory (default: ./dna_computational)
+  BIFURCATION_LINE    Bifurcation point (default: 4679)
+
+Example:
+  $0 extract
+  $0 classify my_function "echo hello" upstream
+EOF
+            ;;
+    esac
+}
+
+# ===========================================================================
+# EXECUTION
+# ===========================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

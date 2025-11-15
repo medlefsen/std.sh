@@ -1,0 +1,357 @@
+#!/usr/bin/env bash
+# bristlecone_search.3src - Cross-Forest Search Tool
+# Version: 1.0.0 - Unified search across all Bristlecone forests
+# NxMOT: N=3 (Bash generator)
+#
+# Human|||Machine
+# ═══════════════════════════════════════════════════════════════════════════
+# Human: Search tool for finding files across all NxMOT forests (N=3-11)
+#        Supports pattern matching, extension filtering, and metadata display
+# |||
+# Machine: {
+#   "tool": "bristlecone_search.3src",
+#   "nxmot": 3,
+#   "forests": ["cam", "pine", "answer", "symlat", "template", "manifest", "interface", "ultrathink"],
+#   "search_modes": ["pattern", "extension", "content", "all"],
+#   "output_formats": ["list", "tree", "json"]
+# }
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Configuration
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BRISTLECONE_ROOT="/home/cam/4liod/bristlecone"
+readonly VERSION="1.0.0"
+
+# Forest definitions with NxMOT metadata
+readonly -A FORESTS=(
+    [cam]="N=3:Bash:633"
+    [pine]="N=4:Haskell:93"
+    [answer]="N=6:Response:1"
+    [symlate]="N=7:Symbolic:1"
+    [template]="N=8:Template:1"
+    [manifest]="N=9:Manifest:1"
+    [interface]="N=10:Interface:1"
+    [ultrathink]="N=11:Meta:1"
+)
+
+# Extension mapping
+readonly -A EXTENSIONS=(
+    [cam]=".3src"
+    [pine]=".4liod"
+    [answer]=".6answer"
+    [symlate]=".7symlate"
+    [template]=".8template"
+    [manifest]=".9manifest"
+    [interface]=".10interface"
+    [ultrathink]=".11ultrathink"
+)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Display Functions
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_header() {
+    cat << 'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  Bristlecone Search - Cross-Forest File Discovery                        ║
+║  NxMOT-Aware Search Tool (N=3-11)                                         ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+EOF
+    echo ""
+}
+
+show_help() {
+    cat << 'EOF'
+Usage: bristlecone_search.3src [OPTIONS] [PATTERN]
+
+Search across all Bristlecone forests (N=3,4,6,7,8,9,10,11)
+
+OPTIONS:
+  -h, --help              Show this help message
+  -v, --version           Show version information
+  -f, --forest FOREST     Search specific forest (cam|pine|answer|symlat|etc)
+  -e, --extension EXT     Filter by extension (3src|4liod|6answer|etc)
+  -c, --content TEXT      Search file contents (grep)
+  -l, --list              List mode (default)
+  -t, --tree              Tree view
+  -j, --json              JSON output
+  -s, --stats             Show forest statistics
+  --all                   Search all forests (default)
+
+EXAMPLES:
+  bristlecone_search.3src owns          # Find files named 'owns*'
+  bristlecone_search.3src -f cam phase  # Search cam forest for 'phase*'
+  bristlecone_search.3src -e 6answer    # List all .6answer files
+  bristlecone_search.3src -c "symlation" # Search contents
+  bristlecone_search.3src -s            # Show statistics
+  bristlecone_search.3src -t            # Tree view of all forests
+
+FORESTS:
+  cam/         N=3  Bash generators      (633 files)
+  pine/        N=4  Haskell logic        (93 files)
+  answer/      N=6  Response layer       (1 file)
+  symlat/      N=7  Symbolic simulation  (1 file)
+  template/    N=8  Template generation  (1 file)
+  manifest/    N=9  Manifest declaration (1 file)
+  interface/   N=10 Interface contracts  (1 file)
+  ultrathink/  N=11 Meta-cognitive       (1 file)
+
+EOF
+}
+
+show_version() {
+    echo "bristlecone_search.3src version $VERSION"
+    echo "NxMOT: N=3 (Bash generator)"
+    echo "Bristlecone root: $BRISTLECONE_ROOT"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Search Functions
+# ═══════════════════════════════════════════════════════════════════════════
+
+search_forest() {
+    local forest="$1"
+    local pattern="${2:-*}"
+    local extension="${3:-}"
+
+    local forest_dir="$BRISTLECONE_ROOT/$forest"
+
+    if [[ ! -d "$forest_dir" ]]; then
+        return 0
+    fi
+
+    # Build search pattern
+    local search_pattern="$pattern"
+    if [[ -n "$extension" ]]; then
+        search_pattern="$pattern*.$extension"
+    else
+        local forest_ext="${EXTENSIONS[$forest]}"
+        search_pattern="$pattern*${forest_ext}"
+    fi
+
+    # Execute search
+    find "$forest_dir" -maxdepth 1 -name "$search_pattern" -type l 2>/dev/null
+}
+
+search_all_forests() {
+    local pattern="${1:-*}"
+    local extension="${2:-}"
+    local target_forest="${3:-}"
+
+    local results=0
+
+    for forest in "${!FORESTS[@]}"; do
+        # Skip if target forest specified and doesn't match
+        if [[ -n "$target_forest" && "$forest" != "$target_forest" ]]; then
+            continue
+        fi
+
+        local matches
+        matches=$(search_forest "$forest" "$pattern" "$extension")
+
+        if [[ -n "$matches" ]]; then
+            echo "┌─ Forest: $forest/ (${FORESTS[$forest]})"
+            while IFS= read -r file; do
+                local basename
+                basename=$(basename "$file")
+                local target
+                target=$(readlink -f "$file" 2>/dev/null || echo "broken")
+                echo "│  ├─ $basename"
+                ((results++))
+            done <<< "$matches"
+            echo "│"
+        fi
+    done
+
+    echo "└─ Total: $results matches"
+}
+
+search_content() {
+    local pattern="$1"
+    local target_forest="${2:-}"
+
+    echo "Content search: '$pattern'"
+    echo ""
+
+    local results=0
+
+    for forest in "${!FORESTS[@]}"; do
+        if [[ -n "$target_forest" && "$forest" != "$target_forest" ]]; then
+            continue
+        fi
+
+        local forest_dir="$BRISTLECONE_ROOT/$forest"
+        if [[ ! -d "$forest_dir" ]]; then
+            continue
+        fi
+
+        local matches
+        matches=$(grep -l "$pattern" "$forest_dir"/* 2>/dev/null || true)
+
+        if [[ -n "$matches" ]]; then
+            echo "Forest: $forest/"
+            while IFS= read -r file; do
+                echo "  - $(basename "$file")"
+                ((results++))
+            done <<< "$matches"
+            echo ""
+        fi
+    done
+
+    echo "Total: $results files"
+}
+
+show_tree() {
+    echo "Bristlecone Forest Structure:"
+    echo ""
+    tree -L 1 "$BRISTLECONE_ROOT" 2>/dev/null || {
+        ls -1 "$BRISTLECONE_ROOT" | while read -r forest; do
+            local count
+            count=$(ls "$BRISTLECONE_ROOT/$forest" 2>/dev/null | wc -l)
+            echo "├── $forest/ ($count files)"
+        done
+    }
+}
+
+show_stats() {
+    show_header
+    echo "Forest Statistics:"
+    echo ""
+
+    local total_files=0
+
+    for forest in cam pine answer symlate template manifest interface ultrathink; do
+        local forest_dir="$BRISTLECONE_ROOT/$forest"
+        if [[ -d "$forest_dir" ]]; then
+            local count
+            count=$(ls "$forest_dir" 2>/dev/null | wc -l)
+            local metadata="${FORESTS[$forest]}"
+            printf "  %-12s %s (%3d files)\n" "$forest/" "$metadata" "$count"
+            ((total_files += count))
+        fi
+    done
+
+    echo ""
+    echo "  Total: $total_files files across 8 forests"
+    echo ""
+
+    # Check broken symlinks
+    echo "Validation:"
+    local broken=0
+    for forest in "${!FORESTS[@]}"; do
+        local forest_dir="$BRISTLECONE_ROOT/$forest"
+        if [[ -d "$forest_dir" ]]; then
+            local forest_broken
+            forest_broken=$(find "$forest_dir" -type l ! -exec test -e {} \; -print 2>/dev/null | wc -l)
+            if (( forest_broken > 0 )); then
+                echo "  ⚠️  $forest/: $forest_broken broken symlinks"
+            fi
+            ((broken += forest_broken))
+        fi
+    done
+
+    if (( broken == 0 )); then
+        echo "  ✅ All symlinks valid"
+    else
+        echo "  ⚠️  Total broken: $broken"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Main Execution
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local mode="list"
+    local pattern=""
+    local extension=""
+    local target_forest=""
+    local content_search=""
+
+    # Parse arguments
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -h|--help)
+                show_help
+                exit 0
+                ;;
+            -v|--version)
+                show_version
+                exit 0
+                ;;
+            -f|--forest)
+                target_forest="$2"
+                shift 2
+                ;;
+            -e|--extension)
+                extension="$2"
+                shift 2
+                ;;
+            -c|--content)
+                content_search="$2"
+                mode="content"
+                shift 2
+                ;;
+            -l|--list)
+                mode="list"
+                shift
+                ;;
+            -t|--tree)
+                mode="tree"
+                shift
+                ;;
+            -j|--json)
+                mode="json"
+                shift
+                ;;
+            -s|--stats)
+                show_stats
+                exit 0
+                ;;
+            --all)
+                target_forest=""
+                shift
+                ;;
+            -*)
+                echo "Error: Unknown option $1"
+                echo "Use -h or --help for usage information"
+                exit 1
+                ;;
+            *)
+                pattern="$1"
+                shift
+                ;;
+        esac
+    done
+
+    # Check bristlecone exists
+    if [[ ! -d "$BRISTLECONE_ROOT" ]]; then
+        echo "Error: Bristlecone root not found: $BRISTLECONE_ROOT"
+        exit 1
+    fi
+
+    # Execute based on mode
+    case "$mode" in
+        list)
+            show_header
+            search_all_forests "$pattern" "$extension" "$target_forest"
+            ;;
+        tree)
+            show_header
+            show_tree
+            ;;
+        content)
+            show_header
+            search_content "$content_search" "$target_forest"
+            ;;
+        json)
+            echo '{"error": "JSON mode not yet implemented"}'
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

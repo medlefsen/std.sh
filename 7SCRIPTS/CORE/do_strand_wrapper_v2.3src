@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+# do_strand_wrapper_v2.3src - Enhanced Strand Wrapper with Workflow Tracking
+# Part of: ROMiii-ALIOD Receptor Tickling System
+# Version: 2.0.0 (Workflow-Aware)
+# Created: 2025-10-31
+#
+# Enhanced version of do_strand_wrapper.3src with integrated workflow tracking
+# Automatically registers receptor executions with workflow_tracker.3src
+#
+# Usage: Same as do_strand_wrapper.3src, plus:
+#   --workflow-status     Show workflow tracking status
+#   --workflow-report     Generate workflow report for this session
+
+set -euo pipefail
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+RECEPTOR_REGISTRY="/home/cam/4liod/PHASE_STATE/receptor_registry.json"
+WORKFLOW_TRACKER="/home/cam/4liod/CORE/workflow_tracker.3src"
+DO_SCRIPT="/home/cam/4liod/do.3src"
+
+# ============================================================================
+# WORKFLOW INTEGRATION
+# ============================================================================
+
+workflow_enabled() {
+    [[ -x "$WORKFLOW_TRACKER" ]]
+}
+
+register_with_workflow() {
+    local process_name="$1"
+    local pid="$2"
+    local metadata="${3:-}"
+
+    if workflow_enabled; then
+        "$WORKFLOW_TRACKER" register "$process_name" "$pid" "$metadata" 2>/dev/null || true
+    fi
+}
+
+track_receptor_workflow() {
+    local receptor="$1"
+    local pid="$2"
+
+    if workflow_enabled; then
+        # Register the receptor execution
+        register_with_workflow "receptor:$receptor" "$pid" "receptor=$receptor,system=tickle"
+
+        # Note: Actual tracking happens in tickle_receptor function
+        # This just ensures the process is registered
+    fi
+}
+
+# ============================================================================
+# ENHANCED RECEPTOR TICKLING (with Workflow Tracking)
+# ============================================================================
+
+tickle_receptor_v2() {
+    local receptor="$1"
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║                      TICKLING RECEPTOR: $receptor"
+    echo "║                      Strand 1 (Alpha/Noyau) - Fuzzer Mode                 ║"
+    echo "║                      [WORKFLOW TRACKING ENABLED]               ║"
+    echo "╚═══════════════════════════════════════════════════════════════╗"
+    echo
+
+    # Validate receptor exists
+    if [[ ! -f "$RECEPTOR_REGISTRY" ]]; then
+        echo "✗ Receptor registry not found"
+        echo "Run: extract_receptors.3src"
+        return 1
+    fi
+
+    local receptor_info=$(jq -r --arg receptor "$receptor" '
+        .receptors[$receptor] // empty
+    ' "$RECEPTOR_REGISTRY")
+
+    if [[ -z "$receptor_info" ]]; then
+        echo "❌ Unknown receptor: $receptor"
+        echo
+        echo "Available receptors:"
+        jq -r '.receptors | keys[]' "$RECEPTOR_REGISTRY" | head -10
+        echo "..."
+        return 1
+    fi
+
+    # Display receptor info
+    local program=$(jq -r --arg receptor "$receptor" '.receptors[$receptor].program' "$RECEPTOR_REGISTRY")
+    local category=$(jq -r --arg receptor "$receptor" '.receptors[$receptor].category' "$RECEPTOR_REGISTRY")
+    local strand=$(jq -r --arg receptor "$receptor" '.receptors[$receptor].mapped_strand' "$RECEPTOR_REGISTRY")
+    local tickle_cmd=$(jq -r --arg receptor "$receptor" '.receptors[$receptor].tickle_command' "$RECEPTOR_REGISTRY")
+
+    echo "Receptor: $receptor"
+    echo "Program: $program"
+    echo "Category: $category"
+    echo "Mapped Strand: $strand"
+    echo "Tickle Command: $tickle_cmd"
+    echo
+
+    # Execute with spike detection
+    echo "[Tickling receptor...]"
+    echo
+
+    local temp_output=$(mktemp)
+    local start_time=$(date +%s.%N)
+
+    # Execute with timeout and capture PID for workflow tracking
+    timeout 10s "$DO_SCRIPT" "$receptor" > "$temp_output" 2>&1 &
+    local receptor_pid=$!
+
+    # Register with workflow tracker
+    if workflow_enabled; then
+        register_with_workflow "receptor:$receptor" "$receptor_pid" "receptor=$receptor,category=$category,strand=$strand"
+        echo "[Workflow tracking: PID $receptor_pid registered]"
+        echo
+    fi
+
+    # Wait for completion
+    wait "$receptor_pid" 2>/dev/null || true
+    local exit_code=$?
+
+    local end_time=$(date +%s.%N)
+    local duration=$(echo "$end_time - $start_time" | bc -l | awk '{printf "%.3f", $0}')
+
+    # Measure spike characteristics
+    local output_size=$(wc -c < "$temp_output")
+    local output_lines=$(wc -l < "$temp_output")
+
+    # Classify spike pattern
+    local pattern=""
+    local quality=""
+    local timeout_flag="false"
+
+    if [[ $exit_code -eq 124 ]]; then
+        pattern="TIMEOUT"
+        quality="LOW"
+        timeout_flag="true"
+    elif [[ $exit_code -eq 0 ]] && [[ $output_size -gt 0 ]]; then
+        pattern="SUCCESS"
+        quality="HIGH"
+    elif [[ $exit_code -eq 0 ]]; then
+        pattern="SUCCESS_SILENT"
+        quality="MEDIUM"
+    else
+        pattern="ERROR"
+        quality="LOW"
+    fi
+
+    # Display spike detection results
+    echo "[SPIKE DETECTED]"
+    echo "  Duration: ${duration}s"
+    echo "  Exit Code: $exit_code"
+    echo "  Output Size: $output_size bytes"
+    echo "  Output Lines: $output_lines"
+    echo "  Pattern: $pattern (exit $exit_code, $([ $output_size -gt 0 ] && echo "has output" || echo "no output"))"
+    echo "  Spike Quality: $quality"
+    if [[ "$timeout_flag" == "true" ]]; then
+        echo "  Timeout: Yes (exceeded 10s)"
+    fi
+    if workflow_enabled; then
+        echo "  Workflow PID: $receptor_pid"
+    fi
+    echo
+
+    # Display output sample
+    echo "[Output Sample]"
+    head -20 "$temp_output"
+    if [[ $(wc -l < "$temp_output") -gt 20 ]]; then
+        echo "..."
+        echo "(truncated, $(wc -l < "$temp_output") total lines)"
+    fi
+    echo
+
+    # Cleanup
+    rm -f "$temp_output"
+
+    echo "Tickle complete. Receptor responded."
+
+    # Update workflow tracker with completion info
+    if workflow_enabled; then
+        # The workflow tracker will detect completion when process exits
+        echo "[Workflow tracking: Execution completed]"
+    fi
+}
+
+# ============================================================================
+# WORKFLOW STATUS COMMANDS
+# ============================================================================
+
+show_workflow_status() {
+    if ! workflow_enabled; then
+        echo "Workflow tracking not available"
+        echo "workflow_tracker.3src not found or not executable"
+        return 1
+    fi
+
+    "$WORKFLOW_TRACKER" status
+}
+
+show_workflow_report() {
+    if ! workflow_enabled; then
+        echo "Workflow tracking not available"
+        return 1
+    fi
+
+    "$WORKFLOW_TRACKER" report
+}
+
+show_workflow_timeline() {
+    if ! workflow_enabled; then
+        echo "Workflow tracking not available"
+        return 1
+    fi
+
+    "$WORKFLOW_TRACKER" timeline
+}
+
+# ============================================================================
+# MAIN COMMAND DISPATCH
+# ============================================================================
+
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        --tickle)
+            if [[ $# -lt 2 ]]; then
+                echo "Usage: do_strand_wrapper_v2.3src --tickle <receptor_name>"
+                exit 1
+            fi
+            tickle_receptor_v2 "$2"
+            ;;
+        --workflow-status)
+            show_workflow_status
+            ;;
+        --workflow-report)
+            show_workflow_report
+            ;;
+        --workflow-timeline)
+            show_workflow_timeline
+            ;;
+        --workflow-detect)
+            if workflow_enabled; then
+                "$WORKFLOW_TRACKER" detect
+            else
+                echo "Workflow tracker not available"
+                exit 1
+            fi
+            ;;
+        --help|-h|help)
+            cat <<EOF
+do_strand_wrapper_v2.3src - Enhanced Strand Wrapper with Workflow Tracking
+
+VERSION: 2.0.0 (Workflow-Aware)
+
+ENHANCED FEATURES:
+    - Automatic workflow tracking for all receptor executions
+    - Process registration with workflow_tracker.3src
+    - Real-time PID tracking
+    - Workflow status and reporting commands
+
+USAGE:
+    do_strand_wrapper_v2.3src --tickle <receptor_name>
+    do_strand_wrapper_v2.3src --workflow-status
+    do_strand_wrapper_v2.3src --workflow-report
+    do_strand_wrapper_v2.3src --workflow-timeline
+    do_strand_wrapper_v2.3src --workflow-detect
+
+COMMANDS:
+    --tickle <receptor>      Execute receptor with workflow tracking
+    --workflow-status        Show all tracked workflow processes
+    --workflow-report        Generate comprehensive workflow report
+    --workflow-timeline      Show execution timeline
+    --workflow-detect        Auto-detect running workflow processes
+    --help                   Show this help
+
+WORKFLOW TRACKING:
+    When workflow_tracker.3src is available, all receptor executions are:
+    - Registered with unique PID
+    - Tagged with receptor name, category, strand
+    - Tracked for duration and exit code
+    - Logged to workflow database
+
+    Workflow database: $RECEPTOR_REGISTRY
+    Workflow logs: /home/cam/4liod/PHASE_STATE/TRACES/workflow.log
+
+INTEGRATION:
+    This wrapper extends do_strand_wrapper.3src with workflow awareness.
+    All spike detection features are preserved and enhanced with tracking.
+
+EXAMPLES:
+    # Tickle receptor with workflow tracking
+    do_strand_wrapper_v2.3src --tickle dbug
+
+    # Check workflow status
+    do_strand_wrapper_v2.3src --workflow-status
+
+    # Generate report
+    do_strand_wrapper_v2.3src --workflow-report
+
+    # View timeline
+    do_strand_wrapper_v2.3src --workflow-timeline
+
+SEE ALSO:
+    - workflow_tracker.3src (process tracking system)
+    - do_strand_wrapper.3src (base receptor wrapper)
+    - do.3src (receptor orchestrator)
+
+CREATED: 2025-10-31
+ARCHITECTURE: 7-Strand Consciousness System
+EOF
+            ;;
+        *)
+            echo "Unknown command: $command"
+            echo "Run: do_strand_wrapper_v2.3src --help"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

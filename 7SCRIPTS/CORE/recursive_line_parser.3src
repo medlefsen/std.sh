@@ -1,0 +1,468 @@
+#!/bin/bash
+# recursive_line_parser.3src - Parseur récursif avec transformation complète en une ligne
+# Version 2.0 - Gestion des commentaires encapsulés et points-virgules systématiques
+
+# ============================================================================
+# CONFIGURATION ET VARIABLES GLOBALES
+# ============================================================================
+
+# Mode de sortie : "normal" (une fonction par ligne) ou "full-nested" (tout sur une ligne)
+OUTPUT_MODE="${OUTPUT_MODE:-normal}"
+
+# Stack de contexte pour gérer la profondeur
+declare -a CONTEXT_STACK=()
+declare -i DEPTH_LEVEL=0
+
+# Structures de données pour la reconstruction
+declare -A FUNCTION_LINES=()
+declare -a FUNCTION_NAMES=()
+declare -i CURRENT_FUNCTION_INDEX=-1
+declare -g CURRENT_FUNCTION_NAME=""
+
+# ============================================================================
+# TABLES DE RÉFÉRENCE DES STRUCTURES
+# ============================================================================
+
+# Mots-clés qui ouvrent des blocs
+declare -A BLOCK_OPENERS=(
+    ['if']='fi'
+    ['for']='done'
+    ['while']='done'
+    ['until']='done'
+    ['case']='esac'
+    ['select']='done'
+)
+
+# Mots-clés qui nécessitent un point-virgule avant
+declare -A NEEDS_SEMICOLON_BEFORE=(
+    ['fi']=1
+    ['done']=1
+    ['}']=1
+    ['esac']=1
+    ['else']=1
+    ['elif']=1
+    ['then']=1
+    ['do']=1
+)
+
+# ============================================================================
+# FONCTION JOURNAL (si non définie)
+# ============================================================================
+
+if ! declare -f journal >/dev/null 2>&1; then
+    journal() {
+        local level="$1"
+        shift
+        echo "[$(date +'%Y-%m-%d %H:%M:%S')] [$level] $*" >&2
+    }
+fi
+
+# ============================================================================
+# TRANSFORMATION DES COMMENTAIRES
+# ============================================================================
+
+transform_comment() {
+    local comment="$1"
+    # Enlever le # initial et les espaces
+    comment="${comment#\#}"
+    comment="${comment#"${comment%%[![:space:]]*}"}"
+    
+    # Échapper les apostrophes dans le commentaire
+    comment="${comment//\'/\'\"\'\"\'}"
+    
+    # Retourner le commentaire encapsulé
+    echo ": '# ${comment}'"
+}
+
+# ============================================================================
+# TOKENISEUR AVANCÉ AVEC GESTION DES COMMENTAIRES
+# ============================================================================
+
+tokenize_line_with_comments() {
+    local line="$1"
+    local -n tokens_ref=$2
+    local -n is_comment_ref=$3
+    
+    tokens_ref=()
+    is_comment_ref=()
+    
+    # Chercher la position du premier # non échappé et non dans une chaîne
+    local in_single_quote=0
+    local in_double_quote=0
+    local escaped=0
+    local comment_start=-1
+    
+    for (( i=0; i<${#line}; i++ )); do
+        local char="${line:$i:1}"
+        
+        if [[ $escaped -eq 1 ]]; then
+            escaped=0
+            continue
+        fi
+        
+        case "$char" in
+            \\)
+                escaped=1
+                ;;
+            "'")
+                [[ $in_double_quote -eq 0 ]] && ((in_single_quote = 1 - in_single_quote))
+                ;;
+            '"')
+                [[ $in_single_quote -eq 0 ]] && ((in_double_quote = 1 - in_double_quote))
+                ;;
+            '#')
+                if [[ $in_single_quote -eq 0 && $in_double_quote -eq 0 ]]; then
+                    comment_start=$i
+                    break
+                fi
+                ;;
+        esac
+    done
+    
+    # Séparer le code et le commentaire
+    local code_part=""
+    local comment_part=""
+    
+    if [[ $comment_start -ge 0 ]]; then
+        code_part="${line:0:$comment_start}"
+        comment_part="${line:$comment_start}"
+    else
+        code_part="$line"
+    fi
+    
+    # Tokeniser la partie code
+    if [[ -n "$code_part" ]]; then
+        # Tokenisation basique par espaces (peut être améliorée)
+        local IFS=$' \t\n'
+        read -ra code_tokens <<< "$code_part"
+        for token in "${code_tokens[@]}"; do
+            if [[ -n "$token" ]]; then
+                tokens_ref+=("$token")
+                is_comment_ref+=(0)
+            fi
+        done
+    fi
+    
+    # Ajouter le commentaire transformé si présent
+    if [[ -n "$comment_part" ]]; then
+        local transformed_comment=$(transform_comment "$comment_part")
+        tokens_ref+=("$transformed_comment")
+        is_comment_ref+=(1)
+    fi
+}
+
+# ============================================================================
+# PARSEUR DE FONCTION
+# ============================================================================
+
+parse_function() {
+    local -a lines=("$@")
+    local result=""
+    local in_function_body=0
+    local need_semicolon=0
+    local last_token=""
+    local case_pattern_active=0
+    
+    for line in "${lines[@]}"; do
+        # Ignorer les lignes vides
+        [[ -z "${line// }" ]] && continue
+        
+        local -a tokens=()
+        local -a is_comment=()
+        tokenize_line_with_comments "$line" tokens is_comment
+        
+        for i in "${!tokens[@]}"; do
+            local token="${tokens[$i]}"
+            local is_comment_token="${is_comment[$i]}"
+            
+            # Si c'est un commentaire transformé, l'ajouter directement
+            if [[ $is_comment_token -eq 1 ]]; then
+                [[ $need_semicolon -eq 1 ]] && result+="; "
+                result+="$token"
+                need_semicolon=1
+                continue
+            fi
+            
+            # Gestion des points-virgules avant certains tokens
+            if [[ $need_semicolon -eq 1 && -n "${NEEDS_SEMICOLON_BEFORE[$token]}" ]]; then
+                result+="; "
+                need_semicolon=0
+            fi
+            
+            # Ajouter le token avec l'espacement approprié
+            case "$token" in
+                '{')
+                    [[ "${result: -1}" != " " && "${result: -1}" != "(" ]] && result+=" "
+                    result+="$token"
+                    result+=" "
+                    in_function_body=1
+                    need_semicolon=0
+                    ;;
+                '}')
+                    [[ $need_semicolon -eq 1 ]] && result+="; "
+                    [[ "${result: -1}" == " " ]] && result="${result:0:-1}"
+                    result+="$token"
+                    need_semicolon=1
+                    ;;
+                ';')
+                    result+="$token"
+                    result+=" "
+                    need_semicolon=0
+                    ;;
+                'then'|'do')
+                    [[ "${result: -1}" != " " ]] && result+=" "
+                    result+="$token"
+                    result+=" "
+                    need_semicolon=0
+                    ;;
+                'else'|'elif')
+                    [[ $need_semicolon -eq 1 ]] && result+="; "
+                    [[ "${result: -1}" != " " ]] && result+=" "
+                    result+="$token"
+                    result+=" "
+                    need_semicolon=0
+                    ;;
+                'fi'|'done'|'esac')
+                    [[ $need_semicolon -eq 1 ]] && result+="; "
+                    [[ "${result: -1}" != " " ]] && result+=" "
+                    result+="$token"
+                    need_semicolon=1
+                    ;;
+                ';;')
+                    [[ "${result: -1}" == " " ]] && result="${result:0:-1}"
+                    result+=" $token"
+                    result+=" "
+                    case_pattern_active=0
+                    need_semicolon=0
+                    ;;
+                *')')
+                    # Gérer les patterns de case
+                    if [[ "$last_token" == "in" || $case_pattern_active -eq 1 ]]; then
+                        [[ "${result: -1}" != " " ]] && result+=" "
+                        result+="$token"
+                        result+=" "
+                        case_pattern_active=1
+                        need_semicolon=0
+                    else
+                        # Parenthèse normale
+                        result+="$token"
+                        need_semicolon=1
+                    fi
+                    ;;
+                *'()')
+                    # Définition de fonction
+                    result+="$token"
+                    need_semicolon=0
+                    ;;
+                *)
+                    # Token normal
+                    if [[ "${result: -1}" != " " && "${result: -1}" != "(" ]]; then
+                        result+=" "
+                    fi
+                    result+="$token"
+                    need_semicolon=1
+                    ;;
+            esac
+            
+            last_token="$token"
+        done
+    done
+    
+    # Ajouter un point-virgule final si nécessaire
+    if [[ $need_semicolon -eq 1 && "${result: -1}" != ";" ]]; then
+        result+="; "
+    fi
+    
+    # Nettoyer les espaces multiples
+    result=$(echo "$result" | sed 's/  \+/ /g; s/ ;/;/g; s/; ;/; /g')
+    
+    echo "$result"
+}
+
+# ============================================================================
+# PARSEUR PRINCIPAL
+# ============================================================================
+
+parse_file() {
+    local input_file="$1"
+    local -a current_function_lines=()
+    local in_function=0
+    local function_name=""
+    local brace_count=0
+    
+    while IFS= read -r line; do
+        # Détecter le début d'une fonction
+        if [[ "$line" =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\(\)[[:space:]]*\{ ]]; then
+            function_name="${BASH_REMATCH[1]}"
+            in_function=1
+            brace_count=1
+            current_function_lines=("$line")
+            FUNCTION_NAMES+=("$function_name")
+            ((CURRENT_FUNCTION_INDEX++))
+        elif [[ $in_function -eq 1 ]]; then
+            current_function_lines+=("$line")
+            
+            # Compter les accolades pour détecter la fin de la fonction
+            local line_braces="${line//[^{}]/}"
+            for (( i=0; i<${#line_braces}; i++ )); do
+                case "${line_braces:$i:1}" in
+                    '{') ((brace_count++)) ;;
+                    '}') ((brace_count--)) ;;
+                esac
+            done
+            
+            # Si on a fermé toutes les accolades, la fonction est terminée
+            if [[ $brace_count -eq 0 ]]; then
+                local oneline=$(parse_function "${current_function_lines[@]}")
+                FUNCTION_LINES["$function_name"]="$oneline"
+                in_function=0
+                current_function_lines=()
+            fi
+        else
+            # Ligne hors fonction - vérifier si c'est un commentaire isolé
+            if [[ "$line" =~ ^[[:space:]]*#.*$ ]]; then
+                local transformed_comment=$(transform_comment "$line")
+                FUNCTION_LINES["_comment_${CURRENT_FUNCTION_INDEX}"]="${transformed_comment}; "
+            fi
+        fi
+    done < "$input_file"
+    
+    # Assembler le résultat selon le mode
+    local final_result=""
+    
+    if [[ "$OUTPUT_MODE" == "full-nested" ]]; then
+        # Tout sur une seule ligne
+        for key in "${!FUNCTION_LINES[@]}"; do
+            final_result+="${FUNCTION_LINES[$key]}"
+        done
+    else
+        # Mode normal : une fonction par ligne
+        for name in "${FUNCTION_NAMES[@]}"; do
+            if [[ -n "${FUNCTION_LINES[$name]}" ]]; then
+                final_result+="${FUNCTION_LINES[$name]}"$'\n'
+            fi
+            # Ajouter les commentaires associés
+            if [[ -n "${FUNCTION_LINES[_comment_${CURRENT_FUNCTION_INDEX}]}" ]]; then
+                final_result+="${FUNCTION_LINES[_comment_${CURRENT_FUNCTION_INDEX}]}"$'\n'
+            fi
+        done
+    fi
+    
+    echo "$final_result"
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE DE TRANSFORMATION
+# ============================================================================
+
+transform_to_one_line_recursive() {
+    local input_file="${1:-$SCRIPT_NAME}"
+    local output_file="${2:-${input_file}.oneline}"
+    local mode="${3:-normal}"
+    
+    OUTPUT_MODE="$mode"
+    
+    journal INFO "Transformation récursive: $input_file (mode: $OUTPUT_MODE)"
+    
+    # Réinitialiser les structures globales
+    FUNCTION_LINES=()
+    FUNCTION_NAMES=()
+    CURRENT_FUNCTION_INDEX=-1
+    
+    # Effectuer la transformation
+    local result
+    if [[ -f "$input_file" ]]; then
+        result=$(parse_file "$input_file")
+    else
+        journal ERROR "Fichier non trouvé: $input_file"
+        return 1
+    fi
+    
+    # Écrire le résultat
+    echo "$result" > "$output_file"
+    
+    journal INFO "Transformation complète: ${#FUNCTION_NAMES[@]} fonctions transformées"
+    
+    return 0
+}
+
+# ============================================================================
+# DÉMONSTRATION ET TESTS
+# ============================================================================
+
+demonstrate_recursive_parsing() {
+    local test_file="/tmp/test_recursive_$$"
+    
+    # Créer un fichier de test
+    cat > "$test_file" << 'EOF'
+example() { 
+    if declare -f transform_to_one_line >/dev/null; then
+        # Sauvegarder l'ancienne version
+        eval "transform_to_one_line_original() { $(declare -f transform_to_one_line | tail -n +2) }"
+        
+        # Remplacer par la nouvelle version
+        transform_to_one_line() {
+            transform_to_one_line_pnp "$@"
+        }
+    fi
+} # Comment present or not to be transform
+
+example2() {
+    for i in {1..10}; do
+        if [[ $i -gt 5 ]]; then
+            echo "Greater than 5: $i"
+        else
+            echo "Less or equal to 5: $i"
+        fi
+    done
+}
+
+nested_example() {
+    case "$1" in
+        start)
+            if [[ -f "$file" ]]; then
+                while read -r line; do
+                    echo "Processing: $line"
+                done < "$file"
+            fi
+            ;;
+        stop)
+            echo "Stopping..."
+            ;;
+    esac
+}
+EOF
+    
+    echo "=== Test de transformation récursive ==="
+    echo "Fichier original:"
+    cat "$test_file"
+    echo
+    
+    # Test mode normal
+    echo "=== Transformation en mode NORMAL ==="
+    transform_to_one_line_recursive "$test_file" "$test_file.normal" "normal"
+    echo "Résultat:"
+    cat "$test_file.normal"
+    echo
+    
+    # Test mode full-nested
+    echo "=== Transformation en mode FULL-NESTED ==="
+    transform_to_one_line_recursive "$test_file" "$test_file.nested" "full-nested"
+    echo "Résultat:"
+    cat "$test_file.nested"
+    
+    # Nettoyer
+    rm -f "$test_file" "$test_file.normal" "$test_file.nested"
+}
+
+# ============================================================================
+# POINT D'ENTRÉE
+# ============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Si exécuté directement, lancer la démonstration
+    demonstrate_recursive_parsing
+else
+    # Si sourcé, préparer l'intégration
+    journal DEBUG "recursive_line_parser.3src chargé (v2.0)"
+fi

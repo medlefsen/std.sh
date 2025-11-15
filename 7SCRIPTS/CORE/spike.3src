@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# === GLOBAL VARIABLES ===
+DESTINATION=""
+declare -A PATTERN_MAP
+declare -a SELECTED_PATHS
+WORKDIR=""
+HISTORY_COUNT=0
+SCRIPT_FILE=""
+
+# === FUNCTIONS ===
+
+validate_dependencies() {
+    local deps=("ls" "find" "readlink" "dirname" "basename" "stat" "file" "awk" "sort" "column" "history")
+    for dep in "${deps[@]}"; do
+        if ! command -v "$dep" &>/dev/null; then
+            printf "Missing dependency: %s\n" "$dep" >&2
+            return 1
+        fi
+    done
+}
+
+sanitize_path() {
+    local path="$1"
+    if [[ ! -e "$path" ]]; then
+        printf "Path does not exist: %s\n" "$path" >&2
+        return 1
+    fi
+    if ! path=$(readlink -f -- "$path"); then
+        printf "Failed to resolve absolute path: %s\n" "$path" >&2
+        return 1
+    fi
+    printf "%s\n" "$path"
+}
+
+get_file_type() {
+    local path="$1"
+    local type; type=$(file -b --mime-type -- "$path") || return 1
+    printf "%s\n" "$type"
+}
+
+list_tree_sorted() {
+    local dir="$1"
+    if [[ ! -d "$dir" ]]; then
+        printf "Not a directory: %s\n" "$dir" >&2
+        return 1
+    fi
+
+    local list;
+    if ! list=$(find "$dir" -mindepth 1 -maxdepth 1 -printf "%T@|%f|%s|%y|%p\n" 2>/dev/null); then
+        printf "Failed to list directory: %s\n" "$dir" >&2
+        return 1
+    fi
+
+    printf "%s\n" "$list" | sort -t'|' -k1n | awk -F'|' '{
+        date=strftime("%Y-%m-%d %H:%M:%S", $1);
+        name=$2;
+        size=$3;
+        type=($4=="d" ? "directory" : "file");
+        printf "%-20s | %-30s | %-10s | %-10s | %s\n", date, name, size, type, $5;
+    }' | column -t -s'|'
+}
+
+extract_pattern() {
+    local name="$1"
+    local base; base=$(basename "$name")
+    local pattern; pattern="${base%.*}"
+    printf "%s\n" "$pattern"
+}
+
+ask_user_add() {
+    local path="$1"
+    local pattern; pattern=$(extract_pattern "$path")
+
+    if [[ -n "${PATTERN_MAP[$pattern]+x}" ]]; then
+        if [[ "${PATTERN_MAP[$pattern]}" == "y" ]]; then
+            SELECTED_PATHS+=("$path")
+        fi
+        return
+    fi
+
+    printf "Add '%s' to copy list? (y/n): " "$path"
+    local reply
+    IFS= read -r reply
+    case "$reply" in
+        y|Y)
+            PATTERN_MAP["$pattern"]="y"
+            SELECTED_PATHS+=("$path")
+            ;;
+        n|N)
+            PATTERN_MAP["$pattern"]="n"
+            ;;
+        *)
+            printf "Invalid choice. Skipped.\n" >&2
+            ;;
+    esac
+}
+
+brut_ls_display() {
+    local dir="$1"
+    if ! ls -1 -- "$dir"; then
+        printf "Failed to list %s\n" "$dir" >&2
+        return 1
+    fi
+}
+
+recursive_pattern_select() {
+    local dir="$1"
+    local entry
+
+    if ! mapfile -t entries < <(find "$dir" -mindepth 1 -maxdepth 1); then
+        printf "Could not list directory: %s\n" "$dir" >&2
+        return 1
+    fi
+
+    for entry in "${entries[@]}"; do
+        if [[ -f "$entry" || -d "$entry" ]]; then
+            ask_user_add "$entry"
+        fi
+    done
+}
+
+copy_selected_to_dest() {
+    if [[ -z "$DESTINATION" || ! -d "$DESTINATION" ]]; then
+        printf "Destination directory is invalid or not set.\n" >&2
+        return 1
+    fi
+
+    local path
+    for path in "${SELECTED_PATHS[@]}"; do
+        if [[ -f "$path" || -d "$path" ]]; then
+            rsync -a -- "$path" "$DESTINATION"/ || printf "Failed to copy: %s\n" "$path" >&2
+        fi
+    done
+}
+
+prompt_destination() {
+    printf "Enter destination directory for copying: "
+    local dest
+    IFS= read -r dest
+    if ! dest=$(sanitize_path "$dest"); then
+        return 1
+    fi
+    DESTINATION="$dest"
+    mkdir -p -- "$DESTINATION"
+}
+
+save_history_script() {
+    if [[ "$HISTORY_COUNT" -gt 0 && -n "$SCRIPT_FILE" ]]; then
+        local histfile; histfile=$(HISTFILE=~/.bash_history history -r && history | tail -n "$HISTORY_COUNT") || return 1
+        if [[ -z "$histfile" ]]; then
+            printf "No history found to save.\n" >&2
+            return 1
+        fi
+        printf "%s\n" "$histfile" > "$SCRIPT_FILE" || {
+            printf "Failed to write history to %s\n" "$SCRIPT_FILE" >&2
+            return 1
+        }
+        printf "Last %d commands saved to %s\n" "$HISTORY_COUNT" "$SCRIPT_FILE"
+    fi
+}
+
+parse_arguments() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --history)
+                shift
+                if [[ "$#" -eq 0 || ! "$1" =~ ^[0-9]+$ ]]; then
+                    printf "Expected numeric value after --history\n" >&2
+                    return 1
+                fi
+                HISTORY_COUNT="$1"
+                ;;
+            --script)
+                shift
+                if [[ "$#" -eq 0 ]]; then
+                    printf "Expected file name after --script\n" >&2
+                    return 1
+                fi
+                SCRIPT_FILE="$1"
+                ;;
+            --*)
+                printf "Unknown option: %s\n" "$1" >&2
+                return 1
+                ;;
+            *)
+                if [[ -z "$WORKDIR" ]]; then
+                    WORKDIR="$1"
+                else
+                    printf "Unexpected argument: %s\n" "$1" >&2
+                    return 1
+                fi
+                ;;
+        esac
+        shift
+    done
+}
+
+main() {
+    parse_arguments "$@" || return 1
+
+    if [[ -z "$WORKDIR" ]]; then
+        printf "Usage: %s <directory> [--history <number>] [--script <file>]\n" "$0" >&2
+        return 1
+    fi
+
+    if ! WORKDIR=$(sanitize_path "$WORKDIR"); then
+        return 1
+    fi
+
+    validate_dependencies || return 1
+    prompt_destination || return 1
+
+    printf "\n--- Sorted View ---\n"
+    list_tree_sorted "$WORKDIR" || return 1
+
+    printf "\n--- Brut LS View ---\n"
+    brut_ls_display "$WORKDIR" || return 1
+
+    printf "\n--- Selection Phase ---\n"
+    recursive_pattern_select "$WORKDIR" || return 1
+
+    printf "\n--- Copying Selected Files ---\n"
+    copy_selected_to_dest || return 1
+
+    save_history_script || return 0
+
+    printf "\nOperation completed.\n"
+}
+
+main "$@"

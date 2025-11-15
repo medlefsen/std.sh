@@ -1,0 +1,134 @@
+#!/bin/bash
+# pyramid_ra_stubs.3src - Stubs pyramid_ra avec logique tétraédrique
+# Fonctions avancées pour manipulation des tétraèdres
+
+# Stubs avec logique réelle (pas seulement echo)
+invaginate_tetrahedron() {
+    local tetrahedron_id="$1"
+    local invagination_depth="${2:-0.5}"
+    
+    # Logique d'invagination tétraédrique
+    echo "🔺 Invagination tétraèdre $tetrahedron_id (profondeur: $invagination_depth)"
+    
+    # Calcul géométrique basique
+    local volume_ratio=$(echo "scale=4; (1 - $invagination_depth)" | bc)
+    echo "Volume résiduel: ${volume_ratio}"
+    
+    return 0
+}
+
+evaginate_tetrahedron() {
+    local tetrahedron_id="$1"
+    local evagination_factor="${2:-1.2}"
+    
+    echo "🔻 Évagination tétraèdre $tetrahedron_id (facteur: $evagination_factor)"
+    
+    local volume_expansion=$(echo "scale=4; $evagination_factor^3" | bc)
+    echo "Expansion volumique: ${volume_expansion}x"
+    
+    return 0
+}
+
+apply_bijectif_rules() {
+    local rule_set="$1"
+    local target_tetrahedra=("${@:2}")
+    
+    echo "🔄 Application règles bijectives '$rule_set' sur ${#target_tetrahedra[@]} tétraèdres"
+    
+    for tetra in "${target_tetrahedra[@]}"; do
+        case "$rule_set" in
+            "inversion") echo "  Inversion: $tetra" ;;
+            "rotation") echo "  Rotation: $tetra" ;;
+            "reflexion") echo "  Réflexion: $tetra" ;;
+        esac
+    done
+    
+    return 0
+}
+
+register_tension() {
+    local tension_value="$1"
+    local coordinates="$2"
+    
+    echo "⚡ Enregistrement tension: $tension_value aux coordonnées $coordinates"
+    
+    # Registry simple
+    echo "$tension_value:$coordinates:$(date +%s)" >> /tmp/tension_registry.log
+    
+    return 0
+}
+
+calculate_resonance_effect() {
+    local base_frequency="${1:-432}"
+    local harmonics="${2:-7}"
+    
+    echo "🎵 Calcul effet de résonance: ${base_frequency}Hz avec $harmonics harmoniques"
+    
+    for ((i=1; i<=harmonics; i++)); do
+        local harmonic_freq=$(echo "scale=2; $base_frequency * $i" | bc)
+        echo "  Harmonique $i: ${harmonic_freq}Hz"
+    done
+    
+    return 0
+}
+
+apply_resonance_to_tetrahedron() {
+    local tetrahedron_id="$1"
+    local resonance_pattern="$2"
+    
+    echo "🎼 Application résonance '$resonance_pattern' au tétraèdre $tetrahedron_id"
+    
+    case "$resonance_pattern" in
+        "432Hz") echo "  Fréquence de conscience appliquée" ;;
+        "golden") echo "  Ratio doré appliqué" ;;
+        "fibonacci") echo "  Séquence de Fibonacci appliquée" ;;
+    esac
+    
+    return 0
+}
+
+calculate_global_alignment() {
+    local alignment_vectors=("$@")
+    
+    echo "🎯 Calcul alignement global pour ${#alignment_vectors[@]} vecteurs"
+    
+    # Calcul d'alignement basique
+    local alignment_score=0
+    for vector in "${alignment_vectors[@]}"; do
+        alignment_score=$((alignment_score + 1))
+    done
+    
+    echo "$alignment_score"
+}
+
+save_pyramid_state() {
+    local state_file="${1:-pyramid_state.json}"
+    
+    echo "💾 Sauvegarde état pyramide dans: $state_file"
+    
+    {
+        echo "{"
+        echo "  \"timestamp\": \"$(date -Iseconds)\""
+        echo "  \"tetrahedra_count\": $(ls /tmp/tetrahedron_* 2>/dev/null | wc -l)"
+        echo "  \"resonance_frequency\": \"432Hz\""
+        echo "}"
+    } > "$state_file"
+    
+    return 0
+}
+
+restore_pyramid_state() {
+    local state_file="${1:-pyramid_state.json}"
+    
+    echo "♻️ Restauration état pyramide depuis: $state_file"
+    
+    if [[ -f "$state_file" ]]; then
+        echo "✅ État pyramide restauré"
+        return 0
+    else
+        echo "⚠️ Fichier d'état non trouvé: $state_file"
+        return 1
+    fi
+}
+
+echo "✅ Stubs pyramid_ra chargés avec logique tétraédrique"

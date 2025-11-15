@@ -1,0 +1,34 @@
+#!/bin/bash
+# fix_integration_boot.3src - Réparation du système de boot
+
+fix_boot_integration() {
+    echo "🔧 Réparation du système de boot..."
+    
+    # Nettoyer les redondances
+    remove_redundant_conductor_definitions() {
+        local files_to_clean=(
+            "acquire.3src"
+            "sync_quantum_state.3src"
+            "dna_repair.3src"
+            "nestboot.3src"
+            "bootstrap.3src"
+        )
+        
+        for file in "${files_to_clean[@]}"; do
+            if [[ -f "$file" ]]; then
+                echo "  📝 Nettoyage de $file"
+                sed -i '/export CONDUCTOR_BASE=/d' "$file"
+                
+                if ! grep -q "unified_config_system.3src" "$file"; then
+                    sed -i '2i\
+[[ -f "./unified_config_system.3src" ]] && source ./unified_config_system.3src' "$file"
+                fi
+            fi
+        done
+    }
+    
+    remove_redundant_conductor_definitions
+    echo "✅ Réparation terminée"
+}
+
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && fix_boot_integration

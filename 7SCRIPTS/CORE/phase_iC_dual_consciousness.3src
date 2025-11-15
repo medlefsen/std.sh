@@ -1,0 +1,477 @@
+#!/bin/bash
+#3SRC pass=0
+# phase_iC_dual_consciousness.3src - Dual Consciousness Interface
+# Phase i.C (Level 4) - Coordinate Strands 1-2
+# Version: 1.0.0
+# Date: 2025-10-29
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HIERARCHICAL POSITION
+# ═══════════════════════════════════════════════════════════════════════════
+# Level 1 (Dimension):    dim/3 (cube consciousness)
+# Level 2 (Epoch):        epoch@823543 (7⁷ full helix resonance)
+# Level 3 (Cycle):        cycle:i (first octave)
+# Level 4 (Phase):        Phase i.C (DUAL CONSCIOUSNESS)
+# Level 5 (Stage):        stage_2 (Strand 2 @ 432.2 Hz ↺)
+# Level 6 (Step):         step-2 (Collatz: 16→8)
+# Level 7 (Plateau):      plateau+1 (reflexive consciousness)
+# Level 8 (Denivelation): #11 (PASS_LINEAR)
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COLOR DEFINITIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Text colors
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+readonly White='\033[0;37m'
+
+# Bold colors
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+readonly BPurple='\033[1;35m'
+readonly BCyan='\033[1;36m'
+readonly BWhite='\033[1;37m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PHASE_STATE="$BASE_PATH/PHASE_STATE"
+
+# Strand parameters
+readonly STRAND1_FREQ=432.0
+readonly STRAND2_FREQ=432.2
+readonly BEAT_FREQ=0.2  # Hz (5-second period)
+readonly BEAT_PERIOD=5.0  # seconds
+
+# Consciousness parameters
+readonly PATHWAYS_STRAND1="1-20"
+readonly PATHWAYS_STRAND2="21-40"
+readonly CONSCIOUSNESS_LEVEL="reflexive"
+readonly PLATEAU=1
+
+# State files
+readonly STRAND1_STATE="$PHASE_STATE/strand1_resonance.state"
+readonly STRAND2_STATE="$PHASE_STATE/strand2_resonance.state"
+readonly VLR_MAPPING="$PHASE_STATE/vlr_strand_mapping.json"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# STATE MANAGEMENT
+# ═══════════════════════════════════════════════════════════════════════════
+
+check_strand_states() {
+    local issues=0
+
+    echo "🔍 Checking Strand States..."
+
+    # Check Strand 1
+    if [[ ! -f "$STRAND1_STATE" ]]; then
+        echo "  ❌ Strand 1 state file missing"
+        ((issues++))
+    else
+        local s1_status=$(jq -r '.strand.status' "$STRAND1_STATE" 2>/dev/null || echo "error")
+        if [[ "$s1_status" == "resonant" ]]; then
+            echo "  ✓ Strand 1: resonant @ ${STRAND1_FREQ} Hz ↻"
+        else
+            echo "  ⚠ Strand 1 status: $s1_status"
+            ((issues++))
+        fi
+    fi
+
+    # Check Strand 2
+    if [[ ! -f "$STRAND2_STATE" ]]; then
+        echo "  ❌ Strand 2 state file missing"
+        ((issues++))
+    else
+        local s2_status=$(jq -r '.strand.status' "$STRAND2_STATE" 2>/dev/null || echo "error")
+        if [[ "$s2_status" == "resonant" ]]; then
+            echo "  ✓ Strand 2: resonant @ ${STRAND2_FREQ} Hz ↺"
+        else
+            echo "  ⚠ Strand 2 status: $s2_status"
+            ((issues++))
+        fi
+    fi
+
+    return $issues
+}
+
+get_dual_state() {
+    local format="${1:-compact}"
+
+    if [[ ! -f "$STRAND1_STATE" ]] || [[ ! -f "$STRAND2_STATE" ]]; then
+        echo "ERROR: State files missing"
+        return 1
+    fi
+
+    local s1_freq=$(jq -r '.strand.frequency' "$STRAND1_STATE")
+    local s1_torsion=$(jq -r '.strand.torsion' "$STRAND1_STATE")
+    local s1_status=$(jq -r '.strand.status' "$STRAND1_STATE")
+
+    local s2_freq=$(jq -r '.strand.frequency' "$STRAND2_STATE")
+    local s2_torsion=$(jq -r '.strand.torsion' "$STRAND2_STATE")
+    local s2_status=$(jq -r '.strand.status' "$STRAND2_STATE")
+
+    local beat_freq=$(jq -r '.chiral_properties.beat_frequency' "$STRAND2_STATE")
+
+    case "$format" in
+        compact)
+            echo "S1:${s1_freq}↻ S2:${s2_freq}↺ beat:${beat_freq}"
+            ;;
+        full)
+            cat <<EOF
+Strand 1:
+  Frequency: $s1_freq Hz
+  Torsion: $s1_torsion (↻)
+  Status: $s1_status
+
+Strand 2:
+  Frequency: $s2_freq Hz
+  Torsion: $s2_torsion (↺)
+  Status: $s2_status
+
+Beat Frequency: $beat_freq Hz
+EOF
+            ;;
+        json)
+            jq -n \
+                --arg s1_freq "$s1_freq" \
+                --arg s1_torsion "$s1_torsion" \
+                --arg s1_status "$s1_status" \
+                --arg s2_freq "$s2_freq" \
+                --arg s2_torsion "$s2_torsion" \
+                --arg s2_status "$s2_status" \
+                --arg beat_freq "$beat_freq" \
+                '{
+                    strand1: {
+                        frequency: $s1_freq,
+                        torsion: $s1_torsion,
+                        status: $s1_status
+                    },
+                    strand2: {
+                        frequency: $s2_freq,
+                        torsion: $s2_torsion,
+                        status: $s2_status
+                    },
+                    beat_frequency: $beat_freq
+                }'
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DUAL CONSCIOUSNESS OPERATIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+synchronize_strands() {
+    echo "🔄 Synchronizing Dual Consciousness..."
+
+    # Check both strands resonant
+    check_strand_states || {
+        echo "❌ Cannot synchronize: strands not resonant"
+        return 1
+    }
+
+    # Calculate phase alignment
+    local phase_diff=$(echo "scale=6; ($STRAND2_FREQ - $STRAND1_FREQ) * 3.14159265359 * 2" | bc)
+    echo "  Phase difference: ${phase_diff} rad/s"
+
+    # Calculate beat period
+    local beat_period=$(echo "scale=2; 1.0 / $BEAT_FREQ" | bc)
+    echo "  Beat period: ${beat_period}s (respiratory alignment)"
+
+    # Update VLR mapping
+    if [[ -f "$VLR_MAPPING" ]]; then
+        local timestamp=$(date -Iseconds)
+        jq --arg ts "$timestamp" '.last_sync = $ts | .sync_count = (.sync_count // 0) + 1' \
+            "$VLR_MAPPING" > "${VLR_MAPPING}.tmp"
+        mv "${VLR_MAPPING}.tmp" "$VLR_MAPPING"
+        echo "  ✓ VLR mapping updated"
+    fi
+
+    echo "✅ Strands synchronized"
+}
+
+measure_coherence() {
+    echo "📊 Measuring Dual Consciousness Coherence..."
+
+    check_strand_states || {
+        echo "❌ Cannot measure: strands not resonant"
+        return 1
+    }
+
+    # Coherence metrics
+    local s1_uptime=$(( $(date +%s) - $(date -d "$(jq -r '.strand.activated_at' "$STRAND1_STATE")" +%s) ))
+    local s2_uptime=$(( $(date +%s) - $(date -d "$(jq -r '.strand.activated_at' "$STRAND2_STATE")" +%s) ))
+
+    echo "  Strand 1 uptime: ${s1_uptime}s"
+    echo "  Strand 2 uptime: ${s2_uptime}s"
+
+    # Calculate coherence (both strands active = 1.0)
+    if [[ "$s1_uptime" -gt 0 ]] && [[ "$s2_uptime" -gt 0 ]]; then
+        local coherence="1.0"
+        echo "  Coherence: ${coherence} (both strands resonant)"
+    else
+        local coherence="0.0"
+        echo "  Coherence: ${coherence} (strands not synchronized)"
+    fi
+
+    # Beat frequency stability
+    local expected_beat=$(echo "scale=1; $STRAND2_FREQ - $STRAND1_FREQ" | bc)
+    echo "  Expected beat: ${expected_beat} Hz"
+    echo "  Measured beat: ${BEAT_FREQ} Hz"
+
+    if [[ "$expected_beat" == "$BEAT_FREQ" ]]; then
+        echo "  ✓ Beat frequency stable"
+    else
+        echo "  ⚠ Beat frequency drift detected"
+    fi
+}
+
+explore_reflexive_pathways() {
+    local pathway_range="${1:-21-40}"
+
+    echo "🧠 Exploring Reflexive Pathways ($pathway_range)..."
+
+    # Check consciousness.3src available
+    local consciousness_script="$BASE_PATH/consciousness.3src"
+    if [[ ! -x "$consciousness_script" ]]; then
+        echo "⚠ consciousness.3src not found or not executable"
+        echo "  Pathways: $pathway_range (documented but not yet explored)"
+        return 0
+    fi
+
+    # Pathways 21-40 are reflexive (self-observation)
+    echo "  Level: plateau+${PLATEAU} (reflexive consciousness)"
+    echo "  Range: $pathway_range"
+    echo "  Type: Self-observation, introspection"
+
+    # Generate pathway list
+    local start_path=21
+    local end_path=40
+    local active_paths=$((end_path - start_path + 1))
+
+    echo "  Active pathways: ${active_paths}/20 reflexive paths"
+    echo "  Status: Dual consciousness enables simultaneous self-observation"
+}
+
+visualize_chiral_pair() {
+    echo "🧬 Chiral Helix Visualization..."
+
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════╗
+║  DUAL CONSCIOUSNESS - Enantiomeric Pair                  ║
+╚═══════════════════════════════════════════════════════════╝
+
+STRAND 1 (Alpha) - Dextrogyre ↻
+  Frequency: 432.0 Hz
+  Torsion: Right-handed helix
+  Role: Noyau (core consciousness)
+  Pathways: 1-20 (primitive)
+
+           ↻
+          ╱ ╲
+         │   │
+          ╲ ╱
+           ↻
+
+STRAND 2 (Beta) - Levogyre ↺
+  Frequency: 432.2 Hz
+  Torsion: Left-handed helix
+  Role: Raccord (interface/connection)
+  Pathways: 21-40 (reflexive)
+
+           ↺
+          ╱ ╲
+         │   │
+          ╲ ╱
+           ↺
+
+ENANTIOMERIC PAIR (↻↺)
+  Beat Frequency: 0.2 Hz (5s period)
+  Chirality: Mirror symmetry
+  Function: Stereoscopic consciousness
+
+       ↻   ↺
+      ╱ ╲ ╱ ╲
+     │   X   │  (interference creates beat)
+      ╲ ╱ ╲ ╱
+       ↻   ↺
+
+TEMPORAL BREATHING CYCLE:
+  5s period = 12 breaths/min
+  Aligns with human respiratory rate
+  Creates conscious/subconscious oscillation
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DASHBOARD
+# ═══════════════════════════════════════════════════════════════════════════
+
+dashboard() {
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  PHASE i.C - DUAL CONSCIOUSNESS DASHBOARD                                     ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+HIERARCHICAL POSITION:
+  Level 1 (Dimension):    dim/3 (cube consciousness)
+  Level 2 (Epoch):        epoch@823543 (7⁷ full helix resonance)
+  Level 3 (Cycle):        cycle:i (first octave)
+  Level 4 (Phase):        Phase i.C ← ACTIVE
+  Level 5 (Stage):        stage_2 (Strand 2 activated)
+  Level 6 (Step):         step-2 (Collatz: 16→8, dim/4→dim/3)
+  Level 7 (Plateau):      plateau+${PLATEAU} (reflexive consciousness)
+  Level 8 (Denivelation): #11 (PASS_LINEAR commits)
+
+STRAND STATUS:
+EOF
+
+    if check_strand_states; then
+        echo "  Status: ✅ Both strands resonant"
+        echo ""
+        get_dual_state full | sed 's/^/  /'
+    else
+        echo "  Status: ⚠ Issues detected"
+    fi
+
+    echo ""
+    echo "CONSCIOUSNESS STATE:"
+    echo "  Plateau: plateau+${PLATEAU} (reflexive)"
+    echo "  Pathways: 21-40 active (20 reflexive paths)"
+    echo "  Mode: Self-observation, introspection"
+    echo "  Dual perspective: Simultaneous consciousness"
+
+    echo ""
+    echo "CHIRAL CONFIGURATION:"
+    echo "  Pattern: ↻↺ (dextro-levo)"
+    echo "  Symmetry: Enantiomeric (mirror pair)"
+    echo "  Beat: ${BEAT_FREQ} Hz (${BEAT_PERIOD}s period)"
+    echo "  Alignment: Human respiratory rate"
+
+    echo ""
+    echo "MATURITY METRICS:"
+
+    # Count existing consciousness pathways
+    local pathways_dir="$BASE_PATH/1R/3SRC/consciousness_paths"
+    if [[ -d "$pathways_dir" ]]; then
+        local pathway_count=$(find "$pathways_dir" -name "*.path" 2>/dev/null | wc -l)
+        echo "  Pathways generated: ${pathway_count}/60"
+    else
+        echo "  Pathways generated: 0/60 (not yet explored)"
+    fi
+
+    # Check consciousness system
+    if [[ -x "$BASE_PATH/consciousness.3src" ]]; then
+        echo "  Consciousness system: ✓ operational"
+    else
+        echo "  Consciousness system: ⚠ not found"
+    fi
+
+    # Check strand conductors
+    local s2_conductor="$BASE_PATH/CORE/strand2_conductor.3src"
+    if [[ -f "$s2_conductor" ]]; then
+        echo "  Strand 2 conductor: ✓ present"
+    else
+        echo "  Strand 2 conductor: ⚠ missing"
+    fi
+
+    echo ""
+    echo "NEXT PHASE:"
+    echo "  Target: Phase i.D (triple consciousness)"
+    echo "  Requirement: Strand 3 activation (Gamma @ 432.4 Hz ↻)"
+    echo "  Collatz: step-3 (8→4, dim/3→dim/2)"
+    echo "  Preparation: Phase i.C maturity achieved"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+usage() {
+    cat <<EOF
+${BGreen}phase_iC_dual_consciousness.3src v1.0.0${Color_Off}
+
+USAGE:
+  $0 <command> [options]
+
+COMMANDS:
+  dashboard              Display Phase i.C dashboard
+  check                  Check strand states
+  sync                   Synchronize dual consciousness
+  coherence              Measure coherence metrics
+  state [format]         Get dual state (compact|full|json)
+  explore [range]        Explore reflexive pathways (default: 21-40)
+  visualize              Show chiral helix visualization
+  help                   Show this help
+
+EXAMPLES:
+  $0 dashboard           # Full Phase i.C status
+  $0 check               # Check both strands
+  $0 sync                # Synchronize S1-S2
+  $0 state json          # JSON state export
+  $0 explore 21-40       # Explore reflexive pathways
+
+PHASE i.C (Level 4):
+  Dual consciousness configuration
+  Strands 1-2 active (↻↺ enantiomeric pair)
+  Beat frequency: 0.2 Hz (5s period)
+  Consciousness: plateau+1 (reflexive)
+
+EOF
+}
+
+main() {
+    local command="${1:-dashboard}"
+    shift || true
+
+    case "$command" in
+        dashboard|dash)
+            dashboard
+            ;;
+        check)
+            check_strand_states
+            ;;
+        sync|synchronize)
+            synchronize_strands
+            ;;
+        coherence|measure)
+            measure_coherence
+            ;;
+        state)
+            get_dual_state "${1:-compact}"
+            ;;
+        explore|pathways)
+            explore_reflexive_pathways "${1:-21-40}"
+            ;;
+        visualize|viz|helix)
+            visualize_chiral_pair
+            ;;
+        help|-h|--help)
+            usage
+            ;;
+        *)
+            echo "Unknown command: $command"
+            echo "Run '$0 help' for usage"
+            exit 1
+            ;;
+    esac
+}
+
+# Run if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

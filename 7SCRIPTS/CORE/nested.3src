@@ -1,0 +1,386 @@
+#!/bin/bash
+
+# 🔷 ROMiii Menu — Simulateur de persistance / Reflet fantôme
+
+UP="⬆️"
+DOWN="⬇️"
+SELECTED="🔷"
+REFLET="✧"
+NORMAL="  "
+CURRENT=0
+PREVIOUS_CURRENT=-1
+
+
+
+echo_justify() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    left) printf "%s\n" "$line" ;;
+    right) printf "%*s\n" "$cols" "$line" ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    */*)
+      local numerator=$(echo "$align" | cut -d'/' -f1)
+      local denominator=$(echo "$align" | cut -d'/' -f2)
+      if [[ "$numerator" =~ ^[0-9]+$ && "$denominator" =~ ^[0-9]+$ && $denominator -ne 0 ]]; then
+        local col=$(( (cols * numerator) / denominator ))
+        tput hpa "$col"
+        echo "$line"
+      else
+        echo "$line"
+      fi
+      ;;
+    *) echo "$line" ;;
+  esac
+}
+
+# Affichage du menu avec deux colonnes
+draw_menu() {
+    clear
+    echo_justify center "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    local base_row=3
+    for i in "${!OPTIONS[@]}"; do
+        local row=$((base_row + i))
+        col1="    "
+        col2="    "
+        
+        # Si la ligne est active, placer 🔷 dans la 1ère colonne
+        if [[ $i -eq $CURRENT ]]; then
+            col1="🔷 ${OPTIONS[$i]}"
+        fi
+        
+        # Si la ligne est la précédente, placer ✧ dans la 2ème colonne
+        if [[ $i -eq $PREVIOUS_CURRENT ]]; then
+            col2="✧ ${OPTIONS[$i]}"
+        fi
+
+        # Afficher les deux colonnes
+        printf "%-40s%s\n" "$col1" "$col2"
+    done
+    echo ""
+    echo_justify $1 "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+scope() {
+    while true; do
+        draw_menu $1
+        IFS= read -rsn1 key
+        if [[ $key == $'\x1b' ]]; then
+            read -rsn2 -t 0.1 rest
+            key+=$rest
+        fi
+
+        PREVIOUS_CURRENT=$CURRENT
+
+        case "$key" in
+            $'\x1b[A') ((CURRENT--)) ;;  # Flèche haut
+            $'\x1b[B') ((CURRENT++)) ;;  # Flèche bas
+            "") 
+                echo ""
+                echo_justify $1 "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+                break
+                ;;
+        esac
+
+        ((CURRENT < 0)) && CURRENT=0
+        ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+    done
+}
+
+
+
+echo_justify_with_position() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    left) printf "%s\n" "$line" ;;
+    right) printf "%*s\n" "$cols" "$line" ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    */*)
+      local numerator=$(echo "$align" | cut -d'/' -f1)
+      local denominator=$(echo "$align" | cut -d'/' -f2)
+      if [[ "$numerator" =~ ^[0-9]+$ && "$denominator" =~ ^[0-9]+$ && $denominator -ne 0 ]]; then
+        local col=$(( (cols * numerator) / denominator ))
+        tput hpa "$col"
+        echo "$line"
+      else
+        echo "$line"
+      fi
+      ;;
+    *) echo "$line" ;;
+  esac
+}
+
+# Fonction overlay à une fraction de colonne
+overlay_at_fraction_with_position() {
+  local row=$1
+  local glyph=$2
+  local fraction=$3
+  local cols=$(tput cols)
+  local numerator=$(echo "$fraction" | cut -d'/' -f1)
+  local denominator=$(echo "$fraction" | cut -d'/' -f2)
+  local col=$(( (cols * numerator) / denominator ))
+  tput cup "$row" "$col"
+  echo -n "$glyph"
+}
+
+draw_menu_with_position() {
+    clear
+    echo_justify_with_position $1 "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    local base_row=3
+    for i in "${!OPTIONS[@]}"; do
+#    clear
+        local row=$((base_row + i))
+        if [[ $i -eq $CURRENT ]]; then
+            echo_justify_with_position $1 "$SELECTED ${OPTIONS[$i]}"
+        elif [[ $i -eq $PREVIOUS_CURRENT ]]; then
+            echo_justify_with_position $1 "$NORMAL ${OPTIONS[$i]}"
+            overlay_at_fraction_with_position "$row" "$REFLET" "9/10"
+        else
+            echo_justify_with_position $1 "$NORMAL ${OPTIONS[$i]}"
+        fi
+    done
+    echo ""
+    echo_justify_with_position $1 "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+scope_with_position() {
+    while true; do
+        draw_menu_with_position $1
+        IFS= read -rsn1 key
+        if [[ $key == $'\x1b' ]]; then
+            read -rsn2 -t 0.1 rest
+            key+=$rest
+        fi
+
+        PREVIOUS_CURRENT=$CURRENT
+
+        case "$key" in
+            $'\x1b[A') ((CURRENT--)) ;;
+            $'\x1b[B') ((CURRENT++)) ;;
+            "") 
+                echo ""
+                echo_justify_with_position right "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+                break
+                ;;
+        esac
+
+        ((CURRENT < 0)) && CURRENT=0
+        ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+    done
+}
+
+
+echo_justify_work() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    left)
+      printf "%s\n" "$line"
+      ;;
+    right)
+      printf "%*s\n" "$cols" "$line"
+      ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    */*)
+      # Fraction : extraire numérateur et dénominateur
+      local numerator=$(echo "$align" | cut -d'/' -f1)
+      local denominator=$(echo "$align" | cut -d'/' -f2)
+      if [[ "$numerator" =~ ^[0-9]+$ && "$denominator" =~ ^[0-9]+$ && $denominator -ne 0 ]]; then
+        local col=$(( (cols * numerator) / denominator ))
+        tput hpa "$col"
+        echo "$line"
+      else
+        echo "$line"
+      fi
+      ;;
+    *)
+      echo "$line"
+      ;;
+  esac
+}
+
+echo_justify_left_right() {
+  local align="$1"
+  shift
+  local line="$*"
+  local cols=$(tput cols)
+
+  case "$align" in
+    right)
+      printf "%*s\n" "$cols" "$line"
+      ;;
+    left)
+      printf "%s\n" "$line"
+      ;;
+    center)
+      local pad=$(( (cols - ${#line}) / 2 ))
+      printf "%*s\n" "$pad" "$line"
+      ;;
+    *)
+      printf "%s\n" "$line"
+      ;;
+  esac
+}
+
+draw_menu_work() {
+    clear
+    echo_justify_work $1 "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    for i in "${!OPTIONS[@]}"; do
+        if [[ $i -eq $CURRENT ]]; then
+            echo_justify_work $1 "$SELECTED ${OPTIONS[$i]}"
+        elif [[ $i -eq $PREVIOUS_CURRENT ]]; then
+            echo_justify_work $1 "$REFLET ${OPTIONS[$i]}"
+        else
+            echo_justify_work $1 "$NORMAL ${OPTIONS[$i]}"
+        fi
+    done
+    echo ""
+    echo_justify_work $1 "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+scope_work() {
+    while true; do
+        draw_menu_work $1
+
+        IFS= read -rsn1 key
+        if [[ $key == $'\x1b' ]]; then
+            read -rsn2 -t 0.1 rest
+            key+=$rest
+        fi
+
+        PREVIOUS_CURRENT=$CURRENT
+
+        case "$key" in
+            $'\x1b[A') ((CURRENT--)) ;;  # Flèche haut
+            $'\x1b[B') ((CURRENT++)) ;;  # Flèche bas
+            "") 
+                echo ""
+                echo_justify right "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+                break
+                ;;
+        esac
+
+        ((CURRENT < 0)) && CURRENT=0
+        ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+    done
+}
+
+
+
+
+scope_orig() {
+while true; do
+    draw_menu_orig
+
+    # Lire une touche sans [Entrée]
+    IFS= read -rsn1 key
+    case "$key" in
+        $'\x1b')
+            read -rsn2 rest
+            case "$rest" in
+                "[A") ((CURRENT--)) ;;  # Up arrow
+                "[B") ((CURRENT++)) ;;  # Down arrow
+            esac
+            ;;
+        "")
+            echo ""
+            echo "✨ Tu as choisi: ${OPTIONS[$CURRENT]}"
+            break
+            ;;
+    esac
+
+    # Reste dans les limites
+    ((CURRENT < 0)) && CURRENT=0
+    ((CURRENT >= ${#OPTIONS[@]})) && CURRENT=$((${#OPTIONS[@]} - 1))
+done
+
+}
+draw_menu_orig() {
+    clear
+    echo "🔮 Dualité: Choisis ta présence symbolique"
+    echo ""
+    for i in "${!OPTIONS[@]}"; do
+        if [[ $i -eq $CURRENT ]]; then
+            echo "$SELECTED ${OPTIONS[$i]}"
+        else
+            echo "$NORMAL ${OPTIONS[$i]}"
+        fi
+    done
+    echo ""
+    echo "$UP / $DOWN pour naviguer, [ENTRÉE] pour sélectionner"
+}
+
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+nested() {
+                        echo "1"
+                        sleep 1
+}
+
+                    echo "2"
+                    sleep 1
+                    nested
+}
+
+                echo "3"
+                sleep 1
+                nested
+}
+
+            echo "4"
+            sleep 1
+	    scope_with_position 6/10
+            nested
+}
+        OPTIONS=("🦉  Savoir nocturne" "🐢  Persistance" "🐍  Mutation souple" "🦋  Métamorphose" "🐙  Intelligence fluide" "🐾  Trace vivante")            
+        echo "5"
+        sleep 1
+        scope_work left
+        nested
+}
+    OPTIONS=("🌕 Lumière" "🌑 Ombre" "🌊 Fluidité" "🪨 Rigidité")
+    echo "6"
+    sleep 1
+    scope_orig
+    nested
+}
+    CURRENT=0
+    # Listes
+    OPTIONS=("❄️  Givre" "🔥  Flamme" "💨  Vent" "🌊  Vague" "🪨  Roche" "🪵  Bois")
+    echo "7"
+    sleep 1
+    scope 3/10
+    nested
+}
+
+nested
+echo GO
+3src go go
+
+

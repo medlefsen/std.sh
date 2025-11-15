@@ -1,0 +1,258 @@
+#!/bin/bash
+
+# Nettoyage des processus Matrix orphelins
+safe_cleanup() {
+echo "ðŸ§¹ NETTOYAGE DES PROCESSUS MATRIX ORPHELINS"
+echo ""
+
+# Analyse de la situation actuelle
+echo "ðŸ” Analyse de la situation..."
+
+# DÃ©tecte les processus Matrix
+matrix_pids=$(pgrep -f "matrix" 2>/dev/null)
+temp_scripts=$(ls /tmp/matrix_temp.*.sh 2>/dev/null)
+
+if [[ -n "$matrix_pids" ]]; then
+    echo ""
+    echo "ðŸ“Š PROCESSUS MATRIX DÃ‰TECTÃ‰S:"
+    for pid in $matrix_pids; do
+        if [[ -d "/proc/$pid" ]]; then
+            local cmd=$(ps -p "$pid" -o args= 2>/dev/null)
+            local start_time=$(ps -p "$pid" -o lstart= 2>/dev/null)
+            echo "   PID $pid: $start_time"
+            echo "      Commande: ${cmd:0:80}..."
+            
+            # VÃ©rifie si c'est un script temporaire
+            if echo "$cmd" | grep -q "/tmp/matrix_temp"; then
+                echo "      Type: Script temporaire Matrix"
+            elif echo "$cmd" | grep -q "wmatrix"; then
+                echo "      Type: Script principal Matrix"
+            else
+                echo "      Type: Autre processus Matrix"
+            fi
+            echo ""
+        fi
+    done
+else
+    echo "âœ… Aucun processus Matrix actif"
+fi
+
+# Scripts temporaires
+if [[ -n "$temp_scripts" ]]; then
+    echo ""
+    echo "ðŸ“ SCRIPTS TEMPORAIRES DÃ‰TECTÃ‰S:"
+    for script in $temp_scripts; do
+        if [[ -f "$script" ]]; then
+            local size=$(stat -c%s "$script" 2>/dev/null)
+            local mtime=$(stat -c%Y "$script" 2>/dev/null)
+            local age=$(($(date +%s) - mtime))
+            echo "   $script (${size} bytes, ${age}s d'Ã¢ge)"
+        fi
+    done
+else
+    echo "âœ… Aucun script temporaire dÃ©tectÃ©"
+fi
+
+# File d'attente
+if [[ -f "/tmp/wmatrix_queue/queue.list" ]]; then
+    local queue_count=$(wc -l < "/tmp/wmatrix_queue/queue.list")
+    echo ""
+    echo "ðŸ“‹ FILE D'ATTENTE: $queue_count Ã©lÃ©ments en attente"
+    
+    if [[ $queue_count -gt 0 ]]; then
+        echo "   Contenu:"
+        head -3 "/tmp/wmatrix_queue/queue.list" | while IFS='|' read -r id code rest; do
+            local preview="${code:0:40}"
+            [ "${#code}" -gt 40 ] && preview="${preview}..."
+            echo "     â€¢ ${id:0:8} - '$preview'"
+        done
+        
+        if [[ $queue_count -gt 3 ]]; then
+            echo "     ... et $((queue_count - 3)) autres"
+        fi
+    fi
+fi
+
+echo ""
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+echo "ðŸ› ï¸  OPTIONS DE NETTOYAGE"
+echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+
+echo ""
+echo "Que voulez-vous faire ?"
+echo "  1. Nettoyage lÃ©ger (scripts temporaires uniquement)"
+echo "  2. Nettoyage modÃ©rÃ© (processus orphelins + scripts)"
+echo "  3. Nettoyage complet (tout arrÃªter et nettoyer)"
+echo "  4. RÃ©paration de la file d'attente"
+echo "  5. Afficher seulement (pas de nettoyage)"
+echo "  6. Quitter"
+echo ""
+
+while true; do
+    read -p "Votre choix (1-6): " choice
+    
+    case "$choice" in
+        1)
+            echo ""
+            echo "ðŸ§¹ Nettoyage lÃ©ger..."
+            
+            # Supprime seulement les scripts temporaires anciens (>5min)
+            for script in /tmp/matrix_temp.*.sh; do
+                if [[ -f "$script" ]]; then
+                    local mtime=$(stat -c%Y "$script" 2>/dev/null)
+                    local age=$(($(date +%s) - mtime))
+                    
+                    if [[ $age -gt 300 ]]; then  # Plus de 5 minutes
+                        echo "   Suppression: $script (${age}s d'Ã¢ge)"
+                        rm "$script"
+                    fi
+                fi
+            done
+            
+            echo "âœ… Nettoyage lÃ©ger terminÃ©"
+            break
+            ;;
+            
+        2)
+            echo ""
+            echo "ðŸ§¹ Nettoyage modÃ©rÃ©..."
+            
+            # ArrÃªte les processus temporaires orphelins
+            for pid in $matrix_pids; do
+                local cmd=$(ps -p "$pid" -o args= 2>/dev/null)
+                if echo "$cmd" | grep -q "/tmp/matrix_temp"; then
+                    echo "   ArrÃªt processus orphelin: PID $pid"
+                    kill -TERM "$pid" 2>/dev/null
+                fi
+            done
+            
+            sleep 2
+            
+            # Supprime tous les scripts temporaires
+            for script in /tmp/matrix_temp.*.sh; do
+                if [[ -f "$script" ]]; then
+                    echo "   Suppression: $script"
+                    rm "$script"
+                fi
+            done
+            
+            echo "âœ… Nettoyage modÃ©rÃ© terminÃ©"
+            break
+            ;;
+            
+        3)
+            echo ""
+            echo "ðŸš¨ Nettoyage complet..."
+            echo "âš ï¸  Ceci va arrÃªter TOUS les processus Matrix"
+            read -p "Confirmer ? (y/N): " confirm
+            
+            if [[ "$confirm" =~ ^[Yy] ]]; then
+                # Utilise wmcheck pour arrÃªt complet
+                if [[ -f "wmcheck.3src" ]]; then
+                    echo "   Utilisation de wmcheck pour arrÃªt sÃ©curisÃ©..."
+                    echo "y" | ./wmcheck.3src --force
+                else
+                    # ArrÃªt manuel
+                    echo "   ArrÃªt manuel de tous les processus..."
+                    for pid in $matrix_pids; do
+                        echo "   ArrÃªt PID: $pid"
+                        kill -KILL "$pid" 2>/dev/null
+                    done
+                    
+                    # Nettoyage complet
+                    rm -rf /tmp/wmatrix_queue 2>/dev/null
+                    rm -f /tmp/matrix_temp.*.sh 2>/dev/null
+                fi
+                
+                echo "âœ… Nettoyage complet terminÃ©"
+            else
+                echo "Nettoyage complet annulÃ©"
+            fi
+            break
+            ;;
+            
+        4)
+            echo ""
+            echo "ðŸ”§ RÃ©paration de la file d'attente..."
+            
+            if [[ -f "/tmp/wmatrix_queue/queue.list" ]]; then
+                # Sauvegarde la file
+                cp "/tmp/wmatrix_queue/queue.list" "/tmp/wmatrix_queue/queue.list.backup_$(date +%s)"
+                
+                # Nettoie les entrÃ©es corrompues
+                grep -v "^$" "/tmp/wmatrix_queue/queue.list" > "/tmp/wmatrix_queue/queue.list.tmp"
+                mv "/tmp/wmatrix_queue/queue.list.tmp" "/tmp/wmatrix_queue/queue.list"
+                
+                # RÃ©pare les fichiers de contrÃ´le
+                > "/tmp/wmatrix_queue/current.pid"
+                > "/tmp/wmatrix_queue/next.signal"
+                > "/tmp/wmatrix_queue/active_consoles"
+                
+                echo "âœ… File d'attente rÃ©parÃ©e"
+                echo "   Sauvegarde crÃ©Ã©e: queue.list.backup_*"
+            else
+                echo "â„¹ï¸  Aucune file d'attente Ã  rÃ©parer"
+            fi
+            break
+            ;;
+            
+        5)
+            echo ""
+            echo "â„¹ï¸  Mode affichage uniquement - aucun nettoyage effectuÃ©"
+            break
+            ;;
+            
+        6)
+            echo "Au revoir !"
+            exit 0
+            ;;
+            
+        *)
+            echo "Choix invalide. Entrez 1-6."
+            ;;
+    esac
+done
+
+echo ""
+echo "ðŸŽ¯ RECOMMANDATIONS:"
+
+# RÃ©vÃ©rification post-nettoyage
+echo "   ðŸ”„ VÃ©rification post-nettoyage..."
+sleep 1
+
+local remaining_pids=$(pgrep -f "matrix" 2>/dev/null)
+local remaining_scripts=$(ls /tmp/matrix_temp.*.sh 2>/dev/null)
+
+if [[ -n "$remaining_pids" ]]; then
+    echo "   âš ï¸  Des processus Matrix sont encore actifs aprÃ¨s nettoyage"
+    echo "   â€¢ Utilisez ./wmcheck.3src --status pour plus de dÃ©tails"
+    echo "   â€¢ ConsidÃ©rez un nettoyage plus complet si nÃ©cessaire"
+else
+    echo "   âœ… Aucun processus Matrix actif dÃ©tectÃ©"
+    echo "   â€¢ SystÃ¨me complÃ¨tement nettoyÃ©"
+fi
+
+if [[ -n "$remaining_scripts" ]]; then
+    echo "   âš ï¸  Des scripts temporaires persistent"
+    echo "   â€¢ Suppression manuelle possible: rm /tmp/matrix_temp.*.sh"
+else
+    echo "   âœ… Tous les scripts temporaires supprimÃ©s"
+fi
+
+if [[ -f "/tmp/wmatrix_queue/queue.list" ]]; then
+    local remaining=$(wc -l < "/tmp/wmatrix_queue/queue.list" 2>/dev/null || echo "0")
+    if [[ $remaining -gt 0 ]]; then
+        echo "   â„¹ï¸  $remaining Ã©lÃ©ments restent dans la file d'attente"
+        echo "   â€¢ Lancez 'source wmatrix.3src && wmatrix_process_master_queue' pour les traiter"
+    else
+        echo "   âœ… File d'attente vide"
+    fi
+else
+    echo "   âœ… Aucune file d'attente rÃ©siduelle"
+fi
+
+echo ""
+echo "Nettoyage terminÃ© !"
+}
+
+safe_cleanup "@"

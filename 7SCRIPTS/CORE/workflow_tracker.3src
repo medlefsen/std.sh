@@ -1,0 +1,464 @@
+#!/usr/bin/env bash
+# workflow_tracker.3src - Process-Aware Workflow Tracking System
+# Part of: ROMiii-ALIOD Receptor Tickling System
+# Created: 2025-10-31
+#
+# Tracks running processes, workflow states, and receptor operations
+# Integrates with receptor tickling system for real-time monitoring
+#
+# Usage:
+#   workflow_tracker.3src register <process_name> <pid> <metadata>
+#   workflow_tracker.3src detect                    # Auto-detect running processes
+#   workflow_tracker.3src status [process_id]       # Show workflow status
+#   workflow_tracker.3src track <receptor> <pid>    # Track receptor execution
+#   workflow_tracker.3src timeline                  # Show execution timeline
+#   workflow_tracker.3src report                    # Generate workflow report
+
+set -euo pipefail
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+WORKFLOW_DB="/home/cam/4liod/PHASE_STATE/workflow_registry.json"
+WORKFLOW_LOG="/home/cam/4liod/PHASE_STATE/TRACES/workflow.log"
+RECEPTOR_REGISTRY="/home/cam/4liod/PHASE_STATE/receptor_registry.json"
+TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%S%z")
+
+# ============================================================================
+# UTILITY FUNCTIONS
+# ============================================================================
+
+log_event() {
+    local event_type="$1"
+    local message="$2"
+    echo "[$TIMESTAMP] [$event_type] $message" >> "$WORKFLOW_LOG"
+}
+
+# ============================================================================
+# PROCESS DETECTION
+# ============================================================================
+
+detect_processes() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           WORKFLOW PROCESS DETECTION                          ║"
+    echo "║           Auto-discover running workflow components           ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    # Detect PHP API server
+    local php_pid=$(pgrep -f "php.*receptor_api.php" | head -1)
+    if [[ -n "$php_pid" ]]; then
+        local php_start=$(ps -p "$php_pid" -o lstart= 2>/dev/null || echo "unknown")
+        local php_uptime=$(ps -p "$php_pid" -o etime= 2>/dev/null || echo "unknown")
+        local php_port=$(ss -tulpn 2>/dev/null | grep "$php_pid" | grep -oP ':\K[0-9]+' | head -1 || echo "8080")
+
+        echo "✓ PHP API Server Detected"
+        echo "  PID: $php_pid"
+        echo "  Port: $php_port"
+        echo "  Uptime: $php_uptime"
+        echo "  Started: $php_start"
+        echo "  Command: php -S localhost:$php_port receptor_api.php"
+        echo
+
+        log_event "DETECT" "PHP API server detected: PID=$php_pid, Port=$php_port, Uptime=$php_uptime"
+    else
+        echo "✗ PHP API Server Not Running"
+        echo
+    fi
+
+    # Detect do.3src processes
+    local do_pids=$(pgrep -f "do.3src" || true)
+    if [[ -n "$do_pids" ]]; then
+        echo "✓ do.3src Processes Detected"
+        while IFS= read -r pid; do
+            local cmd=$(ps -p "$pid" -o args= 2>/dev/null || echo "unknown")
+            local uptime=$(ps -p "$pid" -o etime= 2>/dev/null || echo "unknown")
+            echo "  PID: $pid | Uptime: $uptime"
+            echo "  Command: $cmd"
+            log_event "DETECT" "do.3src process: PID=$pid, Uptime=$uptime"
+        done <<< "$do_pids"
+        echo
+    fi
+
+    # Detect do_strand_wrapper.3src processes
+    local wrapper_pids=$(pgrep -f "do_strand_wrapper.3src" || true)
+    if [[ -n "$wrapper_pids" ]]; then
+        echo "✓ Strand Wrapper Processes Detected"
+        while IFS= read -r pid; do
+            local cmd=$(ps -p "$pid" -o args= 2>/dev/null || echo "unknown")
+            local uptime=$(ps -p "$pid" -o etime= 2>/dev/null || echo "unknown")
+            echo "  PID: $pid | Uptime: $uptime"
+            echo "  Command: $cmd"
+            log_event "DETECT" "Strand wrapper: PID=$pid, Uptime=$uptime"
+        done <<< "$wrapper_pids"
+        echo
+    fi
+
+    # Detect receptor programs
+    local receptor_pids=$(pgrep -f "/var/www/3src/src/vendor/4liod/" || true)
+    if [[ -n "$receptor_pids" ]]; then
+        echo "✓ Receptor Programs Running"
+        while IFS= read -r pid; do
+            local cmd=$(ps -p "$pid" -o args= 2>/dev/null || echo "unknown")
+            local uptime=$(ps -p "$pid" -o etime= 2>/dev/null || echo "unknown")
+            echo "  PID: $pid | Uptime: $uptime"
+            echo "  Command: $cmd"
+            log_event "DETECT" "Receptor program: PID=$pid, Uptime=$uptime"
+        done <<< "$receptor_pids"
+        echo
+    fi
+
+    echo "Detection complete. Logged to: $WORKFLOW_LOG"
+}
+
+# ============================================================================
+# PROCESS REGISTRATION
+# ============================================================================
+
+register_process() {
+    local process_name="$1"
+    local pid="$2"
+    local metadata="${3:-}"
+
+    # Create workflow DB if doesn't exist
+    if [[ ! -f "$WORKFLOW_DB" ]]; then
+        cat > "$WORKFLOW_DB" <<EOF
+{
+  "metadata": {
+    "created": "$TIMESTAMP",
+    "version": "1.0.0"
+  },
+  "processes": {},
+  "workflows": {}
+}
+EOF
+    fi
+
+    # Get process details
+    local cmd=$(ps -p "$pid" -o args= 2>/dev/null || echo "unknown")
+    local start_time=$(ps -p "$pid" -o lstart= 2>/dev/null || echo "unknown")
+    local uptime=$(ps -p "$pid" -o etime= 2>/dev/null || echo "unknown")
+    local user=$(ps -p "$pid" -o user= 2>/dev/null || echo "unknown")
+    local cpu=$(ps -p "$pid" -o %cpu= 2>/dev/null || echo "0.0")
+    local mem=$(ps -p "$pid" -o %mem= 2>/dev/null || echo "0.0")
+
+    # Add to registry using jq
+    local temp_file=$(mktemp)
+    jq --arg name "$process_name" \
+       --arg pid "$pid" \
+       --arg cmd "$cmd" \
+       --arg start "$start_time" \
+       --arg uptime "$uptime" \
+       --arg user "$user" \
+       --arg cpu "$cpu" \
+       --arg mem "$mem" \
+       --arg meta "$metadata" \
+       --arg ts "$TIMESTAMP" \
+       '.processes[$pid] = {
+           "name": $name,
+           "pid": $pid,
+           "command": $cmd,
+           "start_time": $start,
+           "uptime": $uptime,
+           "user": $user,
+           "cpu": $cpu,
+           "memory": $mem,
+           "metadata": $meta,
+           "registered_at": $ts,
+           "status": "running"
+       }' "$WORKFLOW_DB" > "$temp_file"
+    mv "$temp_file" "$WORKFLOW_DB"
+
+    echo "✓ Process registered: $process_name (PID: $pid)"
+    log_event "REGISTER" "Process=$process_name, PID=$pid, Metadata=$metadata"
+}
+
+# ============================================================================
+# WORKFLOW STATUS
+# ============================================================================
+
+show_status() {
+    local process_id="${1:-}"
+
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           WORKFLOW STATUS                                     ║"
+    echo "║           Real-time process and workflow tracking             ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    if [[ ! -f "$WORKFLOW_DB" ]]; then
+        echo "No workflow database found."
+        echo "Run: workflow_tracker.3src detect"
+        return 1
+    fi
+
+    if [[ -n "$process_id" ]]; then
+        # Show specific process
+        echo "Process: $process_id"
+        echo
+        jq -r --arg pid "$process_id" '
+            .processes[$pid] // empty |
+            "Name: \(.name)
+PID: \(.pid)
+Command: \(.command)
+Start Time: \(.start_time)
+Uptime: \(.uptime)
+User: \(.user)
+CPU: \(.cpu)%
+Memory: \(.memory)%
+Status: \(.status)
+Registered: \(.registered_at)
+Metadata: \(.metadata)"
+        ' "$WORKFLOW_DB"
+    else
+        # Show all processes
+        local total=$(jq '.processes | length' "$WORKFLOW_DB")
+        echo "Total Registered Processes: $total"
+        echo
+
+        jq -r '.processes | to_entries[] |
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Process: \(.value.name)
+PID: \(.value.pid)
+Uptime: \(.value.uptime)
+Command: \(.value.command)
+Status: \(.value.status)
+"' "$WORKFLOW_DB"
+    fi
+}
+
+# ============================================================================
+# RECEPTOR TRACKING
+# ============================================================================
+
+track_receptor() {
+    local receptor="$1"
+    local pid="$2"
+
+    # Verify receptor exists
+    if [[ ! -f "$RECEPTOR_REGISTRY" ]]; then
+        echo "✗ Receptor registry not found"
+        return 1
+    fi
+
+    local receptor_exists=$(jq -r --arg receptor "$receptor" '
+        .receptors[$receptor] // empty | .program
+    ' "$RECEPTOR_REGISTRY")
+
+    if [[ -z "$receptor_exists" ]]; then
+        echo "✗ Unknown receptor: $receptor"
+        return 1
+    fi
+
+    # Register as workflow process
+    register_process "receptor:$receptor" "$pid" "receptor_name=$receptor"
+
+    # Track execution
+    local start=$(date +%s.%N)
+
+    echo "Tracking receptor: $receptor (PID: $pid)"
+    echo "Waiting for completion..."
+
+    # Wait for process to complete
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 0.1
+    done
+
+    local end=$(date +%s.%N)
+    local duration=$(echo "$end - $start" | bc -l)
+
+    # Get exit code (from wait, if available)
+    wait "$pid" 2>/dev/null
+    local exit_code=$?
+
+    echo "✓ Receptor completed"
+    echo "  Duration: ${duration}s"
+    echo "  Exit Code: $exit_code"
+
+    # Update workflow DB
+    local temp_file=$(mktemp)
+    jq --arg pid "$pid" \
+       --arg duration "$duration" \
+       --arg exit "$exit_code" \
+       --arg ts "$TIMESTAMP" \
+       '.processes[$pid].status = "completed" |
+        .processes[$pid].duration = $duration |
+        .processes[$pid].exit_code = $exit |
+        .processes[$pid].completed_at = $ts' \
+       "$WORKFLOW_DB" > "$temp_file"
+    mv "$temp_file" "$WORKFLOW_DB"
+
+    log_event "TRACK" "Receptor=$receptor, PID=$pid, Duration=${duration}s, Exit=$exit_code"
+}
+
+# ============================================================================
+# TIMELINE VISUALIZATION
+# ============================================================================
+
+show_timeline() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           WORKFLOW TIMELINE                                   ║"
+    echo "║           Execution history and temporal analysis             ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    if [[ ! -f "$WORKFLOW_LOG" ]]; then
+        echo "No workflow log found."
+        return 1
+    fi
+
+    echo "Recent Events (last 50):"
+    echo
+    tail -50 "$WORKFLOW_LOG" | while IFS= read -r line; do
+        echo "$line"
+    done
+}
+
+# ============================================================================
+# WORKFLOW REPORT
+# ============================================================================
+
+generate_report() {
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║           WORKFLOW REPORT                                     ║"
+    echo "║           Comprehensive workflow analysis                     ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    echo
+
+    if [[ ! -f "$WORKFLOW_DB" ]]; then
+        echo "No workflow database found."
+        return 1
+    fi
+
+    # Summary statistics
+    local total_processes=$(jq '.processes | length' "$WORKFLOW_DB")
+    local running_count=$(jq '[.processes[] | select(.status == "running")] | length' "$WORKFLOW_DB")
+    local completed_count=$(jq '[.processes[] | select(.status == "completed")] | length' "$WORKFLOW_DB")
+
+    echo "Summary:"
+    echo "  Total Processes: $total_processes"
+    echo "  Running: $running_count"
+    echo "  Completed: $completed_count"
+    echo
+
+    # Process breakdown
+    echo "Process Types:"
+    jq -r '
+        [.processes | to_entries[] | .value] |
+        group_by(.name) |
+        map("\(length)x \(.[0].name)") |
+        .[]
+    ' "$WORKFLOW_DB" 2>/dev/null || echo "  (Unable to group processes)"
+    echo
+
+    # Completed workflows with duration
+    echo "Completed Workflows:"
+    jq -r '.processes | to_entries[] | select(.value.status == "completed") |
+        "  \(.value.name) - Duration: \(.value.duration // "N/A")s - Exit: \(.value.exit_code // "N/A")"' \
+        "$WORKFLOW_DB"
+    echo
+
+    # System resource usage
+    echo "Resource Usage (Current Running):"
+    jq -r '.processes | to_entries[] | select(.value.status == "running") |
+        "  \(.value.name) - CPU: \(.value.cpu)% - Memory: \(.value.memory)%"' \
+        "$WORKFLOW_DB"
+}
+
+# ============================================================================
+# MAIN COMMAND DISPATCH
+# ============================================================================
+
+main() {
+    local command="${1:-help}"
+
+    # Create directories if needed
+    mkdir -p "$(dirname "$WORKFLOW_DB")"
+    mkdir -p "$(dirname "$WORKFLOW_LOG")"
+
+    case "$command" in
+        detect)
+            detect_processes
+            ;;
+        register)
+            if [[ $# -lt 3 ]]; then
+                echo "Usage: workflow_tracker.3src register <process_name> <pid> [metadata]"
+                exit 1
+            fi
+            register_process "$2" "$3" "${4:-}"
+            ;;
+        status)
+            show_status "${2:-}"
+            ;;
+        track)
+            if [[ $# -lt 3 ]]; then
+                echo "Usage: workflow_tracker.3src track <receptor> <pid>"
+                exit 1
+            fi
+            track_receptor "$2" "$3"
+            ;;
+        timeline)
+            show_timeline
+            ;;
+        report)
+            generate_report
+            ;;
+        help|--help|-h)
+            cat <<EOF
+workflow_tracker.3src - Process-Aware Workflow Tracking System
+
+USAGE:
+    workflow_tracker.3src <command> [options]
+
+COMMANDS:
+    detect                      Auto-detect running workflow processes
+    register <name> <pid> [meta] Register a process in workflow system
+    status [pid]                Show workflow status (all or specific PID)
+    track <receptor> <pid>      Track receptor execution with timing
+    timeline                    Show execution timeline
+    report                      Generate comprehensive workflow report
+    help                        Show this help message
+
+EXAMPLES:
+    # Auto-detect running processes
+    workflow_tracker.3src detect
+
+    # Register PHP API server
+    workflow_tracker.3src register "php-api" 46347 "port=8080"
+
+    # Show all workflow status
+    workflow_tracker.3src status
+
+    # Track specific receptor execution
+    workflow_tracker.3src track dbug 12345
+
+    # View execution timeline
+    workflow_tracker.3src timeline
+
+    # Generate report
+    workflow_tracker.3src report
+
+INTEGRATION:
+    - Works with receptor tickling system
+    - Tracks do.3src and strand wrapper executions
+    - Monitors PHP API server
+    - Logs all workflow events
+
+FILES:
+    - $WORKFLOW_DB
+    - $WORKFLOW_LOG
+
+VERSION: 1.0.0
+CREATED: 2025-10-31
+EOF
+            ;;
+        *)
+            echo "Unknown command: $command"
+            echo "Run: workflow_tracker.3src help"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

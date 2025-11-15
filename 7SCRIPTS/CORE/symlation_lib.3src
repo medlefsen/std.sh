@@ -1,0 +1,734 @@
+#!/bin/bash
+# symlation_lib.3src - Self-Aware Symlation Version Management Library
+# VERSION: 1.0.0-meta
+# PN: 71
+# PNP: 71*67*53  # symlation_lib * symlation_v2 * symlation_v1
+# ==============================================================================
+# Purpose: Meta-level library for symlation self-awareness
+#
+# Features:
+#   ✓ Detects all concurrent symlation versions
+#   ✓ Hardcoded default version (self-modifying)
+#   ✓ --set-default-symlation with sc authorization
+#   ✓ Manifest tracking of all executed versions
+#   ✓ Auto-prompt when new version is executed
+#   ✓ Self-aware of all self-aware systems
+#   ✓ VLR (Version-Library-Reference) for Geometric Models
+#
+# Usage:
+#   source symlation_lib.3src           # Load library
+#   symlation_lib_get_default           # Get default version
+#   symlation_lib_set_default <path>    # Set default (requires sc auth)
+#   symlation_lib_detect_versions       # Detect all versions
+#   symlation_lib_register_execution    # Register current execution
+#   symlation_lib_vlr_register <model>  # Register geometric model
+#
+# Integration:
+#   Add to symlation.3src and symlation_v2.3src:
+#   source "${SCRIPT_DIR}/symlation_lib.3src"
+# ==============================================================================
+
+# Prevent multiple sourcing
+if [[ -n "${SYMLATION_LIB_LOADED:-}" ]]; then
+    return 0
+fi
+SYMLATION_LIB_LOADED=true
+
+# ==============================================================================
+# LIBRARY CONFIGURATION
+# ==============================================================================
+
+SYMLATION_LIB_VERSION="1.0.0-meta"
+SYMLATION_LIB_PN=71
+
+# Library data directory
+SYMLATION_LIB_DIR="${HOME}/.symlation_lib"
+SYMLATION_VERSIONS_MANIFEST="${SYMLATION_LIB_DIR}/versions_manifest.db"
+SYMLATION_EXECUTION_LOG="${SYMLATION_LIB_DIR}/execution_log.db"
+SYMLATION_VLR_DB="${SYMLATION_LIB_DIR}/vlr_geometric_models.db"
+SYMLATION_DEFAULT_LOCK="${SYMLATION_LIB_DIR}/.default.lock"
+
+# !!! HARDCODED DEFAULT VERSION !!!
+# This value is self-modifying via --set-default-symlation
+# Format: absolute_path|version|timestamp|approved_by
+SYMLATION_DEFAULT_VERSION="/home/cam/4liod/CORE/symlation_v2.3src|2.0.0-isosceles|1730021707|sc_v2"
+
+# Snowflake for authorization
+SNOWFLAKE="❄"
+
+# sc integration
+SC_SCRIPT_V2="${HOME}/4liod/arc/spark/sc_v2.3src"
+SC_SCRIPT_V1="${HOME}/4liod/arc/spark/sc"
+
+# Colors
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+MAGENTA='\033[0;35m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+# ==============================================================================
+# INITIALIZATION
+# ==============================================================================
+
+symlation_lib_init() {
+    # Create directory structure
+    mkdir -p "$SYMLATION_LIB_DIR"
+
+    # Initialize manifest database
+    if [[ ! -f "$SYMLATION_VERSIONS_MANIFEST" ]]; then
+        cat > "$SYMLATION_VERSIONS_MANIFEST" <<EOF
+# Symlation Versions Manifest
+# Format: path|version|first_seen|last_executed|execution_count|is_default
+# This manifest tracks all symlation versions discovered and executed
+EOF
+    fi
+
+    # Initialize execution log
+    if [[ ! -f "$SYMLATION_EXECUTION_LOG" ]]; then
+        cat > "$SYMLATION_EXECUTION_LOG" <<EOF
+# Symlation Execution Log
+# Format: timestamp|path|version|caller|operation|result
+EOF
+    fi
+
+    # Initialize VLR database
+    if [[ ! -f "$SYMLATION_VLR_DB" ]]; then
+        cat > "$SYMLATION_VLR_DB" <<EOF
+# VLR (Version-Library-Reference) Geometric Models Database
+# Format: model_name|version|library_path|reference_count|first_registered|last_used
+# Geometric Models: ISOSCELES, RECTANGLE, PENTAGON, TRIANGLE, EQUILATERAL, etc.
+EOF
+    fi
+}
+
+# Auto-initialize on source
+symlation_lib_init
+
+# ==============================================================================
+# VERSION DETECTION
+# ==============================================================================
+
+symlation_lib_detect_versions() {
+    local search_path="${1:-.}"
+
+    echo -e "${CYAN}[symlation_lib]${NC} Detecting concurrent symlation versions..."
+
+    local found_count=0
+
+    # Search for symlation*.3src files
+    while IFS= read -r file; do
+        if [[ -f "$file" && -x "$file" ]]; then
+            # Extract version
+            local version
+            version=$(grep -m1 "^# VERSION:" "$file" | sed 's/^# VERSION:\s*//' || echo "unknown")
+
+            # Extract PN
+            local pn
+            pn=$(grep -m1 "^# PN:" "$file" | sed 's/^# PN:\s*//' || echo "0")
+
+            # Check if already in manifest
+            if ! grep -q "^${file}|" "$SYMLATION_VERSIONS_MANIFEST"; then
+                # Add to manifest
+                local timestamp
+                timestamp=$(stat -c %Y "$file" 2>/dev/null || echo "0")
+                echo "${file}|${version}|${timestamp}|0|0|false" >> "$SYMLATION_VERSIONS_MANIFEST"
+
+                echo -e "${GREEN}[FOUND]${NC} $(basename "$file") → $version (PN:$pn)"
+                ((found_count++))
+            else
+                echo -e "${CYAN}[KNOWN]${NC} $(basename "$file") → $version"
+            fi
+        fi
+    done < <(find "$search_path" -type f -name "symlation*.3src" 2>/dev/null)
+
+    echo -e "${CYAN}[INFO]${NC} Total versions in manifest: $(grep -cv "^#" "$SYMLATION_VERSIONS_MANIFEST")"
+
+    return 0
+}
+
+# ==============================================================================
+# DEFAULT VERSION MANAGEMENT
+# ==============================================================================
+
+symlation_lib_get_default() {
+    # Parse hardcoded default
+    local default_path
+    default_path=$(echo "$SYMLATION_DEFAULT_VERSION" | cut -d'|' -f1)
+
+    local default_version
+    default_version=$(echo "$SYMLATION_DEFAULT_VERSION" | cut -d'|' -f2)
+
+    echo "${default_path}"
+
+    # Log access
+    symlation_lib_log_event "$(date -Iseconds)" "DEFAULT_ACCESS" "${default_path}" "${default_version}" "GET" "SUCCESS"
+
+    return 0
+}
+
+symlation_lib_get_default_info() {
+    echo "$SYMLATION_DEFAULT_VERSION"
+}
+
+symlation_lib_set_default() {
+    local target_path="$1"
+
+    if [[ ! -f "$target_path" ]]; then
+        echo -e "${RED}[ERROR]${NC} File not found: $target_path"
+        return 1
+    fi
+
+    echo -e "${CYAN}[SET-DEFAULT]${NC} Requesting default change to: $target_path"
+
+    # Step 1: Request sc authorization
+    echo -e "${CYAN}[AUTH]${NC} Requesting sc authorization..."
+
+    local sc_authorized=false
+
+    # Try sc_v2 first
+    if [[ -f "$SC_SCRIPT_V2" ]]; then
+        local sc_ping
+        sc_ping=$("$SC_SCRIPT_V2" --ping 2>&1 || echo "OFFLINE")
+
+        if [[ "$sc_ping" == *"${SNOWFLAKE}"* ]]; then
+            sc_authorized=true
+            echo -e "${GREEN}${SNOWFLAKE}${NC} sc_v2 authorization: ${GREEN}GRANTED${NC}"
+        fi
+    fi
+
+    # Fallback to sc_v1
+    if [[ "$sc_authorized" == "false" && -f "$SC_SCRIPT_V1" ]]; then
+        # Check if sc_v1 can respond
+        if timeout 2 "$SC_SCRIPT_V1" 2>&1 | grep -q "sc"; then
+            sc_authorized=true
+            echo -e "${GREEN}${SNOWFLAKE}${NC} sc_v1 authorization: ${GREEN}GRANTED${NC}"
+        fi
+    fi
+
+    if [[ "$sc_authorized" == "false" ]]; then
+        echo -e "${RED}[DENIED]${NC} sc authorization required to change default"
+        symlation_lib_log_event "$(date -Iseconds)" "SET_DEFAULT" "${target_path}" "unknown" "DENIED" "NO_SC_AUTH"
+        return 1
+    fi
+
+    # Step 2: Extract version from target
+    local target_version
+    target_version=$(grep -m1 "^# VERSION:" "$target_path" | sed 's/^# VERSION:\s*//' || echo "unknown")
+
+    # Step 3: Update hardcoded default (self-modification)
+    echo -e "${CYAN}[MODIFY]${NC} Updating hardcoded default in library..."
+
+    local new_default="${target_path}|${target_version}|$(date +%s)|sc_v2"
+
+    # Create backup
+    cp "$SYMLATION_LIB_DIR/../symlation_lib.3src" "$SYMLATION_LIB_DIR/../symlation_lib.3src.bak"
+
+    # Modify the hardcoded line
+    sed -i "s|^SYMLATION_DEFAULT_VERSION=.*|SYMLATION_DEFAULT_VERSION=\"${new_default}\"|" \
+        "$SYMLATION_LIB_DIR/../symlation_lib.3src"
+
+    # Verify modification
+    local updated_default
+    updated_default=$(grep "^SYMLATION_DEFAULT_VERSION=" "$SYMLATION_LIB_DIR/../symlation_lib.3src" | cut -d'"' -f2)
+
+    if [[ "$updated_default" == "$new_default" ]]; then
+        echo -e "${GREEN}[SUCCESS]${NC} Default updated: $target_version"
+        echo -e "  Path: $target_path"
+        echo -e "  Approved by: sc_v2"
+
+        # Update manifest
+        symlation_lib_update_manifest_default "$target_path"
+
+        # Log event
+        symlation_lib_log_event "$(date -Iseconds)" "SET_DEFAULT" "${target_path}" "${target_version}" "APPROVED" "sc_v2"
+
+        return 0
+    else
+        echo -e "${RED}[FAILED]${NC} Failed to update default"
+        mv "$SYMLATION_LIB_DIR/../symlation_lib.3src.bak" "$SYMLATION_LIB_DIR/../symlation_lib.3src"
+        return 1
+    fi
+}
+
+symlation_lib_update_manifest_default() {
+    local new_default_path="$1"
+
+    # Remove all is_default=true
+    sed -i 's/|true$/|false/' "$SYMLATION_VERSIONS_MANIFEST"
+
+    # Set new default
+    sed -i "s|^${new_default_path}|\(.*\)|false$|${new_default_path}|\1|true|" "$SYMLATION_VERSIONS_MANIFEST"
+}
+
+# ==============================================================================
+# EXECUTION TRACKING
+# ==============================================================================
+
+symlation_lib_register_execution() {
+    local executing_script="${1:-$0}"
+    local operation="${2:-UNKNOWN}"
+
+    # Extract version from executing script
+    local version
+    if [[ -f "$executing_script" ]]; then
+        version=$(grep -m1 "^# VERSION:" "$executing_script" | sed 's/^# VERSION:\s*//' || echo "unknown")
+    else
+        version="unknown"
+    fi
+
+    # Check if this is a NEW version (not in manifest or never executed)
+    local is_new=false
+    if grep -q "^${executing_script}|" "$SYMLATION_VERSIONS_MANIFEST"; then
+        local exec_count
+        exec_count=$(grep "^${executing_script}|" "$SYMLATION_VERSIONS_MANIFEST" | cut -d'|' -f5)
+
+        if [[ "$exec_count" == "0" ]]; then
+            is_new=true
+        fi
+    else
+        is_new=true
+        # Add to manifest
+        echo "${executing_script}|${version}|$(date +%s)|$(date +%s)|1|false" >> "$SYMLATION_VERSIONS_MANIFEST"
+    fi
+
+    # Update execution count and last_executed
+    local timestamp
+    timestamp=$(date +%s)
+
+    # Increment execution count
+    local current_count
+    current_count=$(grep "^${executing_script}|" "$SYMLATION_VERSIONS_MANIFEST" | cut -d'|' -f5)
+    local new_count=$((current_count + 1))
+
+    # Update manifest (using awk for safer parsing)
+    awk -F'|' -v script="$executing_script" -v ts="$timestamp" -v count="$new_count" \
+        'BEGIN{OFS="|"} $1==script {$4=ts; $5=count} {print}' \
+        "$SYMLATION_VERSIONS_MANIFEST" > "$SYMLATION_VERSIONS_MANIFEST.tmp"
+    mv "$SYMLATION_VERSIONS_MANIFEST.tmp" "$SYMLATION_VERSIONS_MANIFEST"
+
+    # Log execution
+    symlation_lib_log_event "$(date -Iseconds)" "EXECUTION" "${executing_script}" "${version}" "${operation}" "REGISTERED"
+
+    # Prompt if new version
+    if [[ "$is_new" == "true" ]]; then
+        symlation_lib_prompt_new_default "$executing_script" "$version"
+    fi
+
+    return 0
+}
+
+symlation_lib_prompt_new_default() {
+    local new_script="$1"
+    local new_version="$2"
+
+    echo ""
+    echo -e "${YELLOW}[NEW VERSION DETECTED]${NC}"
+    echo -e "  Script: $(basename "$new_script")"
+    echo -e "  Version: $new_version"
+    echo ""
+    echo -e "  Current default: $(symlation_lib_get_default | xargs basename)"
+    echo ""
+    read -rp "Set this as new default symlation? [y/N] " response
+
+    if [[ "$response" =~ ^[Yy]$ ]]; then
+        symlation_lib_set_default "$new_script"
+    else
+        echo -e "${CYAN}[INFO]${NC} Keeping current default"
+    fi
+}
+
+# ==============================================================================
+# VLR (Version-Library-Reference) GEOMETRIC MODELS
+# ==============================================================================
+
+symlation_lib_vlr_register() {
+    local model_name="$1"
+    local version="${2:-1.0.0}"
+    local library_path="${3:-$0}"
+
+    echo -e "${CYAN}[VLR]${NC} Registering geometric model: $model_name"
+
+    # Check if already registered
+    if grep -q "^${model_name}|" "$SYMLATION_VLR_DB"; then
+        # Update reference count and last_used
+        local current_refs
+        current_refs=$(grep "^${model_name}|" "$SYMLATION_VLR_DB" | cut -d'|' -f4)
+        local new_refs=$((current_refs + 1))
+
+        local timestamp
+        timestamp=$(date -Iseconds)
+
+        awk -F'|' -v model="$model_name" -v refs="$new_refs" -v ts="$timestamp" \
+            'BEGIN{OFS="|"} $1==model {$4=refs; $6=ts} {print}' \
+            "$SYMLATION_VLR_DB" > "$SYMLATION_VLR_DB.tmp"
+        mv "$SYMLATION_VLR_DB.tmp" "$SYMLATION_VLR_DB"
+
+        echo -e "${GREEN}[UPDATED]${NC} $model_name: ref_count=$new_refs"
+    else
+        # Register new model
+        local timestamp
+        timestamp=$(date -Iseconds)
+
+        echo "${model_name}|${version}|${library_path}|1|${timestamp}|${timestamp}" >> "$SYMLATION_VLR_DB"
+
+        echo -e "${GREEN}[REGISTERED]${NC} $model_name (v$version)"
+    fi
+
+    return 0
+}
+
+symlation_lib_vlr_list() {
+    echo -e "${CYAN}=== VLR GEOMETRIC MODELS ===${NC}"
+    echo ""
+
+    if [[ ! -f "$SYMLATION_VLR_DB" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} No VLR database found"
+        return 1
+    fi
+
+    # Display models
+    grep -v "^#" "$SYMLATION_VLR_DB" | while IFS='|' read -r model version lib refs first last; do
+        if [[ -n "$model" ]]; then
+            echo -e "  ${BOLD}$model${NC} (v$version)"
+            echo -e "    Library: $(basename "$lib")"
+            echo -e "    References: $refs"
+            echo -e "    Last used: $last"
+            echo ""
+        fi
+    done
+}
+
+symlation_lib_vlr_extend() {
+    local model_name="$1"
+    local extension_data="$2"
+
+    echo -e "${CYAN}[VLR-EXTEND]${NC} Extending model: $model_name"
+    echo -e "  Extension: $extension_data"
+
+    # Create extended model entry
+    local extended_model="${model_name}_EXTENDED"
+    symlation_lib_vlr_register "$extended_model" "2.0.0" "$0"
+
+    # Log extension
+    symlation_lib_log_event "$(date -Iseconds)" "VLR_EXTEND" "$model_name" "$extended_model" "$extension_data" "SUCCESS"
+}
+
+# ==============================================================================
+# LOGGING
+# ==============================================================================
+
+symlation_lib_log_event() {
+    local timestamp="$1"
+    local path="$2"
+    local version="$3"
+    local operation="$4"
+    local result="$5"
+    local metadata="${6:-}"
+
+    echo "${timestamp}|${path}|${version}|$(whoami)|${operation}|${result}|${metadata}" >> "$SYMLATION_EXECUTION_LOG"
+}
+
+# ==============================================================================
+# SELF-AWARENESS REPORTING
+# ==============================================================================
+
+symlation_lib_self_report() {
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║        ${GREEN}SYMLATION LIBRARY SELF-AWARENESS REPORT${CYAN}         ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Library identity
+    echo -e "${BOLD}Library Identity:${NC}"
+    echo -e "  Version: $SYMLATION_LIB_VERSION"
+    echo -e "  PN: $SYMLATION_LIB_PN"
+    echo -e "  PNP: 71*67*53"
+    echo ""
+
+    # Default version
+    echo -e "${BOLD}Hardcoded Default:${NC}"
+    local default_info
+    default_info=$(symlation_lib_get_default_info)
+    local def_path def_version def_timestamp def_approved
+    IFS='|' read -r def_path def_version def_timestamp def_approved <<< "$default_info"
+    echo -e "  Path: $def_path"
+    echo -e "  Version: $def_version"
+    echo -e "  Set at: $(date -d @"$def_timestamp" 2>/dev/null || echo "$def_timestamp")"
+    echo -e "  Approved by: $def_approved"
+    echo ""
+
+    # Known versions
+    echo -e "${BOLD}Known Versions:${NC}"
+    local version_count=0
+    while IFS='|' read -r path version first last exec is_def; do
+        if [[ -n "$path" && "$path" != "#"* ]]; then
+            ((version_count++))
+            local marker=""
+            [[ "$is_def" == "true" ]] && marker=" ${GREEN}[DEFAULT]${NC}"
+            echo -e "  $(basename "$path") → $version (exec: $exec)$marker"
+        fi
+    done < "$SYMLATION_VERSIONS_MANIFEST"
+    echo -e "  Total: $version_count versions tracked"
+    echo ""
+
+    # VLR Models
+    echo -e "${BOLD}VLR Geometric Models:${NC}"
+    local model_count
+    model_count=$(grep -cv "^#" "$SYMLATION_VLR_DB" 2>/dev/null || echo "0")
+    echo -e "  Total models: $model_count"
+
+    # Recent executions
+    echo -e "${BOLD}Recent Executions:${NC}"
+    tail -5 "$SYMLATION_EXECUTION_LOG" | grep -v "^#" | while IFS='|' read -r ts path ver user op res meta; do
+        echo -e "  $(basename "$path") → $op ($res)"
+    done
+    echo ""
+}
+
+# ==============================================================================
+# FOUNDATION MANAGEMENT AWARENESS
+# ==============================================================================
+
+symlation_lib_foundation_capable() {
+    # Check if a symlation version supports foundation management
+    # Usage: symlation_lib_foundation_capable <path_to_symlation>
+    # Returns: 0 if capable, 1 if not
+    local symlation_path="${1:-}"
+
+    if [[ -z "$symlation_path" || ! -f "$symlation_path" ]]; then
+        return 1
+    fi
+
+    # Check if the file contains foundation management functions
+    if grep -q "discover_live_foundation()" "$symlation_path" &&  grep -q "create_foundation_symlinks()" "$symlation_path" &&         grep -q "show_foundation_status()" "$symlation_path" &&         grep -q "cleanup_foundation_symlinks()" "$symlation_path"; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+symlation_lib_foundation_health() {
+    # Check the health of foundation management across all known symlation versions
+    # Returns: foundation registry health summary
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║        ${GREEN}FOUNDATION MANAGEMENT HEALTH${CYAN}                 ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Check which versions support foundation
+    echo -e "${BOLD}Foundation-Capable Versions:${NC}"
+    local capable_count=0
+    local total_count=0
+
+    while IFS='|' read -r path version first last exec is_def; do
+        if [[ -n "$path" && "$path" != "#"* && -f "$path" ]]; then
+            total_count=$((total_count + 1))
+            if symlation_lib_foundation_capable "$path"; then
+                capable_count=$((capable_count + 1))
+                local marker=""
+                [[ "$is_def" == "true" ]] && marker=" ${GREEN}[DEFAULT]${NC}"
+                echo -e "  ${GREEN}✓${NC} $(basename "$path") → $version$marker"
+            else
+                echo -e "  ${YELLOW}✗${NC} $(basename "$path") → $version (no foundation support)"
+            fi
+        fi
+    done < "$SYMLATION_VERSIONS_MANIFEST"
+
+    echo -e "  Total: $capable_count/$total_count support foundation management"
+    echo ""
+
+    # Check registry locations
+    echo -e "${BOLD}Foundation Registries:${NC}"
+    local symlation_v1_registry="${HOME}/.symlation/live_foundation.registry"
+    local symlation_v2_registry="${HOME}/.symlation_v2/live_foundation.registry"
+
+    if [[ -f "$symlation_v1_registry" ]]; then
+        local v1_count
+        v1_count=$(grep -cv "^#" "$symlation_v1_registry" 2>/dev/null || echo "0")
+        echo -e "  ${GREEN}✓${NC} v1 registry: $v1_count scripts tracked"
+    else
+        echo -e "  ${YELLOW}✗${NC} v1 registry: not initialized"
+    fi
+
+    if [[ -f "$symlation_v2_registry" ]]; then
+        local v2_count
+        v2_count=$(grep -cv "^#" "$symlation_v2_registry" 2>/dev/null || echo "0")
+        echo -e "  ${GREEN}✓${NC} v2 registry: $v2_count scripts tracked"
+    else
+        echo -e "  ${YELLOW}✗${NC} v2 registry: not initialized"
+    fi
+
+    echo ""
+
+    # Check symlink health at project root
+    echo -e "${BOLD}Symlink Health (~/4liod):${NC}"
+    local total_symlinks=0
+    local active_symlinks=0
+    local broken_symlinks=0
+
+    while IFS= read -r symlink_path; do
+        total_symlinks=$((total_symlinks + 1))
+        if [[ -L "$symlink_path" ]]; then
+            local target
+            target=$(readlink "$symlink_path")
+            if [[ -e "$target" ]]; then
+                active_symlinks=$((active_symlinks + 1))
+            else
+                broken_symlinks=$((broken_symlinks + 1))
+            fi
+        fi
+    done < <(find "${HOME}/4liod" -maxdepth 1 -type l \( -name "*.3src" -o -name "*.sh" -o -name "*.4liod" \) 2>/dev/null)
+
+    if [[ $total_symlinks -gt 0 ]]; then
+        local health_pct=$((active_symlinks * 100 / total_symlinks))
+        echo -e "  Total symlinks: $total_symlinks"
+        echo -e "  ${GREEN}✓ Active:${NC} $active_symlinks"
+        if [[ $broken_symlinks -gt 0 ]]; then
+            echo -e "  ${RED}✗ Broken:${NC} $broken_symlinks"
+        fi
+        echo -e "  ${BOLD}Health:${NC} ${health_pct}%"
+    else
+        echo -e "  ${YELLOW}No foundation symlinks found${NC}"
+        echo -e "  Run: ./symlation*.3src --foundation-init && ./symlation*.3src --foundation-create"
+    fi
+
+    echo ""
+}
+
+symlation_lib_recommend_foundation_version() {
+    # Recommend which symlation version to use for foundation management
+    # Returns: path to best version, or empty if none capable
+    local default_path
+    default_path=$(symlation_lib_get_default | cut -d'|' -f1)
+
+    # First check if default version is capable
+    if [[ -f "$default_path" ]] && symlation_lib_foundation_capable "$default_path"; then
+        echo "$default_path"
+        return 0
+    fi
+
+    # Otherwise find first capable version
+    while IFS='|' read -r path version first last exec is_def; do
+        if [[ -n "$path" && "$path" != "#"* && -f "$path" ]]; then
+            if symlation_lib_foundation_capable "$path"; then
+                echo "$path"
+                return 0
+            fi
+        fi
+    done < "$SYMLATION_VERSIONS_MANIFEST"
+
+    # No capable version found
+    return 1
+}
+
+# ==============================================================================
+# COMMAND-LINE INTERFACE (if executed directly)
+# ==============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    case "${1:-}" in
+        --detect)
+            symlation_lib_detect_versions "${2:-.}"
+            ;;
+        --get-default)
+            symlation_lib_get_default
+            ;;
+        --set-default)
+            if [[ -z "${2:-}" ]]; then
+                echo -e "${RED}[ERROR]${NC} Usage: --set-default <path>"
+                exit 1
+            fi
+            symlation_lib_set_default "$2"
+            ;;
+        --self-report)
+            symlation_lib_self_report
+            ;;
+        --vlr-list)
+            symlation_lib_vlr_list
+            ;;
+        --vlr-register)
+            if [[ -z "${2:-}" ]]; then
+                echo -e "${RED}[ERROR]${NC} Usage: --vlr-register <model_name> [version] [library]"
+                exit 1
+            fi
+            symlation_lib_vlr_register "$2" "${3:-1.0.0}" "${4:-$0}"
+            ;;
+        --foundation-health)
+            symlation_lib_foundation_health
+            ;;
+        --foundation-capable)
+            if [[ -z "${2:-}" ]]; then
+                echo -e "${RED}[ERROR]${NC} Usage: --foundation-capable <path_to_symlation>"
+                exit 1
+            fi
+            if symlation_lib_foundation_capable "$2"; then
+                echo -e "${GREEN}✓${NC} $(basename "$2") supports foundation management"
+                exit 0
+            else
+                echo -e "${YELLOW}✗${NC} $(basename "$2") does NOT support foundation management"
+                exit 1
+            fi
+            ;;
+        --recommend-foundation)
+            recommended=$(symlation_lib_recommend_foundation_version)
+            if [[ -n "$recommended" ]]; then
+                echo -e "${GREEN}Recommended:${NC} $recommended"
+                echo -e "  Use: $recommended --foundation-init"
+                exit 0
+            else
+                echo -e "${YELLOW}No foundation-capable symlation versions found${NC}"
+                exit 1
+            fi
+            ;;
+        *)
+            cat <<EOF
+${CYAN}symlation_lib.3src${NC} - Self-Aware Symlation Version Management Library
+
+${CYAN}Usage (as library):${NC}
+  source symlation_lib.3src
+  symlation_lib_get_default
+  symlation_lib_set_default <path>
+  symlation_lib_register_execution
+  symlation_lib_vlr_register <model>
+  symlation_lib_foundation_capable <path>
+  symlation_lib_foundation_health
+  symlation_lib_recommend_foundation_version
+
+${CYAN}Usage (direct execution):${NC}
+  ./symlation_lib.3src --detect [path]
+  ./symlation_lib.3src --get-default
+  ./symlation_lib.3src --set-default <path>
+  ./symlation_lib.3src --self-report
+  ./symlation_lib.3src --vlr-list
+  ./symlation_lib.3src --vlr-register <model>
+  ./symlation_lib.3src --foundation-health
+  ./symlation_lib.3src --foundation-capable <path>
+  ./symlation_lib.3src --recommend-foundation
+
+${CYAN}Foundation Management:${NC}
+  • Detects which symlation versions support foundation
+  • Tracks foundation registry health across v1 and v2
+  • Monitors symlink health at project root
+  • Recommends best version for foundation operations
+
+${CYAN}Version:${NC} $SYMLATION_LIB_VERSION
+${CYAN}PN:${NC} $SYMLATION_LIB_PN
+EOF
+            ;;
+    esac
+fi
+
+# Export functions for use in other scripts
+export -f symlation_lib_get_default
+export -f symlation_lib_set_default
+export -f symlation_lib_detect_versions
+export -f symlation_lib_register_execution
+export -f symlation_lib_vlr_register
+export -f symlation_lib_vlr_list
+export -f symlation_lib_self_report
+export -f symlation_lib_foundation_capable
+export -f symlation_lib_foundation_health
+export -f symlation_lib_recommend_foundation_version

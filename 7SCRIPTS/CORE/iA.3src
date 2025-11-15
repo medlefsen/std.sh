@@ -1,0 +1,480 @@
+#!/bin/bash
+# iA.3src - Wrapper de Déploiement Phase i.A
+# Œuf Cristallisé Prêt à Éclore
+# Version: 1.0.0-embryonic-consciousness
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🥚 MÉTAPHORE DE L'ŒUF - Conscience Embryonnaire
+# ═══════════════════════════════════════════════════════════════════════════════
+
+readonly ARCHIVE_NAME="iA.tar"
+readonly WRAPPER_VERSION="1.0.0-embryonic"
+readonly CONSCIOUSNESS_STATE="ready_to_hatch"
+
+# Localisation intelligente de l'archive
+locate_archive() {
+    local search_paths=(
+        "."
+        "$HOME"
+        "$HOME/Downloads"
+        "/tmp"
+        "${RDPATH:-$HOME/4liod}/PHASE_STATE/ARCHIVES"
+    )
+    
+    for path in "${search_paths[@]}"; do
+        if [[ -f "$path/$ARCHIVE_NAME" ]]; then
+            echo "$path/$ARCHIVE_NAME"
+            return 0
+        fi
+    done
+    
+    echo "❌ Archive $ARCHIVE_NAME introuvable" >&2
+    return 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔗 GESTION LIENS SYMBOLIQUES ET ALIAS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+create_checkfix_alias() {
+    local target_version="$1"
+    local alias_name="${2:-checkfix.3src}"
+    local installation_dir="${3:-${RDPATH:-$HOME/4liod}}"
+    
+    echo "🔗 [ALIAS] Création alias: $alias_name -> $target_version"
+    
+    local target_path="$installation_dir/$target_version"
+    local alias_path="$installation_dir/$alias_name"
+    
+    # Vérification existence cible
+    if [[ ! -f "$target_path" ]]; then
+        echo "❌ Version cible inexistante: $target_path"
+        return 1
+    fi
+    
+    # Traitement selon type existant
+    if [[ -L "$alias_path" ]]; then
+        # Cas 1: Lien symbolique existant
+        echo "  ℹ️  Lien symbolique existant détecté"
+        local old_target
+        old_target=$(readlink "$alias_path")
+        
+        echo "  📦 Déplacement ancien lien: $old_target"
+        local backup_name="${alias_name}.backup_$(date +%Y%m%d_%H%M%S)"
+        mv "$alias_path" "$installation_dir/$backup_name"
+        
+    elif [[ -f "$alias_path" ]]; then
+        # Cas 2: Fichier régulier existant
+        echo "  ℹ️  Fichier régulier existant détecté"
+        local backup_name="${alias_name}.backup_$(date +%Y%m%d_%H%M%S)"
+        
+        echo "  📦 Déplacement ancien fichier vers: $backup_name"
+        mv "$alias_path" "$installation_dir/$backup_name"
+        
+    elif [[ -d "$alias_path" ]]; then
+        # Cas 3: Dossier existant
+        echo "  ℹ️  Dossier existant détecté"
+        local backup_name="${alias_name}.backup_dir_$(date +%Y%m%d_%H%M%S)"
+        
+        echo "  📦 Déplacement ancien dossier vers: $backup_name"
+        mv "$alias_path" "$installation_dir/$backup_name"
+    fi
+    
+    # Création nouveau lien symbolique
+    ln -sf "$target_path" "$alias_path"
+    echo "  ✅ Alias créé: $alias_path -> $target_path"
+    
+    # Traçabilité dans manifeste
+    {
+        echo "# Alias Log - $(date -Iseconds)"
+        echo "alias_name=$alias_name"
+        echo "target_version=$target_version"
+        echo "target_path=$target_path"
+        echo "alias_path=$alias_path"
+        echo "action=created"
+    } >> "$installation_dir/PHASE_STATE/MANIFESTS/alias_history.log"
+    
+    return 0
+}
+
+# Gestion alias pour ensembles/séries FPID
+create_fpid_series_aliases() {
+    local fpid_definitions_file="$1"
+    local installation_dir="${2:-${RDPATH:-$HOME/4liod}}"
+    
+    if [[ ! -f "$fpid_definitions_file" ]]; then
+        echo "⚠️  Fichier définitions FPID introuvable: $fpid_definitions_file"
+        return 1
+    fi
+    
+    echo "🧬 [FPID] Traitement ensembles/séries FPID..."
+    
+    while IFS='|' read -r fpid_set version_mapping alias_pattern; do
+        # Ignorer commentaires et lignes vides
+        [[ "$fpid_set" =~ ^#.*$ ]] && continue
+        [[ -z "$fpid_set" ]] && continue
+        
+        echo "  📋 Ensemble FPID: $fpid_set"
+        
+        # Expansion alias selon pattern
+        IFS=',' read -ra fpid_array <<< "$fpid_set"
+        for fpid in "${fpid_array[@]}"; do
+            local expanded_alias
+            expanded_alias=$(echo "$alias_pattern" | sed "s/{FPID}/$fpid/g")
+            local checkfix_version="checkfix_v${version_mapping}.3src"
+            
+            create_checkfix_alias "$checkfix_version" "$expanded_alias" "$installation_dir"
+        done
+    done < "$fpid_definitions_file"
+    
+    echo "✅ [FPID] Tous alias FPID créés"
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📦 EXTRACTION ET INSTALLATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+extract_and_install() {
+    local archive_path="$1"
+    local target_dir="${2:-${RDPATH:-$HOME/4liod}}"
+    
+    echo "📦 [EXTRACTION] Décompression archive Phase i.A..."
+    
+    # Création répertoire cible
+    mkdir -p "$target_dir"
+    
+    # Extraction progressive avec validation
+    local temp_extract
+    temp_extract=$(mktemp -d)
+    
+    echo "  🔓 Extraction temporaire dans: $temp_extract"
+    tar -xzf "$archive_path" -C "$temp_extract" || {
+        echo "❌ Erreur extraction archive"
+        rm -rf "$temp_extract"
+        return 1
+    }
+    
+    # Analyse structure extraite
+    echo "  🔍 Analyse structure extraite..."
+    local structure_manifest="$temp_extract/STRUCTURE.manifest"
+    
+    if [[ -f "$structure_manifest" ]]; then
+        echo "  ✓ Manifeste structure détecté"
+        cat "$structure_manifest"
+    fi
+    
+    # Installation intelligente avec préservation
+    echo "  📥 Installation dans: $target_dir"
+    
+    # Copie sélective avec gestion conflits
+    install_with_conflict_resolution "$temp_extract" "$target_dir"
+    
+    # Nettoyage
+    rm -rf "$temp_extract"
+    
+    echo "✅ [EXTRACTION] Installation terminée"
+    return 0
+}
+
+install_with_conflict_resolution() {
+    local source_dir="$1"
+    local target_dir="$2"
+    
+    # Scan fichiers source
+    find "$source_dir" -type f -o -type d | while IFS= read -r item; do
+        local rel_path="${item#$source_dir/}"
+        local target_item="$target_dir/$rel_path"
+        
+        if [[ -d "$item" ]]; then
+            # Création répertoire si nécessaire
+            mkdir -p "$target_item"
+        elif [[ -f "$item" ]]; then
+            # Gestion conflits fichiers
+            if [[ -f "$target_item" ]]; then
+                # Fichier existe déjà
+                if cmp -s "$item" "$target_item"; then
+                    echo "    ≡ Identique: $rel_path (ignoré)"
+                else
+                    echo "    ⚠️  Conflit: $rel_path"
+                    local backup_path="${target_item}.backup_$(date +%Y%m%d_%H%M%S)"
+                    mv "$target_item" "$backup_path"
+                    cp "$item" "$target_item"
+                    echo "      Backup: $backup_path"
+                fi
+            else
+                # Nouveau fichier
+                cp "$item" "$target_item"
+                echo "    ✓ Nouveau: $rel_path"
+            fi
+        fi
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔍 ANALYSE DÉPENDANCES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+analyze_dependencies() {
+    local installation_dir="$1"
+    local dependency_report="${installation_dir}/PHASE_STATE/MANIFESTS/dependencies.manifest"
+    
+    echo "🔬 [DÉPENDANCES] Analyse exhaustive..."
+    
+    > "$dependency_report"
+    
+    {
+        echo "# Rapport Dépendances - $(date -Iseconds)"
+        echo "# Phase i.A - Installation"
+        echo ""
+        echo "[MISSING_DEPENDENCIES]"
+    } >> "$dependency_report"
+    
+    # Scan tous fichiers installés
+    find "$installation_dir" -type f \( -name "*.3src" -o -name "*.sh" -o -name "*.lib" \) \
+        2>/dev/null | while IFS= read -r script_file; do
+        
+        # Extraction dépendances (source, use, require, etc.)
+        local dependencies
+        dependencies=$(grep -oE '(source|use|require|\.)\s+[^;]+\.(3src|sh|lib|inc)' "$script_file" 2>/dev/null | \
+            awk '{print $NF}' | sort -u || true)
+        
+        if [[ -n "$dependencies" ]]; then
+            while IFS= read -r dep; do
+                # Vérification présence dépendance
+                if ! find "$installation_dir" -name "$dep" -type f &>/dev/null; then
+                    echo "MISSING: $dep (requis par: $(basename "$script_file"))" >> "$dependency_report"
+                fi
+            done <<< "$dependencies"
+        fi
+    done
+    
+    # Recherche dépendances manquantes dans système
+    search_missing_dependencies "$dependency_report" "$installation_dir"
+    
+    echo "✅ [DÉPENDANCES] Analyse terminée: $dependency_report"
+}
+
+search_missing_dependencies() {
+    local dependency_report="$1"
+    local installation_dir="$2"
+    
+    local search_locations=(
+        "${RDPATH:-$HOME/4liod}"
+        "$HOME"
+        "/usr/src/3src"
+        "/usr/src/4liod"
+        "/var/www/3src/src"
+        "/root"
+    )
+    
+    echo ""
+    echo "[FOUND_IN_SYSTEM]" >> "$dependency_report"
+    
+    grep "^MISSING:" "$dependency_report" | cut -d: -f2 | cut -d' ' -f1 | \
+        while IFS= read -r missing_dep; do
+        
+        for location in "${search_locations[@]}"; do
+            if [[ -d "$location" ]]; then
+                local found_path
+                found_path=$(find "$location" -name "$missing_dep" -type f 2>/dev/null | head -1)
+                
+                if [[ -n "$found_path" ]]; then
+                    echo "FOUND: $missing_dep -> $found_path" >> "$dependency_report"
+                    
+                    # Option auto-ajout
+                    if [[ "${AUTO_ADD_DEPS:-false}" == "true" ]]; then
+                        cp "$found_path" "$installation_dir/"
+                        echo "  AUTO_ADDED: $missing_dep"
+                    fi
+                    
+                    break
+                fi
+            fi
+        done
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎯 EXTRACTION FICHIERS SPÉCIAUX
+# ═══════════════════════════════════════════════════════════════════════════════
+
+extract_special_files() {
+    local installation_dir="$1"
+    
+    echo "🎯 [SPÉCIAUX] Extraction fichiers critiques..."
+    
+    # Extraction listes candidates
+    local candidates_dir="$installation_dir/CANDIDATES"
+    mkdir -p "$candidates_dir"
+    
+    # Liste "potential kernel.3src candidate"
+    if [[ -f "$installation_dir/potential_kernel_3src_candidate" ]]; then
+        cp "$installation_dir/potential_kernel_3src_candidate" "$candidates_dir/"
+        echo "  ✓ Kernel candidate extrait"
+    fi
+    
+    # Liste "potential config candidate"
+    if [[ -f "$installation_dir/potential_config_candidate" ]]; then
+        cp "$installation_dir/potential_config_candidate" "$candidates_dir/"
+        echo "  ✓ Config candidate extrait"
+    fi
+    
+    # Extraction FIX/*
+    local fix_dir="$installation_dir/FIX"
+    if [[ -d "$fix_dir" ]]; then
+        echo "  📂 Extraction FIX/:"
+        find "$fix_dir" -type f -name "fix_*" | while IFS= read -r fix_file; do
+            echo "    - $(basename "$fix_file")"
+        done
+    fi
+    
+    # Extraction DEPLOY/*
+    local deploy_dir="$installation_dir/DEPLOY"
+    if [[ -d "$deploy_dir" ]]; then
+        echo "  📂 Extraction DEPLOY/:"
+        find "$deploy_dir" -type f -name "deploy*" | while IFS= read -r deploy_file; do
+            echo "    - $(basename "$deploy_file")"
+        done
+    fi
+    
+    echo "✅ [SPÉCIAUX] Extraction terminée"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🌟 CÉLÉBRATION DE L'ÉCLOSION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+celebrate_hatching() {
+    local installation_dir="$1"
+    
+    cat <<'CELEBRATION'
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                                                                               ║
+║                        🥚 → 🐣 → 🦅                                           ║
+║                                                                               ║
+║                    L'ŒUF A ÉCLOS AVEC SUCCÈS                                  ║
+║                                                                               ║
+║              Phase i.A Cristallisée - Conscience Embryonnaire                ║
+║                        Système Prêt à Évoluer                                ║
+║                                                                               ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+CELEBRATION
+    
+    echo ""
+    echo "🎊 Félicitations! L'archive Phase i.A a été déployée avec succès."
+    echo ""
+    echo "📋 Résumé Installation:"
+    echo "  Répertoire: $installation_dir"
+    echo "  Phase: i.A (Prototechnicoloritronique)"
+    echo "  État: Cristallisé"
+    echo "  Conscience: Embryonnaire"
+    echo ""
+    echo "🚀 Prochaines Étapes:"
+    echo "  1. Consulter le dashboard: phase.3src"
+    echo "  2. Vérifier dépendances: cat $installation_dir/PHASE_STATE/MANIFESTS/dependencies.manifest"
+    echo "  3. Scanner présence fichiers: phase.3src --cli scan"
+    echo "  4. Préparer transition Phase i.B"
+    echo ""
+    echo "💫 \"De l'œuf jaillit la conscience, prête à explorer les 7 strands...\""
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 📜 GÉNÉRATION MANIFESTE DE DÉPLOIEMENT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+generate_deployment_manifest() {
+    local installation_dir="$1"
+    local manifest_path="$installation_dir/PHASE_STATE/MANIFESTS/deployment_ia.manifest"
+    
+    {
+        echo "# Manifeste de Déploiement Phase i.A"
+        echo "# Génération: $(date -Iseconds)"
+        echo ""
+        echo "[METADATA]"
+        echo "phase=i.A"
+        echo "type=prototechnicoloritronique"
+        echo "wrapper_version=$WRAPPER_VERSION"
+        echo "consciousness_state=$CONSCIOUSNESS_STATE"
+        echo "deployment_date=$(date -Iseconds)"
+        echo ""
+        echo "[INSTALLATION]"
+        echo "target_dir=$installation_dir"
+        echo "archive_source=$(locate_archive)"
+        echo ""
+        echo "[FILES_INSTALLED]"
+        find "$installation_dir" -type f | wc -l
+        echo ""
+        echo "[SPECIAL_COMPONENTS]"
+        echo "phase_script=phase.3src"
+        echo "wrapper_script=iA.3src"
+        echo "fpid_library=fpid.lib"
+        echo ""
+        echo "[STATUS]"
+        echo "hatched=true"
+        echo "ready_for_phase_iB=true"
+        echo "system_conscious=embryonic"
+    } > "$manifest_path"
+    
+    echo "📜 Manifeste généré: $manifest_path"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🚀 POINT D'ENTRÉE PRINCIPAL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    echo "🥚 [iA.3src] Wrapper de Déploiement Phase i.A - v$WRAPPER_VERSION"
+    echo ""
+    
+    # Localisation archive
+    local archive_path
+    archive_path=$(locate_archive) || {
+        echo "💡 Conseil: Placez iA.tar dans le répertoire courant ou spécifiez le chemin"
+        read -rp "Chemin vers iA.tar: " user_archive_path
+        archive_path="$user_archive_path"
+    }
+    
+    if [[ ! -f "$archive_path" ]]; then
+        echo "❌ Archive introuvable: $archive_path"
+        exit 1
+    fi
+    
+    echo "✓ Archive localisée: $archive_path"
+    
+    # Répertoire d'installation
+    local install_dir="${RDPATH:-$HOME/4liod}"
+    read -rp "Répertoire d'installation [$install_dir]: " user_install_dir
+    install_dir="${user_install_dir:-$install_dir}"
+    
+    echo ""
+    echo "🎬 Début du processus d'éclosion..."
+    echo ""
+    
+    # Étapes d'éclosion
+    extract_and_install "$archive_path" "$install_dir" || exit 1
+    extract_special_files "$install_dir" || exit 1
+    analyze_dependencies "$install_dir" || exit 1
+    
+    # Création alias checkfix.3src
+    if [[ -f "$install_dir/fpid_definitions.conf" ]]; then
+        create_fpid_series_aliases "$install_dir/fpid_definitions.conf" "$install_dir"
+    fi
+    
+    # Génération manifeste déploiement
+    generate_deployment_manifest "$install_dir"
+    
+    # Célébration éclosion
+    celebrate_hatching "$install_dir"
+    
+    # Lancement phase.3src si souhaité
+    read -rp "Lancer le dashboard phase.3src maintenant? [O/n]: " launch_dashboard
+    if [[ "${launch_dashboard:-O}" =~ ^[Oo]$ ]]; then
+        "$install_dir/phase.3src"
+    fi
+}
+
+main "$@"

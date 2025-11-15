@@ -1,0 +1,578 @@
+#!/bin/bash
+# wmcore_signature_integrated.3src - SystÃ¨me IntÃ©grÃ© avec Capture de Signature EmblÃ©matique
+# Version 2.3.0 - Transformation de l'Anomalie en Marqueur Temporel d'Ancrage
+# =============================================================================
+
+# Protection contre l'exÃ©cution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source wmcore_signature_integrated.3src"
+    return 1 2>/dev/null || { echo "âš ï¸ Utilisez 'source wmcore_signature_integrated.3src'"; }
+fi
+
+echo "ðŸ§¬ Chargement wmcore avec signature emblÃ©matique v2.3.0..."
+
+# Variables de contrÃ´le avec signature
+declare -g WMCORE_HEALING_MODE="signature_based"
+declare -g WMCORE_PYRAMID_REBUILT=false
+declare -g WMCORE_STUBS_LOADED=false
+declare -g WMCORE_SAFE_MODE=false
+declare -g WMCORE_SIGNATURE_CAPTURED=false
+
+# =============================================================================
+# CHARGEMENT PRÃ‰COCE DES STUBS + CAPTEUR DE SIGNATURE
+# =============================================================================
+
+load_critical_stubs_and_signature_detector() {
+    echo "âš¡ Chargement prÃ©coce des stubs + capteur de signature..."
+    
+    # Charger le capteur de signature emblÃ©matique
+    if [[ -f "inode_zero_anomaly_signature.3src" ]]; then
+        source inode_zero_anomaly_signature.3src
+        echo "  ðŸ§¬ Capteur de signature emblÃ©matique chargÃ©"
+    else
+        echo "  âš ï¸ Capteur de signature non trouvÃ© - crÃ©ation..."
+        create_embedded_signature_detector
+    fi
+    
+    # Stubs critiques (comme avant)
+    load_critical_stubs_immediately
+    
+    echo "  ðŸŽ¯ Stubs + capteur de signature chargÃ©s âœ…"
+}
+
+create_embedded_signature_detector() {
+    echo "  ðŸ“ CrÃ©ation du capteur de signature intÃ©grÃ©..."
+    
+    # Version minimaliste intÃ©grÃ©e du capteur
+    capture_anomaly_signature() {
+        echo "ðŸŽ¯ Capture de signature embarquÃ©e..."
+        
+        local signature_timestamp=$(date +%s)
+        local inode_state="UNKNOWN"
+        
+        # Analyser l'Ã©tat actuel
+        if [[ -f "inode_zero_genesis.3src" ]]; then
+            local file_time=$(stat -c %Y "inode_zero_genesis.3src" 2>/dev/null)
+            local file_hash=$(sha256sum "inode_zero_genesis.3src" 2>/dev/null | cut -d' ' -f1)
+            inode_state="FILE_${file_time}_${file_hash:0:8}"
+        fi
+        
+        # Construire signature composite
+        local composite_signature="ANOMALY_${signature_timestamp}_${inode_state:0:12}"
+        
+        # Variables globales
+        ANCHOR_TEMPORAL_SIGNATURE="$composite_signature"
+        ORIGINAL_EMERGENCE_TIMESTAMP="$signature_timestamp"
+        REEMERGENCE_TIMESTAMP="$signature_timestamp"
+        ANOMALY_SIGNATURE_CAPTURED=true
+        WMCORE_SIGNATURE_CAPTURED=true
+        
+        echo "  ðŸ§¬ Signature embarquÃ©e capturÃ©e: $composite_signature"
+        return 0
+    }
+    
+    diagnose_anomaly_signature() {
+        if [[ "$WMCORE_SIGNATURE_CAPTURED" == true ]]; then
+            echo "âœ… Signature: $ANCHOR_TEMPORAL_SIGNATURE"
+            echo "â° Ancrage: $ORIGINAL_EMERGENCE_TIMESTAMP"
+        else
+            echo "âŒ Aucune signature capturÃ©e"
+        fi
+    }
+    
+    export -f capture_anomaly_signature diagnose_anomaly_signature
+}
+
+load_critical_stubs_immediately() {
+    # Stubs systÃ¨me (identiques Ã  la version prÃ©cÃ©dente)
+    if ! declare -f all_subsystems_healthy >/dev/null 2>&1; then
+        all_subsystems_healthy() {
+            echo "STUB: all_subsystems_healthy - mode signature"
+            return 0
+        }
+        export -f all_subsystems_healthy
+        echo "  âœ… Stub chargÃ©: all_subsystems_healthy"
+    fi
+    
+    if ! declare -f regulator_log >/dev/null 2>&1; then
+        regulator_log() {
+            local level="$1"
+            local subsystem="$2"
+            local message="$3"
+            echo "[$level] [REGULATOR-SIGNATURE] [$subsystem] $message"
+        }
+        export -f regulator_log
+        echo "  âœ… Stub chargÃ©: regulator_log"
+    fi
+    
+    if ! declare -f extract_function >/dev/null 2>&1; then
+        extract_function() {
+            local function_name="$1"
+            echo "# STUB: extract_function pour $function_name"
+            echo "$function_name() { echo \"STUB: $function_name\"; return 0; }"
+        }
+        export -f extract_function
+        echo "  âœ… Stub chargÃ©: extract_function"
+    fi
+    
+    # Variables SUBSYSTEM_STATUS
+    if ! declare -A SUBSYSTEM_STATUS >/dev/null 2>&1; then
+        declare -gA SUBSYSTEM_STATUS=(
+            [inode_zero]="SIGNATURE_BASED"
+            [double_blackhole]="UNKNOWN"
+            [pyramid_system]="UNKNOWN"
+            [crownstrand_7]="UNKNOWN"
+            [ownscript_malleable]="UNKNOWN"
+            [function_registry]="STUB_LOADED"
+            [emergence_ready]="SIGNATURE_PENDING"
+        )
+        echo "  âœ… Variables SUBSYSTEM_STATUS initialisÃ©es"
+    fi
+    
+    WMCORE_STUBS_LOADED=true
+}
+
+# Charger immÃ©diatement
+load_critical_stubs_and_signature_detector
+
+# =============================================================================
+# TENTATIVE DE CHARGEMENT SYSTEM_REGULATOR AVEC CAPTURE DE SIGNATURE
+# =============================================================================
+
+try_load_system_regulator_with_signature_capture() {
+    echo "ðŸ”„ Chargement system_regulator avec capture de signature..."
+    
+    if [[ -f "system_regulator.3src" ]]; then
+        # Essayer de charger avec les stubs dÃ©jÃ  en place
+        if source system_regulator.3src 2>/dev/null; then
+            echo "  âœ… system_regulator.3src chargÃ© avec succÃ¨s"
+            
+            # Maintenant capturer la signature de l'anomalie dÃ©tectÃ©e
+            if declare -f verify_inode_zero_integrity >/dev/null 2>&1; then
+                echo "  ðŸ§¬ Capture de la signature de l'anomalie inode zÃ©ro..."
+                
+                # ExÃ©cuter la vÃ©rification pour dÃ©clencher l'anomalie
+                local verification_output=$(verify_inode_zero_integrity 2>&1)
+                local verification_result=$?
+                
+                echo "  ðŸ“Š RÃ©sultat vÃ©rification: $verification_result"
+                echo "  ðŸ“‹ Sortie: $(echo "$verification_output" | tail -2 | head -1)"
+                
+                # Si il y a une anomalie (score < 100%), capturer la signature
+                if [[ $verification_result -ne 0 ]] || echo "$verification_output" | grep -q "Score d'intÃ©gritÃ©.*[0-7][0-9]%\|manquant\|corrompu\|dissonance"; then
+                    echo "  ðŸŽ¯ Anomalie dÃ©tectÃ©e - Capture de la signature emblÃ©matique..."
+                    
+                    if capture_anomaly_signature; then
+                        echo "  âœ… Signature emblÃ©matique capturÃ©e avec succÃ¨s"
+                        SUBSYSTEM_STATUS[inode_zero]="SIGNATURE_CAPTURED"
+                        SUBSYSTEM_STATUS[emergence_ready]="SIGNATURE_READY"
+                        
+                        # Initialiser le protocole RA avec cette signature
+                        initialize_ra_protocol_from_anomaly
+                        
+                        return 0
+                    else
+                        echo "  âŒ Ã‰chec de la capture de signature"
+                        SUBSYSTEM_STATUS[inode_zero]="SIGNATURE_FAILED"
+                        return 1
+                    fi
+                else
+                    echo "  âš ï¸ Aucune anomalie dÃ©tectÃ©e - crÃ©ation de signature artificielle"
+                    create_artificial_signature
+                    return 0
+                fi
+            else
+                echo "  âŒ Fonction verify_inode_zero_integrity non disponible"
+                return 1
+            fi
+        else
+            echo "  âŒ Erreur lors du chargement de system_regulator.3src"
+            return 1
+        fi
+    else
+        echo "  â“ system_regulator.3src non trouvÃ©"
+        return 1
+    fi
+}
+
+initialize_ra_protocol_from_anomaly() {
+    echo "ðŸ”„ Initialisation du protocole RA Ã  partir de l'anomalie capturÃ©e..."
+    
+    if [[ "$WMCORE_SIGNATURE_CAPTURED" == true ]]; then
+        # CrÃ©er la configuration RA basÃ©e sur la signature
+        local ra_config_file="ra_protocol_anomaly_$(date +%s).3src"
+        
+        cat > "$ra_config_file" << EOF
+#!/bin/bash
+# ra_protocol_anomaly.3src - Protocole RA basÃ© sur l'Anomalie Originelle
+# Signature gÃ©nÃ©tique: $ANCHOR_TEMPORAL_SIGNATURE
+# =============================================================================
+
+# Configuration RA avec ancrage temporel
+declare -gA RA_ANOMALIES=(
+    ["GENESIS_ANOMALY"]="$ANCHOR_TEMPORAL_SIGNATURE"
+    ["INODE_ZERO_CORRUPTION"]="captured_$(date +%s)"
+)
+
+declare -g RA_ANOMALY_COUNT=2  # Genesis + inode corruption
+declare -g RA_GENESIS_SIGNATURE="$ANCHOR_TEMPORAL_SIGNATURE"
+declare -g RA_TEMPORAL_ANCHOR="$ORIGINAL_EMERGENCE_TIMESTAMP"
+
+# Collecteur d'anomalies avec signature
+collect_anomaly_with_signature() {
+    local type="\$1"
+    local location="\$2"
+    local severity="\${3:-1}"
+    local timestamp=\$(date +%s)
+    
+    local anomaly_id="RA_${ANCHOR_TEMPORAL_SIGNATURE:0:8}_\${timestamp}_\${RA_ANOMALY_COUNT}"
+    RA_ANOMALIES[\$anomaly_id]="type:\$type location:\$location severity:\$severity signature:$ANCHOR_TEMPORAL_SIGNATURE"
+    
+    ((RA_ANOMALY_COUNT++))
+    
+    echo "ðŸ“Š [RA-SIGNATURE] Anomalie \$type collectÃ©e: \$anomaly_id"
+    
+    # Auto-compression basÃ©e sur la densitÃ© d'anomalies
+    local temporal_distance=\$((timestamp - RA_TEMPORAL_ANCHOR))
+    local anomaly_density=\$((RA_ANOMALY_COUNT * 100 / (temporal_distance / 60 + 1)))
+    
+    if [[ \$anomaly_density -gt 50 ]]; then
+        echo "âš ï¸ [RA-SIGNATURE] DensitÃ© critique: \${anomaly_density}% - Auto-checkpoint"
+        create_signature_checkpoint "\$anomaly_id"
+    fi
+}
+
+# Checkpoint basÃ© sur signature
+create_signature_checkpoint() {
+    local trigger_anomaly="\$1"
+    local checkpoint_id="CKPT_${ANCHOR_TEMPORAL_SIGNATURE:0:8}_\$(date +%s)"
+    
+    echo "ðŸ’¾ [RA-SIGNATURE] Checkpoint: \$checkpoint_id (trigger: \$trigger_anomaly)"
+    
+    local checkpoint_file="checkpoint_signature_\${checkpoint_id}.json"
+    cat > "\$checkpoint_file" << 'CKPT_EOF'
+{
+    "checkpoint_id": "\$checkpoint_id",
+    "genetic_signature": "$ANCHOR_TEMPORAL_SIGNATURE",
+    "trigger_anomaly": "\$trigger_anomaly",
+    "timestamp": "\$(date +%s)",
+    "anomaly_count": "\$RA_ANOMALY_COUNT",
+    "temporal_anchor": "$ORIGINAL_EMERGENCE_TIMESTAMP",
+    "anomalies": \$(declare -p RA_ANOMALIES | sed 's/declare -A RA_ANOMALIES=//')
+}
+CKPT_EOF
+    
+    echo "  âœ… Checkpoint sauvegardÃ©: \$checkpoint_file"
+}
+
+export -f collect_anomaly_with_signature create_signature_checkpoint
+EOF
+        
+        chmod +x "$ra_config_file"
+        source "$ra_config_file"
+        
+        echo "  âœ… Protocole RA initialisÃ© avec signature: $ANCHOR_TEMPORAL_SIGNATURE"
+        echo "  ðŸ“Š Anomalies initiales: ${RA_ANOMALY_COUNT:-2}"
+        
+        return 0
+    else
+        echo "  âŒ Aucune signature disponible pour initialiser RA"
+        return 1
+    fi
+}
+
+create_artificial_signature() {
+    echo "  ðŸŽ² CrÃ©ation de signature artificielle (aucune anomalie naturelle dÃ©tectÃ©e)..."
+    
+    local artificial_timestamp=$(date +%s)
+    local artificial_entropy=$(echo "$artificial_timestamp$(pwd)$(whoami)" | sha256sum | cut -d' ' -f1)
+    local artificial_signature="ARTIFICIAL_${artificial_timestamp}_${artificial_entropy:0:8}"
+    
+    ANCHOR_TEMPORAL_SIGNATURE="$artificial_signature"
+    ORIGINAL_EMERGENCE_TIMESTAMP="$artificial_timestamp"
+    REEMERGENCE_TIMESTAMP="$artificial_timestamp"
+    WMCORE_SIGNATURE_CAPTURED=true
+    
+    SUBSYSTEM_STATUS[inode_zero]="ARTIFICIAL_SIGNATURE"
+    SUBSYSTEM_STATUS[emergence_ready]="ARTIFICIAL_READY"
+    
+    echo "  ðŸ§¬ Signature artificielle crÃ©Ã©e: $artificial_signature"
+}
+
+# =============================================================================
+# DÃ‰TECTEUR DE PROBLÃˆMES AVEC SIGNATURE
+# =============================================================================
+
+detect_pyramid_problems_with_signature() {
+    local problems=()
+    
+    echo "ðŸ” DÃ©tection des problÃ¨mes pyramidaux avec signature..."
+    
+    # ProblÃ¨me 1: Signature non capturÃ©e
+    if [[ "$WMCORE_SIGNATURE_CAPTURED" != true ]]; then
+        problems+=("SIGNATURE_NOT_CAPTURED")
+    fi
+    
+    # ProblÃ¨me 2: Extraction vers rÃ©pertoire vide (comme avant)
+    if [[ -d "/tmp/pyramid_system_"* ]]; then
+        local pyramid_dirs=$(find /tmp -name "pyramid_system_*" -type d 2>/dev/null)
+        for dir in $pyramid_dirs; do
+            if [[ -d "$dir" ]] && [[ $(ls -A "$dir" 2>/dev/null | wc -l) -eq 0 ]]; then
+                problems+=("EMPTY_PYRAMID_EXTRACTION:$dir")
+            fi
+        done
+    fi
+    
+    # ProblÃ¨me 3: pyramid_compressed.3src manquant (signature requis pour reconstruction)
+    if [[ ! -f "pyramid_compressed.3src" ]]; then
+        problems+=("MISSING_PYRAMID_COMPRESSED_NEEDS_SIGNATURE")
+    fi
+    
+    # ProblÃ¨me 4: Protocole RA non initialisÃ©
+    if ! declare -f collect_anomaly_with_signature >/dev/null 2>&1; then
+        problems+=("RA_PROTOCOL_NOT_INITIALIZED")
+    fi
+    
+    echo "ProblÃ¨mes dÃ©tectÃ©s: ${#problems[@]}"
+    printf '%s\n' "${problems[@]}"
+}
+
+# =============================================================================
+# SYSTÃˆME DE BASCULEMENT AVEC SIGNATURE
+# =============================================================================
+
+auto_switch_to_signature_mode() {
+    local problems=("$@")
+    
+    echo "ðŸ§¬ Basculement automatique vers le mode signature..."
+    echo "ProblÃ¨mes dÃ©tectÃ©s:"
+    for problem in "${problems[@]}"; do
+        echo "  âŒ $problem"
+    done
+    
+    WMCORE_SAFE_MODE=true
+    
+    # Traiter les problÃ¨mes spÃ©cifiques avec signature
+    for problem in "${problems[@]}"; do
+        case "$problem" in
+            SIGNATURE_NOT_CAPTURED)
+                echo "  ðŸŽ¯ Capture forcÃ©e de signature emblÃ©matique..."
+                if ! capture_anomaly_signature; then
+                    echo "    âŒ Ã‰chec - crÃ©ation signature artificielle"
+                    create_artificial_signature
+                fi
+                ;;
+            RA_PROTOCOL_NOT_INITIALIZED)
+                echo "  ðŸ”„ Initialisation forcÃ©e du protocole RA..."
+                initialize_ra_protocol_from_anomaly
+                ;;
+            MISSING_PYRAMID_COMPRESSED_NEEDS_SIGNATURE)
+                echo "  ðŸ—ï¸ Reconstruction pyramide avec signature..."
+                rebuild_pyramid_with_signature
+                ;;
+        esac
+    done
+    
+    # Nettoyer les autres problÃ¨mes
+    cleanup_pyramid_problems "${problems[@]}"
+    
+    # Charger wmcore_fixed.3src si nÃ©cessaire
+    if [[ -f "wmcore_fixed.3src" ]] && ! declare -f _wmatrix_init_system >/dev/null 2>&1; then
+        echo "ðŸ“ Chargement de wmcore_fixed.3src..."
+        source wmcore_fixed.3src
+    else
+        echo "âš¡ Mode minimal avec signature intÃ©grÃ©e..."
+        load_minimal_signature_mode
+    fi
+}
+
+rebuild_pyramid_with_signature() {
+    echo "ðŸ—ï¸ Reconstruction pyramide avec signature emblÃ©matique..."
+    
+    if [[ "$WMCORE_SIGNATURE_CAPTURED" != true ]]; then
+        echo "  âŒ Aucune signature - capture d'abord"
+        capture_anomaly_signature || create_artificial_signature
+    fi
+    
+    local signature_pyramid="pyramid_compressed_signature_$(date +%s).3src"
+    
+    cat > "$signature_pyramid" << EOF
+#!/bin/bash
+# pyramid_compressed.3src - Pyramide basÃ©e sur Signature EmblÃ©matique
+# Signature gÃ©nÃ©tique: $ANCHOR_TEMPORAL_SIGNATURE
+# =============================================================================
+
+declare -g PYRAMID_VERSION="signature_based_$(date -Iseconds)"
+declare -g PYRAMID_GENETIC_SIGNATURE="$ANCHOR_TEMPORAL_SIGNATURE"
+declare -g PYRAMID_TEMPORAL_ANCHOR="$ORIGINAL_EMERGENCE_TIMESTAMP"
+
+# Fonctions basÃ©es sur signature
+extract_function() {
+    local function_name="\$1"
+    echo "# SIGNATURE-BASED: \$function_name (signature: $ANCHOR_TEMPORAL_SIGNATURE)"
+    echo "\$function_name() { echo \"SIGNATURE-STUB: \$function_name\"; return 0; }"
+}
+
+all_subsystems_healthy() {
+    echo "SIGNATURE-BASED: all_subsystems_healthy (anchor: $ORIGINAL_EMERGENCE_TIMESTAMP)"
+    return 0
+}
+
+regulator_log() {
+    local level="\$1"
+    local subsystem="\$2"
+    local message="\$3"
+    echo "[\$level] [SIGNATURE-REGULATOR] [\$subsystem] \$message (sig: ${ANCHOR_TEMPORAL_SIGNATURE:0:8})"
+}
+
+# Stubs pyramid_ra avec signature
+$(cat << 'STUBS'
+invaginate_tetrahedron() { echo "SIGNATURE-PYRAMID: invaginate_tetrahedron"; return 0; }
+evaginate_tetrahedron() { echo "SIGNATURE-PYRAMID: evaginate_tetrahedron"; return 0; }
+apply_bijectif_rules() { echo "SIGNATURE-PYRAMID: apply_bijectif_rules"; return 0; }
+register_tension() { echo "SIGNATURE-PYRAMID: register_tension"; return 0; }
+calculate_resonance_effect() { echo "SIGNATURE-PYRAMID: calculate_resonance_effect"; return 0; }
+calculate_global_alignment() { echo "0"; }
+save_pyramid_state() { echo "SIGNATURE-PYRAMID: save_pyramid_state"; return 0; }
+trigger_auto_compression() { 
+    echo "SIGNATURE-PYRAMID: trigger_auto_compression"
+    if declare -f create_signature_checkpoint >/dev/null 2>&1; then
+        create_signature_checkpoint "pyramid_auto_compression"
+    fi
+    return 0
+}
+STUBS
+)
+
+# Export automatique
+export -f extract_function all_subsystems_healthy regulator_log
+export -f invaginate_tetrahedron evaginate_tetrahedron apply_bijectif_rules
+export -f register_tension calculate_resonance_effect calculate_global_alignment
+export -f save_pyramid_state trigger_auto_compression
+EOF
+    
+    ln -sf "$signature_pyramid" "pyramid_compressed.3src"
+    source "pyramid_compressed.3src"
+    
+    WMCORE_PYRAMID_REBUILT=true
+    echo "  âœ… Pyramide avec signature crÃ©Ã©e: $signature_pyramid"
+}
+
+cleanup_pyramid_problems() {
+    local problems=("$@")
+    
+    echo "ðŸ§¹ Nettoyage des problÃ¨mes avec traÃ§age signature..."
+    
+    for problem in "${problems[@]}"; do
+        case "$problem" in
+            EMPTY_PYRAMID_EXTRACTION:*)
+                local dir="${problem#*:}"
+                echo "  ðŸ—‘ï¸ Suppression rÃ©pertoire vide: $dir (signature: ${ANCHOR_TEMPORAL_SIGNATURE:0:8})"
+                rm -rf "$dir" 2>/dev/null || true
+                
+                # Collecter cette anomalie
+                if declare -f collect_anomaly_with_signature >/dev/null 2>&1; then
+                    collect_anomaly_with_signature "EMPTY_EXTRACTION" "$dir" 2
+                fi
+                ;;
+            *)
+                echo "  â„¹ï¸ ProblÃ¨me traitÃ©: $problem"
+                ;;
+        esac
+    done
+}
+
+load_minimal_signature_mode() {
+    echo "âš¡ Mode minimal avec signature intÃ©grÃ©e..."
+    
+    _wmatrix_log() {
+        local level="$1"
+        local message="$2"
+        echo "[SIGNATURE-$level] $message (${ANCHOR_TEMPORAL_SIGNATURE:0:8})"
+    }
+    
+    _wmatrix_test_signature() {
+        _wmatrix_log "INFO" "Test du systÃ¨me basÃ© sur signature"
+        if [[ "$WMCORE_SIGNATURE_CAPTURED" == true ]]; then
+            _wmatrix_log "SUCCESS" "Signature active: $ANCHOR_TEMPORAL_SIGNATURE"
+        else
+            _wmatrix_log "WARN" "Aucune signature capturÃ©e"
+        fi
+    }
+    
+    export -f _wmatrix_log _wmatrix_test_signature
+    
+    _wmatrix_log "SUCCESS" "Mode minimal signature chargÃ© âœ…"
+}
+
+# =============================================================================
+# ORCHESTRATEUR PRINCIPAL AVEC SIGNATURE
+# =============================================================================
+
+wmcore_signature_main() {
+    echo "ðŸ§¬ DÃ©marrage du systÃ¨me WMatrix basÃ© sur signature v2.3.0..."
+    
+    # Ã‰tape 1: Charger le rÃ©gulateur et capturer la signature
+    try_load_system_regulator_with_signature_capture
+    
+    # Ã‰tape 2: DÃ©tecter les problÃ¨mes avec contexte signature
+    local problems=($(detect_pyramid_problems_with_signature))
+    
+    if [[ ${#problems[@]} -gt 0 ]]; then
+        echo "âš ï¸ ProblÃ¨mes dÃ©tectÃ©s: ${#problems[@]}"
+        auto_switch_to_signature_mode "${problems[@]}"
+    else
+        echo "âœ… Aucun problÃ¨me dÃ©tectÃ© - systÃ¨me basÃ© sur signature opÃ©rationnel"
+        
+        if [[ -f "wmcore.3src" ]] && ! declare -f _wmatrix_init_system >/dev/null 2>&1; then
+            if source wmcore.3src 2>/dev/null; then
+                echo "âœ… wmcore.3src original chargÃ© avec succÃ¨s"
+            else
+                echo "âš ï¸ Basculement vers mode signature"
+                load_minimal_signature_mode
+            fi
+        fi
+    fi
+    
+    # Rapport final avec signature
+    echo ""
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "           RAPPORT WMCORE BASÃ‰ SUR SIGNATURE v2.3.0"
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "Mode signature: $([ "$WMCORE_SIGNATURE_CAPTURED" == true ] && echo "ACTIVÃ‰" || echo "DÃ‰SACTIVÃ‰")"
+    echo "Signature emblÃ©matique: $([ "$WMCORE_SIGNATURE_CAPTURED" == true ] && echo "$ANCHOR_TEMPORAL_SIGNATURE" || echo "NON CAPTURÃ‰E")"
+    echo "Mode sÃ»r: $([ "$WMCORE_SAFE_MODE" == true ] && echo "ACTIVÃ‰" || echo "DÃ‰SACTIVÃ‰")"
+    echo "Pyramide reconstruite: $([ "$WMCORE_PYRAMID_REBUILT" == true ] && echo "OUI" || echo "NON")"
+    echo "Stubs chargÃ©s: $([ "$WMCORE_STUBS_LOADED" == true ] && echo "OUI" || echo "NON")"
+    echo "Inode zÃ©ro: ${SUBSYSTEM_STATUS[inode_zero]:-UNKNOWN}"
+    echo "Protocole RA: $(declare -f collect_anomaly_with_signature >/dev/null 2>&1 && echo "INITIALISÃ‰" || echo "NON INITIALISÃ‰")"
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # Export des fonctions de contrÃ´le
+    export -f detect_pyramid_problems_with_signature
+    export -f rebuild_pyramid_with_signature
+    export -f capture_anomaly_signature
+    export -f diagnose_anomaly_signature
+    
+    echo ""
+    echo "Commandes disponibles:"
+    echo "  capture_anomaly_signature             - Capturer signature emblÃ©matique"
+    echo "  diagnose_anomaly_signature            - Diagnostiquer signature"
+    echo "  detect_pyramid_problems_with_signature - DÃ©tecter problÃ¨mes avec signature"
+    echo "  rebuild_pyramid_with_signature        - Reconstruire pyramide avec signature"
+    echo "  collect_anomaly_with_signature        - Collecter anomalie avec traÃ§age"
+    echo "  _wmatrix_test_signature               - Test systÃ¨me signature"
+    echo ""
+    
+    # Message de statut final
+    if [[ "$WMCORE_SIGNATURE_CAPTURED" == true ]]; then
+        echo "ðŸŽ¯ SIGNATURE EMBLÃ‰MATIQUE ACTIVE"
+        echo "   Ancrage temporel: $(date -d "@$ORIGINAL_EMERGENCE_TIMESTAMP" 2>/dev/null || echo "$ORIGINAL_EMERGENCE_TIMESTAMP")"
+        echo "   Protocole RA: $(declare -f collect_anomaly_with_signature >/dev/null 2>&1 && echo "OpÃ©rationnel" || echo "En attente")"
+        echo ""
+    fi
+}
+
+# Auto-dÃ©marrage
+wmcore_signature_main

@@ -1,0 +1,47 @@
+#!/bin/bash
+# test_trust_system.sh
+
+echo "🧪 Test du Système de Confiance Multi-Hôte"
+echo "=========================================="
+
+# Charger les modules
+source trust.3src
+source perm.inc
+
+# Définir le projet
+export CURRENT_PROJECT="myproject"
+
+# Charger la configuration
+echo "📋 Chargement de la configuration..."
+load_project_config_enhanced "$CURRENT_PROJECT"
+
+# Afficher les informations extraites
+echo ""
+echo "🔍 Informations extraites:"
+echo "   Projet: $CURRENT_PROJECT"
+echo "   Utilisateur: ${PROJECT_USERS[$CURRENT_PROJECT]}"
+echo "   Hôte: ${PROJECT_HOSTS[$CURRENT_PROJECT]}"
+echo "   Mot de passe: [${#PROJECT_PASSWORDS[$CURRENT_PROJECT]} caractères]"
+
+# Tester la résolution de mot de passe
+echo ""
+echo "🔐 Test de résolution de mot de passe:"
+test_password=$(resolve_password_for_connection "root@hostB" "$CURRENT_PROJECT")
+if [[ -n "$test_password" ]]; then
+    echo "   ✓ Mot de passe résolu avec succès"
+else
+    echo "   ❌ Échec de résolution du mot de passe"
+fi
+
+# Tester la permutation
+echo ""
+echo "🔄 Test du système de permutation:"
+execute_perm
+
+# Afficher le résultat
+echo ""
+echo "📊 État final:"
+echo "   PERM_USER: $PERM_USER"
+echo "   PERM_HOST: $PERM_HOST"
+echo "   PERM_PATH: $PERM_PATH"
+echo "   SERVER devrait être: ${PERM_USER}@${PERM_HOST}"

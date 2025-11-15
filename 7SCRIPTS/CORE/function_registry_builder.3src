@@ -1,0 +1,65 @@
+#!/bin/bash
+# function_registry_builder.3src - Construction du registry origine-fonction
+
+declare -gA FUNCTION_ORIGIN_REGISTRY=()
+declare -gA FILE_FUNCTION_COUNT=()
+
+build_complete_registry() {
+    echo "ðŸ—ï¸ Construction FUNCTION_ORIGIN_REGISTRY complet..."
+    
+    # Scan de tous les .3src
+    while IFS= read -r file; do
+        if [[ "$file" =~ \.3src$ ]] && [[ -f "$file" ]]; then
+            echo "ðŸ“‚ Analyse de $file"
+            
+            local function_count=0
+            # Extraction fonctions
+            while IFS= read -r func_line; do
+                if [[ "$func_line" =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\( ]]; then
+                    local func_name="${BASH_REMATCH[1]}"
+                    FUNCTION_ORIGIN_REGISTRY["$func_name"]="$file"
+                    ((function_count++))
+                    echo "  â”œâ”€ $func_name â†’ $file"
+                fi
+            done < <(grep -E '^[[:space:]]*[a-zA-Z_][a-zA-Z0-9_]*[[:space:]]*\(' "$file" 2>/dev/null)
+            
+            FILE_FUNCTION_COUNT["$file"]="$function_count"
+            echo "  â””â”€ Total: $function_count fonctions"
+        fi
+    done < <(find . -name "*.3src" -type f)
+    
+    # Statistiques
+    echo "ðŸ“Š Registry complet:"
+    echo "   Fichiers analysÃ©s: ${#FILE_FUNCTION_COUNT[@]}"
+    echo "   Fonctions indexÃ©es: ${#FUNCTION_ORIGIN_REGISTRY[@]}"
+}
+
+export_registry() {
+    local output_file="${1:-function_registry.3src}"
+    
+    {
+        echo "#!/bin/bash"
+        echo "# function_registry.3src - Registry auto-gÃ©nÃ©rÃ©"
+        echo "declare -gA FUNCTION_ORIGIN_REGISTRY=("
+        
+        for func in "${!FUNCTION_ORIGIN_REGISTRY[@]}"; do
+            echo "    [\"$func\"]=\"${FUNCTION_ORIGIN_REGISTRY[$func]}\""
+        done
+        
+        echo ")"
+        echo ""
+        echo "declare -gA FILE_FUNCTION_COUNT=("
+        
+        for file in "${!FILE_FUNCTION_COUNT[@]}"; do
+            echo "    [\"$file\"]=\"${FILE_FUNCTION_COUNT[$file]}\""
+        done
+        
+        echo ")"
+    } > "$output_file"
+    
+    echo "âœ… Registry exportÃ© dans: $output_file"
+}
+
+# Auto-exÃ©cution
+build_complete_registry
+export_registry

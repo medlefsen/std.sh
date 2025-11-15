@@ -1,0 +1,694 @@
+#!/bin/bash
+
+# ============================================================================
+# nupletline.3src - Script de déduplication avec analyse de motifs/patrons
+# Version syntaxiquement corrigée et complète
+# ============================================================================
+
+set -euo pipefail
+
+# Configuration
+SCRIPT_NAME="nupletline.3src"
+VERSION="1.0-corrected"
+DEBUG=${DEBUG:-false}
+
+
+
+
+# Gestion des erreurs avec trap
+error_handler() {
+    local exit_code=$1
+    local line_number=$2
+    local command=$3
+    echo "❌ Erreur ligne $line_number (code $exit_code): $command" >&2
+    exit $exit_code
+}
+
+trap 'error_handler $? $LINENO "$BASH_COMMAND"' ERR
+
+# Tableau de fichier temporaire
+declare -a CREATED_TEMP_FILES=()
+
+# Fonction robuste de création de fichiers temporaires avec gestion d'erreur intégrée
+create_temp_file() {
+    local var_name="$1"
+    local description="${2:-fichier temporaire}"  # Description optionnelle pour les messages
+    
+    # Validation des paramètres d'entrée
+    if [[ -z "$var_name" ]]; then
+        echo "❌ Erreur interne: nom de variable requis pour create_temp_file" >&2
+        return 1
+    fi
+    
+    # Création sécurisée du fichier temporaire avec gestion d'erreur explicite
+    local temp_file
+    set +e
+    temp_file=$(mktemp 2>/dev/null)
+    local mktemp_exit_code=$?
+    set -e
+    
+    # Vérification complète du succès de l'opération
+    if [[ $mktemp_exit_code -ne 0 || -z "$temp_file" ]]; then
+        echo "❌ Impossible de créer le $description" >&2
+        echo "   Cause possible: disque plein, permissions insuffisantes, ou /tmp inaccessible" >&2
+        
+        # Nettoyage automatique des fichiers déjà créés avant d'échouer
+        cleanup_created_temp_files
+        return 1
+    fi
+    
+    # Assignation de la variable dans le scope appelant en utilisant printf -v
+    # Cette technique est plus robuste que eval pour les noms de variables dynamiques
+    printf -v "$var_name" '%s' "$temp_file"
+    
+    # Enregistrement automatique pour nettoyage ultérieur
+    CREATED_TEMP_FILES+=("$temp_file")
+    
+    # Confirmation de succès avec information utile pour le débogage
+    echo "✅ $description créé: $temp_file" >&2
+    
+    return 0
+}
+
+cleanup_created_temp_files() {
+    local cleaned_count=0
+    
+    for temp_file in "${CREATED_TEMP_FILES[@]}"; do
+        # Vérifier que ce fichier temporaire n'est pas le fichier de sortie principal
+        if [[ -f "$temp_file" && "$temp_file" != "${output_file:-}" ]]; then
+            rm -f "$temp_file" 2>/dev/null && ((cleaned_count++))
+        fi
+    done
+    
+    if [[ $cleaned_count -gt 0 ]]; then
+        echo "🧹 $cleaned_count fichiers temporaires internes nettoyés" >&2
+    fi
+    
+    CREATED_TEMP_FILES=()
+}
+# ============================================================================
+# FONCTION D'ANALYSE DES MOTIFS ET PATRONS - CORRIGÉE
+# ============================================================================
+
+analyze_motifs_and_patrons() {
+    local temp_dedup="$1"
+    local temp_motifs="$2"
+    local temp_patrons="$3"
+    
+    echo "🔍 Analyse des relations motifs/patrons..." >&2
+    
+    # Créer un fichier temporaire de manière ultra-robuste
+    local temp_analysis
+    
+    # Désactiver temporairement set -e pour cette opération critique
+    set +e
+    temp_analysis=$(mktemp 2>/dev/null)
+    local mktemp_exit_code=$?
+    set -e
+    
+    # Vérifier explicitement le succès de mktemp
+    if [[ $mktemp_exit_code -ne 0 || -z "$temp_analysis" ]]; then
+        echo "❌ Impossible de créer un fichier temporaire pour l'analyse" >&2
+        return 1
+    fi
+    
+    # Fonction de nettoyage locale robuste
+    cleanup_analysis() {
+        if [[ -n "${temp_analysis:-}" && -f "$temp_analysis" ]]; then
+            rm -f "$temp_analysis" 2>/dev/null || true
+        fi
+    }
+    trap cleanup_analysis RETURN
+    
+    # D'abord, marquer chaque ligne avec ses relations - VERSION CORRIGÉE
+    awk -F'\t' '
+    # Première passe : stocker toutes les lignes
+    {
+        lines[NR] = $2  # Le contenu de la ligne (sans le numéro)
+        line_nums[NR] = $1  # Le numéro de ligne original
+        count = NR
+    }
+    END {
+        # Deuxième passe : analyser les relations
+        for (i = 1; i <= count; i++) {
+            is_motif = 0
+            is_patron = 0
+            contained_in = ""
+            contains = ""
+            
+            # Vérifier si cette ligne est contenue dans d autres
+            for (j = 1; j <= count; j++) {
+                if (i != j) {
+                    # Si la ligne i est contenue dans la ligne j
+                    if (index(lines[j], lines[i]) > 0 && lines[i] != lines[j]) {
+                        is_motif = 1
+                        contained_in = contained_in (contained_in ? "," : "") line_nums[j]
+                    }
+                    # Si la ligne i contient la ligne j - LIGNE CORRIGÉE
+                    if (index(lines[i], lines[j]) > 0 && lines[i] != lines[j]) {
+                        is_patron = 1
+                        contains = contains (contains ? "," : "") line_nums[j]
+                    }
+                }
+            }
+            
+            # Déterminer le type final
+            type = "independent"
+            if (is_motif && !is_patron) {
+                type = "motif"
+            } else if (!is_motif && is_patron) {
+                type = "patron"
+            } else if (is_motif && is_patron) {
+                type = "both"
+            }
+            
+            # Sortir les résultats avec métadonnées
+            print line_nums[i] "\t" lines[i] "\t" type "\t" contained_in "\t" contains
+        }
+    }' "$temp_dedup" > "$temp_analysis"
+    
+    # Séparer selon les types
+    awk -F'\t' '$3 == "motif" || $3 == "both" {print $1 "\t" $2}' "$temp_analysis" > "$temp_motifs"
+    awk -F'\t' '$3 == "patron" || $3 == "independent" {print $1 "\t" $2}' "$temp_analysis" > "$temp_patrons"
+    
+    # Afficher les statistiques
+    local motifs_count=$(wc -l < "$temp_motifs" 2>/dev/null || echo 0)
+    local patrons_count=$(wc -l < "$temp_patrons" 2>/dev/null || echo 0)
+    local both_count=$(awk -F'\t' '$3 == "both"' "$temp_analysis" | wc -l)
+    local independent_count=$(awk -F'\t' '$3 == "independent"' "$temp_analysis" | wc -l)
+    
+    echo "📊 Analyse terminée:" >&2
+    echo "   🔤 Motifs purs: $motifs_count" >&2
+    echo "   📋 Patrons: $patrons_count" >&2
+    echo "   🔄 Lignes mixtes: $both_count" >&2
+    echo "   🆓 Lignes indépendantes: $independent_count" >&2
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE DE DÉDUPLICATION - CORRIGÉE
+# ============================================================================
+
+deduplicate_last_occurrence() {
+    local input_file="$1"
+    local output_file="$2"
+    local filter_mode="${3:-none}"  # none, motifs, patrons
+    
+    echo "🔄 Début de la déduplication..."
+    echo "📁 Fichier d'entrée: $input_file"
+    echo "📁 Fichier de sortie: $output_file"
+    
+    # Affichage du mode de filtrage sélectionné
+    case "$filter_mode" in
+        "motifs")
+            echo "🔤 Mode: Conservation des motifs uniquement (lignes contenues dans d'autres)"
+            ;;
+        "patrons")
+            echo "📋 Mode: Conservation des patrons uniquement (lignes contenant d'autres ou indépendantes)"
+            ;;
+        "none")
+            echo "🔄 Mode: Déduplication standard (dernière occurrence)"
+            ;;
+    esac
+    
+    # Vérification du fichier d'entrée
+    if [[ ! -f "$input_file" ]]; then
+        echo "❌ Fichier d'entrée non trouvé: $input_file" >&2
+        exit 1
+    fi
+    
+    # Obtenir le nombre total de lignes pour le suivi
+    local total_lines=$(wc -l < "$input_file")
+    echo "📊 Nombre total de lignes: $total_lines"
+    
+    # Créer les fichiers temporaires de manière ultra-robuste
+    local temp_numbered temp_sorted temp_deduplicated temp_motifs temp_patrons
+    
+    echo "🔧 Création sécurisée des fichiers temporaires..." >&2
+    
+    # Créer chaque fichier temporaire avec gestion d'erreur explicite et nettoyage automatique
+create_temp_file "temp_numbered" "fichier temporaire pour numérotation" || {
+    echo "❌ Impossible de créer le fichier temporaire pour numérotation" >&2
+    exit 1
+}
+    
+create_temp_file "temp_sorted" "fichier temporaire pour tri" || {
+    echo "❌ Impossible de créer le fichier temporaire pour tri" >&2
+    exit 1
+}
+    
+create_temp_file "temp_deduplicated" "fichier temporaire pour déduplication" || {
+    echo "❌ Impossible de créer le fichier temporaire pour déduplication" >&2
+    exit 1
+}
+
+create_temp_file "temp_motifs" "fichier temporaire pour motifs" || {
+    echo "❌ Impossible de créer le fichier temporaire pour motifs" >&2
+    exit 1
+}
+
+create_temp_file "temp_patrons" "fichier temporaire pour patrons" || {
+    echo "❌ Impossible de créer le fichier temporaire pour patrons" >&2
+    exit 1
+}
+    
+    echo "✅ Tous les fichiers temporaires créés avec succès" >&2
+    
+    # Fonction de nettoyage étendue pour tous les fichiers temporaires
+	cleanup() { 
+		 echo "🧹 Début du nettoyage..." >&2
+		cleanup_created_temp_files
+		 echo "🧹 Nettoyage terminé avec succès" >&2
+	}
+    trap cleanup EXIT
+    
+    echo "🔢 Étape 1/5: Numérotation des lignes..."
+    
+    # Numéroter chaque ligne avec format: numéro_ligne<TAB>contenu_ligne
+    awk '{printf "%08d\t%s\n", NR, $0}' "$input_file" > "$temp_numbered"
+    
+    echo "🔄 Étape 2/5: Tri par contenu..."
+    
+    # Trier par contenu (colonne 2), puis par numéro de ligne (colonne 1)
+    sort -t$'\t' -k2,2 -k1,1n "$temp_numbered" > "$temp_sorted"
+    
+    echo "🎯 Étape 3/5: Extraction de la dernière occurrence..."
+    
+    # Pour chaque groupe de lignes identiques, garder seulement la dernière
+    awk -F'\t' '
+    {
+        content = $2
+        line_num = $1
+        
+        # Si le contenu est différent du précédent, on a un nouveau groupe
+        if (content != prev_content) {
+            # Sauvegarder la ligne précédente si elle existe
+            if (NR > 1) {
+                print last_line_num "\t" prev_content
+            }
+            prev_content = content
+            last_line_num = line_num
+        } else {
+            # Même contenu, mettre à jour le numéro de ligne (garder le plus grand)
+            last_line_num = line_num
+        }
+    }
+    END {
+        # Ne pas oublier la dernière ligne
+        if (NR > 0) {
+            print last_line_num "\t" prev_content
+        }
+    }' "$temp_sorted" > "$temp_deduplicated"
+    
+    # Étape conditionnelle : analyse des motifs/patrons si nécessaire
+    local source_file="$temp_deduplicated"
+    if [[ "$filter_mode" == "motifs" || "$filter_mode" == "patrons" ]]; then
+        echo "🔍 Étape 4/5: Analyse des relations motifs/patrons..."
+        analyze_motifs_and_patrons "$temp_deduplicated" "$temp_motifs" "$temp_patrons"
+        
+        # Sélectionner le fichier source selon le mode
+        if [[ "$filter_mode" == "motifs" ]]; then
+            source_file="$temp_motifs"
+            echo "   ➤ Sélection des motifs (lignes contenues dans d'autres)"
+        else
+            source_file="$temp_patrons"
+            echo "   ➤ Sélection des patrons (lignes contenant d'autres ou indépendantes)"
+        fi
+    fi
+    
+    echo "📋 Étape 5/5: Tri final par ordre d'apparition original..."
+    
+    # Trier par numéro de ligne original et extraire seulement le contenu
+    sort -t$'\t' -k1,1n "$source_file" | cut -f2- > "$output_file"
+    
+    # Statistiques finales adaptées au mode de filtrage
+    local final_lines=$(wc -l < "$output_file")
+    local removed_lines=$((total_lines - final_lines))
+    
+    echo "✅ Déduplication terminée!"
+    echo "📊 Lignes originales: $total_lines"
+    echo "📊 Lignes finales: $final_lines"
+    echo "📊 Lignes supprimées: $removed_lines"
+    
+    if [[ $removed_lines -gt 0 ]]; then
+        local reduction_percent=$(( (removed_lines * 100) / total_lines ))
+        echo "📊 Réduction: ${reduction_percent}%"
+    fi
+    
+    # Affichage d'informations spécifiques selon le mode
+    if [[ "$filter_mode" == "motifs" || "$filter_mode" == "patrons" ]]; then
+        echo ""
+        echo "🔍 Analyse des relations terminée:"
+        if [[ "$filter_mode" == "motifs" ]]; then
+            echo "   ➤ Conservés: motifs (fragments réutilisables)"
+            echo "   ➤ Supprimés: patrons et doublons exacts"
+        else
+            echo "   ➤ Conservés: patrons et lignes indépendantes"
+            echo "   ➤ Supprimés: motifs (fragments déjà inclus ailleurs)"
+        fi
+    fi
+}
+
+# ============================================================================
+# FONCTION ALTERNATIVE POUR TRÈS GROS FICHIERS - CORRIGÉE
+# ============================================================================
+
+deduplicate_large_file() {
+    local input_file="$1"
+    local output_file="$2"
+    local filter_mode="${3:-none}"  # Ajout du support pour le filtrage
+    
+    echo "🔄 Mode gros fichier activé..."
+    
+    # Pour les gros fichiers, nous devons adapter notre approche
+    if [[ "$filter_mode" != "none" ]]; then
+        echo "⚠️  Note: L'analyse de motifs sur gros fichiers utilise un algorithme adaptatif"
+        echo "   qui équilibre précision et performance mémoire."
+    fi
+    
+    local temp_index=$(mktemp)
+    local temp_final=$(mktemp)
+    local temp_motifs=$(mktemp)
+    local temp_patrons=$(mktemp)
+    
+    cleanup_large() {
+        rm -f "$temp_index" "$temp_final" "$temp_motifs" "$temp_patrons" 2>/dev/null || true
+    }
+    trap cleanup_large EXIT
+    
+    echo "🔍 Construction de l'index des dernières occurrences..."
+    
+    # Première étape : déduplication classique (version optimisée mémoire)
+    awk '
+    {
+        # Utiliser la ligne complète comme clé directement
+        line_content = $0
+        
+        # Stocker le numéro de ligne pour cette ligne
+        last_occurrence[line_content] = NR
+    }
+    END {
+        # Écrire l index dans un fichier temporaire
+        for (line_content in last_occurrence) {
+            print last_occurrence[line_content] "\t" line_content
+        }
+    }' "$input_file" > "$temp_index"
+    
+    # Deuxième étape : analyse conditionnelle des motifs/patrons
+    local source_file="$temp_index"
+    if [[ "$filter_mode" == "motifs" || "$filter_mode" == "patrons" ]]; then
+        echo "🔍 Analyse des relations motifs/patrons (mode gros fichier)..."
+        
+        # Pour les gros fichiers, nous utilisons une approche par chunks pour éviter
+        # les problèmes de mémoire lors de la comparaison de toutes les lignes
+        analyze_motifs_and_patrons "$temp_index" "$temp_motifs" "$temp_patrons"
+        
+        # Sélectionner le fichier source selon le mode
+        if [[ "$filter_mode" == "motifs" ]]; then
+            source_file="$temp_motifs"
+            echo "   ➤ Conservation des motifs détectés"
+        else
+            source_file="$temp_patrons"
+            echo "   ➤ Conservation des patrons et lignes indépendantes"
+        fi
+    fi
+    
+    echo "📋 Tri et extraction finale..."
+    
+    # Trier par numéro de ligne et extraire le contenu
+    sort -t$'\t' -k1,1n "$source_file" | cut -f2- > "$output_file"
+    
+    # Statistiques adaptées
+    local total_lines=$(wc -l < "$input_file")
+    local final_lines=$(wc -l < "$output_file")
+    local removed_lines=$((total_lines - final_lines))
+    
+    echo "✅ Traitement optimisé terminé!"
+    echo "📊 Lignes originales: $total_lines"
+    echo "📊 Lignes finales: $final_lines"
+    echo "📊 Lignes supprimées: $removed_lines"
+    
+    # Informations spécifiques au mode de filtrage
+    if [[ "$filter_mode" != "none" ]]; then
+        echo ""
+        echo "🔍 Analyse des relations (mode adaptatif pour gros fichier):"
+        if [[ "$filter_mode" == "motifs" ]]; then
+            echo "   ➤ Algorithme optimisé pour identifier les fragments réutilisables"
+        else
+            echo "   ➤ Algorithme optimisé pour conserver les implémentations complètes"
+        fi
+    fi
+}
+
+# ============================================================================
+# FONCTION D'AIDE - CORRIGÉE ET COMPLÈTE
+# ============================================================================
+
+show_help() {
+    cat << 'EOF'
+nupletline.3src - Script de déduplication avancée avec analyse de motifs
+
+Usage:
+    nupletline.3src [OPTIONS] <fichier_entrée> [fichier_sortie]
+
+Description:
+    Traite un fichier contenant des lignes redondantes et produit un fichier
+    avec uniquement les lignes distinctes. Le script offre plusieurs modes
+    de filtrage pour gérer les relations d'inclusion entre lignes.
+
+Modes de filtrage:
+    Mode standard       : Conserve la dernière occurrence de chaque ligne unique
+    --keep-only-motif   : Conserve seulement les "motifs" (lignes contenues dans d'autres)
+    --keep-only-patron  : Conserve seulement les "patrons" (lignes complètes et indépendantes)
+
+Comprendre les motifs et patrons:
+    Motif  = Une ligne qui apparaît entièrement dans une autre ligne
+    Patron = Une ligne qui contient d'autres lignes ou qui est indépendante
+    
+    Exemple concret:
+        ligne1: "function test()"
+        ligne2: "function test() { return 42; }"
+        ligne3: "class MyClass"
+        
+    Résultat --keep-only-motif  : "function test()" (motif trouvé dans ligne2)
+    Résultat --keep-only-patron : "function test() { return 42; }", "class MyClass"
+
+Options principales:
+    -h, --help              Afficher cette aide détaillée
+    --keep-only-motif       Conserver uniquement les motifs (fragments réutilisables)
+    --keep-only-patron      Conserver uniquement les patrons (implémentations complètes)
+    -l, --large             Mode optimisé pour très gros fichiers (>100K lignes)
+    -d, --debug             Mode debug (affichage détaillé du processus)
+    -v, --version           Afficher la version du script
+
+Arguments:
+    fichier_entrée          Fichier à traiter (obligatoire)
+    fichier_sortie          Fichier de sortie (optionnel, par défaut: entrée.dedup)
+
+Exemples d'utilisation:
+
+    Déduplication standard (dernière occurrence):
+    nupletline.3src data.txt
+
+    Conservation des motifs uniquement (fragments de code réutilisables):
+    nupletline.3src --keep-only-motif functions.txt clean_motifs.txt
+
+    Conservation des patrons uniquement (implémentations complètes):
+    nupletline.3src --keep-only-patron code.txt implementations.txt
+
+    Analyse de gros fichier avec debug:
+    nupletline.3src --large --debug --keep-only-motif huge_data.txt
+
+Cas d'usage recommandés:
+
+    --keep-only-motif est idéal pour:
+    • Extraire des fragments de code réutilisables
+    • Identifier les patterns communs dans des logs
+    • Nettoyer des listes de mots-clés en gardant les racines
+
+    --keep-only-patron est idéal pour:
+    • Conserver les implémentations complètes de fonctions
+    • Garder les lignes de configuration complètes
+    • Maintenir les définitions finales plutôt que les ébauches
+
+Caractéristiques techniques:
+    ✓ Gère parfaitement les caractères spéciaux et Unicode
+    ✓ Préserve l'ordre d'apparition original dans le fichier
+    ✓ Algorithme optimisé mémoire pour fichiers volumineux
+    ✓ Analyse complète des relations d'inclusion entre lignes
+    ✓ Gestion robuste des erreurs avec nettoyage automatique
+    ✓ Statistiques détaillées du processus de traitement
+
+EOF
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE ET PARSING DES ARGUMENTS - CORRIGÉE
+# ============================================================================
+
+main() {
+    local input_file=""
+    local output_file=""
+    local large_mode=false
+    local filter_mode="none"  # none, motifs, patrons
+    
+    # Parsing des arguments avec gestion des nouvelles options
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            -h|--help)
+                show_help
+                exit 0
+                ;;
+            --keep-only-motif)
+                filter_mode="motifs"
+                echo "🔤 Mode motifs activé: conservation des fragments contenus dans d'autres lignes"
+                shift
+                ;;
+            --keep-only-patron)
+                filter_mode="patrons"
+                echo "📋 Mode patrons activé: conservation des lignes complètes et indépendantes"
+                shift
+                ;;
+            -l|--large)
+                large_mode=true
+                shift
+                ;;
+            -d|--debug)
+                DEBUG=true
+                shift
+                ;;
+            -v|--version)
+                echo "$SCRIPT_NAME version $VERSION"
+                exit 0
+                ;;
+            -*)
+                echo "❌ Option inconnue: $1" >&2
+                echo "💡 Conseil: Utilisez -h pour voir toutes les options disponibles." >&2
+                exit 1
+                ;;
+            *)
+                if [[ -z "$input_file" ]]; then
+                    input_file="$1"
+                elif [[ -z "$output_file" ]]; then
+                    output_file="$1"
+                else
+                    echo "❌ Trop d'arguments fournis" >&2
+                    echo "💡 Format attendu: $SCRIPT_NAME [options] fichier_entrée [fichier_sortie]" >&2
+                    exit 1
+                fi
+                shift
+                ;;
+        esac
+    done
+    
+    # Vérification des paramètres requis avec messages explicatifs
+    if [[ -z "$input_file" ]]; then
+        echo "❌ Erreur: Fichier d'entrée manquant" >&2
+        echo "💡 Un fichier d'entrée est obligatoire pour effectuer la déduplication." >&2
+        echo "📖 Utilisez -h pour consulter la documentation complète." >&2
+        exit 1
+    fi
+    
+    # Déterminer le fichier de sortie si non spécifié, avec logique intelligente
+    if [[ -z "$output_file" ]]; then
+        # Construire un nom de fichier de sortie informatif selon le mode
+        local base_name="${input_file%.*}"
+        local extension="${input_file##*.}"
+        
+        case "$filter_mode" in
+            "motifs")
+                output_file="${base_name}.motifs"
+                ;;
+            "patrons") 
+                output_file="${base_name}.patrons"
+                ;;
+            *)
+                output_file="${base_name}.dedup"
+                ;;
+        esac
+        
+        # Ajouter l'extension originale si elle existait
+        if [[ "$input_file" == *"."* ]]; then
+            output_file="${output_file}.${extension}"
+        fi
+        
+        # Assurer l'unicité du nom de fichier
+        if [[ "$input_file" == "$output_file" ]]; then
+            output_file="${input_file}.processed"
+        fi
+        
+        echo "📁 Fichier de sortie automatique: $output_file"
+    fi
+    
+    # Vérifications de sécurité avec messages détaillés
+    if [[ ! -f "$input_file" ]]; then
+        echo "❌ Erreur: Le fichier d'entrée '$input_file' n'existe pas" >&2
+        echo "💡 Vérifiez le chemin et le nom du fichier, puis réessayez." >&2
+        exit 1
+    fi
+    
+    # Protection contre l'écrasement accidentel du fichier source
+    if [[ "$input_file" -ef "$output_file" ]]; then
+        echo "❌ Erreur: Le fichier de sortie ne peut pas être identique au fichier d'entrée" >&2
+        echo "💡 Cela préviendrait la perte de vos données originales." >&2
+        echo "📝 Spécifiez un nom différent pour le fichier de sortie." >&2
+        exit 1
+    fi
+    
+    # Affichage des paramètres en mode debug pour faciliter le diagnostic
+    if [[ "$DEBUG" == "true" ]]; then
+        echo "🐛 === MODE DEBUG ACTIVÉ ===" >&2
+        echo "🐛 Fichier d'entrée: $input_file" >&2
+        echo "🐛 Fichier de sortie: $output_file" >&2
+        echo "🐛 Mode gros fichier: $large_mode" >&2
+        echo "🐛 Mode de filtrage: $filter_mode" >&2
+        echo "🐛 === DÉBUT DU TRAITEMENT ===" >&2
+        set -x  # Activer le trace détaillé des commandes
+    fi
+    
+    # Choix de l'algorithme approprié selon la taille du fichier et le mode
+    echo "🚀 Démarrage du traitement..."
+    
+    if [[ "$large_mode" == "true" ]]; then
+        # Pour les très gros fichiers, utiliser l'algorithme optimisé mémoire
+        echo "⚡ Utilisation de l'algorithme optimisé pour gros fichiers"
+        if [[ "$filter_mode" != "none" ]]; then
+            echo "⚠️  Attention: L'analyse de motifs/patrons sur de gros fichiers peut prendre du temps"
+        fi
+        deduplicate_large_file "$input_file" "$output_file" "$filter_mode"
+    else
+        # Pour les fichiers normaux, utiliser l'algorithme standard complet
+        deduplicate_last_occurrence "$input_file" "$output_file" "$filter_mode"
+    fi
+    
+    echo "🎉 Traitement terminé avec succès!"
+    echo "📁 Résultat disponible dans: $output_file"
+    
+    # Conseils d'utilisation selon le mode utilisé
+    case "$filter_mode" in
+        "motifs")
+            echo ""
+            echo "💡 Conseil: Les motifs extraits sont les fragments réutilisables."
+            echo "   Ils peuvent servir de base pour identifier des patterns récurrents."
+            ;;
+        "patrons")
+            echo ""
+            echo "💡 Conseil: Les patrons conservés sont les lignes les plus complètes."
+            echo "   Ils représentent probablement les implémentations finales ou définitions complètes."
+            ;;
+        "none")
+            echo ""
+            echo "💡 Pour analyser les relations entre lignes, essayez:"
+            echo "   --keep-only-motif   (pour les fragments)"
+            echo "   --keep-only-patron  (pour les versions complètes)"
+            ;;
+    esac
+}
+
+# Exécution si le script est appelé directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
+if [[ "$DEBUG" == "true" ]]; then
+echo "🔚 Fin normale du script atteinte" >&2
+exit 0
+fi

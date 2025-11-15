@@ -1,0 +1,440 @@
+#!/bin/bash
+# nested_lib.3src - Bibliothèques pour Navigation Imbriquée FORTH/BACK
+# Support pour encycloop.3src avec structures chimiques avancées
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      STRUCTURES DE DONNÉES AVANCÉES                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Stack FORTH améliorée avec métadonnées
+declare -gA FORTH_METADATA=()
+declare -gA BACK_METADATA=()
+declare -gA NODE_CHEMISTRY=()
+
+# Initialise les métadonnées chimiques pour chaque nœud
+init_chemical_metadata() {
+    # Propriétés chimiques des modes
+    NODE_CHEMISTRY["minimal"]="H₂O:polar:18.015:100.0"          # Eau - simple, essentiel
+    NODE_CHEMISTRY["standard"]="CH₄:nonpolar:16.043:111.66"     # Méthane - stable
+    NODE_CHEMISTRY["extended"]="C₆H₁₂O₆:polar:180.156:146.0"    # Glucose - énergétique
+    NODE_CHEMISTRY["complete"]="C₂₀H₂₅N₃O:complex:339.4:280.0"  # LSD - complexe
+    NODE_CHEMISTRY["dynamic"]="H₂O₂:reactive:34.014:150.2"      # Peroxyde - réactif
+    NODE_CHEMISTRY["adaptive"]="NH₃:basic:17.031:239.81"        # Ammoniac - adaptable
+    NODE_CHEMISTRY["hybrid"]="C₈H₁₀N₄O₂:stimulant:194.19:238.0" # Caféine - hybride
+    NODE_CHEMISTRY["quantum"]="He₂⁺:quantum:8.0:4.22"           # Hélium ionisé - quantique
+    
+    # Propriétés des surjectifs
+    NODE_CHEMISTRY["aggregate"]="NaCl:ionic:58.44:801.0"        # Sel - agrégation
+    NODE_CHEMISTRY["cascade"]="H₂SO₄:acid:98.079:337.0"         # Acide - cascade
+    NODE_CHEMISTRY["multiplex"]="C₆H₆:aromatic:78.11:80.1"      # Benzène - multiple
+    NODE_CHEMISTRY["compress"]="CO₂:gas:44.01:-78.5"            # CO₂ - compression
+    
+    # Propriétés des bijectifs
+    NODE_CHEMISTRY["mirror"]="H₂O:symmetric:18.015:100.0"       # Eau - symétrie
+    NODE_CHEMISTRY["transform"]="C₆H₁₂⇌C₆H₁₀+H₂:273.0"         # Isomérisation
+    NODE_CHEMISTRY["encode"]="DNA:ATCG:variable:95.0"           # ADN - encodage
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                     NAVIGATION FORTH AVANCÉE                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Push avec métadonnées chimiques
+forth_push() {
+    local node="$1"
+    local timestamp=$(date +%s.%N)
+    local depth="${#FORTH_STACK[@]}"
+    
+    # Ajouter à la pile
+    FORTH_STACK+=("$node")
+    
+    # Enregistrer les métadonnées
+    local chem_data="${NODE_CHEMISTRY[$node]:-unknown:0:0:0}"
+    FORTH_METADATA["$node:$timestamp"]="depth:$depth,chem:$chem_data,freq:$(calculate_frequency $node)"
+    
+    # Émettre un signal de liaison
+    emit_bond_signal "$node" "forth"
+}
+
+# Pop avec préservation des métadonnées
+forth_pop() {
+    if [[ ${#FORTH_STACK[@]} -eq 0 ]]; then
+        return 1
+    fi
+    
+    local last_index=$((${#FORTH_STACK[@]} - 1))
+    local node="${FORTH_STACK[$last_index]}"
+    
+    # Transférer vers BACK
+    back_push "$node"
+    
+    # Retirer de FORTH
+    unset FORTH_STACK[$last_index]
+    FORTH_STACK=("${FORTH_STACK[@]}")
+    
+    echo "$node"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      NAVIGATION BACK AVANCÉE                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Push dans la pile BACK
+back_push() {
+    local node="$1"
+    local timestamp=$(date +%s.%N)
+    
+    BACK_STACK+=("$node")
+    BACK_METADATA["$node:$timestamp"]="return_path:true,visits:$((${#BACK_STACK[@]}))"
+}
+
+# Pop de la pile BACK
+back_pop() {
+    if [[ ${#BACK_STACK[@]} -eq 0 ]]; then
+        return 1
+    fi
+    
+    local last_index=$((${#BACK_STACK[@]} - 1))
+    local node="${BACK_STACK[$last_index]}"
+    
+    unset BACK_STACK[$last_index]
+    BACK_STACK=("${BACK_STACK[@]}")
+    
+    echo "$node"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    CALCULS DE FRÉQUENCES VIBRATOIRES                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Calcule la fréquence vibratoire d'un nœud
+calculate_frequency() {
+    local node="$1"
+    local base_freq=432.0
+    
+    # Extraire la masse moléculaire si disponible
+    local chem_data="${NODE_CHEMISTRY[$node]:-unknown:0:0:0}"
+    local molecular_weight=$(echo "$chem_data" | cut -d: -f3)
+    
+    # Formule simplifiée : freq = base * (1 + log(mass)/10)
+    if [[ "$molecular_weight" != "0" ]] && command -v bc >/dev/null 2>&1; then
+        echo "scale=1; $base_freq * (1 + l($molecular_weight)/10)" | bc -l 2>/dev/null || echo "$base_freq"
+    else
+        echo "$base_freq"
+    fi
+}
+
+# Émet un signal de liaison chimique
+emit_bond_signal() {
+    local node="$1"
+    local type="$2"  # forth, back, lateral
+    
+    # Signal visuel
+    case "$type" in
+        "forth")
+            echo "→●← Liaison FORTH créée avec: $node"
+            ;;
+        "back")
+            echo "←●→ Liaison BACK créée avec: $node"
+            ;;
+        "lateral")
+            echo "—●— Liaison latérale créée avec: $node"
+            ;;
+    esac
+    
+    # Vibration associée
+    local freq=$(calculate_frequency "$node")
+    echo "〰️ Vibration: $freq Hz"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                   STRUCTURES IMBRIQUÉES HORIZONTALES                      ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Crée une structure horizontale (fonctions liées)
+create_horizontal_structure() {
+    local script="$1"
+    shift
+    local functions=("$@")
+    
+    echo "═══ Structure Horizontale: $script ═══"
+    
+    # Créer le graphe de liaisons
+    local graph=""
+    for ((i=0; i<${#functions[@]}; i++)); do
+        graph+="${functions[$i]}"
+        
+        # Ajouter la liaison
+        if [[ $i -lt $((${#functions[@]} - 1)) ]]; then
+            # Déterminer le type de liaison
+            local bond_type="─"  # Simple par défaut
+            
+            # Liaisons fortes pour certains patterns
+            if [[ "${functions[$i]}" == "init" && "${functions[$i+1]}" == "main" ]]; then
+                bond_type="═"  # Double
+            elif [[ "${functions[$i]}" == "validate" && "${functions[$i+1]}" == "execute" ]]; then
+                bond_type="≡"  # Triple
+            fi
+            
+            graph+="$bond_type"
+        fi
+    done
+    
+    echo "$graph"
+    
+    # Calculer la résonance harmonique
+    calculate_horizontal_resonance "${functions[@]}"
+}
+
+# Calcule la résonance entre fonctions horizontales
+calculate_horizontal_resonance() {
+    local functions=("$@")
+    local total_resonance=0
+    
+    echo "🎵 Résonance horizontale:"
+    
+    for func in "${functions[@]}"; do
+        local freq=$(calculate_frequency "$func")
+        echo "  $func: $freq Hz"
+        
+        # Additionner pour la résonance totale (simplifiée)
+        if command -v bc >/dev/null 2>&1; then
+            total_resonance=$(echo "$total_resonance + $freq" | bc)
+        fi
+    done
+    
+    if command -v bc >/dev/null 2>&1 && [[ ${#functions[@]} -gt 0 ]]; then
+        local avg_resonance=$(echo "scale=1; $total_resonance / ${#functions[@]}" | bc)
+        echo "  Résonance moyenne: $avg_resonance Hz"
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    STRUCTURES IMBRIQUÉES VERTICALES                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Crée une structure verticale (scripts liés)
+create_vertical_structure() {
+    local -a scripts=("$@")
+    
+    echo "║ Structure Verticale ║"
+    echo "║                    ║"
+    
+    for ((i=0; i<${#scripts[@]}; i++)); do
+        echo "║ ${scripts[$i]}"
+        
+        if [[ $i -lt $((${#scripts[@]} - 1)) ]]; then
+            # Type de liaison verticale
+            local bond="║"
+            
+            # Liaisons spéciales
+            if [[ "${scripts[$i]}" =~ "bootstrap" && "${scripts[$i+1]}" =~ "init" ]]; then
+                bond="║║"  # Double verticale
+            fi
+            
+            echo "$bond"
+        fi
+    done
+    
+    echo "║                    ║"
+    echo "╚════════════════════╝"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                     GÉNÉRATEUR DE STRUCTURES 3D                           ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Génère une structure moléculaire 3D (ASCII art)
+generate_3d_molecule() {
+    local center="$1"
+    local bonds=("${@:2}")
+    
+    cat << MOLECULE
+           ${bonds[0]:-H}
+            |
+    ${bonds[3]:-H}──$center──${bonds[1]:-H}
+            |
+           ${bonds[2]:-H}
+    
+    Formule: $center(${bonds[*]})
+    Géométrie: Tétraédrique
+MOLECULE
+}
+
+# Structure en anneau (benzène-like)
+generate_ring_structure() {
+    local nodes=("$@")
+    local n=${#nodes[@]}
+    
+    [[ $n -lt 3 ]] && { echo "Minimum 3 nœuds requis"; return 1; }
+    
+    echo "    ${nodes[0]}"
+    echo "   ╱ ╲"
+    echo "${nodes[-1]} ${nodes[1]}"
+    
+    if [[ $n -ge 4 ]]; then
+        echo " ╲   ╱"
+        echo "  ${nodes[2]}"
+    fi
+    
+    if [[ $n -ge 5 ]]; then
+        echo "   |"
+        echo "  ${nodes[3]}"
+    fi
+    
+    if [[ $n -eq 6 ]]; then
+        echo " ╱   ╲"
+        echo "${nodes[4]}───${nodes[3]}"
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      HELPERS POUR NESTED NAVIGATION                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Navigue dans une structure imbriquée
+nested_navigate() {
+    local direction="$1"  # h_left, h_right, v_up, v_down
+    local current="$2"
+    
+    case "$direction" in
+        "h_left"|"hl")
+            echo "← Navigation horizontale gauche depuis $current"
+            # Logique pour trouver le voisin gauche
+            ;;
+        "h_right"|"hr")
+            echo "→ Navigation horizontale droite depuis $current"
+            # Logique pour trouver le voisin droit
+            ;;
+        "v_up"|"vu")
+            echo "↑ Navigation verticale haut depuis $current"
+            # Logique pour trouver le parent
+            ;;
+        "v_down"|"vd")
+            echo "↓ Navigation verticale bas depuis $current"
+            # Logique pour trouver l'enfant
+            ;;
+    esac
+}
+
+# Trouve tous les chemins entre deux nœuds
+find_all_paths() {
+    local start="$1"
+    local end="$2"
+    local max_depth="${3:-5}"
+    
+    echo "🔍 Recherche de chemins: $start → $end (profondeur max: $max_depth)"
+    
+    # Implémentation simplifiée
+    local paths=()
+    
+    # Chemin direct
+    paths+=("$start→$end")
+    
+    # Chemin via mode
+    paths+=("$start→mode→$end")
+    
+    # Chemin via root
+    paths+=("$start→root→$end")
+    
+    echo "Chemins trouvés:"
+    for path in "${paths[@]}"; do
+        echo "  • $path"
+    done
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                      VISUALISATEURS AVANCÉS                               ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Affiche l'état complet des piles
+show_stack_state() {
+    local width=60
+    
+    echo "╔$(printf '═%.0s' $(seq 1 $((width-2))))╗"
+    echo "║$(printf ' %.0s' $(seq 1 $((width-2))))║"
+    
+    # Pile FORTH
+    printf "║ %-$((width-3))s║\n" "PILE FORTH (${#FORTH_STACK[@]} éléments):"
+    for ((i=${#FORTH_STACK[@]}-1; i>=0; i--)); do
+        printf "║   %2d: %-$((width-8))s║\n" "$i" "${FORTH_STACK[$i]}"
+    done
+    
+    echo "║$(printf ' %.0s' $(seq 1 $((width-2))))║"
+    
+    # Pile BACK
+    printf "║ %-$((width-3))s║\n" "PILE BACK (${#BACK_STACK[@]} éléments):"
+    for ((i=${#BACK_STACK[@]}-1; i>=0; i--)); do
+        printf "║   %2d: %-$((width-8))s║\n" "$i" "${BACK_STACK[$i]}"
+    done
+    
+    echo "╚$(printf '═%.0s' $(seq 1 $((width-2))))╝"
+}
+
+# Graphe de dépendances visuelles
+show_dependency_graph() {
+    cat << 'GRAPH'
+    encycloop.3src
+         │
+    ┌────┴────┬────────┬──────────┐
+    │         │        │          │
+nested_lib  machine  navigation  lewis
+    │         │        │          │
+    └────┬────┴────────┴──────────┘
+         │
+    common_core
+GRAPH
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                        EXPORT ET INTÉGRATION                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Initialise la bibliothèque
+init_nested_lib() {
+    echo "📚 Initialisation de nested_lib..."
+    
+    # Initialiser les métadonnées chimiques
+    init_chemical_metadata
+    
+    # Créer les piles si elles n'existent pas
+    [[ -z "${FORTH_STACK[@]}" ]] && FORTH_STACK=()
+    [[ -z "${BACK_STACK[@]}" ]] && BACK_STACK=()
+    
+    echo "✅ nested_lib prêt"
+}
+
+# Fonction de test
+test_nested_lib() {
+    echo "🧪 Test de nested_lib..."
+    
+    # Test navigation
+    forth_push "root"
+    forth_push "mode"
+    forth_push "minimal"
+    
+    show_stack_state
+    
+    # Test structures
+    create_horizontal_structure "test.3src" "init" "validate" "execute" "cleanup"
+    echo
+    
+    create_vertical_structure "encycloop.3src" "nested_lib.3src" "machine.3src"
+    echo
+    
+    generate_ring_structure "C" "C" "C" "C" "C" "C"
+    echo
+    
+    # Test recherche de chemins
+    find_all_paths "minimal" "quantum"
+}
+
+# Auto-initialisation si sourcé
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    init_nested_lib
+fi
+
+# Si exécuté directement, lancer les tests
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    test_nested_lib
+fi

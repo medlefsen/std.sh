@@ -1,0 +1,519 @@
+#!/bin/bash
+# protocol_machine.3src - Protocole Machine Unifié pour Matrice 3x3
+# Ce fichier est le déterminant qui lie tous les algorithmes ensemble
+# Il implémente les concepts manquants : tresse, nœud, conducteur, gaine
+
+# ============================================================================
+# INITIALISATION DE LA MATRICE 3x3
+# ============================================================================
+
+# La matrice complète avec ce fichier comme élément [2,2]
+declare -A MATRIX_3X3=(
+    [0,0]="intussuscept"    [0,1]="owns"         [0,2]="geometric_functor"
+    [1,0]="analysis"        [1,1]="machine"      [1,2]="common_functions"
+    [2,0]="sequences"       [2,1]="intersect"    [2,2]="protocol_machine"
+)
+
+# Chargement des bibliothèques requises
+SCRIPT_DIR="$(dirname "$0")"
+source "$SCRIPT_DIR/common_functions.lib"
+source "$SCRIPT_DIR/geometric_algorithmic_functor.3src"
+
+# ============================================================================
+# CONCEPT DE TRESSE (BRAID) - Entrelacement des algorithmes
+# ============================================================================
+
+declare -A BRAID_STRANDS=(
+    # Chaque brin de la tresse est une séquence de transformations
+    [strand1]="intussuscept→transform→owns"
+    [strand2]="geometric→tokenize→machine"
+    [strand3]="sequence→intersect→protocol"
+)
+
+braid_weave() {
+    local input="$1"
+    local strand_id="$2"
+    
+    journal INFO "Tressage du brin $strand_id avec entrée: $input"
+    
+    # Application de la séquence de transformations du brin
+    local transformations="${BRAID_STRANDS[$strand_id]}"
+    local result="$input"
+    
+    IFS='→' read -ra TRANSFORMS <<< "$transformations"
+    for transform in "${TRANSFORMS[@]}"; do
+        result=$(apply_transform "$result" "$transform")
+    done
+    
+    echo "$result"
+}
+
+# ============================================================================
+# CONCEPT DE NŒUD (KNOT) - Points de convergence algorithmique
+# ============================================================================
+
+declare -A KNOT_TYPES=(
+    [trefoil]="3_1"      # Nœud de trèfle - 3 croisements
+    [figure8]="4_1"      # Nœud en huit - 4 croisements
+    [cinquefoil]="5_1"   # Nœud à 5 croisements
+)
+
+tie_algorithmic_knot() {
+    local algorithm1="$1"
+    local algorithm2="$2"
+    local knot_type="${3:-trefoil}"
+    
+    journal INFO "Création d'un nœud $knot_type entre $algorithm1 et $algorithm2"
+    
+    # Les nœuds créent des invariants topologiques
+    case "$knot_type" in
+        "trefoil")
+            # 3 croisements : intussuscept + owns + protocol
+            local seq=$(intussuscept_sequence "$algorithm1")
+            local trans=$(transform_to_one_line_pnp "$seq")
+            local proto=$(protocol_transform "$trans")
+            echo "$proto"
+            ;;
+        "figure8")
+            # 4 croisements : ajoute une dimension géométrique
+            local base=$(tie_algorithmic_knot "$algorithm1" "$algorithm2" "trefoil")
+            local geom=$(geometric_algorithmic_functor "$base" "surjectif" "4")
+            echo "$geom"
+            ;;
+        "cinquefoil")
+            # 5 croisements : intégration complète avec ballottage
+            local base=$(tie_algorithmic_knot "$algorithm1" "$algorithm2" "figure8")
+            local ballot=$(apply_ballottage_transform "$base" "5:complex")
+            echo "$ballot"
+            ;;
+    esac
+}
+
+# ============================================================================
+# CONCEPT DE CONDUCTEUR - Guide des flux de données
+# ============================================================================
+
+declare -A CONDUCTORS=(
+    [primary]="FINDEX"      # Conducteur principal via FINDEX
+    [secondary]="PINDEX"    # Conducteur secondaire pour erreurs
+    [tertiary]="BALLOTTAGE" # Conducteur tertiaire pour états superposés
+)
+
+conduct_data_flow() {
+    local data="$1"
+    local conductor_type="${2:-primary}"
+    local destination="$3"
+    
+    journal INFO "Conduction de données via $conductor_type vers $destination"
+    
+    case "$conductor_type" in
+        "primary")
+            # Utilise FINDEX pour router les données
+            local index=$(tensor_index)
+            FINDEX[0]=$index
+            route_via_findex "$data" "$destination"
+            ;;
+        "secondary")
+            # Utilise PINDEX pour les cas d'erreur
+            PINDEX+=("$data")
+            route_via_pindex "$data" "$destination"
+            ;;
+        "tertiary")
+            # Utilise BALLOTTAGE pour les états multiples
+            local pnp_id=$(generate_pnp_identifier "$data" "$$")
+            BALLOTTAGE_STATES["$pnp_id"]="$data"
+            route_via_ballottage "$pnp_id" "$destination"
+            ;;
+    esac
+}
+
+# ============================================================================
+# CONCEPT DE GAINE - Isolation et protection des transformations
+# ============================================================================
+
+declare -A SHEATHS=(
+    [syntactic]="preserve_syntax"      # Gaine syntaxique
+    [semantic]="preserve_meaning"      # Gaine sémantique
+    [temporal]="preserve_timeline"     # Gaine temporelle
+)
+
+sheath_transformation() {
+    local content="$1"
+    local sheath_type="${2:-syntactic}"
+    local transformation="$3"
+    
+    journal INFO "Application de gaine $sheath_type pour transformation $transformation"
+    
+    # Sauvegarde de l'état avant transformation
+    local preserved_state=$(preserve_state "$content" "$sheath_type")
+    
+    # Application de la transformation
+    local transformed=$(apply_transform "$content" "$transformation")
+    
+    # Vérification de l'intégrité selon le type de gaine
+    case "$sheath_type" in
+        "syntactic")
+            # Vérifie que la syntaxe reste valide
+            if ! validate_syntax "$transformed"; then
+                journal WARN "Syntaxe invalide, restauration de l'état"
+                transformed="$preserved_state"
+            fi
+            ;;
+        "semantic")
+            # Vérifie que le sens est préservé
+            if ! semantic_equivalence "$content" "$transformed"; then
+                journal WARN "Changement sémantique détecté, ajustement"
+                transformed=$(adjust_semantics "$transformed" "$preserved_state")
+            fi
+            ;;
+        "temporal")
+            # Vérifie la cohérence temporelle
+            if ! temporal_consistency "$content" "$transformed"; then
+                journal WARN "Incohérence temporelle, synchronisation"
+                transformed=$(synchronize_temporal "$transformed" "$preserved_state")
+            fi
+            ;;
+    esac
+    
+    echo "$transformed"
+}
+
+# ============================================================================
+# TRIANGULATION COMPLÈTE - Pour chaque ligne et caractère
+# ============================================================================
+
+triangulate_content() {
+    local file="$1"
+    local line_num=0
+    
+    journal INFO "Triangulation complète de $file"
+    
+    while IFS= read -r line; do
+        ((line_num++))
+        
+        # Triangulation au niveau ligne
+        local line_triangle=$(create_line_triangle "$line" "$line_num")
+        
+        # Triangulation au niveau caractère
+        local char_num=0
+        while IFS= read -r -n1 char; do
+            ((char_num++))
+            
+            # Création d'un triangle pour chaque caractère
+            local char_pos="$line_num:$char_num"
+            local char_triangle=$(create_char_triangle "$char" "$char_pos")
+            
+            # Connexion avec les triangles voisins
+            connect_triangles "$char_triangle" "$line_triangle"
+        done <<< "$line"
+        
+    done < "$file"
+}
+
+create_line_triangle() {
+    local line="$1"
+    local line_num="$2"
+    
+    # Triangle : (numéro_ligne, hash_contenu, longueur)
+    local content_hash=$(echo -n "$line" | sha256sum | cut -d' ' -f1)
+    local length=${#line}
+    
+    echo "L[$line_num:$content_hash:$length]"
+}
+
+create_char_triangle() {
+    local char="$1"
+    local position="$2"
+    
+    # Triangle : (position, valeur_ascii, type)
+    local ascii_val=$(printf '%d' "'$char")
+    local char_type="other"
+    
+    [[ "$char" =~ [a-zA-Z] ]] && char_type="alpha"
+    [[ "$char" =~ [0-9] ]] && char_type="digit"
+    [[ "$char" =~ [[:space:]] ]] && char_type="space"
+    
+    echo "C[$position:$ascii_val:$char_type]"
+}
+
+connect_triangles() {
+    local triangle1="$1"
+    local triangle2="$2"
+    
+    # Création d'une arête entre les triangles
+    echo "E[$triangle1→$triangle2]" >> "$SCRIPT_DIR/triangle_edges.graph"
+}
+
+# ============================================================================
+# PROTOCOLE MACHINE PRINCIPAL
+# ============================================================================
+
+protocol_machine_main() {
+    local operation="$1"
+    shift
+    
+    journal INFO "Activation du Protocole Machine: $operation"
+    
+    case "$operation" in
+        "weave")
+            # Tressage des algorithmes
+            for strand in "${!BRAID_STRANDS[@]}"; do
+                braid_weave "$1" "$strand"
+            done
+            ;;
+            
+        "knot")
+            # Création de nœuds algorithmiques
+            tie_algorithmic_knot "$1" "$2" "${3:-trefoil}"
+            ;;
+            
+        "conduct")
+            # Conduction des données
+            conduct_data_flow "$1" "${2:-primary}" "$3"
+            ;;
+            
+        "sheath")
+            # Application de gaines protectrices
+            sheath_transformation "$1" "${2:-syntactic}" "$3"
+            ;;
+            
+        "triangulate")
+            # Triangulation complète
+            triangulate_content "$1"
+            ;;
+            
+        "full_protocol")
+            # Exécution complète du protocole
+            execute_full_protocol "$@"
+            ;;
+            
+        *)
+            journal ERROR "Opération inconnue: $operation"
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# EXÉCUTION DU PROTOCOLE COMPLET
+# ============================================================================
+
+execute_full_protocol() {
+    local input_file="$1"
+    
+    journal INFO "=== DÉBUT DU PROTOCOLE MACHINE COMPLET ==="
+    
+    # Phase 1: Triangulation
+    journal INFO "Phase 1: Triangulation"
+    triangulate_content "$input_file"
+    
+    # Phase 2: Application des séquences intussusceptiennes
+    journal INFO "Phase 2: Séquences intussusceptiennes"
+    local sequences=$(generate_intussuscept_sequences "$input_file")
+    
+    # Phase 3: Transformation via owns
+    journal INFO "Phase 3: Transformation owns"
+    local transformed=$(transform_with_owns "$sequences")
+    
+    # Phase 4: Application du foncteur géométrique
+    journal INFO "Phase 4: Foncteur géométrique"
+    local geometric=$(apply_geometric_functor "$transformed")
+    
+    # Phase 5: Tressage final
+    journal INFO "Phase 5: Tressage final"
+    local braided=$(braid_weave "$geometric" "strand1")
+    
+    # Phase 6: Création du nœud final
+    journal INFO "Phase 6: Nœud algorithmique"
+    local final_knot=$(tie_algorithmic_knot "$braided" "$input_file" "cinquefoil")
+    
+    journal INFO "=== PROTOCOLE MACHINE TERMINÉ ==="
+    
+    echo "$final_knot"
+}
+
+# ============================================================================
+# INTÉGRATION AVEC LES AUTRES MODULES
+# ============================================================================
+
+# Pont vers intussuscept.3src
+intussuscept_sequence() {
+    local n="$1"
+    # Simule l'appel à intussuscept
+    echo "INTUSSUSCEPT[$n]"
+}
+
+# Pont vers owns.3src
+transform_with_owns() {
+    local content="$1"
+    # Simule la transformation owns
+    echo "OWNS_TRANSFORM[$content]"
+}
+
+# Pont vers geometric_algorithmic_functor.3src
+apply_geometric_functor() {
+    local content="$1"
+    if declare -f geometric_algorithmic_functor >/dev/null; then
+        geometric_algorithmic_functor "$content" "surjectif" "1"
+    else
+        echo "GEOMETRIC[$content]"
+    fi
+}
+
+# ============================================================================
+# HELPERS ET VALIDATEURS
+# ============================================================================
+
+validate_syntax() {
+    local content="$1"
+    # Validation basique de syntaxe bash
+    bash -n <<< "$content" 2>/dev/null
+}
+
+semantic_equivalence() {
+    local original="$1"
+    local transformed="$2"
+    # Comparaison sémantique simplifiée
+    [[ "${#original}" -eq "${#transformed}" ]]
+}
+
+temporal_consistency() {
+    local before="$1"
+    local after="$2"
+    # Vérification de cohérence temporelle
+    true  # Simplifiée pour cet exemple
+}
+
+preserve_state() {
+    local content="$1"
+    local type="$2"
+    # Sauvegarde de l'état selon le type
+    echo "PRESERVED[$type]:$content"
+}
+
+adjust_semantics() {
+    local content="$1"
+    local reference="$2"
+    # Ajustement sémantique
+    echo "ADJUSTED:$content"
+}
+
+synchronize_temporal() {
+    local content="$1"
+    local reference="$2"
+    # Synchronisation temporelle
+    echo "SYNCED:$content"
+}
+
+generate_pnp_identifier() {
+    local content="$1"
+    local seed="$2"
+    # Génération d'identifiant PNP
+    echo "PNP_$(echo -n "${content}${seed}" | md5sum | cut -c1-8)"
+}
+
+route_via_findex() {
+    local data="$1"
+    local destination="$2"
+    journal DEBUG "Routage FINDEX: $data → $destination"
+}
+
+route_via_pindex() {
+    local data="$1"
+    local destination="$2"
+    journal DEBUG "Routage PINDEX: $data → $destination"
+}
+
+route_via_ballottage() {
+    local pnp_id="$1"
+    local destination="$2"
+    journal DEBUG "Routage BALLOTTAGE: $pnp_id → $destination"
+}
+
+generate_intussuscept_sequences() {
+    local file="$1"
+    # Génère des séquences basées sur le contenu du fichier
+    echo "SEQ[$(wc -l < "$file")]"
+}
+
+# ============================================================================
+# DÉTERMINANT DE LA MATRICE 3x3
+# ============================================================================
+
+calculate_matrix_determinant() {
+    # Pour une matrice 3x3, le déterminant représente le volume du parallélépipède
+    # formé par les trois vecteurs colonnes
+    
+    # Dans notre cas, le déterminant conceptuel est la synergie entre:
+    # - Les transformations numériques (intussuscept)
+    # - Les transformations de code (owns)
+    # - Les transformations géométriques (functor)
+    
+    local det_value=0
+    
+    # Calcul symbolique du déterminant
+    for i in 0 1 2; do
+        for j in 0 1 2; do
+            local element="${MATRIX_3X3[$i,$j]}"
+            local weight=$(get_element_weight "$element")
+            det_value=$((det_value + weight))
+        done
+    done
+    
+    journal INFO "Déterminant de la matrice: $det_value"
+    
+    # Le déterminant active différents modes selon sa valeur
+    if ((det_value % 3 == 0)); then
+        journal INFO "Mode HARMONIQUE activé (déterminant divisible par 3)"
+    elif ((det_value % 3 == 1)); then
+        journal INFO "Mode SURJECTIF activé (déterminant ≡ 1 mod 3)"
+    else
+        journal INFO "Mode BIJECTIF activé (déterminant ≡ 2 mod 3)"
+    fi
+    
+    return $det_value
+}
+
+get_element_weight() {
+    local element="$1"
+    # Poids de chaque élément dans la matrice
+    case "$element" in
+        "intussuscept") echo 17 ;;
+        "owns") echo 23 ;;
+        "geometric_functor") echo 31 ;;
+        "analysis") echo 7 ;;
+        "machine") echo 11 ;;
+        "common_functions") echo 13 ;;
+        "sequences") echo 5 ;;
+        "intersect") echo 19 ;;
+        "protocol_machine") echo 29 ;;
+        *) echo 1 ;;
+    esac
+}
+
+# ============================================================================
+# POINT D'ENTRÉE PRINCIPAL
+# ============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    journal INFO "Protocol Machine initialisé"
+    journal INFO "Matrice 3x3 complète avec déterminant actif"
+    
+    # Calcul du déterminant
+    calculate_matrix_determinant
+    
+    # Exécution selon les arguments
+    if [[ $# -gt 0 ]]; then
+        protocol_machine_main "$@"
+    else
+        echo "Usage: $0 {weave|knot|conduct|sheath|triangulate|full_protocol} [arguments...]"
+        echo ""
+        echo "Opérations disponibles:"
+        echo "  weave <input>                    - Tresse les algorithmes"
+        echo "  knot <algo1> <algo2> [type]      - Crée un nœud algorithmique"
+        echo "  conduct <data> [type] <dest>     - Conduit les données"
+        echo "  sheath <content> [type] <trans>  - Applique une gaine protectrice"
+        echo "  triangulate <file>               - Triangule le contenu"
+        echo "  full_protocol <file>             - Exécute le protocole complet"
+    fi
+fi

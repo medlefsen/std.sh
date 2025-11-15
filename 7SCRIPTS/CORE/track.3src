@@ -1,0 +1,2560 @@
+#!/bin/bash
+# track.3src - Combinatorial Diff Tracking & Grand Journal de Comptabilisation
+# Grand Journal de Comptabilisation des Lignes Distinctives
+# TRACK_PASS=13
+# Version 2.1.4 - Extended protected paths: ARCHIVE, PIC, LIBS excluded in CORE/DOC
+# Architecture pyramidale avec distinction CORE/NODE
+# =============================================================================
+
+##############################################################################
+# SECTION 1: CORE IDENTITY & CONFIGURATION
+##############################################################################
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
+TRACK_VERSION="2.1.4"
+TRACK_PASS=12  # Evolution counter
+HARMONIC_FREQUENCY=432  # Hz - Resonance frequency
+
+# Database structure
+TRACK_DB_DIR="${TRACK_DB_DIR:-.track_db}"
+TRACK_JOURNAL="${TRACK_DB_DIR}/grand_journal_$(date +%Y%m%d).log"
+TRACK_INDEX="${TRACK_DB_DIR}/file_index.db"
+TRACK_DIFF_DIR="${TRACK_DB_DIR}/diffs"
+TRACK_PATCHES_DIR="${TRACK_DB_DIR}/patches"
+TRACK_METRICS_DIR="${TRACK_DB_DIR}/metrics"
+TRACK_INODE_ZERO_DIR="${TRACK_DB_DIR}/inode_zero"
+
+# Hierarchical diff levels
+TRACK_LEVEL_DIR_1="${TRACK_DIFF_DIR}/level1"
+TRACK_LEVEL_DIR_2="${TRACK_DIFF_DIR}/level2"
+TRACK_LEVEL_DIR_3="${TRACK_DIFF_DIR}/level3"
+
+# Three-mode tracking system
+# DOC: Documentation tracking (.md files)
+# CORE: CORE directory + root files (.3src, .sh, .4liod)
+# NODE: NODE directory only
+TRACK_OPERATIONAL_MODE=""  # Will be set by auto-detection or CLI
+TRACK_DRY_RUN="true"  # Default to dry-run for safety
+TRACK_FORCE_MODE="false"  # Force flag from CLI
+
+# Protected paths (read-only foundations, excluded from deduplication)
+# These paths are protected in CORE and DOC modes, only NODE mode can work with them
+declare -ga TRACK_PROTECTED_PATHS=(
+    # Skills and project collection
+    "./src/mnt_collection"
+    "src/mnt_collection"
+    "./src/mnt_collection/"
+    "src/mnt_collection/"
+    # Historical archives (PIC precursors, evolutionary history)
+    "./ARCHIVE"
+    "ARCHIVE"
+    "./ARCHIVE/"
+    "ARCHIVE/"
+    # Version control system (Precursor-Intermediary-Contemporary)
+    "./PIC"
+    "PIC"
+    "./PIC/"
+    "PIC/"
+    # Standard library system (core dependencies)
+    "./1R/LIBS"
+    "1R/LIBS"
+    "./1R/LIBS/"
+    "1R/LIBS/"
+)
+
+# Execution mode (deprecated, kept for compatibility)
+TRACK_MODE="${TRACK_MODE:-manual}"  # manual, lightweight, full
+
+# Classification arrays
+declare -gA TRACK_FILE_REGISTRY
+declare -gA TRACK_DIFF_DATABASE
+declare -gA TRACK_METRICS
+declare -ga TRACK_CORE_FILES
+declare -ga TRACK_NODE_FILES
+declare -ga TRACK_DOC_FILES
+
+# Color codes for output
+COLOR_RESET="\033[0m"
+COLOR_CYAN="\033[36m"
+COLOR_GREEN="\033[32m"
+COLOR_YELLOW="\033[33m"
+COLOR_RED="\033[31m"
+COLOR_MAGENTA="\033[35m"
+COLOR_BLUE="\033[34m"
+
+##############################################################################
+# SECTION 1.5: MODE DETECTION & CONFIGURATION
+##############################################################################
+
+# Detect operational mode based on execution context
+track_detect_operational_mode() {
+    local current_dir="$PWD"
+    local project_root="${current_dir}"
+
+    # Find project root (contains CLAUDE.md or CORE directory)
+    while [[ "$project_root" != "/" ]]; do
+        if [[ -f "$project_root/CLAUDE.md" ]] || [[ -d "$project_root/CORE" ]]; then
+            break
+        fi
+        project_root="$(dirname "$project_root")"
+    done
+
+    # Detect based on current directory
+    if [[ "$current_dir" =~ /CORE(/|$) ]]; then
+        echo "CORE"
+    elif [[ "$current_dir" =~ /NODE(/|$) ]]; then
+        echo "NODE"
+    elif [[ "$current_dir" == "$project_root" ]]; then
+        # At root, default to DOC unless CORE files present
+        echo "DOC"
+    else
+        echo "DOC"
+    fi
+}
+
+# Configure dry-run behavior based on mode and flags
+track_configure_dry_run() {
+    local mode="$1"
+    local is_flag_mode="$2"  # true if using --CORE/--NODE, false if using positional
+    local has_force="$3"
+
+    case "$mode" in
+        CORE)
+            if [[ "$is_flag_mode" == "true" ]]; then
+                # --CORE flag: inverted dry-run logic for maximum safety
+                if [[ "$has_force" == "true" ]]; then
+                    TRACK_DRY_RUN="true"  # Force enables dry-run (prevents corruption)
+                    track_journal "WARN" "CORE mode with --force: DRY-RUN ENABLED (safety mechanism)"
+                else
+                    TRACK_DRY_RUN="false"  # No force = no dry-run (safe operations only)
+                    track_journal "INFO" "CORE mode: Safe operations enabled (no dry-run)"
+                fi
+            else
+                # Positional CORE: normal dry-run unless --force
+                if [[ "$has_force" == "true" ]]; then
+                    TRACK_DRY_RUN="false"
+                    track_journal "WARN" "CORE mode with --force: Executing REAL operations"
+                else
+                    TRACK_DRY_RUN="true"
+                    track_journal "INFO" "CORE mode: DRY-RUN enabled (use --force to execute)"
+                fi
+            fi
+            ;;
+        NODE)
+            if [[ "$is_flag_mode" == "true" ]]; then
+                # --NODE flag: same inverted logic as CORE
+                if [[ "$has_force" == "true" ]]; then
+                    TRACK_DRY_RUN="true"
+                    track_journal "INFO" "NODE mode with --force: DRY-RUN ENABLED"
+                else
+                    TRACK_DRY_RUN="false"
+                    track_journal "INFO" "NODE mode: Safe operations enabled"
+                fi
+            else
+                # Positional NODE: normal dry-run unless --force
+                if [[ "$has_force" == "true" ]]; then
+                    TRACK_DRY_RUN="false"
+                    track_journal "INFO" "NODE mode with --force: Executing operations"
+                else
+                    TRACK_DRY_RUN="true"
+                    track_journal "INFO" "NODE mode: DRY-RUN enabled"
+                fi
+            fi
+            ;;
+        DOC)
+            # DOC mode: always safe, normal dry-run behavior
+            if [[ "$has_force" == "true" ]]; then
+                TRACK_DRY_RUN="false"
+                track_journal "INFO" "DOC mode with --force: Executing operations"
+            else
+                TRACK_DRY_RUN="true"
+                track_journal "INFO" "DOC mode: DRY-RUN enabled"
+            fi
+            ;;
+    esac
+}
+
+# Parse CLI and determine operational mode
+track_parse_mode_from_cli() {
+    local -a args=("$@")
+    local mode=""
+    local is_flag_mode="false"
+    local has_force="false"
+
+    # Check for flags
+    for arg in "${args[@]}"; do
+        case "$arg" in
+            --CORE)
+                mode="CORE"
+                is_flag_mode="true"
+                ;;
+            --NODE)
+                mode="NODE"
+                is_flag_mode="true"
+                ;;
+            --DOC)
+                mode="DOC"
+                is_flag_mode="true"
+                ;;
+            --force)
+                has_force="true"
+                TRACK_FORCE_MODE="true"
+                ;;
+        esac
+    done
+
+    # Check for positional mode (first non-flag argument)
+    if [[ -z "$mode" ]]; then
+        for arg in "${args[@]}"; do
+            if [[ ! "$arg" =~ ^-- ]]; then
+                case "$arg" in
+                    CORE|core)
+                        mode="CORE"
+                        is_flag_mode="false"
+                        break
+                        ;;
+                    NODE|node)
+                        mode="NODE"
+                        is_flag_mode="false"
+                        break
+                        ;;
+                    DOC|doc)
+                        mode="DOC"
+                        is_flag_mode="false"
+                        break
+                        ;;
+                esac
+            fi
+        done
+    fi
+
+    # If no mode specified, auto-detect
+    if [[ -z "$mode" ]]; then
+        mode=$(track_detect_operational_mode)
+        is_flag_mode="false"
+    fi
+
+    TRACK_OPERATIONAL_MODE="$mode"
+
+    # Configure dry-run based on mode and flags
+    track_configure_dry_run "$mode" "$is_flag_mode" "$has_force"
+
+    track_journal "INFO" "Operational mode: $mode (flag_mode=$is_flag_mode, force=$has_force, dry_run=$TRACK_DRY_RUN)"
+}
+
+##############################################################################
+# SECTION 2: GRAND JOURNAL SYSTEM
+##############################################################################
+
+# Journal entry with structured logging
+track_journal() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%N')
+    local pass_count=${TRACK_PASS}
+
+    local entry="[TRACK:${pass_count}] ${timestamp} [${level}] ${message}"
+
+    # Write to journal file
+    echo "$entry" >> "$TRACK_JOURNAL"
+
+    # Output to console with color
+    case "$level" in
+        INFO)    echo -e "${COLOR_CYAN}${entry}${COLOR_RESET}" ;;
+        SUCCESS) echo -e "${COLOR_GREEN}${entry}${COLOR_RESET}" ;;
+        WARN)    echo -e "${COLOR_YELLOW}${entry}${COLOR_RESET}" ;;
+        ERROR)   echo -e "${COLOR_RED}${entry}${COLOR_RESET}" ;;
+        METRIC)  echo -e "${COLOR_MAGENTA}${entry}${COLOR_RESET}" ;;
+        CORE)    echo -e "${COLOR_BLUE}${entry}${COLOR_RESET}" ;;
+        NODE)    echo -e "${COLOR_GREEN}${entry}${COLOR_RESET}" ;;
+        *)       echo "$entry" ;;
+    esac
+}
+
+# Increment PASS counter with reason
+track_increment_pass() {
+    local reason="$1"
+    TRACK_PASS=$((TRACK_PASS + 1))
+
+    track_journal "PASS" "Incremented to $TRACK_PASS: $reason"
+
+    # Update pass marker in script
+    sed -i "s/^# TRACK_PASS=.*/# TRACK_PASS=$TRACK_PASS/" "$SCRIPT_DIR/$SCRIPT_NAME"
+}
+
+# Check if file is in a protected path (read-only foundation)
+# Protected paths are excluded from deduplication in CORE and DOC modes
+# Only NODE mode can work with protected paths
+track_is_protected_path() {
+    local file="$1"
+    local mode="${TRACK_OPERATIONAL_MODE:-DOC}"
+
+    # NODE mode can work with all paths (read-only operations recommended)
+    if [[ "$mode" == "NODE" ]]; then
+        return 1  # Not protected in NODE mode
+    fi
+
+    # Check if file is in any protected path
+    for protected_path in "${TRACK_PROTECTED_PATHS[@]}"; do
+        # Normalize paths for comparison
+        local normalized_file="${file#./}"
+        local normalized_protected="${protected_path#./}"
+        normalized_protected="${normalized_protected%/}"
+
+        # Check if file starts with protected path
+        if [[ "$normalized_file" == "$normalized_protected"* ]]; then
+            track_journal "INFO" "Protected path detected: $file (matches $protected_path)"
+            return 0  # Protected
+        fi
+    done
+
+    return 1  # Not protected
+}
+
+##############################################################################
+# SECTION 3: DATABASE INITIALIZATION
+##############################################################################
+
+# Initialize tracking database structure
+track_init_database() {
+    track_journal "INFO" "Initializing tracking database at $TRACK_DB_DIR"
+
+    # Create directory structure
+    mkdir -p "$TRACK_DB_DIR"
+    mkdir -p "$TRACK_DIFF_DIR"
+    mkdir -p "$TRACK_LEVEL_DIR_1"
+    mkdir -p "$TRACK_LEVEL_DIR_2"
+    mkdir -p "$TRACK_LEVEL_DIR_3"
+    mkdir -p "$TRACK_PATCHES_DIR"
+    mkdir -p "$TRACK_METRICS_DIR"
+    mkdir -p "$TRACK_INODE_ZERO_DIR"
+
+    # Initialize index file
+    if [[ ! -f "$TRACK_INDEX" ]]; then
+        {
+            echo "# Track.3src File Index"
+            echo "# Format: file|size|lines|chars|words|hash|tier|mode|accounting_value|timestamp"
+            echo "# Generated: $(date)"
+            echo "# ---"
+        } > "$TRACK_INDEX"
+    fi
+
+    # Initialize journal
+    if [[ ! -f "$TRACK_JOURNAL" ]]; then
+        {
+            echo "# Track.3src Grand Journal"
+            echo "# Format: [TRACK:PASS] TIMESTAMP [LEVEL] MESSAGE"
+            echo "# Harmonic Frequency: ${HARMONIC_FREQUENCY} Hz"
+            echo "# Generated: $(date)"
+            echo "# ---"
+        } > "$TRACK_JOURNAL"
+    fi
+
+    track_journal "SUCCESS" "Database initialized successfully"
+    track_increment_pass "database_initialization"
+}
+
+##############################################################################
+# SECTION 4: FILE DISCOVERY & CLASSIFICATION
+##############################################################################
+
+# Classify file as CORE or NODE
+track_classify_file_mode() {
+    local file="$1"
+
+    # CORE: Original, canonical, immutable references
+    if [[ "$file" =~ ^(CLAUDE\.md|DNA_EXTRACTION|SIACA_RECONCILIATION|PIC_SYSTEM_GUIDE) ]]; then
+        echo "CORE"
+    # CORE: Files in PHASE_STATE, PIC/pre, PIC/int (historical)
+    elif [[ "$file" =~ ^(PHASE_STATE/|PIC/pre/|PIC/int/) ]]; then
+        echo "CORE"
+    # CORE: Foundation documentation
+    elif [[ "$file" =~ ^(1R/3SRC/CLAUDE\.md|STRUCTURE_ANALYSIS) ]]; then
+        echo "CORE"
+    # NODE: Active development, mutable
+    elif [[ "$file" =~ ^(PIC/con/|arc/spark/NODAL|PRESCIENCE) ]]; then
+        echo "NODE"
+    # NODE: Auto-generated files
+    elif [[ "$file" =~ (MANIFEST|VALIDATION_REPORT|auto_|generated_) ]]; then
+        echo "NODE"
+    # NODE: Working documentation
+    elif [[ "$file" =~ ^(dna_computational/|WORKING_|DRAFT_) ]]; then
+        echo "NODE"
+    else
+        echo "UNKNOWN"
+    fi
+}
+
+# Classify document tier (from DOCUMENTATION_WORKFLOW_ANALYSIS.md)
+track_classify_document_tier() {
+    local file="$1"
+
+    # Foundation tier (100% priority)
+    if [[ "$file" =~ ^(CLAUDE\.md|1R/3SRC/CLAUDE\.md|DNA_EXTRACTION|SIACA_RECONCILIATION) ]]; then
+        echo "FOUNDATION"
+    # Active development (90% priority)
+    elif [[ "$file" =~ ^(PHASE_STATE/|PIC/con/|PRESCIENCE) ]]; then
+        echo "ACTIVE"
+    # Operational reference (70% priority)
+    elif [[ "$file" =~ (CONTEXT\.md|STRAP\.md|INDEX\.md) ]]; then
+        echo "OPERATIONAL"
+    # Archive/historical (40% priority)
+    elif [[ "$file" =~ ^(ARCHIVE/|PIC/pre/|PIC/int/) ]]; then
+        echo "ARCHIVE"
+    else
+        echo "GENERAL"
+    fi
+}
+
+# Load file registry from database
+track_load_registry() {
+    track_journal "INFO" "Loading file registry from database..."
+
+    if [[ ! -f "$TRACK_INDEX" ]]; then
+        track_journal "WARN" "File index database not found - run --discover first"
+        return 1
+    fi
+
+    local loaded_count=0
+
+    while IFS= read -r line; do
+        # Skip comments and headers
+        if [[ "$line" =~ ^# ]] || [[ -z "$line" ]] || [[ "$line" == "---" ]]; then
+            continue
+        fi
+
+        # Parse entry: file|size|lines|chars|words|hash|tier|mode|accounting_value|timestamp
+        IFS='|' read -r file size lines chars words hash tier mode accounting timestamp <<< "$line"
+
+        if [[ -n "$file" ]] && [[ -f "$file" ]]; then
+            # CRITICAL: Filter by operational mode to prevent database contamination
+            if [[ "$TRACK_OPERATIONAL_MODE" == "CORE" ]]; then
+                # CORE mode: Skip .md/.txt files (DOC files)
+                if [[ "$file" =~ \.(md|txt)$ ]]; then
+                    track_journal "DEBUG" "Skipping DOC file in CORE mode registry: $file"
+                    continue
+                fi
+            elif [[ "$TRACK_OPERATIONAL_MODE" == "DOC" ]]; then
+                # DOC mode: Only load .md/.txt files
+                if [[ ! "$file" =~ \.(md|txt)$ ]]; then
+                    track_journal "DEBUG" "Skipping non-DOC file in DOC mode registry: $file"
+                    continue
+                fi
+            elif [[ "$TRACK_OPERATIONAL_MODE" == "NODE" ]]; then
+                # NODE mode: Only load NODE directory files
+                if [[ ! "$file" =~ ^\.?/?NODE/ ]]; then
+                    track_journal "DEBUG" "Skipping non-NODE file in NODE mode registry: $file"
+                    continue
+                fi
+            fi
+
+            # CRITICAL: Skip protected paths in CORE and DOC modes
+            if track_is_protected_path "$file"; then
+                track_journal "DEBUG" "Skipping protected path in registry: $file"
+                continue
+            fi
+
+            TRACK_FILE_REGISTRY["$file"]="$line"
+            ((loaded_count++))
+
+            # Classify into CORE/NODE arrays
+            if [[ "$mode" == "CORE" ]]; then
+                TRACK_CORE_FILES+=("$file")
+            elif [[ "$mode" == "NODE" ]]; then
+                TRACK_NODE_FILES+=("$file")
+            fi
+        fi
+    done < "$TRACK_INDEX"
+
+    track_journal "SUCCESS" "Loaded $loaded_count files from registry"
+    echo "$loaded_count"
+}
+
+# Discover files based on operational mode
+track_discover_files() {
+    local mode="${TRACK_OPERATIONAL_MODE:-DOC}"
+
+    track_journal "INFO" "Discovering files (mode: $mode)..."
+
+    local count=0
+    local total_size=0
+    local total_lines=0
+
+    # Build find patterns based on mode
+    local find_pattern=""
+    case "$mode" in
+        DOC)
+            # Documentation files (.md, CONTEXT.md, etc.)
+            find_pattern='-name "*.md" -o -name "CONTEXT.md" -o -name "STRAP.md" -o -name "INDEX.md"'
+            track_journal "INFO" "Searching for documentation files (.md)"
+            ;;
+        CORE)
+            # CORE directory + root files (.3src, .sh, .4liod, .inc, .lib, .tsx, etc.)
+            find_pattern='-name "*.3src" -o -name "*.sh" -o -name "*.4liod" -o -name "*.inc" -o -name "*.hs" -o -name "*.lib" -o -name "*.tsx"'
+            track_journal "INFO" "Searching for CORE files (.3src, .sh, .4liod, .inc, .hs, .lib, .tsx)"
+            ;;
+        NODE)
+            # NODE directory only
+            find_pattern='-name "*"'
+            track_journal "INFO" "Searching for NODE files (all types in NODE directory)"
+            ;;
+        *)
+            track_journal "ERROR" "Unknown operational mode: $mode"
+            return 1
+            ;;
+    esac
+
+    # Build find command with path restrictions
+    local find_paths=""
+    case "$mode" in
+        DOC)
+            find_paths="."
+            ;;
+        CORE)
+            # Search in CORE directory and root
+            if [[ -d "./CORE" ]]; then
+                find_paths="./CORE ."
+            else
+                find_paths="."
+            fi
+            ;;
+        NODE)
+            # Search only in NODE directory
+            if [[ -d "./NODE" ]]; then
+                find_paths="./NODE"
+            else
+                track_journal "WARN" "NODE directory not found, searching in current directory"
+                find_paths="."
+            fi
+            ;;
+    esac
+
+    # Execute find and process results
+    while IFS= read -r file; do
+        if [[ -f "$file" ]]; then
+            # Skip if in track_db
+            if [[ "$file" =~ $TRACK_DB_DIR ]]; then
+                continue
+            fi
+
+            # CRITICAL: Skip protected paths (read-only foundations)
+            # Protected in CORE and DOC modes, only NODE mode can access
+            if track_is_protected_path "$file"; then
+                track_journal "INFO" "Skipping protected path: $file (use NODE mode for mnt_collection)"
+                continue
+            fi
+
+            # For CORE mode, skip files not in CORE or root
+            if [[ "$mode" == "CORE" ]]; then
+                if [[ ! "$file" =~ ^\./(CORE/|[^/]+$) ]]; then
+                    continue
+                fi
+
+                # CRITICAL: Explicitly exclude DOC files (.md, .txt) in CORE mode
+                if [[ "$file" =~ \.(md|txt)$ ]]; then
+                    track_journal "DEBUG" "Skipping DOC file in CORE mode: $file"
+                    continue
+                fi
+            fi
+
+            # Calculate metrics
+            local size=$(stat -c %s "$file" 2>/dev/null || echo 0)
+            local lines=$(wc -l < "$file" 2>/dev/null || echo 0)
+            local chars=$(wc -c < "$file" 2>/dev/null || echo 0)
+            local words=$(wc -w < "$file" 2>/dev/null || echo 0)
+            local hash=$(sha256sum "$file" 2>/dev/null | cut -d' ' -f1 || echo "unknown")
+            local tier=$(track_classify_document_tier "$file")
+            local file_mode=$(track_classify_file_mode "$file")
+            local timestamp=$(date +%s)
+
+            # Accounting metric: (chars/line) × lines
+            local line_density=0
+            if [[ $lines -gt 0 ]]; then
+                line_density=$((chars / lines))
+            fi
+            local accounting_value=$((line_density * lines))
+
+            # Store in index
+            local entry="${file}|${size}|${lines}|${chars}|${words}|${hash:0:16}|${tier}|${file_mode}|${accounting_value}|${timestamp}"
+            echo "$entry" >> "$TRACK_INDEX"
+
+            # Store in registry
+            TRACK_FILE_REGISTRY["$file"]="$entry"
+
+            # Classify into CORE/NODE/DOC arrays
+            if [[ "$file_mode" == "CORE" ]] || [[ "$mode" == "CORE" ]]; then
+                TRACK_CORE_FILES+=("$file")
+                track_journal "CORE" "Registered CORE file: $file (tier: $tier)"
+            elif [[ "$file_mode" == "NODE" ]] || [[ "$mode" == "NODE" ]]; then
+                TRACK_NODE_FILES+=("$file")
+                track_journal "NODE" "Registered NODE file: $file (tier: $tier)"
+            else
+                TRACK_DOC_FILES+=("$file")
+                track_journal "INFO" "Registered DOC file: $file (tier: $tier)"
+            fi
+
+            # Update totals
+            ((count++))
+            total_size=$((total_size + size))
+            total_lines=$((total_lines + lines))
+        fi
+    done < <(eval "find $find_paths -type f \( $find_pattern \) 2>/dev/null")
+
+    track_journal "SUCCESS" "Discovered $count files (${#TRACK_CORE_FILES[@]} CORE, ${#TRACK_NODE_FILES[@]} NODE, ${#TRACK_DOC_FILES[@]} DOC)"
+    track_journal "METRIC" "Total size: $total_size bytes, Total lines: $total_lines"
+
+    track_increment_pass "file_discovery_${mode}"
+}
+
+# Legacy wrapper for backwards compatibility
+track_discover_documents() {
+    TRACK_OPERATIONAL_MODE="DOC"
+    track_discover_files
+}
+
+##############################################################################
+# SECTION 5: INODE ZERO GENESIS (CORE Pristine References)
+##############################################################################
+
+# Create inode zero genesis for CORE files
+track_create_inode_zero() {
+    track_journal "INFO" "Creating inode zero genesis for CORE files..."
+
+    local core_count=0
+
+    for file in "${TRACK_CORE_FILES[@]}"; do
+        if [[ -f "$file" ]]; then
+            local basename=$(basename "$file")
+            local genesis_file="${TRACK_INODE_ZERO_DIR}/${basename}.genesis"
+            local hash=$(sha256sum "$file" | cut -d' ' -f1)
+
+            # Create genesis marker
+            {
+                echo "# Inode Zero Genesis"
+                echo "# Original File: $file"
+                echo "# Genesis Timestamp: $(date +%s%N)"
+                echo "# Genesis Hash: $hash"
+                echo "# Status: IMMUTABLE_REFERENCE"
+                echo "# ---"
+                cat "$file"
+            } > "$genesis_file"
+
+            # Make immutable (informational only, not enforced)
+            chmod 444 "$genesis_file"
+
+            track_journal "CORE" "Genesis created: $genesis_file"
+            ((core_count++))
+        fi
+    done
+
+    track_journal "SUCCESS" "Created $core_count inode zero genesis markers"
+    track_increment_pass "inode_zero_genesis"
+}
+
+##############################################################################
+# SECTION 6: DISTINCTIVE LINE ACCOUNTING
+##############################################################################
+
+# Count distinctive lines in a diff file
+track_count_distinctive_lines() {
+    local diff_file="$1"
+
+    if [[ ! -f "$diff_file" ]]; then
+        echo "add:0(0)|del:0(0)|ctx:0|total:0"
+        return
+    fi
+
+    # Count additions, deletions, context
+    local additions=$(grep -c '^+[^+]' "$diff_file" 2>/dev/null || echo 0)
+    local deletions=$(grep -c '^-[^-]' "$diff_file" 2>/dev/null || echo 0)
+    local context=$(grep -c '^ ' "$diff_file" 2>/dev/null || echo 0)
+
+    # Count characters per category
+    local add_chars=$(grep '^+[^+]' "$diff_file" 2>/dev/null | wc -c || echo 0)
+    local del_chars=$(grep '^-[^-]' "$diff_file" 2>/dev/null | wc -c || echo 0)
+
+    # Accounting metric: (chars/line) × line_count (in thousands)
+    local add_value=0
+    local del_value=0
+    if [[ $additions -gt 0 ]]; then
+        add_value=$((add_chars * additions / 1000))
+    fi
+    if [[ $deletions -gt 0 ]]; then
+        del_value=$((del_chars * deletions / 1000))
+    fi
+    local total_value=$((add_value + del_value))
+
+    echo "add:${additions}(${add_value})|del:${deletions}(${del_value})|ctx:${context}|total:${total_value}"
+}
+
+##############################################################################
+# SECTION 7: HIERARCHICAL DIFF ENGINE (wrap.3src style)
+##############################################################################
+
+# Execute individual diff with metadata
+track_execute_diff() {
+    local file1="$1"
+    local file2="$2"
+    local diff_id="$3"
+    local level="${4:-1}"
+
+    local output_file="${TRACK_DIFF_DIR}/level${level}/diff_${diff_id}.patch"
+
+    # Generate diff
+    diff -NaBru "$file1" "$file2" > "$output_file" 2>/dev/null
+
+    # Count distinctive lines
+    local accounting=$(track_count_distinctive_lines "$output_file")
+
+    # Calculate hashes
+    local hash1=$(sha256sum "$file1" 2>/dev/null | cut -d' ' -f1)
+    local hash2=$(sha256sum "$file2" 2>/dev/null | cut -d' ' -f1)
+
+    # Create metadata header
+    {
+        echo "# Track.3src Diff Metadata"
+        echo "# Diff ID: $diff_id"
+        echo "# Level: $level"
+        echo "# Source: $file1"
+        echo "# Target: $file2"
+        echo "# Hash Source: ${hash1:0:16}"
+        echo "# Hash Target: ${hash2:0:16}"
+        echo "# Timestamp: $(date)"
+        echo "# Accounting: $accounting"
+        echo "# ---"
+    } | cat - "$output_file" > "$output_file.tmp"
+    mv "$output_file.tmp" "$output_file"
+
+    # Store in database
+    local db_key="${file1}<>${file2}"
+    TRACK_DIFF_DATABASE["$db_key"]="$diff_id|$output_file|$accounting"
+
+    track_journal "INFO" "Diff executed: $diff_id ($accounting)"
+}
+
+# Execute nested diff loops (hierarchical pyramid)
+execute_nested_diff_loops() {
+    local n=$1
+    shift
+    local -a files=("$@")
+    local level=${TRACK_HIERARCHICAL_LEVEL:-2}
+    local current_level=$level
+    local prefix=""
+
+    track_journal "INFO" "Starting hierarchical diff: $n files, level $level"
+
+    _track_recursive_diff "$n" "$current_level" "$prefix" "${files[@]}"
+}
+
+# Recursive diff helper function
+_track_recursive_diff() {
+    local n=$1
+    local current_level=$2
+    local prefix=$3
+    shift 3
+    local -a files=("$@")
+
+    # Base case: level 1 - all pairwise comparisons
+    if [[ $current_level -eq 1 ]]; then
+        for ((i=0; i<n-1; i++)); do
+            for ((j=i+1; j<n; j++)); do
+                local file1="${files[$i]}"
+                local file2="${files[$j]}"
+                local diff_id="${prefix}${i}_${j}"
+
+                track_execute_diff "$file1" "$file2" "$diff_id" 1
+            done
+        done
+        return 0
+    fi
+
+    # Recursive case: group files and recurse
+    local groups=${TRACK_HIERARCHICAL_GROUPS:-3}
+    local sub_n=$((n / groups))
+
+    if [[ $sub_n -lt 2 ]]; then
+        sub_n=2
+        groups=$((n / 2))
+    fi
+
+    local -a level_outputs=()
+
+    for ((k=0; k<groups; k++)); do
+        local start=$((k * sub_n))
+        local end=$((start + sub_n))
+        if [[ $end -gt $n ]]; then
+            end=$n
+        fi
+
+        local -a sub_files=("${files[@]:start:sub_n}")
+
+        if [[ ${#sub_files[@]} -gt 1 ]]; then
+            _track_recursive_diff "$sub_n" "$((current_level - 1))" "${prefix}${k}_" "${sub_files[@]}"
+
+            # Collect outputs for next level comparison
+            level_outputs+=("${TRACK_DIFF_DIR}/level${current_level}/composite_${prefix}${k}")
+        fi
+    done
+
+    track_journal "INFO" "Completed level $current_level with $groups groups"
+}
+
+# Hierarchical diff analysis (main entry point)
+track_hierarchical_diff() {
+    local -a files=("$@")
+    local n=${#files[@]}
+
+    track_journal "INFO" "Hierarchical diff analysis: $n files"
+
+    if [[ $n -lt 2 ]]; then
+        track_journal "WARN" "Need at least 2 files for diff analysis"
+        return 1
+    fi
+
+    execute_nested_diff_loops "$n" "${files[@]}"
+
+    track_journal "SUCCESS" "Hierarchical diff complete"
+    track_increment_pass "hierarchical_diff_analysis"
+}
+
+##############################################################################
+# SECTION 8: MIGRATION PATCH EXTRACTION
+##############################################################################
+
+# Extract bidirectional migration patch
+track_extract_migration_patch() {
+    local source_file="$1"
+    local target_file="$2"
+
+    if [[ ! -f "$source_file" ]] || [[ ! -f "$target_file" ]]; then
+        track_journal "ERROR" "Source or target file not found"
+        return 1
+    fi
+
+    local source_base=$(basename "$source_file" .md)
+    local target_base=$(basename "$target_file" .md)
+    local patch_output="${TRACK_PATCHES_DIR}/migrate_${source_base}_to_${target_base}.patch"
+
+    track_journal "INFO" "Extracting migration patch: $source_base → $target_base"
+
+    # Generate bidirectional patch
+    diff -NaBru "$source_file" "$target_file" > "$patch_output" 2>/dev/null
+
+    # Calculate accounting
+    local accounting=$(track_count_distinctive_lines "$patch_output")
+
+    # Calculate hashes
+    local hash_source=$(sha256sum "$source_file" | cut -d' ' -f1)
+    local hash_target=$(sha256sum "$target_file" | cut -d' ' -f1)
+
+    # Add metadata header
+    {
+        echo "# Migration Patch - Track.3src"
+        echo "# Source: $source_file"
+        echo "# Target: $target_file"
+        echo "# Generated: $(date)"
+        echo "# Hash Source: $hash_source"
+        echo "# Hash Target: $hash_target"
+        echo "# Accounting: $accounting"
+        echo "# ---"
+        echo "# Apply: patch $source_file < $patch_output"
+        echo "# Reverse: patch -R $target_file < $patch_output"
+        echo "# ---"
+    } | cat - "$patch_output" > "$patch_output.tmp"
+    mv "$patch_output.tmp" "$patch_output"
+
+    track_journal "SUCCESS" "Migration patch created: $patch_output"
+    track_journal "METRIC" "Patch accounting: $accounting"
+
+    echo "$patch_output"
+}
+
+##############################################################################
+# SECTION 9: CORE/NODE TRANSFORMATIONS
+##############################################################################
+
+# Track CORE → NODE instantiation
+track_core_instantiation() {
+    local core_file="$1"
+    local node_file="$2"
+
+    track_journal "CORE→NODE" "Instantiation: $core_file → $node_file"
+
+    # Extract migration patch
+    local patch_file=$(track_extract_migration_patch "$core_file" "$node_file")
+
+    # Record transformation
+    echo "INSTANTIATION|$core_file|$node_file|$patch_file|$(date +%s)" >> "${TRACK_DB_DIR}/transformations.log"
+
+    track_increment_pass "core_instantiation"
+}
+
+# Track NODE → CORE canonicalization
+track_node_canonicalization() {
+    local node_file="$1"
+    local core_file="$2"
+
+    track_journal "NODE→CORE" "Canonicalization: $node_file → $core_file"
+
+    # Extract migration patch
+    local patch_file=$(track_extract_migration_patch "$node_file" "$core_file")
+
+    # Record transformation
+    echo "CANONICALIZATION|$node_file|$core_file|$patch_file|$(date +%s)" >> "${TRACK_DB_DIR}/transformations.log"
+
+    track_increment_pass "node_canonicalization"
+}
+
+# Track NODE mutation
+track_node_mutation() {
+    local node_file="$1"
+    local description="$2"
+
+    track_journal "NODE" "Mutation: $node_file - $description"
+
+    # Record mutation
+    local hash=$(sha256sum "$node_file" | cut -d' ' -f1)
+    echo "MUTATION|$node_file|$description|${hash:0:16}|$(date +%s)" >> "${TRACK_DB_DIR}/mutations.log"
+}
+
+##############################################################################
+# SECTION 10: EXECUTION MODES
+##############################################################################
+
+# Lightweight scan (triggered by PASS increments)
+track_lightweight_scan() {
+    track_journal "INFO" "Executing lightweight scan..."
+
+    # Quick metadata-only scan
+    local changed_files=0
+
+    for file in "${!TRACK_FILE_REGISTRY[@]}"; do
+        if [[ -f "$file" ]]; then
+            local current_hash=$(sha256sum "$file" 2>/dev/null | cut -d' ' -f1)
+            local stored_entry="${TRACK_FILE_REGISTRY[$file]}"
+            local stored_hash=$(echo "$stored_entry" | cut -d'|' -f6)
+
+            if [[ "${current_hash:0:16}" != "$stored_hash" ]]; then
+                track_journal "INFO" "Changed: $file"
+                ((changed_files++))
+            fi
+        fi
+    done
+
+    track_journal "SUCCESS" "Lightweight scan complete: $changed_files changes detected"
+}
+
+# Full combinatorial analysis (manual invocation)
+track_full_analysis() {
+    track_journal "INFO" "Executing full combinatorial analysis (mode: $TRACK_OPERATIONAL_MODE)..."
+
+    # Re-discover files based on operational mode
+    track_discover_files
+
+    # Create inode zero for CORE files
+    track_create_inode_zero
+
+    # Execute hierarchical diff on all files
+    local -a all_files=()
+    for file in "${!TRACK_FILE_REGISTRY[@]}"; do
+        all_files+=("$file")
+    done
+
+    track_hierarchical_diff "${all_files[@]}"
+
+    # Generate metrics report
+    track_generate_metrics_report
+
+    track_journal "SUCCESS" "Full analysis complete (mode: $TRACK_OPERATIONAL_MODE)"
+}
+
+##############################################################################
+# SECTION 11: METRICS & REPORTING
+##############################################################################
+
+# Generate comprehensive metrics report
+track_generate_metrics_report() {
+    local report_file="${TRACK_METRICS_DIR}/report_$(date +%Y%m%d_%H%M%S).md"
+
+    track_journal "INFO" "Generating metrics report: $report_file"
+
+    {
+        echo "# Track.3src Metrics Report"
+        echo "Generated: $(date)"
+        echo ""
+        echo "## Summary"
+        echo "- TRACK_PASS: $TRACK_PASS"
+        echo "- Total Files: ${#TRACK_FILE_REGISTRY[@]}"
+        echo "- CORE Files: ${#TRACK_CORE_FILES[@]}"
+        echo "- NODE Files: ${#TRACK_NODE_FILES[@]}"
+        echo "- Diff Database Entries: ${#TRACK_DIFF_DATABASE[@]}"
+        echo ""
+        echo "## CORE Files (Pristine References)"
+        for file in "${TRACK_CORE_FILES[@]}"; do
+            local entry="${TRACK_FILE_REGISTRY[$file]}"
+            local lines=$(echo "$entry" | cut -d'|' -f3)
+            local tier=$(echo "$entry" | cut -d'|' -f7)
+            echo "- \`$file\` (lines: $lines, tier: $tier)"
+        done
+        echo ""
+        echo "## NODE Files (Mutable)"
+        for file in "${TRACK_NODE_FILES[@]}"; do
+            local entry="${TRACK_FILE_REGISTRY[$file]}"
+            local lines=$(echo "$entry" | cut -d'|' -f3)
+            local tier=$(echo "$entry" | cut -d'|' -f7)
+            echo "- \`$file\` (lines: $lines, tier: $tier)"
+        done
+        echo ""
+        echo "## Accounting Metrics"
+        local total_accounting=0
+        for entry in "${TRACK_FILE_REGISTRY[@]}"; do
+            local accounting=$(echo "$entry" | cut -d'|' -f9)
+            total_accounting=$((total_accounting + accounting))
+        done
+        echo "- Total Accounting Value: $total_accounting units"
+        echo ""
+        echo "## Grand Journal Excerpt (Last 10 entries)"
+        tail -n 10 "$TRACK_JOURNAL"
+    } > "$report_file"
+
+    track_journal "SUCCESS" "Metrics report generated: $report_file"
+
+    echo "$report_file"
+}
+
+# Foundation health check
+track_foundation_health() {
+    track_journal "INFO" "Checking foundation health..."
+
+    local healthy=0
+    local unhealthy=0
+
+    for file in "${TRACK_CORE_FILES[@]}"; do
+        if [[ -f "$file" ]]; then
+            local genesis_file="${TRACK_INODE_ZERO_DIR}/$(basename "$file").genesis"
+            if [[ -f "$genesis_file" ]]; then
+                ((healthy++))
+            else
+                ((unhealthy++))
+                track_journal "WARN" "Missing genesis: $file"
+            fi
+        else
+            ((unhealthy++))
+            track_journal "ERROR" "Missing CORE file: $file"
+        fi
+    done
+
+    local total=$((healthy + unhealthy))
+    local health_pct=0
+    if [[ $total -gt 0 ]]; then
+        health_pct=$((healthy * 100 / total))
+    fi
+
+    track_journal "METRIC" "Foundation health: $health_pct% ($healthy/$total)"
+
+    echo "$health_pct"
+}
+
+##############################################################################
+# SECTION 12: COMMAND LINE INTERFACE
+##############################################################################
+
+# Display usage
+track_usage() {
+    cat <<EOF
+Track.3src - Combinatorial Diff Tracking & Grand Journal
+Version: $TRACK_VERSION | PASS: $TRACK_PASS
+
+THREE-MODE TRACKING SYSTEM:
+    DOC    - Documentation tracking (.md files)
+    CORE   - CORE directory + root files (.3src, .sh, .4liod, .inc, .hs, .lib, .tsx) - excludes .md/.txt
+    NODE   - NODE directory only (all file types)
+
+USAGE:
+    $0 [MODE] [OPTIONS]
+    $0 [--MODE_FLAG] [OPTIONS]
+
+MODE SELECTION:
+    Positional Modes (auto dry-run unless --force):
+        DOC                         Documentation mode (default if uncertain)
+        CORE                        CORE mode - dry-run enabled (use --force to execute)
+        NODE                        NODE mode - dry-run enabled (use --force to execute)
+
+    Flag Modes (inverted dry-run for safety):
+        --DOC                       DOC mode - normal dry-run behavior
+        --CORE                      CORE mode - safe ops by default, --force enables DRY-RUN
+        --NODE                      NODE mode - safe ops by default, --force enables DRY-RUN
+
+    Auto-detection:
+        (none)                      Auto-detect based on current directory
+
+    Safety Flags:
+        --force                     Toggle execution mode (see mode-specific behavior)
+
+OPTIONS:
+    --init                          Initialize tracking database
+    --discover                      Discover and index files (respects mode)
+    --clean-export [FORMAT] [FILE]  Export registry for pipeline integration
+                                    FORMAT: pipe (default), forloop, json
+                                    FILE: optional output file (defaults to stdout)
+    --full-analysis                 Execute full combinatorial analysis
+    --lightweight-scan              Quick metadata scan (PASS-triggered)
+    --extract-patch FILE1 FILE2     Extract migration patch between files
+    --instantiate CORE NODE         Track CORE→NODE instantiation
+    --canonicalize NODE CORE        Track NODE→CORE canonicalization
+    --report                        Generate metrics report
+    --foundation-health             Check CORE foundation health
+    --query-file FILE               Query file metrics
+
+    DEDUPLICATION COMMANDS (respect mode and dry-run settings):
+    --discover-duplicates           Find exact duplicate files by hash
+    --analyze-versions              Detect version suffix patterns (_v*, .backup, etc.)
+    --find-similar [THRESHOLD]      Find similar files (default: 95% similarity)
+    --recommend-dedup               Generate deduplication recommendations
+    --execute-dedup RECS [--force]  Execute safe deduplication (honors dry-run)
+    --rollback-dedup ARCHIVE        Restore files from deletion archive
+    --full-dedup-workflow           Complete deduplication workflow (detect→recommend)
+
+    --help                          Display this help message
+
+EXAMPLES:
+    # Auto-detect mode and initialize
+    $0 --init
+
+    # DOC mode: discover documentation files (dry-run)
+    $0 DOC --discover
+
+    # CORE mode: discover CORE files (dry-run, use --force to execute)
+    $0 CORE --discover --force
+
+    # CORE mode with --CORE flag: safe operations by default
+    $0 --CORE --discover
+
+    # CORE mode with --CORE flag + --force: DRY-RUN enabled (maximum safety)
+    $0 --CORE --discover --force
+
+    # NODE mode: discover NODE files
+    $0 NODE --discover
+
+    # Extract migration patch (mode-independent)
+    $0 --extract-patch CLAUDE.md DNA_EXTRACTION_SUMMARY.md
+
+    # Track CORE→NODE transformation
+    $0 --instantiate CLAUDE.md WORKING_NOTES.md
+
+    # Export registry in pipe format (to stdout)
+    $0 CORE --discover
+    $0 CORE --clean-export pipe
+
+    # Export registry in forloop format (for pipeline integration)
+    $0 CORE --clean-export forloop > registry.txt
+
+    # Export registry in JSON format to file
+    $0 CORE --clean-export json registry.json
+
+    # Pipeline integration with environment variables
+    TRACK_EXPORT_FILTER_TIER=FOUNDATION TRACK_EXPORT_CHAIN=true $0 CORE --clean-export forloop | ./forloop.3src --from-stdin
+
+    # Full deduplication workflow in CORE mode
+    $0 CORE --full-dedup-workflow
+
+    # Execute deduplication in CORE mode (dry-run)
+    $0 CORE --execute-dedup recommendations.md
+
+    # Execute deduplication in CORE mode (actual deletion with --force)
+    $0 CORE --execute-dedup recommendations.md --force
+
+DRY-RUN BEHAVIOR:
+    Positional modes (CORE/NODE/DOC):
+        Default: DRY-RUN enabled
+        With --force: Execute real operations
+
+    Flag modes (--CORE/--NODE):
+        Default: Safe operations (no dry-run)
+        With --force: DRY-RUN enabled (prevents corruption)
+
+CLEAN EXPORT ENVIRONMENT VARIABLES (Intussusceptive Chain Coordination):
+    TRACK_EXPORT_FILTER_TIER        Filter by tier (FOUNDATION, ACTIVE, OPERATIONAL, ARCHIVE)
+    TRACK_EXPORT_FILTER_MODE        Filter by mode (CORE, NODE, DOC)
+    TRACK_EXPORT_FILTER_PATTERN     Filter by regex pattern
+    TRACK_EXPORT_CLEANUP            Auto-cleanup temp files after pipeline (true/false)
+    TRACK_EXPORT_CHAIN              Enable chain mode, export env vars (true/false)
+
+    Exported by chain mode (for next stage):
+    TRACK_LAST_EXPORT_COUNT         Number of files exported
+    TRACK_LAST_EXPORT_FORMAT        Export format used
+    TRACK_LAST_EXPORT_FILE          Export file path
+    TRACK_LAST_EXPORT_TIMESTAMP     Export timestamp
+
+DATABASE:
+    Location: $TRACK_DB_DIR
+    Journal: $TRACK_JOURNAL
+    Index: $TRACK_INDEX
+
+EOF
+}
+
+# Query file metrics
+track_query_file() {
+    local file="$1"
+
+    if [[ -z "${TRACK_FILE_REGISTRY[$file]}" ]]; then
+        track_journal "ERROR" "File not found in registry: $file"
+        return 1
+    fi
+
+    local entry="${TRACK_FILE_REGISTRY[$file]}"
+    IFS='|' read -r path size lines chars words hash tier mode accounting timestamp <<< "$entry"
+
+    cat <<EOF
+File: $path
+Size: $size bytes
+Lines: $lines
+Characters: $chars
+Words: $words
+Hash: $hash
+Tier: $tier
+Mode: $mode
+Accounting Value: $accounting
+Indexed: $(date -d @$timestamp)
+EOF
+}
+
+##############################################################################
+# SECTION 14: DUPLICATION DETECTION ENGINE
+##############################################################################
+
+# Global associative arrays for duplication tracking
+declare -gA TRACK_HASH_REGISTRY
+declare -gA TRACK_DUPLICATE_GROUPS
+declare -gA TRACK_VERSION_GROUPS
+declare -gA TRACK_SIMILARITY_MATRIX
+
+# Discover duplicate files by content hash
+track_discover_duplicates() {
+    track_journal "INFO" "Scanning for duplicate files by content hash..."
+
+    # Clear previous results
+    TRACK_HASH_REGISTRY=()
+    TRACK_DUPLICATE_GROUPS=()
+
+    local duplicate_count=0
+    local duplicate_groups=0
+    local total_duplicate_size=0
+
+    # Build hash registry from discovered files
+    for file in "${!TRACK_FILE_REGISTRY[@]}"; do
+        if [[ -f "$file" ]]; then
+            local entry="${TRACK_FILE_REGISTRY[$file]}"
+            local hash=$(echo "$entry" | cut -d'|' -f6)
+            local size=$(echo "$entry" | cut -d'|' -f2)
+
+            # Store file by hash
+            if [[ -n "${TRACK_HASH_REGISTRY[$hash]}" ]]; then
+                # Duplicate found
+                TRACK_HASH_REGISTRY[$hash]="${TRACK_HASH_REGISTRY[$hash]}:$file"
+                ((duplicate_count++))
+                total_duplicate_size=$((total_duplicate_size + size))
+            else
+                TRACK_HASH_REGISTRY[$hash]="$file"
+            fi
+        fi
+    done
+
+    # Group duplicates
+    for hash in "${!TRACK_HASH_REGISTRY[@]}"; do
+        local files="${TRACK_HASH_REGISTRY[$hash]}"
+        if [[ "$files" == *":"* ]]; then
+            # Multiple files with same hash
+            TRACK_DUPLICATE_GROUPS[$hash]="$files"
+            ((duplicate_groups++))
+        fi
+    done
+
+    # Write to database
+    local dedup_db="${TRACK_DB_DIR}/duplicates.db"
+    {
+        echo "# Track.3src Duplicates Database"
+        echo "# Format: hash|file1|file2|...|fileN|count|total_size"
+        echo "# Generated: $(date)"
+        echo "# ---"
+        for hash in "${!TRACK_DUPLICATE_GROUPS[@]}"; do
+            local files="${TRACK_DUPLICATE_GROUPS[$hash]}"
+            local file_count=$(echo "$files" | tr ':' '\n' | wc -l)
+            local group_size=0
+            IFS=':' read -ra file_array <<< "$files"
+            for f in "${file_array[@]}"; do
+                if [[ -f "$f" ]]; then
+                    local fsize=$(stat -c %s "$f" 2>/dev/null || echo 0)
+                    group_size=$((group_size + fsize))
+                fi
+            done
+            echo "${hash}|${files}|${file_count}|${group_size}"
+        done
+    } > "$dedup_db"
+
+    track_journal "SUCCESS" "Found $duplicate_count duplicates in $duplicate_groups groups"
+    track_journal "METRIC" "Total duplicate size: $((total_duplicate_size / 1024 / 1024)) MB"
+    track_increment_pass "duplicate_detection"
+
+    echo "$duplicate_groups"
+}
+
+# Analyze version suffix patterns
+track_analyze_version_patterns() {
+    track_journal "INFO" "Analyzing version suffix patterns..."
+
+    # Clear previous results
+    TRACK_VERSION_GROUPS=()
+
+    # Extended patterns: versions, flavors, copies, dates, editor backups
+    local version_patterns=(
+        "_v[0-9]"           # Version numbers: file_v1.3src, file_v2.0.3src
+        "\.backup"          # Backup suffix
+        "\.last"            # Last version
+        "\.new"             # New version
+        "\.orig"            # Original
+        "\.base9"           # Flavor: base9
+        "\.penta"           # Flavor: penta
+        "\.phase"           # Flavor: phase
+        "\.spiral"          # Flavor: spiral
+        "\.hepta"           # Flavor: hepta
+        " \([0-9]\)"        # Browser/OS copy: file (1).3src
+        "_copy"             # Copy suffix
+        "_Copy"             # Copy suffix (capitalized)
+        "_[0-9]{8}"         # Date stamp: file_20241028.3src
+        "~$"                # Editor backup: file.3src~
+        "\.swp$"            # Vim swap: .file.3src.swp
+        "\.bak$"            # Backup: file.3src.bak
+        "\.tmp$"            # Temporary: file.3src.tmp
+    )
+    local total_version_files=0
+
+    for pattern in "${version_patterns[@]}"; do
+        track_journal "INFO" "Scanning for pattern: $pattern"
+
+        # Find files matching pattern
+        while IFS= read -r file; do
+            if [[ -f "$file" ]]; then
+                # Extract base name by removing suffix
+                local base_name=""
+                case "$pattern" in
+                    "_v[0-9]")
+                        base_name=$(echo "$file" | sed -E 's/_v[0-9]+(\.[0-9]+)*(\.[^.]+)?$//')
+                        ;;
+                    "\.backup")
+                        base_name="${file%.backup}"
+                        ;;
+                    "\.last")
+                        base_name="${file%.last}"
+                        ;;
+                    "\.new")
+                        base_name="${file%.new}"
+                        ;;
+                    "\.orig")
+                        base_name="${file%.orig}"
+                        ;;
+                    "\.base9")
+                        base_name="${file%.base9}"
+                        ;;
+                    "\.penta")
+                        base_name="${file%.penta}"
+                        ;;
+                    "\.phase")
+                        base_name="${file%.phase}"
+                        ;;
+                    "\.spiral")
+                        base_name="${file%.spiral}"
+                        ;;
+                    "\.hepta")
+                        base_name="${file%.hepta}"
+                        ;;
+                    " \([0-9]\)")
+                        base_name=$(echo "$file" | sed -E 's/ \([0-9]+\)(\.[^.]+)?$//')
+                        ;;
+                    "_copy")
+                        base_name="${file%_copy}"
+                        ;;
+                    "_Copy")
+                        base_name="${file%_Copy}"
+                        ;;
+                    "_[0-9]{8}")
+                        base_name=$(echo "$file" | sed -E 's/_[0-9]{8}(\.[^.]+)?$//')
+                        ;;
+                    "~$")
+                        base_name="${file%\~}"
+                        ;;
+                    "\.swp$")
+                        base_name="${file%.swp}"
+                        ;;
+                    "\.bak$")
+                        base_name="${file%.bak}"
+                        ;;
+                    "\.tmp$")
+                        base_name="${file%.tmp}"
+                        ;;
+                esac
+
+                # Check if base file exists
+                local base_exists="NO"
+                if [[ -f "$base_name" ]]; then
+                    base_exists="YES"
+                fi
+
+                # Store in version groups
+                local key="${base_name}|${file}"
+                TRACK_VERSION_GROUPS["$key"]="${pattern#\\}|${base_exists}"
+
+                ((total_version_files++))
+                track_journal "INFO" "Version detected: $file (base: $base_name, exists: $base_exists)"
+            fi
+        done < <(find . -type f -regex ".*${pattern}[^/]*$" 2>/dev/null | grep -v "$TRACK_DB_DIR")
+    done
+
+    # Write to database
+    local version_db="${TRACK_DB_DIR}/version_relationships.db"
+    {
+        echo "# Track.3src Version Relationships Database"
+        echo "# Format: base_file|version_file|suffix_type|base_exists|timestamp"
+        echo "# Generated: $(date)"
+        echo "# ---"
+        for key in "${!TRACK_VERSION_GROUPS[@]}"; do
+            IFS='|' read -r base_file version_file <<< "$key"
+            local suffix_info="${TRACK_VERSION_GROUPS[$key]}"
+            echo "${base_file}|${version_file}|${suffix_info}|$(date +%s)"
+        done
+    } > "$version_db"
+
+    track_journal "SUCCESS" "Found $total_version_files files with version suffixes"
+    track_increment_pass "version_pattern_analysis"
+
+    echo "$total_version_files"
+}
+
+# Calculate similarity between two files
+track_calculate_similarity() {
+    local file1="$1"
+    local file2="$2"
+
+    if [[ ! -f "$file1" ]] || [[ ! -f "$file2" ]]; then
+        echo "0"
+        return 1
+    fi
+
+    # Count total lines and different lines
+    local lines1=$(wc -l < "$file1" 2>/dev/null || echo 0)
+    local lines2=$(wc -l < "$file2" 2>/dev/null || echo 0)
+
+    if [[ $lines1 -eq 0 ]] || [[ $lines2 -eq 0 ]]; then
+        echo "0"
+        return 1
+    fi
+
+    # Use diff to count differences
+    local diff_lines=$(diff "$file1" "$file2" 2>/dev/null | grep -c '^[<>]' || echo 0)
+    local max_lines=$lines1
+    if [[ $lines2 -gt $max_lines ]]; then
+        max_lines=$lines2
+    fi
+
+    # Calculate similarity percentage
+    local similarity=0
+    if [[ $max_lines -gt 0 ]]; then
+        similarity=$(( (max_lines - diff_lines / 2) * 100 / max_lines ))
+    fi
+
+    echo "$similarity"
+}
+
+# Find similar files above threshold
+track_find_similar() {
+    local threshold="${1:-95}"  # Default 95% similarity
+
+    track_journal "INFO" "Finding similar files (threshold: ${threshold}%)..."
+
+    local similar_count=0
+    TRACK_SIMILARITY_MATRIX=()
+
+    # Compare all pairs of files
+    local -a all_files=("${!TRACK_FILE_REGISTRY[@]}")
+    local total=${#all_files[@]}
+
+    for ((i=0; i<total-1; i++)); do
+        for ((j=i+1; j<total; j++)); do
+            local file1="${all_files[$i]}"
+            local file2="${all_files[$j]}"
+
+            # Skip if already exact duplicates
+            local hash1=$(echo "${TRACK_FILE_REGISTRY[$file1]}" | cut -d'|' -f6)
+            local hash2=$(echo "${TRACK_FILE_REGISTRY[$file2]}" | cut -d'|' -f6)
+            if [[ "$hash1" == "$hash2" ]]; then
+                continue
+            fi
+
+            # Calculate similarity
+            local similarity=$(track_calculate_similarity "$file1" "$file2")
+
+            if [[ $similarity -ge $threshold ]]; then
+                TRACK_SIMILARITY_MATRIX["${file1}<>${file2}"]="$similarity"
+                ((similar_count++))
+                track_journal "INFO" "Similar files ($similarity%): $file1 <=> $file2"
+            fi
+        done
+    done
+
+    # Write to database
+    local similarity_db="${TRACK_DB_DIR}/similarity_matrix.db"
+    {
+        echo "# Track.3src Similarity Matrix Database"
+        echo "# Format: file1|file2|similarity_pct|timestamp"
+        echo "# Threshold: ${threshold}%"
+        echo "# Generated: $(date)"
+        echo "# ---"
+        for key in "${!TRACK_SIMILARITY_MATRIX[@]}"; do
+            IFS='<>' read -r file1 file2 <<< "$key"
+            local similarity="${TRACK_SIMILARITY_MATRIX[$key]}"
+            echo "${file1}|${file2}|${similarity}|$(date +%s)"
+        done
+    } > "$similarity_db"
+
+    track_journal "SUCCESS" "Found $similar_count similar file pairs"
+    track_increment_pass "similarity_detection"
+
+    echo "$similar_count"
+}
+
+##############################################################################
+# SECTION 15: RECOMMENDATION ENGINE
+##############################################################################
+
+# Generate deduplication recommendations
+track_recommend_dedup_actions() {
+    local output_file="${TRACK_METRICS_DIR}/dedup_recommendations_$(date +%Y%m%d_%H%M%S).md"
+
+    track_journal "INFO" "Generating deduplication recommendations..."
+
+    # Ensure we have duplication data
+    if [[ ${#TRACK_DUPLICATE_GROUPS[@]} -eq 0 ]]; then
+        track_journal "WARN" "No duplicates found. Run --discover-duplicates first."
+        return 1
+    fi
+
+    local total_files_to_delete=0
+    local total_space_recovery=0
+
+    {
+        echo "# Track.3src Deduplication Recommendations"
+        echo "Generated: $(date)"
+        echo "TRACK_PASS: $TRACK_PASS"
+        echo ""
+        echo "## Executive Summary"
+        echo "- Duplicate groups: ${#TRACK_DUPLICATE_GROUPS[@]}"
+        echo "- Version suffix groups: ${#TRACK_VERSION_GROUPS[@]}"
+        echo "- Similar file pairs: ${#TRACK_SIMILARITY_MATRIX[@]}"
+        echo ""
+
+        echo "## 1. Exact Duplicates (by SHA256 hash)"
+        echo ""
+
+        for hash in "${!TRACK_DUPLICATE_GROUPS[@]}"; do
+            local files="${TRACK_DUPLICATE_GROUPS[$hash]}"
+            IFS=':' read -ra file_array <<< "$files"
+            local file_count=${#file_array[@]}
+
+            echo "### Duplicate Group: ${hash:0:16}... ($file_count files)"
+            echo ""
+
+            # Determine which to keep (prefer CORE, then shortest path, then oldest)
+            local keep_file=""
+            local keep_priority=99
+            local keep_mode="UNKNOWN"
+
+            for file in "${file_array[@]}"; do
+                local mode=$(track_classify_file_mode "$file")
+                local priority=99
+
+                if [[ "$mode" == "CORE" ]]; then
+                    priority=1
+                elif [[ "$file" =~ ^src/mnt_collection/project/ ]]; then
+                    priority=2  # Known good location
+                elif [[ "$file" =~ ^src/docs/ ]] || [[ "$file" =~ ^1R/3SRC/phase/src/ ]]; then
+                    priority=10  # Known redundant locations
+                else
+                    priority=5  # Default
+                fi
+
+                if [[ $priority -lt $keep_priority ]]; then
+                    keep_file="$file"
+                    keep_priority=$priority
+                    keep_mode="$mode"
+                fi
+            done
+
+            # Calculate group size
+            local group_size=0
+            for file in "${file_array[@]}"; do
+                if [[ -f "$file" ]]; then
+                    local fsize=$(stat -c %s "$file" 2>/dev/null || echo 0)
+                    group_size=$((group_size + fsize))
+                fi
+            done
+
+            local single_file_size=$((group_size / file_count))
+            local recovery_size=$(( single_file_size * (file_count - 1) ))
+            total_space_recovery=$((total_space_recovery + recovery_size))
+
+            echo "**KEEP**: \`$keep_file\` (mode: $keep_mode, priority: $keep_priority)"
+            echo ""
+            echo "**DELETE** ($(( file_count - 1 )) files, recover ~$(( recovery_size / 1024 )) KB):"
+            for file in "${file_array[@]}"; do
+                if [[ "$file" != "$keep_file" ]]; then
+                    echo "- \`$file\`"
+                    ((total_files_to_delete++))
+                fi
+            done
+            echo ""
+        done
+
+        echo "## 2. Version Suffix Patterns"
+        echo ""
+
+        if [[ ${#TRACK_VERSION_GROUPS[@]} -gt 0 ]]; then
+            # Group by base file
+            declare -A base_groups
+            for key in "${!TRACK_VERSION_GROUPS[@]}"; do
+                IFS='|' read -r base_file version_file <<< "$key"
+                if [[ -n "${base_groups[$base_file]}" ]]; then
+                    base_groups[$base_file]="${base_groups[$base_file]}:$version_file"
+                else
+                    base_groups[$base_file]="$version_file"
+                fi
+            done
+
+            for base in "${!base_groups[@]}"; do
+                local versions="${base_groups[$base]}"
+                IFS=':' read -ra version_array <<< "$versions"
+
+                echo "### Base: \`$base\`"
+                echo ""
+
+                if [[ -f "$base" ]]; then
+                    echo "**Base file exists**: YES"
+                    local base_mtime=$(stat -c %Y "$base" 2>/dev/null)
+                    echo "**Base modified**: $(date -d @$base_mtime 2>/dev/null || echo 'unknown')"
+                else
+                    echo "**Base file exists**: NO"
+                fi
+
+                echo ""
+                echo "**Version files**:"
+                for vfile in "${version_array[@]}"; do
+                    if [[ -f "$vfile" ]]; then
+                        local suffix=$(echo "$vfile" | sed "s|^${base}||")
+                        local vmtime=$(stat -c %Y "$vfile" 2>/dev/null)
+                        local vsize=$(stat -c %s "$vfile" 2>/dev/null || echo 0)
+                        echo "- \`$vfile\` (suffix: $suffix, $(( vsize / 1024 )) KB, modified: $(date -d @$vmtime 2>/dev/null || echo 'unknown'))"
+
+                        # Recommendation based on timestamp
+                        if [[ -f "$base" ]] && [[ $base_mtime -gt $vmtime ]]; then
+                            echo "  - **Recommendation**: ARCHIVE_THEN_DELETE (base is newer)"
+                            ((total_files_to_delete++))
+                        elif [[ ! -f "$base" ]]; then
+                            echo "  - **Recommendation**: REVIEW (base file missing - may need to restore)"
+                        else
+                            echo "  - **Recommendation**: REVIEW (version is newer - manual review required)"
+                        fi
+                    fi
+                done
+                echo ""
+            done
+        else
+            echo "*No version suffix patterns found*"
+            echo ""
+        fi
+
+        echo "## 3. Similar Files (Near-Duplicates)"
+        echo ""
+
+        if [[ ${#TRACK_SIMILARITY_MATRIX[@]} -gt 0 ]]; then
+            for key in "${!TRACK_SIMILARITY_MATRIX[@]}"; do
+                IFS='<>' read -r file1 file2 <<< "$key"
+                local similarity="${TRACK_SIMILARITY_MATRIX[$key]}"
+
+                echo "### Similarity: ${similarity}%"
+                echo "- File 1: \`$file1\`"
+                echo "- File 2: \`$file2\`"
+                echo "- **Recommendation**: MANUAL_REVIEW (diff available with --extract-patch)"
+                echo ""
+            done
+        else
+            echo "*No similar files found (run --find-similar THRESHOLD first)*"
+            echo ""
+        fi
+
+        echo "## Summary Statistics"
+        echo ""
+        echo "- **Total files to delete**: $total_files_to_delete"
+        echo "- **Estimated space recovery**: ~$(( total_space_recovery / 1024 / 1024 )) MB"
+        echo "- **Safety level**: HIGH (CORE files protected)"
+        echo ""
+
+        echo "## Next Steps"
+        echo ""
+        echo "1. **Review** this report carefully"
+        echo "2. **Verify** specific file groups if needed"
+        echo "3. **Dry run**: \`./track.3src --execute-dedup $output_file\`"
+        echo "4. **Execute**: \`./track.3src --execute-dedup $output_file --force\`"
+        echo ""
+
+        echo "## Verification Command"
+        echo ""
+        echo "\`\`\`bash"
+        echo "./verify_duplicates.sh"
+        echo "\`\`\`"
+        echo ""
+
+    } > "$output_file"
+
+    track_journal "SUCCESS" "Recommendations saved: $output_file"
+    track_journal "METRIC" "Recommendations: $total_files_to_delete files, ~$(( total_space_recovery / 1024 / 1024 )) MB"
+    track_increment_pass "recommendation_generation"
+
+    echo "$output_file"
+}
+
+##############################################################################
+# SECTION 15.5: DEPENDENCY & REFERENCE TRACKING (Safety Layer)
+##############################################################################
+
+# Scan CORE files for hardcoded references to deletion candidates
+track_scan_file_references() {
+    local -a files_to_check=("$@")
+    local references_found=0
+    local -a reference_details=()
+
+    track_journal "INFO" "Scanning CORE files for hardcoded path references..."
+
+    # Define search paths based on operational mode
+    local search_paths="CORE/*.3src CORE/*.sh CORE/*.4liod CORE/*.inc"
+    if [[ "$TRACK_OPERATIONAL_MODE" == "CORE" ]]; then
+        # Also scan root-level scripts in CORE mode
+        search_paths="$search_paths *.3src *.sh *.4liod"
+    fi
+
+    for file in "${files_to_check[@]}"; do
+        if [[ ! -f "$file" ]]; then
+            continue
+        fi
+
+        local basename=$(basename "$file")
+        local filepath="$file"
+
+        track_journal "DEBUG" "Checking references to: $basename"
+
+        # Search for references (excluding comments)
+        local references=""
+
+        # Method 1: Exact path references
+        references=$(grep -rn "$filepath" $search_paths 2>/dev/null | grep -v "^#" | grep -v "^\s*#" || true)
+
+        # Method 2: Basename references (could be relative paths)
+        local basename_refs=$(grep -rn "$basename" $search_paths 2>/dev/null | grep -v "^#" | grep -v "^\s*#" || true)
+
+        # Combine and deduplicate
+        local all_refs=$(echo -e "$references\n$basename_refs" | sort -u | grep -v "^$")
+
+        if [[ -n "$all_refs" ]]; then
+            ((references_found++))
+            reference_details+=("FILE: $file")
+            reference_details+=("$all_refs")
+            reference_details+=("---")
+
+            track_journal "ERROR" "Found references to '$file':"
+            echo "$all_refs" | while IFS= read -r line; do
+                track_journal "ERROR" "  $line"
+            done
+        fi
+    done
+
+    if [[ $references_found -gt 0 ]]; then
+        track_journal "ERROR" "SAFETY ABORT: $references_found files have active references"
+        track_journal "ERROR" "Deleting these files would break other scripts"
+
+        # Write detailed report
+        local ref_report="${TRACK_DB_DIR}/reference_scan_$(date +%Y%m%d_%H%M%S).log"
+        {
+            echo "# Track.3src Reference Scan Report"
+            echo "# Generated: $(date)"
+            echo "# Files with references: $references_found"
+            echo ""
+            for detail in "${reference_details[@]}"; do
+                echo "$detail"
+            done
+        } > "$ref_report"
+
+        track_journal "INFO" "Detailed report saved: $ref_report"
+        return 1
+    fi
+
+    track_journal "SUCCESS" "No hardcoded references found - safe to proceed"
+    return 0
+}
+
+# Check for symlink dependencies
+track_check_symlink_dependencies() {
+    local -a files_to_check=("$@")
+    local symlink_issues=0
+
+    track_journal "INFO" "Checking symlink dependencies..."
+
+    for file in "${files_to_check[@]}"; do
+        if [[ ! -f "$file" ]]; then
+            continue
+        fi
+
+        # Check 1: Is this file a symlink target?
+        local symlinks_to_file=$(find . -type l -exec sh -c '
+            for link; do
+                target=$(readlink "$link")
+                if [[ "$target" == "'"$file"'" ]] || [[ "$(readlink -f "$link")" == "$(readlink -f "'"$file"'")" ]]; then
+                    echo "$link"
+                fi
+            done
+        ' sh {} + 2>/dev/null)
+
+        if [[ -n "$symlinks_to_file" ]]; then
+            track_journal "ERROR" "File '$file' is target of symlinks:"
+            echo "$symlinks_to_file" | while IFS= read -r link; do
+                track_journal "ERROR" "  - $link -> $file"
+            done
+            ((symlink_issues++))
+        fi
+
+        # Check 2: Is this file part of live foundation?
+        local basename=$(basename "$file")
+        if [[ -L "$basename" ]]; then
+            local link_target=$(readlink "$basename")
+            if [[ "$link_target" == "$file" ]] || [[ "$link_target" == *"$file" ]]; then
+                track_journal "ERROR" "File '$file' is part of live foundation: $basename -> $link_target"
+                ((symlink_issues++))
+            fi
+        fi
+
+        # Check 3: Is the file itself a symlink?
+        if [[ -L "$file" ]]; then
+            local target=$(readlink "$file")
+            track_journal "WARN" "Deletion candidate '$file' is a symlink to: $target"
+            track_journal "WARN" "Consider removing symlink only, not target"
+        fi
+    done
+
+    if [[ $symlink_issues -gt 0 ]]; then
+        track_journal "ERROR" "SAFETY ABORT: $symlink_issues symlink dependency issues found"
+        track_journal "ERROR" "Deleting these files would break symlinks"
+        return 1
+    fi
+
+    track_journal "SUCCESS" "No symlink dependency issues found"
+    return 0
+}
+
+##############################################################################
+# SECTION 16: SAFE DEDUPLICATION EXECUTION
+##############################################################################
+
+# Execute safe deduplication with archival
+track_execute_safe_dedup() {
+    local recommendations_file="$1"
+    local force_mode="${2:-false}"
+
+    if [[ ! -f "$recommendations_file" ]]; then
+        track_journal "ERROR" "Recommendations file not found: $recommendations_file"
+        return 1
+    fi
+
+    track_journal "INFO" "Executing safe deduplication (force: $force_mode)..."
+
+    # Create archive directory
+    local archive_dir="${TRACK_DB_DIR}/deleted_$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$archive_dir"
+
+    # Pre-flight checks
+    track_journal "INFO" "Running pre-flight checks..."
+
+    # 1. Check if verify_duplicates.sh exists and run it
+    if [[ -x ./verify_duplicates.sh ]]; then
+        track_journal "INFO" "Running verify_duplicates.sh..."
+        if ./verify_duplicates.sh > /dev/null 2>&1; then
+            track_journal "SUCCESS" "Verification passed"
+        else
+            track_journal "WARN" "Verification script returned warnings - proceeding with caution"
+        fi
+    else
+        track_journal "WARN" "verify_duplicates.sh not found - skipping external verification"
+    fi
+
+    # 1b. Generic reference scanning (preliminary check)
+    track_journal "INFO" "Performing preliminary generic reference scan..."
+    local preliminary_refs=$(grep -r "\.3src\|\.sh\|\.4liod" CORE/ arc/spark/ 1R/3SRC/ 2>/dev/null | wc -l || echo 0)
+    track_journal "INFO" "Found $preliminary_refs potential script references in codebase"
+
+    # 2. Parse recommendations file for DELETE entries (FIXED: awk-based extraction)
+    local -a files_to_delete=()
+    while IFS= read -r file_path; do
+        # Validate file path is non-empty and file exists
+        if [[ -n "$file_path" ]] && [[ -f "$file_path" ]]; then
+            files_to_delete+=("$file_path")
+            track_journal "DEBUG" "Queued for deletion: $file_path"
+        elif [[ -n "$file_path" ]]; then
+            track_journal "WARN" "File not found (skipping): $file_path"
+        fi
+    done < <(awk '/^\*\*DELETE\*\*/,/^$/{if(/^- `/){gsub(/^- `|`$/, ""); print}}' "$recommendations_file")
+
+    local delete_count=${#files_to_delete[@]}
+    track_journal "INFO" "Found $delete_count files marked for deletion"
+
+    if [[ $delete_count -eq 0 ]]; then
+        track_journal "WARN" "No files to delete found in recommendations"
+        return 0
+    fi
+
+    # 3. Verify no CORE files in delete list
+    local core_files_found=0
+    for file in "${files_to_delete[@]}"; do
+        local mode=$(track_classify_file_mode "$file")
+        if [[ "$mode" == "CORE" ]]; then
+            track_journal "ERROR" "CORE file in delete list: $file"
+            ((core_files_found++))
+        fi
+    done
+
+    if [[ $core_files_found -gt 0 ]]; then
+        track_journal "ERROR" "Aborting: $core_files_found CORE files would be deleted"
+        return 1
+    fi
+
+    # 4. NEW: Scan for hardcoded file references (CRITICAL SAFETY CHECK)
+    track_journal "INFO" "SAFETY CHECK: Scanning for hardcoded path references..."
+    if ! track_scan_file_references "${files_to_delete[@]}"; then
+        track_journal "ERROR" "SAFETY ABORT: Reference tracking failed"
+        track_journal "ERROR" "Some files are actively referenced by other scripts"
+        return 1
+    fi
+
+    # 5. NEW: Check symlink dependencies (CRITICAL SAFETY CHECK)
+    track_journal "INFO" "SAFETY CHECK: Checking symlink dependencies..."
+    if ! track_check_symlink_dependencies "${files_to_delete[@]}"; then
+        track_journal "ERROR" "SAFETY ABORT: Symlink dependency check failed"
+        track_journal "ERROR" "Some files are symlink targets"
+        return 1
+    fi
+
+    # 6. Check disk space for archive
+    local total_size=0
+    for file in "${files_to_delete[@]}"; do
+        if [[ -f "$file" ]]; then
+            local fsize=$(stat -c %s "$file" 2>/dev/null || echo 0)
+            total_size=$((total_size + fsize))
+        fi
+    done
+
+    local available_space=$(df "$TRACK_DB_DIR" | tail -1 | awk '{print $4}')
+    local required_space=$((total_size / 1024))  # Convert to KB
+
+    if [[ $required_space -gt $available_space ]]; then
+        track_journal "ERROR" "Insufficient disk space for archive"
+        track_journal "ERROR" "Required: $(( required_space / 1024 )) MB, Available: $(( available_space / 1024 )) MB"
+        return 1
+    fi
+
+    track_journal "SUCCESS" "Pre-flight checks passed"
+
+    # Respect global dry-run setting from mode configuration
+    if [[ "$TRACK_DRY_RUN" == "true" ]]; then
+        track_journal "INFO" "DRY RUN MODE (controlled by operational mode: $TRACK_OPERATIONAL_MODE)"
+        track_journal "INFO" "Files that would be deleted:"
+        for file in "${files_to_delete[@]}"; do
+            track_journal "INFO" "  - $file"
+        done
+        track_journal "INFO" "To execute, adjust mode flags (see --help for dry-run behavior)"
+        return 0
+    fi
+
+    # Additional confirmation prompt (unless force mode explicitly set)
+    if [[ "$force_mode" != "true" ]] && [[ "$force_mode" != "--force" ]] && [[ "$TRACK_FORCE_MODE" != "true" ]]; then
+        track_journal "INFO" "DRY RUN MODE - No files will be deleted"
+        track_journal "INFO" "Files that would be deleted:"
+        for file in "${files_to_delete[@]}"; do
+            track_journal "INFO" "  - $file"
+        done
+        track_journal "INFO" "To execute, run with --force flag"
+        return 0
+    fi
+
+    # Archive phase
+    track_journal "INFO" "Archiving $delete_count files to: $archive_dir"
+
+    local archived_count=0
+    local archive_manifest="${archive_dir}/MANIFEST.md"
+    {
+        echo "# Track.3src Deletion Archive"
+        echo "Generated: $(date)"
+        echo "Recommendations: $recommendations_file"
+        echo "TRACK_PASS: $TRACK_PASS"
+        echo ""
+        echo "## Archived Files"
+        echo ""
+    } > "$archive_manifest"
+
+    for file in "${files_to_delete[@]}"; do
+        if [[ -f "$file" ]]; then
+            # Preserve directory structure
+            local archive_path="${archive_dir}/${file}"
+            local archive_parent=$(dirname "$archive_path")
+            mkdir -p "$archive_parent"
+
+            # Copy file with metadata
+            cp -p "$file" "$archive_path" 2>/dev/null
+            if [[ $? -eq 0 ]]; then
+                local hash=$(sha256sum "$file" | cut -d' ' -f1)
+                echo "- \`$file\` (hash: ${hash:0:16})" >> "$archive_manifest"
+                ((archived_count++))
+                track_journal "INFO" "Archived: $file"
+            else
+                track_journal "ERROR" "Failed to archive: $file"
+            fi
+        fi
+    done
+
+    track_journal "SUCCESS" "Archived $archived_count files"
+
+    # Deletion phase
+    track_journal "INFO" "Executing deletions..."
+
+    local deleted_count=0
+    local deletion_log="${TRACK_DB_DIR}/deletion_log_$(date +%Y%m%d_%H%M%S).log"
+
+    for file in "${files_to_delete[@]}"; do
+        if [[ -f "$file" ]]; then
+            rm "$file" 2>/dev/null
+            if [[ $? -eq 0 ]]; then
+                echo "DELETED|$file|$(date +%s)" >> "$deletion_log"
+                track_journal "INFO" "Deleted: $file"
+                ((deleted_count++))
+            else
+                echo "FAILED|$file|$(date +%s)" >> "$deletion_log"
+                track_journal "ERROR" "Failed to delete: $file"
+            fi
+        else
+            echo "NOT_FOUND|$file|$(date +%s)" >> "$deletion_log"
+            track_journal "WARN" "File not found (already deleted?): $file"
+        fi
+    done
+
+    # Post-deletion validation
+    track_journal "INFO" "Post-deletion validation..."
+
+    local validation_errors=0
+    for file in "${files_to_delete[@]}"; do
+        if [[ -f "$file" ]]; then
+            track_journal "ERROR" "File still exists after deletion: $file"
+            ((validation_errors++))
+        fi
+    done
+
+    if [[ $validation_errors -gt 0 ]]; then
+        track_journal "ERROR" "Validation failed: $validation_errors files not deleted"
+        return 1
+    fi
+
+    track_journal "SUCCESS" "Deduplication complete: $deleted_count files deleted"
+    track_journal "METRIC" "Space recovered: ~$(( total_size / 1024 / 1024 )) MB"
+    track_journal "INFO" "Archive location: $archive_dir"
+    track_journal "INFO" "Deletion log: $deletion_log"
+
+    track_increment_pass "safe_deduplication_execution"
+
+    echo "$deleted_count"
+}
+
+# Rollback deduplication (restore from archive)
+track_rollback_dedup() {
+    local archive_dir="$1"
+
+    if [[ ! -d "$archive_dir" ]]; then
+        track_journal "ERROR" "Archive directory not found: $archive_dir"
+        return 1
+    fi
+
+    track_journal "INFO" "Rolling back deduplication from: $archive_dir"
+
+    # Read manifest
+    local manifest="${archive_dir}/MANIFEST.md"
+    if [[ ! -f "$manifest" ]]; then
+        track_journal "ERROR" "Archive manifest not found"
+        return 1
+    fi
+
+    # Extract file paths from manifest
+    local -a archived_files=()
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^\-\ \`([^\`]+)\` ]]; then
+            local file_path=$(echo "$line" | grep -oP '`\K[^`]+')
+            archived_files+=("$file_path")
+        fi
+    done < "$manifest"
+
+    # NEW: Pre-rollback validation
+    track_journal "INFO" "Validating rollback safety..."
+    local validation_warnings=0
+    local validation_errors=0
+
+    for file in "${archived_files[@]}"; do
+        local archive_path="${archive_dir}/${file}"
+
+        # Check 1: Archive file exists
+        if [[ ! -f "$archive_path" ]]; then
+            track_journal "ERROR" "Archive file missing: $archive_path"
+            ((validation_errors++))
+            continue
+        fi
+
+        # Check 2: If current file exists, check if it's newer than archive
+        if [[ -f "$file" ]]; then
+            local current_mtime=$(stat -c %Y "$file" 2>/dev/null || echo 0)
+            local archive_mtime=$(stat -c %Y "$archive_path" 2>/dev/null || echo 0)
+
+            if [[ $current_mtime -gt $archive_mtime ]]; then
+                track_journal "WARN" "File '$file' has been modified since archival"
+                track_journal "WARN" "Current mtime: $(date -d @$current_mtime), Archive mtime: $(date -d @$archive_mtime)"
+                track_journal "WARN" "Rollback would OVERWRITE newer changes"
+                ((validation_warnings++))
+            fi
+
+            # Check 3: Verify hash if file exists
+            local current_hash=$(sha256sum "$file" 2>/dev/null | cut -d' ' -f1)
+            local archive_hash=$(sha256sum "$archive_path" 2>/dev/null | cut -d' ' -f1)
+
+            if [[ "$current_hash" == "$archive_hash" ]]; then
+                track_journal "INFO" "File '$file' unchanged - no rollback needed"
+            fi
+        fi
+    done
+
+    # Abort if critical errors found
+    if [[ $validation_errors -gt 0 ]]; then
+        track_journal "ERROR" "Rollback validation failed: $validation_errors errors"
+        return 1
+    fi
+
+    # Warn but allow continuation if only warnings
+    if [[ $validation_warnings -gt 0 ]]; then
+        track_journal "WARN" "Rollback validation: $validation_warnings warnings"
+        track_journal "WARN" "Some files have been modified since archival"
+        track_journal "WARN" "Consider manual review before proceeding"
+    else
+        track_journal "SUCCESS" "Rollback validation passed"
+    fi
+
+    local restore_count=0
+
+    for file in "${archived_files[@]}"; do
+        local archive_path="${archive_dir}/${file}"
+        if [[ -f "$archive_path" ]]; then
+            # Restore file to original location
+            local target_dir=$(dirname "$file")
+            mkdir -p "$target_dir"
+
+            cp -p "$archive_path" "$file" 2>/dev/null
+            if [[ $? -eq 0 ]]; then
+                track_journal "INFO" "Restored: $file"
+                ((restore_count++))
+            else
+                track_journal "ERROR" "Failed to restore: $file"
+            fi
+        else
+            track_journal "WARN" "Archived file not found: $archive_path"
+        fi
+    done
+
+    track_journal "SUCCESS" "Rollback complete: $restore_count files restored"
+    track_increment_pass "deduplication_rollback"
+
+    echo "$restore_count"
+}
+
+##############################################################################
+# SECTION 12.5: CLEAN EXPORT FOR PIPELINE INTEGRATION
+##############################################################################
+
+# Export registry in clean format for forloop/strap integration
+# Format: file|size|lines|chars|words|hash|tier|mode|accounting|timestamp
+# Supports intussusceptive chain coordination via environment variables
+track_export_clean_registry() {
+    local format="${1:-pipe}"  # pipe, forloop, json
+    local output_file="${2:-}"  # Optional output file, defaults to stdout
+
+    # Environment variable support for chain coordination
+    local filter_tier="${TRACK_EXPORT_FILTER_TIER:-}"
+    local filter_mode="${TRACK_EXPORT_FILTER_MODE:-}"
+    local filter_pattern="${TRACK_EXPORT_FILTER_PATTERN:-}"
+    local cleanup_mode="${TRACK_EXPORT_CLEANUP:-false}"
+    local chain_mode="${TRACK_EXPORT_CHAIN:-false}"
+
+    # Ensure registry is loaded
+    if [[ ${#TRACK_FILE_REGISTRY[@]} -eq 0 ]]; then
+        track_journal "INFO" "Registry empty, loading from database..."
+        track_load_registry
+    fi
+
+    if [[ ${#TRACK_FILE_REGISTRY[@]} -eq 0 ]]; then
+        track_journal "ERROR" "No files in registry. Run --discover first."
+        return 1
+    fi
+
+    # Prepare output destination
+    local output_dest="/dev/stdout"
+    if [[ -n "$output_file" ]]; then
+        output_dest="$output_file"
+        : > "$output_dest"  # Clear file
+    fi
+
+    # Track exported count
+    local exported_count=0
+    local filtered_count=0
+
+    case "$format" in
+        pipe)
+            # Raw pipe-delimited output (all fields)
+            # Format: file|size|lines|chars|words|hash|tier|mode|accounting|timestamp
+            {
+                if [[ "$chain_mode" == "true" ]]; then
+                    echo "# TRACK_EXPORT_FORMAT=pipe"
+                    echo "# TRACK_EXPORT_MODE=$TRACK_OPERATIONAL_MODE"
+                    echo "# TRACK_EXPORT_TIMESTAMP=$(date +%s)"
+                    echo "# TRACK_EXPORT_VERSION=$TRACK_VERSION"
+                fi
+
+                for file in "${!TRACK_FILE_REGISTRY[@]}"; do
+                    local entry="${TRACK_FILE_REGISTRY[$file]}"
+
+                    # Apply filters if set
+                    local tier=$(echo "$entry" | cut -d'|' -f7)
+                    local mode=$(echo "$entry" | cut -d'|' -f8)
+
+                    # Filter by tier
+                    if [[ -n "$filter_tier" ]] && [[ "$tier" != "$filter_tier" ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    # Filter by mode
+                    if [[ -n "$filter_mode" ]] && [[ "$mode" != "$filter_mode" ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    # Filter by pattern
+                    if [[ -n "$filter_pattern" ]] && [[ ! "$file" =~ $filter_pattern ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    echo "$entry"
+                    ((exported_count++))
+                done
+            } > "$output_dest"
+            ;;
+
+        forloop)
+            # Simplified format for forloop.3src consumption
+            # Format: file|tier|mode|hash
+            {
+                if [[ "$chain_mode" == "true" ]]; then
+                    echo "# FORLOOP_EXPORT_VERSION=1.0"
+                    echo "# FORLOOP_EXPORT_MODE=$TRACK_OPERATIONAL_MODE"
+                fi
+
+                for file in "${!TRACK_FILE_REGISTRY[@]}"; do
+                    local entry="${TRACK_FILE_REGISTRY[$file]}"
+
+                    # Parse entry
+                    IFS='|' read -r f size lines chars words hash tier mode accounting timestamp <<< "$entry"
+
+                    # Apply filters
+                    if [[ -n "$filter_tier" ]] && [[ "$tier" != "$filter_tier" ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    if [[ -n "$filter_mode" ]] && [[ "$mode" != "$filter_mode" ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    if [[ -n "$filter_pattern" ]] && [[ ! "$file" =~ $filter_pattern ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    # Output simplified format
+                    echo "${file}|${tier}|${mode}|${hash}"
+                    ((exported_count++))
+                done
+            } > "$output_dest"
+            ;;
+
+        json)
+            # JSON format for programmatic access
+            {
+                echo "{"
+                echo "  \"metadata\": {"
+                echo "    \"version\": \"$TRACK_VERSION\","
+                echo "    \"mode\": \"$TRACK_OPERATIONAL_MODE\","
+                echo "    \"timestamp\": $(date +%s),"
+                echo "    \"harmonic_frequency\": $HARMONIC_FREQUENCY"
+                echo "  },"
+                echo "  \"files\": ["
+
+                local first=true
+                for file in "${!TRACK_FILE_REGISTRY[@]}"; do
+                    local entry="${TRACK_FILE_REGISTRY[$file]}"
+
+                    # Parse entry
+                    IFS='|' read -r f size lines chars words hash tier mode accounting timestamp <<< "$entry"
+
+                    # Apply filters
+                    if [[ -n "$filter_tier" ]] && [[ "$tier" != "$filter_tier" ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    if [[ -n "$filter_mode" ]] && [[ "$mode" != "$filter_mode" ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    if [[ -n "$filter_pattern" ]] && [[ ! "$file" =~ $filter_pattern ]]; then
+                        ((filtered_count++))
+                        continue
+                    fi
+
+                    # Add comma separator (not for first item)
+                    if [[ "$first" == "false" ]]; then
+                        echo ","
+                    fi
+                    first=false
+
+                    # Output JSON object
+                    echo -n "    {"
+                    echo -n "\"file\": \"$file\", "
+                    echo -n "\"size\": $size, "
+                    echo -n "\"lines\": $lines, "
+                    echo -n "\"chars\": $chars, "
+                    echo -n "\"words\": $words, "
+                    echo -n "\"hash\": \"$hash\", "
+                    echo -n "\"tier\": \"$tier\", "
+                    echo -n "\"mode\": \"$mode\", "
+                    echo -n "\"accounting\": $accounting, "
+                    echo -n "\"timestamp\": $timestamp"
+                    echo -n "}"
+
+                    ((exported_count++))
+                done
+
+                echo ""
+                echo "  ],"
+                echo "  \"summary\": {"
+                echo "    \"total_files\": $exported_count,"
+                echo "    \"filtered_out\": $filtered_count"
+                echo "  }"
+                echo "}"
+            } > "$output_dest"
+            ;;
+
+        *)
+            track_journal "ERROR" "Unknown export format: $format (use pipe, forloop, or json)"
+            return 1
+            ;;
+    esac
+
+    # Log export
+    track_journal "INFO" "Exported $exported_count files in $format format (filtered: $filtered_count)"
+
+    # Chain coordination: export environment variables for next stage
+    if [[ "$chain_mode" == "true" ]]; then
+        export TRACK_LAST_EXPORT_COUNT=$exported_count
+        export TRACK_LAST_EXPORT_FORMAT=$format
+        export TRACK_LAST_EXPORT_FILE="$output_file"
+        export TRACK_LAST_EXPORT_TIMESTAMP=$(date +%s)
+        track_journal "INFO" "Chain mode: exported env vars for pipeline coordination"
+    fi
+
+    # Cleanup if requested
+    if [[ "$cleanup_mode" == "true" ]] && [[ -n "$output_file" ]]; then
+        track_journal "INFO" "Cleanup mode: temporary file will be removed after pipeline completion"
+        # Set trap to cleanup on exit (intussusceptive cleanup)
+        trap "rm -f '$output_file' 2>/dev/null" EXIT
+    fi
+
+    return 0
+}
+
+##############################################################################
+# SECTION 13: MAIN EXECUTION
+##############################################################################
+
+# Main function
+track_main() {
+    # Parse mode from all arguments first
+    track_parse_mode_from_cli "$@"
+
+    # Now extract the actual command (skip mode keywords and flags)
+    local command=""
+    local -a remaining_args=()
+
+    for arg in "$@"; do
+        # Skip mode keywords and flags
+        if [[ "$arg" =~ ^(CORE|NODE|DOC|core|node|doc)$ ]]; then
+            continue
+        elif [[ "$arg" =~ ^--(CORE|NODE|DOC|force)$ ]]; then
+            continue
+        else
+            if [[ -z "$command" ]] && [[ "$arg" =~ ^-- ]]; then
+                command="$arg"
+            else
+                remaining_args+=("$arg")
+            fi
+        fi
+    done
+
+    # If no command found, show usage
+    if [[ -z "$command" ]]; then
+        track_usage
+        return 0
+    fi
+
+    case "$command" in
+        --init)
+            track_init_database
+            ;;
+        --discover)
+            # Use new mode-aware discovery
+            track_discover_files
+            ;;
+        --clean-export)
+            # Export registry in clean format for pipeline integration
+            local export_format="${remaining_args[0]:-pipe}"
+            local export_file="${remaining_args[1]:-}"
+            track_export_clean_registry "$export_format" "$export_file"
+            ;;
+        --full-analysis)
+            track_full_analysis
+            ;;
+        --lightweight-scan)
+            track_lightweight_scan
+            ;;
+        --extract-patch)
+            if [[ ${#remaining_args[@]} -lt 2 ]]; then
+                echo "Error: --extract-patch requires two file arguments"
+                exit 1
+            fi
+            track_extract_migration_patch "${remaining_args[0]}" "${remaining_args[1]}"
+            ;;
+        --instantiate)
+            if [[ ${#remaining_args[@]} -lt 2 ]]; then
+                echo "Error: --instantiate requires CORE and NODE file arguments"
+                exit 1
+            fi
+            track_core_instantiation "${remaining_args[0]}" "${remaining_args[1]}"
+            ;;
+        --canonicalize)
+            if [[ ${#remaining_args[@]} -lt 2 ]]; then
+                echo "Error: --canonicalize requires NODE and CORE file arguments"
+                exit 1
+            fi
+            track_node_canonicalization "${remaining_args[0]}" "${remaining_args[1]}"
+            ;;
+        --report)
+            track_generate_metrics_report
+            ;;
+        --foundation-health)
+            track_foundation_health
+            ;;
+        --query-file)
+            if [[ ${#remaining_args[@]} -lt 1 ]]; then
+                echo "Error: --query-file requires a file argument"
+                exit 1
+            fi
+            track_query_file "${remaining_args[0]}"
+            ;;
+        --discover-duplicates)
+            track_load_registry
+            track_discover_duplicates
+            ;;
+        --analyze-versions)
+            track_load_registry
+            track_analyze_version_patterns
+            ;;
+        --find-similar)
+            track_load_registry
+            local threshold="${remaining_args[0]:-95}"
+            track_find_similar "$threshold"
+            ;;
+        --recommend-dedup)
+            track_load_registry
+            track_recommend_dedup_actions
+            ;;
+
+        --execute-dedup)
+            if [[ ${#remaining_args[@]} -lt 1 ]]; then
+                echo "Error: --execute-dedup requires recommendations file argument"
+                exit 1
+            fi
+            local force_flag="${remaining_args[1]:-false}"
+            track_execute_safe_dedup "${remaining_args[0]}" "$force_flag"
+            ;;
+        --rollback-dedup)
+            if [[ ${#remaining_args[@]} -lt 1 ]]; then
+                echo "Error: --rollback-dedup requires archive directory argument"
+                exit 1
+            fi
+            track_rollback_dedup "${remaining_args[0]}"
+            ;;
+        --full-dedup-workflow)
+            track_journal "INFO" "Starting full deduplication workflow (mode: $TRACK_OPERATIONAL_MODE)..."
+            track_load_registry
+            track_discover_duplicates
+            track_analyze_version_patterns
+            local recs=$(track_recommend_dedup_actions)
+            echo ""
+            echo "═══════════════════════════════════════════════════════════════"
+            echo "Recommendations generated: $recs"
+            echo "Mode: $TRACK_OPERATIONAL_MODE | Dry-run: $TRACK_DRY_RUN"
+            echo "═══════════════════════════════════════════════════════════════"
+            echo ""
+            echo "Next steps:"
+            echo "1. Review: cat $recs"
+            echo "2. Dry run: $0 $TRACK_OPERATIONAL_MODE --execute-dedup $recs"
+            echo "3. Execute: $0 $TRACK_OPERATIONAL_MODE --execute-dedup $recs --force"
+            echo ""
+            ;;
+        --help|help|-h)
+            track_usage
+            ;;
+        "")
+            track_usage
+            ;;
+        *)
+            echo "Error: Unknown command: $command"
+            track_usage
+            exit 1
+            ;;
+    esac
+}
+
+# Entry point
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    track_main "$@"
+fi

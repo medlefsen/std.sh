@@ -1,0 +1,1251 @@
+#!/bin/bash 
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+#TODO: #Le commentaire pour prevenir la fin de fichier prÃ©maturÃ©
+    # DÃ©tection de l'environnement et activation du cache si appropriÃ©
+        # Environnement 3src dÃ©tectÃ© - activation du cache optimisÃ©
+low_rider() {
+# RDPATH est dÃ©jÃ  trouvÃ© correctement ici
+# Si CONDUCTOR_BASE n'est pas dÃ©fini, le dÃ©finir une fois pour toutes
+export RDPATH="${RDPATH:-$(pwd)}"
+[[ -z "$CONDUCTOR_BASE" ]] && export CONDUCTOR_BASE="$RDPATH/conductor"
+[[ -d "$CONDUCTOR_BASE" ]] || mkdir -p "$CONDUCTOR_BASE"
+# Au dÃ©but de chaque fichier:
+# Source do.3src qui a dÃ©jÃ  tout configurÃ©
+#[[ -f "./do.3src" ]] && source ./do.3src
+}
+if [[ ! "$TERMINATED_BOOT" == true ]]; then
+low_rider
+export RDPATH CONDUCTOR_BASE
+fi
+
+# Active le module de cache si disponible
+if [[ -f "$RDPATH/cache.4liod" ]]; then
+    source "$RDPATH/cache.4liod"
+    export SRC_CONTEXT="active"
+    
+    # Initialise le cache au premier lancement
+    if [[ ! -d "$HOME/.cache/3src" ]]; then
+        init_cache_structure
+    fi
+    
+    # Active l'alias find optimisÃ©
+    setup_find_alias
+fi
+# do.3src - Initialisation
+init_electrochemical_system() {
+    source "${ROMIII_SRC}/support/electronegativity.3src"
+    
+    # Calibration initiale
+    export ELECTROCHEMICAL_MODE="enabled"
+    export SPIN_COUPLING_CONSTANT="1.618"  # Nombre d'or
+    export POTENTIAL_THRESHOLD="2.5"       # Seuil de transition
+    
+    log "Electrochemical system initialized"
+}
+
+cch() { if [[ -n "$RDPATH" ]] && [[ -d "$RDPATH" ]] && [[ -f "${RDPATH}/flavor.4liod" ]]; then source "${RDPATH}"/flavor.4liod; init_cache_layer ; fi ;}
+swpd() { chngd "$@"; cch ; }; if [ -n "$RDPATH" ]; then source "$RDPATH"/color.inc; source "$RDPATH"/command.inc; readem "$RDPATH"; else swpd() { chngd_rpl "$@"; }; fi
+#NPNAME=`basename $0 |rev| cut -d"." -f2- |rev`
+PROJECT="4liod"
+dbug_set() { case $1 in on) trap dbug_get DEBUG ;; off) trap "" dbug_get DEBUG ;; ask) read -p 'Activer dbug [on/off]' DBUG ; case $DBUG in on|ON|On|O|o) trap dbug_get DEBUG ;; *) trap "" DEBUG ;; esac ;; esac }
+dbug_get() { CMD="$BASH_COMMAND" ; if [[ -n "$CMD" ]]; then echo -e "\033[0;104m\033[1;90mExecution" \'$CMD\' "\033[0m" ; if [[ -z "$CONT" ]];then read -p '[D]EBUG, [T]RACE, [N]ORMAL ou [Q]UITTER ?' CONT
+        case $CONT in [Qq]) echo "Sortie" ; exit 1 ;; [Nn]) echo -e "\033[0m" ; trap "" DEBUG ;; [Tt]) trap dbug_get DEBUG ;; *) trap dbug_get DEBUG ; CONT=""  ;; esac ;     fi;  fi }
+
+dbug() { case $DBUG in "") dbug_set ask ; export DBUG=$DBUG ;; on|off|*) dbug_set $DBUG ;; esac }
+
+DPATH=`dirname -- "$( readlink -f -- "$0"; )";`
+echo -e "\033[0;103m\033[1;90m $DPATH \033[0m"
+dbug() {
+case $DBUG in "") dbug_set ask ; export $DBUG ;; on|off) dbug_set $DBUG ;; esac 
+}
+# do.3src - Point d'entrÃ©e avec cache
+main_entry_with_consciousness() {
+    # VÃ©rifier l'Ã©tat de conscience
+    if [[ -f "./consciousness.3src" ]]; then
+        source ./consciousness.3src
+        local consciousness_state=$(get_consciousness_state)
+
+        # Adapter le comportement selon le niveau de conscience
+        case "$consciousness_state" in
+            "primitive")
+                execute_basic_response "$@"
+                ;;
+            "reflexive")
+                execute_with_self_observation "$@"
+                ;;
+            "metacognitive")
+                execute_with_full_awareness "$@"
+                ;;
+        esac
+    else
+        execute_default "$@"
+    fi
+}
+search_source() {
+#Trouver des sources dans la structure 3src
+echo -e "${Red}Cherchons dans ${BBlack}$PWD${Color_Off}"
+#FILE=()
+SFILE=()
+SRCLIST=()
+echo -e "${Red}CHEMIN DE PROJET: ${BBlack}${RDPATH[0]}${Color_Off}"
+echo "All projects: $*"
+echo "this project: $3"
+for projects in $*; do
+#SFILE=()
+TAINT=""
+        # Utilise le cache si disponible, sinon fallback sur find
+        if [[ -f "$RDPATH/cache.4liod" ]]; then
+#            readarray -d '' SFILE < <(3src_find_replacement "$projects.3src" -print0)
+        # Utilise la recherche unifiÃ©e avec cache
+        local cached_results=$(unified_search "$project" "project" "${RDPATH[0]}")
+        
+        if [[ -n "$cached_results" ]]; then
+            # Convertit les rÃ©sultats en tableau
+            readarray -d $'\n' SFILE <<< "$cached_results"
+            
+            echo -e "${Red}Traite ${BBlack}${SFILE[@]}${Color_Off}"
+            echo -e "${Red} ARBRE 3SRC TROUVÃ‰: ${BBlack}${SFILE[@]}${Color_Off}"
+            
+            # Traitement des fichiers trouvÃ©s (logique originale prÃ©servÃ©e)
+            for sfile in "${SFILE[@]}"; do
+                sfile=$(realpath -s "$sfile" 2>/dev/null || echo "$sfile")
+                if [[ -d "$sfile" ]]; then
+                    SRCLIST+=("$sfile")
+                    echo -e "${BBlack}$sfile est un dossier${Color_Off}"
+                else
+                    # Logique de traitement des fichiers
+                    process_source_file "$sfile"
+                fi
+            done
+        fi
+        else
+            readarray -d '' SFILE < <(find ${RDPATH[0]} -name "$projects.3src" -print0 2>/dev/null)
+        fi
+#RDPATH=()
+#SFILE=( "${SFILE[@]}" )
+	if [ -n "${SFILE[@]}" ]; then
+	   echo -e "${Red}Traite ${BBlack}${SFILE[@]}${Color_Off}"
+	   echo -e "${Red} ARBRE 3SRC TROUVÃ‰: ${BBlack}${SFILE[@]}${Color_Off}"
+	fi
+  for sfile in ${SFILE[@]}; do
+  FIRST=1
+  sfile=$(realpath -s $sfile)
+   if [[ -d $sfile ]]; then
+   SRCLIST+=("$sfile")
+   echo -e "${BBlack}$sfile est un dossier${Color_Off}"
+   #RDPATH+=("$sfile")
+    else
+     for file in ${FILE[@]} ${SFILE[@]}; do
+	file=$(realpath -s $file)
+	echo "file is : $file"
+	if [[ "$file" = "$sfile" ]]; then
+	if [[ -n "$FIRST" ]] && [[ -z "$TAINT" ]]; then
+	echo -e "${Red}On ajoute la source ${BBlack}$sfile pour la premiÃ¨re fois${Color_Off}"
+	FILE+=("$sfile")
+	#FIRST=$((FIRST-1))
+	FIRST=""
+	TAINT=1
+	fi
+	fi
+     done
+  if [[ -n "$FIRST" ]] && [[ -z "$TAINT" ]]; then
+  echo -e "${Red}Nouvelle source ${BBlack}$sfile trouvÃ©${Color_Off}"
+  FILE+=("$sfile")
+  FIRST=""
+  TAINT=""
+  #FIRST=$((FIRST-1))
+  fi
+  fi
+ done
+done
+echo -e "${Red}Projets trouvÃ©s : ${BBlack}${SRCLIST[@]}${Color_Off}"
+}
+
+find_symlink() {
+#Trouver les sources actives dans la structure 3src
+RELPATH="$1"
+echo "chemin RELPATH: $RELPATH"
+#DIRLIST=()
+#LTAINT=""
+AFILES=()
+DELSTRING="$3"
+SSTRING="$4"
+     echo -e "${On_IGreen}${BBlack}Recherche du lien symbolique de $2 dans $DELSTRING Ã  partir de $PWD/../..$RELPATH ${Color_Off}"
+
+    # Utilise le cache pour une recherche plus rapide
+    if [[ -f "$RDPATH/cache.4liod" ]]; then
+    # Utilise le cache unifiÃ©
+    local search_pattern="${target}${SSTRING}"
+    local cached_results=$(unified_search "$search_pattern" "symlink" "$PWD/../..$RELPATH/$PROJECT")
+    
+    # Traite les rÃ©sultats
+    AFILES=()
+    if [[ -n "$cached_results" ]]; then
+        readarray -d $'\n' AFILES <<< "$cached_results"
+    fi
+    else
+        # Fallback sur find classique
+        readarray -d '' AFILES < <(find "$PWD/../..$RELPATH/$PROJECT" -type d -name "$DELSTRING" -prune -o -name "${2}${SSTRING}" -print0 2>/dev/null)
+    fi
+   
+for afiles in ${AFILES[@]}; do
+afiles=$(realpath -s $afiles)
+echo "candidat $afiles"
+FIRST=1
+	if [[ -d $afiles ]]; then
+	DIRLIST+=("$afiles")
+	echo -e "${BBlack}Dossier a la place du lien trouvÃ© ${BWhite}$afiles ${BBlack}trouvÃ©${Color_Off}"
+	else
+	if [[ -n "$(cat $afiles)" ]]; then
+	   for file in ${FILE[@]} ${AFILES[@]}; do
+	   file=$(realpath -s $file)
+	   echo "file is : $file"
+	   if [[ "${file}" = "${afiles}" ]]; then
+	   if [[ -n "$FIRST" ]] && [[ -z "$LTAINT" ]]; then
+	   echo -e "${BBlack}On ajoute le lien $afiles pour la premiÃ¨re fois"
+	   LFILE+=("$afiles")
+	   FIRST=""
+	   LTAINT=1
+	fi
+	fi
+done
+if [[ -n "$FIRST" ]] && [[ -z "$LTAINT" ]]; then
+echo -e "${BBlack} Nouveau lien $afiles trouvÃ©"
+LFILE+=("$afiles")
+FIRST=""
+LTAINT=1
+#FIRST=$((FIRST-1))
+fi
+#FILE+=("$afiles")
+#echo -e "${BBlack}Fichier ${BGreen}$afiles ${BBlack}trouvÃ©${Color_Off}"
+fi
+fi
+done
+#echo ${FILE[@]}
+
+}
+swpf() {
+{ find $1 -name $2 3>&2 2>&1 1>&3 | grep -v 'Permission denied$' >&3; } 3>&2 2>&1
+}
+find_directory_array() {
+#Trouver les projets contenant deja une source
+for programs in $2 $3; do
+#les situations possibles : 1- on edite les deux projets, 2- On crÃ©e le projet de destination dans le projet source (copy), 3- On crÃ©e le projet source Ã  partir du projet de destination (clone). 4- On ajoute le projet destination au  projet source
+#1: 2->3 : 2 existe, 3 absent : changement de nom (dÃ©placement)
+#2: 2<-3 : 2 absent, 3 existe : scrap de de 3 dans 2
+#3: 2<->3 2 existe, 3 existe : on edite les deux
+#4: 2-3 2 absent, 3 absent : on crÃ©er les deux
+if [[ -n "$(swpf "$PPATH" "$programs")" ]];then
+echo -e "${BBlack}Traitons le projet${Color_Off} $programs"
+	if [[ -n "$(swpf "${PPATH}" "${NEWPNAME}.3src")" ]];then
+	  #Les deux projets existent, il faut les editer
+	  echo -e "${BBlack}Le projet existe, prÃ©paration pour Ã©dition${Color_Off}"
+	  readarray -d '' LOWRDPATH < <(realpath `swpf "$PPATH" "$programs" |sed 's/\/$programs//'`; realpath `swpf "$PPATH" "$NEWPNAME.3src" |sed 's/\/$NEWPNAME.3src//'`)
+	  RDPATH=( "${RDPATH[@]}" "${LOWRDPATH[@]}" )
+	  DEVMODE="edit"
+  	else
+	  echo -e "${BBlack}Le projet destination est absent${Color_Off}"
+	  #Le projet destination n'existe pas, il faut copier la source 
+	  readarray -d '' LOWRDPATH < <(realpath `swpf "$PPATH" "$programs" |sed 's/\/$programs//'`)
+	  RDPATH=( "${RDPATH[@]}" "${LOWRDPATH[@]}" )
+	  DEVMODE="move"
+	fi
+else
+	echo -e "${BBlack}Le projet source est absent, il faut le crÃ©er RDPATH[0] ne contient pas .3src dans le nom, il est la racine${Color_Off}"
+        RDPATH+=( "$DPATH" )
+   if [[ -n "$(swpf "${PPATH}" "${NEWPNAME}.3src")" ]];then
+	  DEVMODE="scrap"
+	#Le projet destination existe, il faut l'ajouter au projet source
+	readarray -d '' LOWRDPATH < <(realpath `swpf "$PPATH" "$NEWPNAME"  |sed 's/\/$NEWPNAME//'`)
+	RDPATH=( "${RDPATH[@]}" "${LOWRDPATH[@]}" )
+	echo -e "${BBlack}Le projet destination existe, on l'ajoute Ã  la source${Color_Off}"
+    else
+	  DEVMODE="create"
+	#Aucun projet n'existe, il crÃ©er les programmes Ã  partir du fichier source du projet
+	   RDPATH+=$(realpath `swpf "$PPATH" "$PNAME" |sed 's/\/$PNAME//'`)
+	#   RDPATH[1] est vide
+   fi
+fi
+done
+}
+add_patch_to_dev() {
+ExcLine=$(($2+1))
+IncLine=$(($2))
+tail -n +$ExcLine $1"$SUFFIX" > $1"$SUFFIX".diff
+echo "=="
+cat $1"$SUFFIX".diff
+echo "=="
+
+tail -n +$ExcLine $1"$SUFFIX"~ > $1"$SUFFIX".diff~
+echo "=="
+cat $1"$SUFFIX".diff~
+echo "=="
+if [[ -n "$(diff $1"$SUFFIX".diff $1"$SUFFIX".diff~)" ]];then
+((countaccess+=1))
+echo "IncrÃ©mentation de countaccess"
+sed -i "/3SRC pass/d" $1"$SUFFIX"
+echo -e "${On_Yellow}Compteur: ""$2"" Ligne: ""$LineNumber""${Color_Off}"
+sed -i "$IncLine i \#3SRC pass=$countaccess" $1"$SUFFIX"
+if [[ "$SUFFIX" = ".dev" ]] || [[ -n $(echo $1 | grep -e "\.dev" -e "\.doc") ]] ;then
+echo "Fabrication du fichier incrÃ©mental de documentation"
+echo "#3src patch $1 $countaccess" >> $1"$SUFFIX"
+diff -Naru $1"$SUFFIX"~ $1"$SUFFIX" >> $1"$SUFFIX"
+else
+echo "Fabrication du fichier incrÃ©mental de dÃ©veloppement"
+echo "#3src patch $1 $countaccess" >> $1"$SUFFIX".dev
+diff -Naru $1"$SUFFIX"~ $1"$SUFFIX" >> $1"$SUFFIX".dev
+fi
+
+
+fi
+
+rm $1"$SUFFIX".diff
+rm $1"$SUFFIX".diff~
+}
+read_counter() {
+NewLineNumber=""
+LineNumber=""
+if [[ -f $1 ]]; then
+for line in 1 2 3 4; do
+echo "Ã‰valuation de la ligne $line"
+#Condition la ligne est un commentaire ou une commande
+if [[ "#" = "$(head -n $line $1|tail -n 1  |rev| cut -c 1)" ]] || [[ -n "$(head -n $line $1| tail -n 1)" ]]; then
+#Condition: la ligne ne contient pas de compteur et n'est pas vide
+if [[ -z $(head -n $line $1|tail -n 1  |grep "3SRC pass") ]] && [[ -n "$(head -n $line $1| tail -n 1)" ]]; then
+#La ligne est un commentaire ne contenant pas countaccess
+		if [[ -n "$(head -n $line $1| tail -n 1)" ]]; then
+echo "$LineNumber ligne non vide non conservÃ©e"
+LineNumber=$((LineNumber+1))
+		else
+LineNumber=$((LineNumber+1))
+echo "$LineNumber ligne non conservÃ©e"
+		fi
+else
+#La ligne est un commentaire contenant countaccess
+LineNumber=$((line))
+echo "$LineNumber compteur trouvÃ©"
+break
+fi
+else
+#La ligne est vide ou contient une commande
+#Condition si le numÃ©ro de ligne est infÃ©rieur ou Ã©gal a 3 et que la ligne vide suit une commande
+	if [[ "$LineNumber" -le "3"  ]] && [[ -z "$(head -n $line $1| tail -n 1)" ]];then
+		if [[ -n "$LineNumber" ]]; then
+		#la ligne vide suit une commande
+		LineNumber=$((LineNumber+1))
+		echo "$LineNumber ligne vide conservÃ©e"
+		else
+			NewLineNumber=$((LineNumber))
+		echo "$LineNumber ligne vide non conservÃ©e"
+		fi
+	else
+#La ligne contient une commande ou compteur non trouvÃ© dans le commentaire
+			if [[ "$LineNumber" -lt "3"  ]] && [[ -n "$(head -n $line $1| tail -n 1)" ]];then
+#			
+			echo "Une commande est trouvÃ©, le compteur sera dÃ©placÃ© Ã  la ligne $LineNumber"
+			NewLineNumber=$((LineNumber))
+			#LineNumber=$((LineNumber+1))
+			else
+			echo -e "${On_Red}Le fichier commence avec une ligne vide${Color_Off}"
+			#LineNumber=$((LineNumber+1))
+			fi
+	fi
+fi
+done
+if [[ "$LineNumber" -le "$line"  ]] && [[ -n $(head -n $LineNumber $1|tail -n 1 |grep "3SRC pass")  ]];then
+echo -e "${On_Yellow}Compteur trouvÃ© en ligne ""$line""${Color_Off}"
+COUNTER="$(head -n $LineNumber $1 |tail -n 1|grep "3SRC pass"|cut -c 12-)"
+else
+if [[ "$LineNumber" -lt "$line"  ]];then
+echo -e "${On_Yellow}Compteur trouvÃ© en ligne ""$LineNumber""${Color_Off}"
+COUNTER="$(head -n $LineNumber $1 |tail -n 1 |grep "3SRC pass"|cut -c 12-)"
+else
+echo -e "${On_Red}Aucun compteur trouvÃ© avant la ligne ""$line""${Color_Off}"
+			LineNumber=$((LineNumber-1))
+COUNTER=0
+fi
+fi
+if [[ -n "$NewLineNumber" ]]; then
+LineNumber=$((NewLineNumber))
+echo "La derniÃ¨re ligne traitÃ©e est $line, la ligne choisi est $LineNumber"
+fi
+echo "Lecture du compteur : $COUNTER"
+else
+echo -e "${On_Red}Aucun fichier, compteur fixÃ© Ã  0 ${Color_Off}"
+LineNumber=0
+fi
+}
+
+insert_counter() {
+echo "Lecture du compteur ligne: $4"
+if [[ -f $1"$2" ]]; then
+if [[ ! -f $1"$3" ]]; then
+echo -e "${On_Blue}Le fichier $1""$3"" existe ${Color_Off}"
+echo -e "${On_Green}Valeur du compteur utilisÃ©: $4${Color_Off}"
+echo "#Origine: $1" >> $1"$3"
+echo "#3SRC pass=$4" >> $1"$3"
+else
+echo "Le compteur de $1""$3"" sera utilisÃ©"
+echo -e "${On_Green}Valeur du compteur utilisÃ©: $4${Color_Off}"
+echo "#Origine: $1" >> $1"$3"
+echo "#3SRC pass=$4" >> $1"$3"
+fi
+else
+echo -e "${On_IYellow}Le fichier $1""$3"" est nouveau ${Color_Off}"
+echo -e "${On_Green}Valeur du compteur utilisÃ©: $4"
+echo "#Origine: $1" >> $1"$3"
+echo "#3SRC pass=$4" >> $1"$3"
+fi
+}
+create_file() {
+case $2 in
+dev)
+echo -e "${On_Purple}${BBlue}CrÃ©ation de $1${Color_Off}${Color_Off}"
+echo "#!/usr/bin/nano" >> $1
+insert_counter "$1" "" "$NEWSUFFIX" "0"
+		echo "#3SRC Documentation du programme:" >> $1
+		echo "#==============================================" >> $1
+		echo "#" >> $1
+		echo "#" >> $1
+		echo "#" >> $1
+		echo "#==============================================" >> $1
+		echo "#3SRC Modifications effectuÃ©es :" >> $1
+;;
+doc)
+echo -e "${On_Purple}${BBlue}CrÃ©ation de $1${Color_Off}"
+echo "#!/usr/bin/nano" >> $1
+insert_counter "$1" "$SUFFIX" "" "$3"
+touch empty.file
+diff -Naru empty.file $1"$SUFFIX" >> $1"$SUFFIX".dev
+rm empty.file
+;;
+esac
+}
+blnano() {
+#SUFFIX=""
+dbug
+select_document $1
+
+echo "SUFFIX: $SUFFIX"
+			read -p "<Appuyez sur Entrer>"
+
+cp -b $1"$SUFFIX" $1"$SUFFIX"~
+ # Change the terminal foreground to #FFFFFF
+    echo -ne "\033]10;#FFFFFF\007"
+    # Change the terminal background to #000000
+    echo -ne "\033]11;#000000\007"
+nano -B -M -P -T 5 -c -e -g -t -U -H -A -K -i  $1"$SUFFIX"
+ # Reset the colors
+    echo -ne "\033]10;#000\007"
+    echo -ne "\033]11;#FFF\007"
+# Compilation automatique des fichiers Haskell si demandÃ©
+if [[ -n "$PENDING_HS_COMPILE" ]]; then
+    echo -e "${BBlack}Compilation du fichier Haskell...${Color_Off}"
+    if command -v ghc >/dev/null 2>&1; then
+        ghc -O2 "$PENDING_HS_COMPILE" && echo -e "${Green}âœ“ Compilation rÃ©ussie${Color_Off}"
+    else
+        echo -e "${Red}GHC non installÃ©. Utilisez '3src has init' pour l'installer${Color_Off}"
+    fi
+    unset PENDING_HS_COMPILE
+fi
+if [[ ! "$1" = "$1""$SUFFIX" ]] || [[ -f $1"$SUFFIX" ]] && [[ -f $1 ]] && [[ "$SUFFIX" = ".dev" ]];then
+#add_patch_to_dev fichier <numero de ligne de la variable protÃ©gÃ© countaccess> : variables necessaires: countaccesss
+echo "Ajout de l'incrÃ©mentation de la documentation au fichier de contrÃ´le"
+add_patch_to_dev $1 $LineNumber $NEWSUFFIX
+elif [[ "$1" = "$1""$SUFFIX" ]] || [[ -f $1 ]] && [[ ! "$SUFFIX" = ".dev" ]] ;then
+echo "SUFFIX: $SUFFIX"
+echo "Ajout du fichier incrÃ©mental au fichier de contrÃ´le"
+add_patch_to_dev $1 $LineNumber
+elif [[ "$1" = "$1""$SUFFIX" ]] && [[ -f $1 ]];then
+add_patch_to_dev $1 $LineNumber
+fi
+echo "$1""$SUFFIX" 
+
+}
+inject_code() {
+			echo "Le document est rÃ©cent, voulez-vous importer un fichier [Entrez le chemin du fichier] ou [N]on ?"
+			read DOX
+			case $DOX in
+			[Nn])
+			;;
+			[*])
+			cat $DOX >> $1
+			;;
+			esac
+}
+check_version() {
+			if [[ "$(head -n $LineNumber $1"$SUFFIX" |tail -n 1 |grep "3SRC pass"|cut -c 12-)" -gt "$(head -n $LineNumber $1|tail -n 1 |grep "3SRC pass"|cut -c 12-)" ]];then
+#le compteur a diminuÃ©
+			echo "Un fichier possÃ©dant plus de modifications est disponible, voulez-vous l'utiliser [O/n]?"
+			read DOX
+			case $DOX in
+			[Oo])
+			mv -b $1 $1.old
+			cp -a $1"$SUFFIX" $1
+			;;
+			[Nn])
+			diff $1"$SUFFIX" $1
+			echo "DiffÃ©rences entre les versions"
+			read -p "<Appuyez sur Entrer>"
+			;;
+			esac
+			else
+echo -e "${On_Blue}Le fichier est prÃªt a editer${Color_Off}"
+		COUNTER="$(head -n $LineNumber $1|tail -n 1 |grep "3SRC pass"|cut -c 12-)"			
+		echo "Lecture manuel du compteur ligne $COUNTER, verifions avec read_counter"
+read_counter $1
+
+			fi
+}
+restore_file() {
+#sauvegarde de sÃ©curitÃ© crÃ©Ã© pendant l'edition par 3src
+diff $1 $1.save
+read -p "Une sauvegarde de sÃ©curitÃ© crÃ©Ã©e par 3src a Ã©tÃ© trouvÃ©, Voulez-vous [R]estorer le fichier ?" DOX
+ case $DOX in
+ [Rr])
+ cp -a $1.save $1
+ ;;
+ esac
+}
+select_document() {
+#!/usr/bin/nano
+#file="$1" 
+#Si le document existe, on cherche le compteur, sinon on contrÃ´le les opÃ©rations ou on crÃ©e le document de contrÃ´le.
+# =============================================
+# 6. Optimisation de la recherche de fichiers dev
+# =============================================
+
+# Dans la fonction select_document, remplacer les find par :
+if [[ -f "$RDPATH/cache.4liod" ]]; then
+    # Recherche rapide des backups
+    local backups=$(fast_find "$(basename $1)*" | grep -E "(~|\.save|\.dev|\.doc)$")
+else
+    # Comportement original
+    local backups=$(find . -name "$(basename $1)*" -type f 2>/dev/null | grep -E "(~|\.save|\.dev|\.doc)$")
+fi
+#variable backups nouvellement instanciÃ© (Ã  voir)
+SUFFIX="$2"
+if [[ -f $1 ]] && [[ ! -f $1.save ]] ;then
+read_counter $1
+# DÃ©tection spÃ©ciale pour les fichiers .4liod contenant du Haskell
+if [[ "${1##*.}" == "4liod" ]] || [[ "$SUFFIX" == ".4liod" ]]; then
+    if [[ -f "$1$SUFFIX" ]]; then
+        # VÃ©rifie si c'est du code Haskell
+        if grep -qE "(^module |^import |::)" "$1$SUFFIX" 2>/dev/null; then
+            echo -e "${BBlue}Fichier Haskell dÃ©tectÃ©${Color_Off}"
+            read -p "Compiler avec GHC aprÃ¨s Ã©dition ? [O/n] " COMPILE_HS
+            case ${COMPILE_HS,,} in
+                n|non) ;;
+                *)
+                    export PENDING_HS_COMPILE="$1$SUFFIX"
+                    ;;
+            esac
+        fi
+    fi
+fi
+else
+#le fichier est absent, en edition ou nouveau
+if [[ ! -f $1.save ]] && [[ ! -f $1.dev ]] && [[ ! -f $1.doc ]]; then
+SUFFIX=".doc"
+echo -e "${On_Cyan}Nouvelle structure de Document, prÃ©paration de la structure${Color_Off}"
+		if [[ -z "$LineNumber" ]]; then
+		LineNumber=1
+		SUFFIX=".dev"
+		create_file $1 dev
+		else
+		inject_code $1
+		read_counter $1
+		fi
+elif [[ -f $1.doc ]] && [[ -f $1 ]]; then
+echo "$1.doc et $1 existe"
+SUFFIX=".doc"
+check_version $1
+elif [[ ! -f $1.doc ]] && [[ ! -f $1 ]]; then
+echo -e "${On_Cyan}Nouveau Document, $1.dev existe${Color_Off}"
+			SUFFIX=".dev"
+			#NEWSUFFIX=".doc"
+read_counter $1"$SUFFIX"
+create_file "$1" doc "$COUNTER" 
+insert_counter "$1" "$SUFFIX" "$NEWSUFFIX" "$COUNTER"
+fi
+fi
+read_counter $1
+echo -e "${On_Yellow}Compteur ligne""$LineNumber"" dÃ©fini Ã  ""$COUNTER""${Color_Off}"
+countaccess=$COUNTER
+if [[ -z $(echo $1 |grep "\.3src") ]] && [[ -z $(echo $1 |grep "\.txt") ]];then
+if [[ -f $1~ ]] && [[ ! -f $1.save ]] && [[ ! -f $1.doc ]] && [[ -f $1 ]];then
+#La structure est en ordre, mais le backup est persistent
+SUFFIX=".doc"
+#La documentation doit Ãªtre crÃ©Ã©
+echo -e "${On_Purple}${BBlue}CrÃ©ation de $1""$SUFFIX""${Color_Off}"
+mv $1~ $1"$SUFFIX"~
+mv $1 $1"$SUFFIX"
+elif [[ -f $1~ ]] && [[ -f $1.save ]] && [[ -f $1"$SUFFIX" ]] && [[ ! -f $1 ]];then
+restore_file $1"$SUFFIX"
+elif [[ -f $1~ ]] && [[ -f $1.save ]] && [[ -f $1 ]];then
+#sauvegarde de sÃ©curitÃ© crÃ©Ã© pendant une edition externe
+restore_file $1
+elif [[ ! -f $1~ ]] && [[ ! -f $1.save ]] && [[ -f $1 ]] && [[ ! -f $1.dev ]];then
+SUFFIX=".doc"
+echo "DÃ©placement de $1 pour Ã©dition de la documentation"
+mv $1 $1"$SUFFIX"
+#Si le fichier de documentation initial existe on crÃ©er le fichier de dÃ©veloppement 
+if [[ -f $1"$SUFFIX"~ ]];then
+echo "DÃ©placement vers .dev $1 pour dÃ©veloppement"
+cat $1*
+rm $1"$SUFFIX"~
+else
+mv $1"$SUFFIX" $1.dev
+SUFFIX=".dev"
+fi
+#elif [[ ! -f $1~ ]] && [[ ! -f $1.save ]] && [[ ! -f $1 ]] && [[ ! -f $1.dev ]];then
+fi
+fi
+}
+
+
+diff_edit() {
+if [[ -f "$2".edit~ ]] && [[ -n $(diff "$2" "$2".edit~) ]]; then
+echo "La version courante est occupÃ© par la copie enregistrÃ©e (.edit) ou la derniÃ¨re Ã©dition a Ã©tÃ© interrompue (.edit~)"
+read -p "Voulez-vous [C]omparer la version originale sauvegardÃ©e (.edit~) ou [R]estorer la copie enregistrÃ©e (.edit) ?" DOX
+ case $DOX in
+ [Cc])
+   if [[ ! -f "$2".edit ]]; then
+   echo "La version courante a dÃ©jÃ  Ã©tÃ© modifiÃ© depuis la derniÃ¨re Ã©dition interrompue (fichier .edit~ prÃ©sent, fichier .edit absent)"
+   read -p "Voulez-vous comparer la version courante avec la version originale modifiÃ©e antÃ©rieurement [O/n] ?" DOX
+	case $DOX in
+	[Oo])
+	diff -Naru "$2" "$2".edit~
+	;;
+	[Nn])
+		read -p "Voulez-vous effacer la version originale modifiÃ©e antÃ©rieurement [O/n] ?" DOX
+		case $DOX in
+		[Oo])
+		rm "$2".edit~
+		;;
+		esac
+	;;
+	esac
+    elif [[ -f "$2".edit ]] && [[ -n $(diff "$2" "$2".edit) ]]; then
+	diff -Naru "$2".edit~ "$2".edit
+	echo "Fin des diffÃ©rences entre les deux versions concurrentes"
+	read -p "Voulez-vous [A]fficher les diffÃ©rences ou [U]tiliser la version originale sauvegardÃ©e, la [D]erniÃ¨re copie enregistrÃ©e ou la version [C]ourante ?" DOX
+	  case $DOX in
+	  [Aa])
+ 		diff -Naru "$2" "$2".edit~
+		echo "Fin des diffÃ©rences entre la version courante et la version originale sauvegardÃ©e"
+		read -p "Voulez-vous afficher des [D]iffÃ©rences avant [U]tilisation de la copie originale sauvegardÃ©e ?" DOX
+	 	  case $DOX in
+	  		[Uu])
+	  		blnano "$2".edit~
+			;;
+	  		[Dd])
+	  		diff -Naru "$2" "$2".edit
+	  		echo "Fin des diffÃ©rences entre la version courante et la copie enregistrÃ©e"
+	  		read -p "Appuyez sur Entrer pour editer la version originale sauvegardÃ©e et produire le fichier patch"
+	  		blnano "$2".edit~
+	  		echo -e "${On_Purple}${BBlue}CrÃ©ation du fichier ""$2""~dgrad.patch dans le rÃ©pertoire courant (patch -p0 < ""$2""~dgrad.patch pour appliquer Ã  la version courante ultÃ©rieurement)${Color_Off}"
+  	  		diff -Naru "$2" "$2".edit~  > "$2"~dgrad.patch
+			;;
+			esac
+	  ;;
+	  [Uu])
+	  blnano "$2".edit~
+	  ;;
+	  [Dd])
+	  blnano "$2".edit
+	  ;;
+	  [*])
+	  blnano "$2"
+	  ;;
+	  esac
+
+  fi
+;;
+[Rr])
+#Fichiers ignorÃ©es volontairement, prÃ©cautions supplÃ©mentaires
+cp -b "$2".edit "$2"
+  blnano "$2"
+;;
+esac
+# .edit~ existe
+elif [[ -f "$2".edit ]] && [[ -n $(diff "$2" "$2".edit) ]]; then
+echo -e "${On_Purple}${BBlue}CrÃ©ation du fichier ""$2""~ugrad.patch~ dans le rÃ©pertoire courant (patch -p0 < ""$2""~ugrad.patch~ pour appliquer Ã  la version courante ultÃ©rieurement)${Color_Off}"
+diff -Naru "$2" "$2".edit > "$2"~ugrad.patch~
+blnano "$2"
+#WLINE
+elif [[ ! -f "$2".edit ]]; then
+cp -b "$2" "$2".edit
+  blnano "$2".edit
+if [[ -n $(diff "$2" "$2".edit) ]]; then
+		read -p "Voulez-vous [R]emplacer la version courante ou [C]rÃ©er un fichier incrÃ©mental Ã  partir de la copie enregistrÃ©e dans le chemin courant ?" DOX
+	 	  case $DOX in
+	  		[Rr])
+			cp -b "$2".edit "$2"
+			rm "$2".edit
+			;;
+	  		[Cc])
+			echo -e "${On_Purple}${BBlue}CrÃ©ation du fichier ""$2""~ugrad.patch dans le rÃ©pertoire courant (patch -p0 < ""$2""~ugrad.patch pour appliquer Ã  la version courante ultÃ©rieurement)${Color_Off}"
+			diff -Naru "$2" "$2".edit > "$2"~ugrad.patch
+			;;
+		  esac
+fi
+elif [[ -f "$2".edit ]]; then
+  blnano "$2".edit
+if [[ -n $(diff "$2" "$2".edit) ]]; then
+	diff -Naru "$2" "$2".edit 
+	read -p "Appuyez sur Entrer pour crÃ©er un fichier incrÃ©mental avec la copie enregistrÃ©" DOX
+	case $DOX in
+	"")
+	LineNumber=$((LineNumber+1))
+
+	echo -e "${On_Purple}${BBlue}CrÃ©ation du fichier ""$2""~ugrad.patch dans le rÃ©pertoire courant (patch -p0 < ""$2""~ugrad.patch pour appliquer Ã  la version courante ultÃ©rieurement)${Color_Off}"
+	diff -Naru "$2" "$2".edit >> "$2"~ugrad.patch
+	;;
+	esac
+else
+  if [[ -n $(diff "$2".edit "$2".edit~) ]]; then
+	diff -Naru "$2" "$2".edit~
+	read -p "Appuyez sur Entrer pour crÃ©er un fichier incrÃ©mental avec la version originale modifiÃ©e" DOX
+	case $DOX in
+	"")
+	echo -e "${On_Purple}${BBlue}CrÃ©ation du fichier ""$2""~ugrad.patch dans le rÃ©pertoire courant (patch -p0 < ""$2""~ugrad.patch pour appliquer Ã  la version courante ultÃ©rieurement)${Color_Off}"
+	diff -Naru "$2" "$2".edit~ >> "$2"~ugrad.patch
+	;;
+	esac
+   
+  fi
+fi
+fi
+}
+list_doc() {
+ls ${RDPATH[0]}/doc/|nl
+echo "Choisissez un fichier ou [Q]uitter "
+read FDOX
+case $FDOX in
+[Qq])
+;;
+*)
+echo "[E]diter, [S]upprimer ou [A]nnuler "
+read DOX
+
+	case $DOX in
+	[Ee])
+	blnano ${RDPATH[0]}/doc/$(ls ${RDPATH[0]}/doc/ | head -$FDOX|tail -n 1)
+	list_doc
+	;;
+	[Ss])
+	cp -b ${RDPATH[0]}/doc/$(ls ${RDPATH[0]}/doc/ | head -$FDOX|tail -n 1) ${RDPATH[0]}/trash
+	rm ${RDPATH[0]}/doc/$(ls ${RDPATH[0]}/doc/ | head -$FDOX|tail -n 1)	
+	;;
+	[Aa])
+	list_doc
+	;;
+	esac
+;;
+esac
+}
+
+build_3src() {
+for pdescriptor in $*; do
+if [[ ! "$pdescriptor" = "dev" ]]; then 
+echo -e "${BBlack}FILE: ${Color_Off}${FILE[@]}"
+if [[ -n ${FILE[@]} ]];then
+for project in ${FILE[@]}; do
+echo -e "Chemin pour ${BBlack}$project ${Color_Off}trouvÃ©"
+if [[ -f $PWD/$NAME ]]; then
+#Populate FILE before code generation
+echo -e "${BBlack}On cherche ${Color_Off}${pdescriptor} dans $project"
+find_symlink /vendor $pdescriptor ".3src"
+code_generate $PWD/$NAME 
+else
+echo -e "${BBlack}On cherche ${Color_Off}${pdescriptor} dans $project"
+find_symlink /vendor $pdescriptor ".3src"
+fi
+#sleep 2.5 
+#
+if [[ -n "$(echo "$project" |grep "$pdescriptor")" ]];then
+echo "Edition du projet"
+blnano $project
+fi
+done
+else
+#Populate FILE
+echo -e "${BBlack}On cherche ${Color_Off}${pdescriptor} dans $project"
+find_symlink /vendor $pdescriptor ".3src"
+#echo ${FILE[@]}
+if [[ -z $LFILE ]]; then
+echo -e "${BBlack}Aucun fichier trouvÃ©, crÃ©ation de script bash${Color_Off}" 
+
+create3src_file $NPNAME
+else
+#echo ${FILE[@]}
+code_generate
+fi
+fi
+fi
+done
+}
+
+chngd_rpl() {
+
+# Capture only actual file paths, filter out cache status messages
+DOFILE="$(find ../.. -name do.3src 2>/dev/null | grep -E '^/' | head -n1)"
+echo "DOFILE=$DOFILE"
+DLINK=${RDPATH[0]}/$NPNAME
+echo -e "${BBlack}DFILE=${Color_Off}${DFILE[@]}"
+echo -e "${BBlack}RDPATH=${Color_Off}${RDPATH[@]}"
+echo -e "${On_IYellow}${BBlue}$DFILE applique sur 3src. Afficher au menu [A] ou Enlever de la structure [E] ${Color_Off} " 
+read -p ">" FILEDESCR
+case $FILEDESCR in
+[Aa])
+if [ ! -d "${RDPATH[0]}/$NPNAME.3src/trash" ];then
+mkdir ${RDPATH[0]}/$NPNAME.3src/trash
+chmod -R 775 ${RDPATH[0]}/$NPNAME.3src/trash
+chown -R $USER:$USER ${RDPATH[0]}/$NPNAME.3src/trash
+fi
+#Reset
+sed -zi "s#\n$1)\ntmux -c \"$DLINK\"\n;;##g" $DOFILE
+if [ -f "$DLINK" ];then
+unlink $DLINK
+fi
+#Case et ln
+ln -s $DFILE $DLINK
+chown -h $USER:$USER $DLINK
+chmod -R 775 ${RDPATH[0]}/$NPNAME.3src
+sed -zi "s#;;\nesac\nfi#;;\n$1\\)\ntmux -c \"$DLINK\"\n;;\nesac\nfi\n#g" $DOFILE
+#cat `find ../.. -name do.3src`
+;;
+[Ee])
+if [ -f "$DLINK" ];then
+unlink $DLINK
+mv $DFILE ${RDPATH[0]}/trash/$NPNAME.3src-$(date +%Y%m%d%H%M)
+if [[ -n "$(ls ${RDPATH[0]}/$NPNAME.3src/trash/$NPNAME.deleted*)" ]]; then
+mv ${RDPATH[0]}/$NPNAME.3src/trash/$NPNAME.deleted* ${RDPATH[0]}/trash/
+fi
+rmdir ${RDPATH[0]}/$NPNAME.3src/trash --ignore-fail-on-non-empty
+rmdir ${RDPATH[0]}/$NPNAME.3src --ignore-fail-on-non-empty
+else
+if [ -f "$DFILE" ];then
+#Si le lien est lÃ , prÃ©vient de dÃ©placer DFILE, si permission root
+if [ -d "${RDPATH[0]}/$NPNAME.3src/trash" ];then 
+mv $DFILE ${RDPATH[0]}/$NPNAME.3src/trash/$NPNAME.deleted-$(date +%Y%m%d%H%M)
+fi
+fi
+sed -zi "s#\n$1)\ntmux -c \"$DLINK\"\n;;##g" $DOFILE
+fi
+#kill -INT $$
+;;
+[Dd])
+;;
+[Ss])
+;;
+esac
+}
+
+code_generate() {
+#EXTFILE="$(realpath $RDPATH/$PNAME)"
+ADDFCODE="$NPNAME.added-$(date +%Y%m%d%H%M)"
+echo -e "${BBlue}Tous les fichiers trouvÃ©s sont traitÃ©s ...${Color_Off}"
+for findfile in "${FILE[@]}"; do 
+if [[ -d $findfile ]]; then
+continue
+fi
+findfile="$(realpath $findfile)"
+echo -e "${Black}chemin de fichier source trouvÃ© ${BBlack}[ Retour ou Nouveau chemin ]${Black}"
+read -e -p "[ $findfile ]: " -i "$findfile" isfile
+if [[ ! -f "$isfile" ]] || [[ -z "$(cat $isfile)" ]] || [[ -z "$isfile" ]]; then
+continue
+fi
+echo -e "${Black}projet actuel selectionnÃ©${BBlack}  [ Changez pour crÃ©er ]${Black}"
+read -e -p "[ $NPNAME ]: " -i "$NPNAME" NEWPNAME
+case "$NEWPNAME" in
+"$NPNAME")
+echo -e "${BBlack}Le projet $NAME existe ${Green}=>  Modifions $NEWPNAME pour dÃ©marrer $isfile ...${Color_Off}"
+DFILE=$isfile swpd "$NEWPNAME"
+EXTFILE=${RDPATH[0]}/$NPNAME.3src/$PNAME
+if [ -n $1 ]; then
+cat $1 >> $EXTFILE
+fi
+;;
+"$NAME")
+NPNAME=$NEWPNAME
+PNAME="$NEWPNAME".3src
+EXTFILE="$(realpath ${RDPATH[0]}/$NEWPNAME/$PNAME)"
+#NAME=$NPNAME
+echo -e "${BBlack}Le projet $NAME commence ${Green}=>$ CrÃ©ons $PNAME dans $NEWPNAME ...${Color_OFF}"
+#code_generate
+create3src_file
+;;
+*)
+
+;;
+esac
+
+#echo ${file[0]}
+#sleep 1
+INTFILE="$(realpath $isfile)" 
+#echo "$INTFILE $EXTFILE"
+  if [[ ! "$INTFILE" = "$EXTFILE" ]]; then
+   if [[ ! -f "$EXTFILE" ]]; then
+echo -e "${BBlack}Ajout de fichier${Color_Off} $EXTFILE${BBlack} Ã  la source de${Color_Off} $INTFILE"
+    echo "# GÃ©nÃ©rÃ© automatiquement par 3src le $(date +%Y%m%d%H%M)" >> $EXTFILE
+    cat $INTFILE >> $EXTFILE
+    else
+    echo "" >> $EXTFILE
+    echo "# Code ajoutÃ© Ã  ${RDPATH[0]}/$NPNAME.3src/$PNAME par 3src le $(date +%Y%m%d%H%M)" >> $EXTFILE
+    sed '/^$/d' $INTFILE > $ADDFCODE 
+    colortail $ADDFCODE
+     echo -e "${BRed}$NPNAME existe ou a Ã©tÃ© modifiÃ© ${BBlack}[A] ${Black}pour Ajouter ce code au fichier, ${BBlack}[P] ${Black}pour Passer${BBlack} [T] ${Black}pour Terminer ${Color_Off}"
+     read -e -p "> " ADDFILE
+     case $ADDFILE in
+      A)
+       echo -e  "${Green}Alors traitons ${INTFILE} ${Color_Off} " 
+       blnano $INTFILE
+       echo "# $INTFILE ajoutÃ© au fichier par 3src le $(date +%Y%m%d%H%M)" >> $EXTFILE
+       cat $INTFILE >> $EXTFILE
+     ;;
+     P)
+     continue
+     ;;
+     T|*)
+     break
+     ;;
+     esac
+#Commentaire pour prevenir ";;\n esac\n fi"   
+   fi
+  fi
+
+if [[ ! -f "${EXTFILE}" ]]; then
+#echo
+echo -e "${BBlack}FICHIER DESTINATION:${Color_Off} $EXTFILE"
+DFILE=$EXTFILE swapd "$NPNAME"
+fi
+
+done
+for dirlist in ${DIRLIST[@]}; do
+dirlist="$(realpath $dirlist)"
+       echo -e  "${Green}$dirlist ${Color_Off} " 
+done
+}
+create3src_file() {
+FPATH=${RDPATH[0]}/$NPNAME.3src/$PNAME
+
+# Check if target is a symlink (valid or broken)
+if [[ -L ${RDPATH[0]}/$NPNAME.3src ]]; then
+    if [[ -e ${RDPATH[0]}/$NPNAME.3src ]]; then
+        echo -e "${BBlack}Symlink exists and is valid, using it${Color_Off}"
+        # Target is valid, continue with file creation
+    else
+        echo -e "${Yellow}Broken symlink detected, removing...${Color_Off}"
+        rm -f ${RDPATH[0]}/$NPNAME.3src
+        mkdir ${RDPATH[0]}/$NPNAME.3src
+    fi
+elif [[ ! -d ${RDPATH[0]}/$NPNAME.3src ]]; then
+    mkdir ${RDPATH[0]}/$NPNAME.3src
+fi
+chmod -R 775 ${RDPATH[0]}/$NPNAME.3src
+chown -R $USER:$USER ${RDPATH[0]}/$NPNAME.3src
+echo "#!/bin/bash" > $FPATH
+echo "# GÃ©nÃ©rÃ© automatiquement par 3src le $(date +%Y%m%d%H%M)" >> $FPATH
+echo "" >> $FPATH
+echo "source ${RDPATH[0]}/color.inc" >> $FPATH
+chown -R $USER:$USER ${RDPATH[0]}/$NPNAME.3src
+if [[ -z $1 ]];then
+echo -e "${BBlack}PROJET VISÃ‰: ${Color_Off}$PNAME"
+DFILE="$FPATH" "swpd" "$NAME"
+else 
+echo -e "${BBlack}PROJET AJOUTÃ‰:${Color_Off} $PNAME"
+DFILE="$FPATH" "swpd" "$1"
+fi
+}
+
+
+initialise_project(){
+echo -e "${BBlack}DPATH=${Color_Off}$DPATH"
+RDPATH=()
+if [[ -z "$3" ]]; then
+#On dÃ©marre sans argument supplÃ©mentaire
+NAME="$2"
+NPNAME="$2"
+PNAME="$2.3src"
+RDPATH=("$DPATH")
+else
+if [[ ! "$1" = "prompt" ]];then
+#On attribut des 
+NAME="$3"
+NPNAME="$2"
+PNAME="$2.3src"
+NEWPNAME="${@: -1}"
+PPATH="/var/www/3src/src/vendor/4liod /usr/src/3src /home" find_directory_array $*
+fi
+fi
+echo -e  "${On_IGreen}${BGreen}Projet en traitement : ${RDPATH[@]} ${Color_Off} " 
+# 7. Maintenance automatique du cache
+# Ajouter dans la section d'initialisation de do.3src :
+# Maintenance du cache toutes les 24h
+if [[ -f "$RDPATH/cache.4liod" && -d "$HOME/.cache/3src" ]]; then
+    local last_clean="$HOME/.cache/3src/.last_clean"
+    local now=$(date +%s)
+    
+    if [[ ! -f "$last_clean" ]] || [[ $((now - $(cat "$last_clean" 2>/dev/null || echo 0))) -gt 86400 ]]; then
+        (
+            # Lance le nettoyage en arriÃ¨re-plan
+            source "$RDPATH/cache.4liod"
+            clean_cache &>/dev/null
+            echo "$now" > "$last_clean"
+        ) &
+    fi
+fi
+}
+create_empty_doc() {
+case $1 in
+doc)
+
+FILENUM=$(ls ${RDPATH[0]}/doc/document_* | sed 's/.txt//'| tail -n 1 | rev | cut -c 1 |rev)
+cp ${RDPATH[0]}/doc/document_0.txt ${RDPATH[0]}/doc/document_"$((FILENUM+1))".txt
+blnano ${RDPATH[0]}/doc/document_0.txt
+if [[ -z $(diff "${RDPATH[0]}/doc/document_0.txt" "${RDPATH[0]}/doc/document_""$((FILENUM+1))"".txt") ]]; then
+rm ${RDPATH[0]}/doc/document_"$((FILENUM+1))".txt
+fi
+;;
+edit)
+blnano document.txt
+;;
+esac
+}
+select_task() {
+echo "INPUT FILE: $2"
+#FILEDOC=$2
+FILEDOC=$(echo $2 | sed "s/.dev\|.doc//g")
+if [[ ! "$FILEDOC" = "$2" ]]; then
+echo "FILEDOC: $FILEDOC"
+select_document "$FILEDOC" ".dev"
+return
+echo "Ce message ne devrait pas apparaitre"
+fi
+}
+
+initialise_project $*
+
+if [[ -z $1 ]];then
+scope.3src
+
+else
+case $1 in
+cache)
+    # Gestion du cache 3src
+    if [[ -f "$RDPATH/cache.4liod" ]]; then
+        source "$RDPATH/cache.4liod"
+        cache_main "${@:2}"
+    else
+        echo -e "${Yellow}Module cache non installÃ©${Color_Off}"
+        echo "CrÃ©ation du module cache..."
+        3src dev cache.4liod
+    fi
+;;
+propre|clean|clean.3src)
+clean.3src
+;;
+recup|reptyr)
+reptyr "$2"
+;;
+dev|doc|edit)
+if [[ -z "$2" ]] && [[ "$1" = "dev" ]] ;then
+3src bak
+blnano ${RDPATH[0]}/deploy.3src
+else
+if [[ -z "$2" ]]; then
+create_empty_doc $*
+elif [[ "$1" = "doc" ]]; then
+if [[ "$2" = "list" ]]; then
+list_doc
+else
+select_task $1 $2
+blnano ${RDPATH[0]}/doc/"$FILEDOC" $*
+fi
+elif [[ "$1" = "edit" ]] && [[ -f "$2" ]]; then
+diff_edit $1 $2
+elif [[ "$1" = "edit" ]] && [[ ! -f "$2" ]]; then
+blnano "$2"
+
+else
+#3src go go 
+search_source $*
+build_3src $* #too soon
+fi
+fi
+;;
+run|run.3src)
+run.3src  
+;;
+go|go.3src)
+go.3src "${@:1}"  
+exit
+;;
+watch|watchdog|watchdog.3src)
+# watchdog.3src  
+;;
+bak|store|store.3src)
+store.3src $2  
+;;
+pro|prompt|tmux|prompt.3src)
+cd /var/www/3src/src/vendor/4liod
+ls -1 *.3src |sed 's/.3src//g'
+cd -
+ if [[ ! "$PROMPT" = 1 ]]; then
+prompt.3src "${@:1}"
+ fi
+exit
+#Fin du fichier modifiable [Partie dynamique]
+;;
+# =============================================
+# Nouveau cas : has (Module Haskell)
+# =============================================
+has)
+check_cch() {
+    # Si le module cache est disponible et qu'on fait un calc
+    if [[ "$2" == "calc" && -n "$3" && -f "$RDPATH/cache.4liod" ]]; then
+        # Enregistre le rÃ©sultat dans le cache triangulaire
+        source "$RDPATH/cache.4liod"
+        local calc_result=$(3src_has_integration calc "$3")
+        if [[ -n "$calc_result" ]]; then
+            expand_triangle_paths "$3" "$calc_result"
+        fi
+    fi
+}
+    # Module d'intÃ©gration Haskell pour les calculs de triangles de Collatz
+    HAS_MODULE="$RDPATH/has.4liod"
+    
+    if [[ ! -f "$HAS_MODULE" ]]; then
+        echo -e "${Yellow}Module has.4liod non trouvÃ©. CrÃ©ation...${Color_Off}"
+        # Le module sera crÃ©Ã© automatiquement lors du premier appel
+        3src dev has.4liod
+    fi
+    
+    # Source et exÃ©cute le module
+    source "$HAS_MODULE"
+    check_cch "${@}"
+    3src_has_integration "${@:2}"
+    ;;
+
+# =============================================
+# Nouveau cas : e (alias pour calcul rapide)
+# =============================================
+e|E)
+    # Alias rapide pour calculer E(n)
+    if [[ -n "$2" ]]; then
+        $0 has calc "$2"
+    else
+        echo -e "${Red}Usage: 3src e <n>${Color_Off}"
+        echo -e "${BBlack}Calcule E(n) pour les triangles de Collatz${Color_Off}"
+    fi
+;;
+cleqc.sh)
+tmux -c "/var/www/3src/src/vendor/4liod/cleqc.sh"
+;;
+selection_menu)
+tmux -c "/var/www/3src/src/vendor/4liod/selection_menu"
+;;
+drupal-disabled)
+tmux -c "/var/www/3src/src/vendor/4liod/drupal-disabled"
+;;
+drupal-list-install)
+tmux -c "/var/www/3src/src/vendor/4liod/drupal-list-install"
+;;
+revertzsf)
+tmux -c "/var/www/3src/src/vendor/4liod/revertzsf"
+;;
+copy)
+tmux -c "/var/www/3src/src/vendor/4liod/copy"
+;;
+debianlivecd)
+tmux -c "/var/www/3src/src/vendor/4liod/debianlivecd"
+;;
+bwzfs2copy)
+tmux -c "/var/www/3src/src/vendor/4liod/bwzfs2copy"
+;;
+remaster-squashfs-merge)
+tmux -c "/var/www/3src/src/vendor/4liod/remaster-squashfs-merge"
+;;
+usb-plug)
+tmux -c "/var/www/3src/src/vendor/4liod/usb-plug"
+;;
+remaster-squashfs-inject)
+tmux -c "/var/www/3src/src/vendor/4liod/remaster-squashfs-inject"
+;;
+check_debian_iso)
+tmux -c "/var/www/3src/src/vendor/4liod/check_debian_iso"
+;;
+get_debian_iso)
+tmux -c "/var/www/3src/src/vendor/4liod/get_debian_iso"
+;;
+burn_debian_iso)
+tmux -c "/var/www/3src/src/vendor/4liod/burn_debian_iso"
+;;
+killtar)
+tmux -c "/var/www/3src/src/vendor/4liod/killtar"
+;;
+cppv)
+tmux -c "/var/www/3src/src/vendor/4liod/cppv"
+;;
+process-lines)
+tmux -c "/var/www/3src/src/vendor/4liod/process-lines"
+;;
+deplace)
+tmux -c "/var/www/3src/src/vendor/4liod/deplace"
+;;
+dbug)
+tmux -c "/var/www/3src/src/vendor/4liod/dbug"
+;;
+ownscript)
+tmux -c "/var/www/3src/src/vendor/4liod/ownscript"
+;;
+new_program)
+tmux -c "/var/www/3src/src/vendor/4liod/new_program"
+;;
+chksmail)
+tmux -c "/var/www/3src/src/vendor/4liod/chksmail"
+;;
+addmail)
+tmux -c "/var/www/3src/src/vendor/4liod/addmail"
+;;
+fix_xauth)
+tmux -c "/var/www/3src/src/vendor/4liod/fix_xauth"
+;;
+check_x11_forward)
+tmux -c "/var/www/3src/src/vendor/4liod/check_x11_forward"
+;;
+switch_ssh_engine)
+tmux -c "/var/www/3src/src/vendor/4liod/switch_ssh_engine"
+;;
+promote_sshd)
+tmux -c "/var/www/3src/src/vendor/4liod/promote_sshd"
+;;
+x11_fingerprint)
+tmux -c "/var/www/3src/src/vendor/4liod/x11_fingerprint"
+;;
+x11_fingerprint_report_all)
+tmux -c "/var/www/3src/src/vendor/4liod/x11_fingerprint_report_all"
+;;
+romiii-x11-tools)
+tmux -c "/var/www/3src/src/vendor/4liod/romiii-x11-tools"
+;;
+hello_haskell)
+    # Redirige vers le nouveau module has
+    echo -e "${Yellow}Utilisation du module has...${Color_Off}"
+    $0 has test
+;;
+divert)
+tmux -c "/var/www/3src/src/vendor/4liod/divert"
+;;
+test-hello)
+tmux -c "/home/cam/4liod/1R/3SRC/6SPIKES/12TETRAHEDRONS/test-hello"
+;;
+esac
+fi
+
+
+
+
+

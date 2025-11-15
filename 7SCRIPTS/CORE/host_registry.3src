@@ -1,0 +1,13 @@
+# host_registry.3src
+TRUSTED_HOSTS=(
+    "hostA:user@hostA.com:project1,project2"
+    "hostB:admin@hostB.org:project2,project3"  
+    "hostC:dev@hostC.net:project1,project3"
+)
+
+# Relations projet-hôte
+PROJECT_PROPAGATION=(
+    "project1:hostA,hostC"      # projet1 se propage sur hostA et hostC
+    "project2:hostA,hostB"      # projet2 se propage sur hostA et hostB
+    "shared_lib:*"              # shared_lib se propage partout
+)

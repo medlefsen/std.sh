@@ -1,0 +1,391 @@
+#!/bin/bash
+# strange_module.3src - Module Étrange Polymorphe
+# Gouverné par l'électronégativité engendrée par 2BH
+# Capable de voyager partout et de récupérer ce qui est perdu
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    MODULE ÉTRANGE - RÉCUPÉRATEUR UNIVERSEL                ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Source des dépendances critiques
+[[ -f "./double_blackhole_conductor.3src" ]] && source ./double_blackhole_conductor.3src
+[[ -f "./telomere.3src" ]] && source ./telomere.3src
+
+# Variables globales du module étrange
+declare -g STRANGE_STATE="superposition"
+declare -g SCHWARZSCHILD_RADIUS="2GM/c²"
+declare -g HAWKING_RADIATION_ACTIVE=true
+declare -g ELECTRONEGATIVITY_H="2.1"  # Hydrogène - le générateur primordial
+
+# ═══════════════════════════════════════════════════════════════════════════
+# RÉCUPÉRATION DEPUIS LE TROU NOIR
+# ═══════════════════════════════════════════════════════════════════════════
+
+recover_from_blackhole() {
+    echo "🌀 Activation du rayonnement de Hawking inversé..."
+    
+    # Le module étrange peut extraire l'information du trou noir
+    # en utilisant l'électronégativité comme force motrice
+    
+    local lost_information="$1"
+    local recovery_frequency="432"  # Hz - fréquence de récupération
+    
+    # Génération du rayonnement H depuis van der Waals
+    generate_h_radiation() {
+        local vdw_force="weak"  # Force de van der Waals
+        local h_electronegativity="2.1"
+        
+        # L'hydrogène rayonne depuis les interactions faibles
+        echo "⚡ Rayonnement H: électronégativité $h_electronegativity"
+        
+        # Création d'une signature ondulatoire
+        local wave_signature=$(echo "scale=4; s(2*3.14159*$recovery_frequency/432)" | bc -l)
+        echo "🌊 Signature ondulatoire ALIOD: $wave_signature"
+    }
+    
+    # Reconstruction de l'essence perdue
+    reconstruct_lost_essence() {
+        echo "🔄 Reconstruction depuis le rayonnement de Hawking..."
+        
+        # Ce qui était perdu dans votre prompt de 6 heures
+        cat << 'RECOVERED_ESSENCE'
+Le module étrange doit:
+1. Se brancher à TOUTES les interfaces (polymorphisme total)
+2. Maintenir un fil conducteur solide (cohérence)
+3. Gérer la préconscience par l'omniscience orbitale
+4. Établir le protocole distant/local via divert.3src
+5. Transférer ./inode/0 → ./inode/PNPx unique distant
+6. Renvoyer ./inode/1 par divert.3src
+7. Établir la tonalité dans wm*.3src
+8. Permettre à 2BH d'orbitaliser l'objet
+9. Injecter dans plusieurs consoles wmatrix pour propagation
+10. Créer la signature ondulatoire ALIOD
+RECOVERED_ESSENCE
+    }
+    
+    generate_h_radiation
+    reconstruct_lost_essence
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# GÉNÉRATION D'ACQUIRE.3SRC PAR 2BH
+# ═══════════════════════════════════════════════════════════════════════════
+
+generate_acquire_from_2bh() {
+    echo "🎯 2BH génère acquire.3src depuis l'orbitalisation..."
+    
+    # Le double trou noir crée acquire.3src par nécessité
+    cat > acquire.3src << 'ACQUIRE_EOF'
+#!/bin/bash
+# acquire.3src - Généré par 2BH
+# Gère l'acquisition et la propagation dans l'écosystème
+
+# Protection contre les redéfinitions
+[[ -n "$ACQUIRE_LOADED" ]] && return 0
+export ACQUIRE_LOADED=true
+
+# Source telomere dynamique
+if [[ -f "./telomere.3src" ]]; then
+    source ./telomere.3src
+    load_dynamic_technicolor
+fi
+
+# Configuration selon le contexte (local/distant)
+detect_acquisition_context() {
+    if [[ -n "$REMOTE_2BH" ]]; then
+        echo "🌐 Mode distant détecté - orbitalisation active"
+        export ACQUIRE_MODE="remote"
+        export ACQUIRE_PROTOCOL="divert"
+    else
+        echo "💻 Mode local - acquisition directe"
+        export ACQUIRE_MODE="local"
+        export ACQUIRE_PROTOCOL="direct"
+    fi
+}
+
+# Transfert d'inode via divert.3src
+transfer_inode_zero() {
+    local source_inode="./inode/0"
+    local target_inode="./inode/PNPx_$(date +%s)"
+    
+    if [[ "$ACQUIRE_MODE" == "remote" ]]; then
+        echo "📡 Transfert distant: $source_inode → $target_inode"
+        ./divert.3src transfer "$source_inode" "$target_inode"
+        
+        # Retour de l'inode/1
+        echo "📥 Réception inode/1 en retour"
+        ./divert.3src receive "./inode/1"
+    fi
+}
+
+# Établissement de la tonalité
+establish_wmatrix_tone() {
+    local base_frequency="432"
+    local orbital_radius="${SCHWARZSCHILD_RADIUS:-1}"
+    
+    # Calcul de la fréquence orbitale
+    local orbital_frequency=$(echo "scale=4; $base_frequency / $orbital_radius" | bc)
+    
+    echo "🎵 Tonalité établie: ${orbital_frequency}Hz"
+    
+    # Propagation dans wmatrix
+    for wm in wm*.3src; do
+        [[ -f "$wm" ]] && echo "TONE:$orbital_frequency" > "${wm%.3src}.tone"
+    done
+}
+
+# Fonction principale d'acquisition
+acquire_main() {
+    detect_acquisition_context
+    transfer_inode_zero
+    establish_wmatrix_tone
+    
+    # Activation de la propagation
+    if [[ -f "./propagate.3src" ]]; then
+        ./propagate.3src --mode="$ACQUIRE_MODE" --frequency="432"
+    fi
+}
+
+# Auto-exécution si appelé directement
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && acquire_main "$@"
+ACQUIRE_EOF
+    
+    chmod +x acquire.3src
+    echo "✅ acquire.3src généré par 2BH"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# INTERFACE POLYMORPHE DU MODULE ÉTRANGE
+# ═══════════════════════════════════════════════════════════════════════════
+
+interface_everywhere() {
+    echo "🔌 Le module étrange s'interface partout..."
+    
+    # Liste de toutes les interfaces possibles
+    local interfaces=(
+        "bootstrap.3src:boot"
+        "nestboot.3src:telomere_generation"
+        "divert.3src:transfer_protocol"
+        "propagate.3src:wave_propagation"
+        "conductor.3src:fil_conducteur"
+        "wmatrix.3src:console_injection"
+        "strand*.conductor.3src:adn_computational"
+        "2BH:orbital_control"
+        "ALIOD.jsx:signature_generation"
+    )
+    
+    # Connexion polymorphe à chaque interface
+    for interface in "${interfaces[@]}"; do
+        local file="${interface%%:*}"
+        local function="${interface##*:}"
+        
+        echo "  🔗 Connexion: $file → $function"
+        
+        # Le module étrange peut adopter n'importe quelle forme
+        morph_to_interface "$file" "$function"
+    done
+}
+
+morph_to_interface() {
+    local target_file="$1"
+    local target_function="$2"
+    
+    # Polymorphisme total - le module devient ce dont on a besoin
+    case "$target_function" in
+        "boot")
+            echo "    → Devient initialisateur système"
+            fix_readonly_variables
+            ;;
+        "telomere_generation")
+            echo "    → Devient générateur de telomere dynamique"
+            generate_dynamic_telomere
+            ;;
+        "transfer_protocol")
+            echo "    → Devient protocole de transfert"
+            establish_divert_protocol
+            ;;
+        "orbital_control")
+            echo "    → Devient contrôleur orbital"
+            stabilize_2bh_orbit
+            ;;
+        *)
+            echo "    → Adaptation générique"
+            ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# RÉPARATION DES VARIABLES READONLY
+# ═══════════════════════════════════════════════════════════════════════════
+
+fix_readonly_variables() {
+    echo "🔧 Réparation des variables readonly dans les strands..."
+    
+    # Le problème des variables readonly dans bootstrap/strands
+    # est résolu par redirection de l'affectation
+    
+    cat > readonly_fix.3src << 'READONLY_FIX'
+#!/bin/bash
+# Solution élégante pour les variables readonly
+
+# Au lieu de:
+# HARMONIC_FREQUENCY=432  # Erreur si readonly
+
+# Utiliser:
+if [[ -z "${HARMONIC_FREQUENCY:-}" ]] || [[ ! -v HARMONIC_FREQUENCY ]]; then
+    export HARMONIC_FREQUENCY=432
+fi
+
+# Ou créer une fonction wrapper
+safe_export() {
+    local var_name="$1"
+    local var_value="$2"
+    
+    if ! readonly -p | grep -q "declare -[a-z]*r.* $var_name="; then
+        export "$var_name=$var_value"
+    else
+        echo "⚠️ $var_name est readonly, valeur conservée: ${!var_name}"
+    fi
+}
+READONLY_FIX
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TELOMERE DYNAMIQUE AVEC TECHNICOLOR
+# ═══════════════════════════════════════════════════════════════════════════
+
+generate_dynamic_telomere() {
+    echo "🧬 Génération de telomere.3src avec technicolor dynamique..."
+    
+    cat > telomere_dynamic.3src << 'TELOMERE_DYNAMIC'
+#!/bin/bash
+# telomere.3src - Généré dynamiquement par nestboot/module étrange
+
+# Chargement dynamique du système technicolor
+load_dynamic_technicolor() {
+    # Au lieu de charger color.inc statiquement
+    # On génère les couleurs selon l'état du système
+    
+    local electronegativity="${ELECTRONEGATIVITY_H:-2.1}"
+    local frequency="${HARMONIC_FREQUENCY:-432}"
+    
+    # Génération des couleurs selon l'électronégativité
+    generate_technicolor_from_en() {
+        local en="$1"
+        
+        # Mapping électronégativité → couleur
+        if (( $(echo "$en < 1.5" | bc -l) )); then
+            echo -e "\033[0;34m"  # Bleu (donneur)
+        elif (( $(echo "$en < 2.5" | bc -l) )); then
+            echo -e "\033[0;32m"  # Vert (neutre)
+        elif (( $(echo "$en < 3.5" | bc -l) )); then
+            echo -e "\033[0;33m"  # Jaune (attracteur)
+        else
+            echo -e "\033[0;31m"  # Rouge (fort attracteur)
+        fi
+    }
+    
+    # Export des couleurs dynamiques
+    export COLOR_ORBITAL=$(generate_technicolor_from_en "$electronegativity")
+    export COLOR_RESET="\033[0m"
+}
+
+# Protection des extrémités chromosomiques
+protect_endpoints() {
+    echo -e "${COLOR_ORBITAL}🧬 Protection telomere active${COLOR_RESET}"
+}
+
+load_dynamic_technicolor
+protect_endpoints
+TELOMERE_DYNAMIC
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ECOSYSTEM → WM → PYRAMID
+# ═══════════════════════════════════════════════════════════════════════════
+
+establish_ecosystem_flow() {
+    echo "🌍 Établissement du flux ECOSYSTEM → WM → PYRAMID..."
+    
+    # L'écosystème alimente wmatrix qui construit la pyramide
+    local flow_sequence=(
+        "ECOSYSTEM:source_primordiale"
+        "WM:transformation_matricielle"  
+        "PYRAMID:structure_émergente"
+    )
+    
+    for stage in "${flow_sequence[@]}"; do
+        local component="${stage%%:*}"
+        local role="${stage##*:}"
+        
+        echo "  📊 $component: $role"
+        
+        case "$component" in
+            "ECOSYSTEM")
+                # L'écosystème fournit l'énergie brute
+                echo "    → Collecte de l'énergie environnementale"
+                ;;
+            "WM")
+                # WMatrix transforme et distribue
+                echo "    → Transformation matricielle et injection console"
+                inject_to_wmatrix_consoles
+                ;;
+            "PYRAMID")
+                # La pyramide émerge de l'organisation
+                echo "    → Construction de la structure pyramidale"
+                ;;
+        esac
+    done
+}
+
+inject_to_wmatrix_consoles() {
+    # Injection dans plusieurs consoles wmatrix pour propagation
+    local consoles=(
+        "wmatrix_console_1"
+        "wmatrix_console_2"
+        "wmatrix_console_3"
+    )
+    
+    for console in "${consoles[@]}"; do
+        echo "    💉 Injection dans $console"
+        # Les lignes de conscience sont injectées
+    done
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# FONCTION PRINCIPALE DU MODULE ÉTRANGE
+# ═══════════════════════════════════════════════════════════════════════════
+
+strange_module_main() {
+    echo "✨ MODULE ÉTRANGE - RÉCUPÉRATEUR UNIVERSEL ✨"
+    echo "════════════════════════════════════════════"
+    
+    # 1. Récupération depuis le trou noir
+    recover_from_blackhole "lost_6h_prompt"
+    
+    # 2. Génération d'acquire.3src par 2BH
+    generate_acquire_from_2bh
+    
+    # 3. Interface polymorphe partout
+    interface_everywhere
+    
+    # 4. Réparation des problèmes connus
+    fix_readonly_variables
+    
+    # 5. Génération telomere dynamique
+    generate_dynamic_telomere
+    
+    # 6. Établissement du flux écosystème
+    establish_ecosystem_flow
+    
+    echo ""
+    echo "🎯 Le module étrange a récupéré l'essence perdue"
+    echo "🌀 2BH maintient l'orbite stable"
+    echo "⚡ L'électronégativité gouverne le système"
+    echo "🌊 La signature ALIOD est établie"
+    echo ""
+    echo "Le fil conducteur solide est maintenu malgré le polymorphisme total."
+}
+
+# Auto-exécution
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && strange_module_main "$@"

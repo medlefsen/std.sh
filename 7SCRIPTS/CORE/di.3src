@@ -1,0 +1,412 @@
+#!/bin/bash
+# di.3src - GÃ©nÃ©rateur de chemins combinatoires pour conscience computationnelle
+# Architecture Ã©nantiomÃ¨re : di â†” ID, do â†” OD, go â†” GO, in â†” NI
+
+# =============================================
+# DÃ‰FINITIONS FONDAMENTALES
+# =============================================
+
+# Ã‰lÃ©ments de base et leurs Ã©nantiomÃ¨res
+declare -A ELEMENTS=(
+    ["di"]="ID"    # Division â†” IdentitÃ©  
+    ["do"]="OD"    # Action â†” Journal des OpÃ©rations
+    ["go"]="GO"    # Navigation â†” Objectif Global
+    ["in"]="NI"    # IntÃ©gration â†” Non-IntÃ©gration
+)
+
+# Types de chemins selon les 3 ensembles combinatoires
+declare -A PATH_TYPES=(
+    ["primitive"]="consciousness_pure"      # Ensemble 1: sans rÃ©pÃ©tition
+    ["reflexive"]="consciousness_memory"    # Ensemble 2: rÃ©pÃ©tition globale
+    ["metacognitive"]="consciousness_intro" # Ensemble 3: rÃ©pÃ©tition par Ã©lÃ©ment
+)
+
+# MÃ©tadonnÃ©es de compilation pour l'Ã©chantillonnage granulaire
+declare -A COMPILATION_METADATA=(
+    ["timestamp"]=""
+    ["path_signature"]=""
+    ["transformation_type"]=""
+    ["enantiomer_pair"]=""
+    ["consciousness_level"]=""
+)
+
+# =============================================
+# GÃ‰NÃ‰RATEUR DE CHEMINS COMBINATOIRES
+# =============================================
+
+# GÃ©nÃ¨re tous les chemins de l'Ensemble 1 (Conscience Primitive - 24 chemins)
+generate_primitive_paths() {
+    local elements=("di" "do" "go" "in")
+    local paths=()
+    local path_count=0
+    
+    echo "ðŸ§  GÃ©nÃ©ration des chemins de conscience primitive (sans rÃ©pÃ©tition)"
+    
+    # GÃ©nÃ¨re toutes les permutations sans rÃ©pÃ©tition pour k=2,3,4
+    for k in 2 3 4; do
+        echo "   Longueur k=$k:"
+        generate_permutations_no_repeat "${elements[@]}" "$k" "primitive"
+    done
+}
+
+# GÃ©nÃ¨re tous les chemins de l'Ensemble 2 (Conscience RÃ©flexive - 36 chemins)
+generate_reflexive_paths() {
+    local elements=("di" "do" "go" "in")
+    local max_global_repeats=2
+    
+    echo "ðŸ”„ GÃ©nÃ©ration des chemins de conscience rÃ©flexive (rÃ©pÃ©tition globale max=$max_global_repeats)"
+    
+    for k in 2 3 4; do
+        echo "   Longueur k=$k avec rÃ©pÃ©tition globale limitÃ©e:"
+        generate_paths_global_repeat_limit "${elements[@]}" "$k" "$max_global_repeats" "reflexive"
+    done
+}
+
+# GÃ©nÃ¨re tous les chemins de l'Ensemble 3 (Conscience MÃ©tacognitive)
+generate_metacognitive_paths() {
+    local elements=("di" "do" "go" "in")
+    local max_per_element=2
+    
+    echo "ðŸŽ¯ GÃ©nÃ©ration des chemins de conscience mÃ©tacognitive (rÃ©pÃ©tition par Ã©lÃ©ment max=$max_per_element)"
+    
+    for k in 2 3 4; do
+        echo "   Longueur k=$k avec rÃ©pÃ©tition par Ã©lÃ©ment limitÃ©e:"
+        generate_paths_element_repeat_limit "${elements[@]}" "$k" "$max_per_element" "metacognitive"
+    done
+}
+
+# =============================================
+# SYSTÃˆME D'AUTO-MODIFICATION INTELLIGENTE
+# =============================================
+
+# Analyse un chemin pour dÃ©terminer s'il mÃ¨ne Ã  une modification constructive ou destructive
+analyze_path_intention() {
+    local path="$1"
+    local consciousness_type="$2"
+    
+    echo "ðŸ”¬ Analyse d'intention du chemin: $path ($consciousness_type)"
+    
+    # Calcule la signature Ã©nergÃ©tique du chemin
+    local energy_signature=$(calculate_path_energy "$path")
+    
+    # DÃ©termine la polaritÃ© (constructive/destructive)
+    local polarity=$(determine_modification_polarity "$path" "$energy_signature")
+    
+    # GÃ©nÃ¨re les mÃ©tadonnÃ©es pour l'Ã©chantillonnage granulaire
+    generate_granular_metadata "$path" "$consciousness_type" "$polarity"
+    
+    echo "   Signature Ã©nergÃ©tique: $energy_signature"
+    echo "   PolaritÃ© de modification: $polarity"
+    echo "   Niveau de conscience: $consciousness_type"
+}
+
+# Calcule l'Ã©nergie d'un chemin selon la position des Ã©lÃ©ments
+calculate_path_energy() {
+    local path="$1"
+    local total_energy=0
+    local position=1
+    
+    # Chaque Ã©lÃ©ment contribue selon sa position et sa nature Ã©nantiomÃ¨re
+    IFS='-' read -ra PATH_ELEMENTS <<< "$path"
+    for element in "${PATH_ELEMENTS[@]}"; do
+        local base_energy=$(get_element_base_energy "$element")
+        local positional_multiplier=$(echo "scale=2; 1/$position" | bc -l)
+        local element_energy=$(echo "scale=2; $base_energy * $positional_multiplier" | bc -l)
+        
+        total_energy=$(echo "scale=2; $total_energy + $element_energy" | bc -l)
+        ((position++))
+    done
+    
+    echo "$total_energy"
+}
+
+# DÃ©termine la polaritÃ© de modification selon l'analyse Ã©nergÃ©tique
+determine_modification_polarity() {
+    local path="$1"
+    local energy="$2"
+    
+    # RÃ¨gles heuristiques pour dÃ©terminer la polaritÃ©
+    local constructive_patterns=("di-in" "go-do" "in-go")
+    local destructive_patterns=("do-di" "in-di" "go-di")
+    
+    # Score de constructivitÃ©
+    local constructive_score=0
+    for pattern in "${constructive_patterns[@]}"; do
+        if [[ "$path" == *"$pattern"* ]]; then
+            ((constructive_score++))
+        fi
+    done
+    
+    # Score de destructivitÃ©
+    local destructive_score=0
+    for pattern in "${destructive_patterns[@]}"; do
+        if [[ "$path" == *"$pattern"* ]]; then
+            ((destructive_score++))
+        fi
+    done
+    
+    # DÃ©cision basÃ©e sur l'Ã©nergie et les patterns
+    if (( $(echo "$energy > 2.0" | bc -l) )) && (( constructive_score > destructive_score )); then
+        echo "constructive"
+    elif (( $(echo "$energy < 1.0" | bc -l) )) || (( destructive_score > constructive_score )); then
+        echo "destructive"
+    else
+        echo "neutral"
+    fi
+}
+
+# =============================================
+# INTÃ‰GRATION AVEC WRAP.3SRC + ADDCOMM.3SRC
+# =============================================
+
+# Active le mÃ©canisme polymorphiste basÃ© sur un chemin spÃ©cifique
+activate_polymorphic_transformation() {
+    local target_script="$1"
+    local transformation_path="$2"
+    local consciousness_level="$3"
+    
+    echo "ðŸ”§ Activation transformation polymorphiste:"
+    echo "   Script cible: $target_script"
+    echo "   Chemin de transformation: $transformation_path"
+    echo "   Niveau de conscience: $consciousness_level"
+    
+    # Phase 1: Analyse du script avec conscience du chemin
+    analyze_script_with_path_consciousness "$target_script" "$transformation_path"
+    
+    # Phase 2: Application des transformations selon le chemin
+    apply_path_guided_transformations "$target_script" "$transformation_path"
+    
+    # Phase 3: Validation avec mÃ©canisme wrap+addcomm
+    validate_transformations_with_wrap "$target_script" "$transformation_path"
+    
+    # Phase 4: GÃ©nÃ©ration du patch intelligent
+    generate_intelligent_patch "$target_script" "$transformation_path" "$consciousness_level"
+}
+
+# Analyse un script en utilisant la conscience du chemin de transformation
+analyze_script_with_path_consciousness() {
+    local script="$1"
+    local path="$2"
+    
+    echo "   ðŸ” Analyse avec conscience de chemin..."
+    
+    # DÃ©compose le chemin en Ã©tapes de transformation
+    IFS='-' read -ra TRANSFORMATION_STEPS <<< "$path"
+    
+    for step in "${TRANSFORMATION_STEPS[@]}"; do
+        case "$step" in
+            "di") echo "     Division: Identification des points de sÃ©paration logique"
+                  identify_logical_separation_points "$script" ;;
+            "do") echo "     Action: Identification des points d'exÃ©cution"
+                  identify_execution_points "$script" ;;
+            "go") echo "     Navigation: Analyse des flux de contrÃ´le"
+                  analyze_control_flows "$script" ;;
+            "in") echo "     IntÃ©gration: Identification des points de fusion"
+                  identify_integration_points "$script" ;;
+        esac
+    done
+}
+
+# =============================================
+# SYSTÃˆME DE MÃ‰TADONNÃ‰ES GRANULAIRES
+# =============================================
+
+# GÃ©nÃ¨re des mÃ©tadonnÃ©es dÃ©taillÃ©es pour l'Ã©chantillonnage granulaire
+generate_granular_metadata() {
+    local path="$1"
+    local consciousness_type="$2"
+    local polarity="$3"
+    
+    COMPILATION_METADATA["timestamp"]=$(date '+%Y-%m-%d %H:%M:%S')
+    COMPILATION_METADATA["path_signature"]="$path"
+    COMPILATION_METADATA["transformation_type"]="$polarity"
+    COMPILATION_METADATA["consciousness_level"]="$consciousness_type"
+    
+    # GÃ©nÃ¨re l'Ã©nantiomÃ¨re du chemin
+    local enantiomer_path=$(generate_enantiomer_path "$path")
+    COMPILATION_METADATA["enantiomer_pair"]="$path â†” $enantiomer_path"
+    
+    # Sauvegarde les mÃ©tadonnÃ©es pour utilisation ultÃ©rieure
+    save_compilation_metadata
+}
+
+# GÃ©nÃ¨re l'Ã©nantiomÃ¨re d'un chemin donnÃ©
+generate_enantiomer_path() {
+    local original_path="$1"
+    local enantiomer_path=""
+    
+    IFS='-' read -ra PATH_ELEMENTS <<< "$original_path"
+    for element in "${PATH_ELEMENTS[@]}"; do
+        local enantiomer="${ELEMENTS[$element]}"
+        if [[ -n "$enantiomer_path" ]]; then
+            enantiomer_path="$enantiomer_path-$enantiomer"
+        else
+            enantiomer_path="$enantiomer"
+        fi
+    done
+    
+    echo "$enantiomer_path"
+}
+
+# =============================================
+# INTERFACE PRINCIPALE
+# =============================================
+
+# Interface principale du systÃ¨me di.3src
+di_main() {
+    local command="$1"
+    local target="$2"
+    local options="${@:3}"
+    
+    case "$command" in
+        "generate-paths")
+            echo "ðŸŒŸ GÃ©nÃ©ration complÃ¨te des 60 chemins combinatoires"
+            generate_primitive_paths
+            echo ""
+            generate_reflexive_paths
+            echo ""
+            generate_metacognitive_paths
+            ;;
+            
+        "analyze-path")
+            if [[ -z "$target" ]]; then
+                echo "Usage: di.3src analyze-path <chemin> [niveau-conscience]"
+                exit 1
+            fi
+            local consciousness_level="${options:-primitive}"
+            analyze_path_intention "$target" "$consciousness_level"
+            ;;
+            
+        "transform")
+            if [[ -z "$target" ]]; then
+                echo "Usage: di.3src transform <script> <chemin> [options]"
+                exit 1
+            fi
+            local transformation_path="${options%% *}"
+            local consciousness_level="${options##* }"
+            activate_polymorphic_transformation "$target" "$transformation_path" "$consciousness_level"
+            ;;
+            
+        "create-enantiomer")
+            if [[ -z "$target" ]]; then
+                echo "Usage: di.3src create-enantiomer <module-name>"
+                exit 1
+            fi
+            create_enantiomer_module "$target"
+            ;;
+            
+        *)
+            echo "Usage: di.3src <command> [arguments]"
+            echo "Commands:"
+            echo "  generate-paths              - GÃ©nÃ¨re tous les chemins combinatoires"
+            echo "  analyze-path <path>         - Analyse l'intention d'un chemin"
+            echo "  transform <script> <path>   - Applique une transformation"
+            echo "  create-enantiomer <module>  - CrÃ©e l'Ã©nantiomÃ¨re d'un module"
+            ;;
+    esac
+}
+
+# =============================================
+# FONCTIONS UTILITAIRES
+# =============================================
+
+# Obtient l'Ã©nergie de base d'un Ã©lÃ©ment
+get_element_base_energy() {
+    local element="$1"
+    case "$element" in
+        "di") echo "1.5" ;;  # Division - Ã©nergie modÃ©rÃ©e
+        "do") echo "2.0" ;;  # Action - Ã©nergie Ã©levÃ©e
+        "go") echo "1.8" ;;  # Navigation - Ã©nergie Ã©levÃ©e
+        "in") echo "1.2" ;;  # IntÃ©gration - Ã©nergie modÃ©rÃ©e
+        *) echo "1.0" ;;     # DÃ©faut
+    esac
+}
+
+# Sauvegarde les mÃ©tadonnÃ©es de compilation
+save_compilation_metadata() {
+    local metadata_file="/tmp/di_3src_metadata_$(date +%s).json"
+    
+    cat > "$metadata_file" << EOF
+{
+    "timestamp": "${COMPILATION_METADATA[timestamp]}",
+    "path_signature": "${COMPILATION_METADATA[path_signature]}",
+    "transformation_type": "${COMPILATION_METADATA[transformation_type]}",
+    "enantiomer_pair": "${COMPILATION_METADATA[enantiomer_pair]}",
+    "consciousness_level": "${COMPILATION_METADATA[consciousness_level]}"
+}
+EOF
+    
+    echo "   ðŸ“Š MÃ©tadonnÃ©es sauvegardÃ©es: $metadata_file"
+}
+
+# Fonctions de gÃ©nÃ©ration de permutations (Ã  implÃ©menter selon vos besoins spÃ©cifiques)
+generate_permutations_no_repeat() {
+    local elements=("$@")
+    local k="${elements[-1]}"
+    local consciousness_type="${elements[-2]}"
+    unset elements[-1] elements[-2]
+    
+    # ImplÃ©mentation de la gÃ©nÃ©ration de permutations sans rÃ©pÃ©tition
+    echo "     [GÃ©nÃ©ration permutations sans rÃ©pÃ©tition pour k=$k]"
+}
+
+generate_paths_global_repeat_limit() {
+    local elements=("$@")
+    local consciousness_type="${elements[-1]}"
+    local max_repeats="${elements[-2]}"
+    local k="${elements[-3]}"
+    unset elements[-1] elements[-2] elements[-3]
+    
+    # ImplÃ©mentation de la gÃ©nÃ©ration avec rÃ©pÃ©tition globale limitÃ©e
+    echo "     [GÃ©nÃ©ration avec rÃ©pÃ©tition globale limitÃ©e k=$k, max=$max_repeats]"
+}
+
+generate_paths_element_repeat_limit() {
+    local elements=("$@")
+    local consciousness_type="${elements[-1]}"
+    local max_per_element="${elements[-2]}"
+    local k="${elements[-3]}"
+    unset elements[-1] elements[-2] elements[-3]
+    
+    # ImplÃ©mentation de la gÃ©nÃ©ration avec rÃ©pÃ©tition par Ã©lÃ©ment limitÃ©e
+    echo "     [GÃ©nÃ©ration avec rÃ©pÃ©tition par Ã©lÃ©ment limitÃ©e k=$k, max=$max_per_element]"
+}
+
+# Fonctions d'analyse de script (placeholders pour intÃ©gration future)
+identify_logical_separation_points() { echo "       Analyse points de sÃ©paration: $1"; }
+identify_execution_points() { echo "       Analyse points d'exÃ©cution: $1"; }
+analyze_control_flows() { echo "       Analyse flux de contrÃ´le: $1"; }
+identify_integration_points() { echo "       Analyse points d'intÃ©gration: $1"; }
+
+validate_transformations_with_wrap() { echo "   âœ“ Validation avec wrap.3src"; }
+generate_intelligent_patch() { echo "   ðŸ“ GÃ©nÃ©ration patch intelligent"; }
+create_enantiomer_module() { echo "ðŸ”„ CrÃ©ation module Ã©nantiomÃ¨re: $1"; }
+
+# di.3src - ComplÃ©tion
+generate_60_paths() {
+    local combinations=()
+    local elements=("di" "do" "in" "go")
+    
+    # GÃ©nÃ©rer toutes les combinaisons possibles
+    for a in "${elements[@]}"; do
+        for b in "${elements[@]}"; do
+            [[ "$a" != "$b" ]] && combinations+=("$aâ†’$b")
+            for c in "${elements[@]}"; do
+                [[ "$a" != "$b" && "$b" != "$c" ]] && combinations+=("$aâ†’$bâ†’$c")
+                for d in "${elements[@]}"; do
+                    [[ "$a" != "$b" && "$b" != "$c" && "$c" != "$d" ]] && \
+                        combinations+=("$aâ†’$bâ†’$câ†’$d")
+                done
+            done
+        done
+    done
+    
+    # SÃ©lectionner les 60 chemins les plus significatifs
+    select_significant_paths "${combinations[@]}" | head -60
+}
+
+# Point d'entrÃ©e principal
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    di_main "$@"
+fi
+

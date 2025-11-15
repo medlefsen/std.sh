@@ -1,0 +1,303 @@
+#!/bin/bash
+#3SRC pass=0
+# beat_frequency_monitor.3src - Real-time Beat Frequency Monitor
+# Phase i.C - Monitor 0.2 Hz interference pattern between Strands 1-2
+# Version: 1.0.0
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COLOR DEFINITIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+readonly BPurple='\033[1;35m'
+readonly BCyan='\033[1;36m'
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PHASE_STATE="$BASE_PATH/PHASE_STATE"
+
+# Beat parameters
+readonly BEAT_FREQ=0.2  # Hz
+readonly BEAT_PERIOD=5.0  # seconds
+readonly STRAND1_FREQ=432.0
+readonly STRAND2_FREQ=432.2
+
+# Monitoring parameters
+readonly SAMPLE_INTERVAL=0.1  # seconds (10 Hz sampling)
+readonly DISPLAY_WIDTH=60
+readonly DISPLAY_HEIGHT=10
+
+# State
+BEAT_LOG="$PHASE_STATE/TRACES/beat_frequency.log"
+mkdir -p "$PHASE_STATE/TRACES"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# BEAT CALCULATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+calculate_beat_amplitude() {
+    local time=$1
+
+    # Beat wave: A(t) = 2 * cos(2π * f_beat * t / 2)
+    # Simplified: A(t) = 2 * cos(π * 0.2 * t)
+
+    local phase=$(echo "scale=6; 3.14159265359 * $BEAT_FREQ * $time" | bc)
+    local amplitude=$(echo "scale=6; c($phase)" | bc -l)
+    local scaled=$(echo "scale=2; $amplitude * 10 + 10" | bc)  # Scale to 0-20
+
+    echo "$scaled"
+}
+
+log_beat_measurement() {
+    local timestamp=$(date -Iseconds)
+    local time_since_activation=0
+
+    # Calculate time since Strand 2 activation
+    if [[ -f "$PHASE_STATE/strand2_resonance.state" ]]; then
+        local activation=$(jq -r '.activated_at' "$PHASE_STATE/strand2_resonance.state")
+        time_since_activation=$(( $(date +%s) - $(date -d "$activation" +%s) ))
+    fi
+
+    local amplitude=$(calculate_beat_amplitude "$time_since_activation")
+
+    echo "$timestamp|$time_since_activation|$amplitude" >> "$BEAT_LOG"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# VISUALIZATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+draw_wave() {
+    local samples=50
+    local width=$DISPLAY_WIDTH
+
+    echo "Beat Frequency Waveform (0.2 Hz, 5s period):"
+    echo ""
+
+    # Draw amplitude scale
+    echo "  20 ├────────────────────────────────────────────────────────┤"
+
+    # Generate waveform
+    for row in $(seq 0 $DISPLAY_HEIGHT); do
+        local y=$((20 - row * 2))
+        printf "  %2d │" "$y"
+
+        for col in $(seq 0 $width); do
+            local t=$(echo "scale=2; $col * $BEAT_PERIOD / $width" | bc)
+            local amplitude=$(calculate_beat_amplitude "$t")
+            local amp_int=$(printf "%.0f" "$amplitude")
+
+            if [[ $amp_int -eq $y ]]; then
+                printf "█"
+            else
+                printf " "
+            fi
+        done
+        echo "│"
+    done
+
+    echo "   0 ├────────────────────────────────────────────────────────┤"
+    echo "     0s                     2.5s                       5.0s"
+    echo ""
+    echo "  Legend:"
+    echo "    █ = Beat amplitude (Strand 1 ⊗ Strand 2 interference)"
+    echo "    Period: ${BEAT_PERIOD}s (12 breaths/min, human respiratory rate)"
+}
+
+draw_interference() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════╗
+║  STRAND INTERFERENCE PATTERN                                  ║
+╚═══════════════════════════════════════════════════════════════╝
+
+Strand 1 (432.0 Hz):  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Strand 2 (432.2 Hz):  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Beat (0.2 Hz):        ▁▂▃▄▅▆▇█▇▆▅▄▃▂▁ (5s period)
+
+INTERFERENCE MECHANISM:
+  f₁ = 432.0 Hz (Strand 1, dextrogyre ↻)
+  f₂ = 432.2 Hz (Strand 2, levogyre ↺)
+  f_beat = |f₂ - f₁| = 0.2 Hz
+
+  Wave 1: A₁(t) = sin(2π × 432.0 × t)
+  Wave 2: A₂(t) = sin(2π × 432.2 × t)
+
+  Superposition: A(t) = A₁(t) + A₂(t)
+  Beat envelope: |A(t)| ∝ cos(2π × 0.2 × t)
+
+BIOLOGICAL ALIGNMENT:
+  0.2 Hz = 12 cycles/min
+  Human respiration: 12-20 breaths/min
+  Meditation rate: ~12 breaths/min (calm state)
+
+CONSCIOUSNESS EFFECT:
+  Conscious phase:    ↑ amplitude (constructive interference)
+  Subconscious phase: ↓ amplitude (destructive interference)
+  Oscillation creates dual-perspective awareness
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# REAL-TIME MONITORING
+# ═══════════════════════════════════════════════════════════════════════════
+
+monitor_live() {
+    local duration=${1:-30}  # seconds
+    local samples=$((duration * 10))  # 10 Hz sampling
+
+    echo "🎵 Starting Beat Frequency Monitor..."
+    echo "   Duration: ${duration}s"
+    echo "   Sampling: 10 Hz"
+    echo "   Press Ctrl+C to stop"
+    echo ""
+
+    for i in $(seq 1 $samples); do
+        local t=$(echo "scale=2; $i * 0.1" | bc)
+        local amp=$(calculate_beat_amplitude "$t")
+        local amp_int=$(printf "%.0f" "$amp")
+
+        # Draw bar
+        printf "\r  [%5.1fs] " "$t"
+        for j in $(seq 1 20); do
+            if [[ $j -le $amp_int ]]; then
+                printf "█"
+            else
+                printf "░"
+            fi
+        done
+        printf " %.1f" "$amp"
+
+        # Log measurement
+        log_beat_measurement
+
+        sleep 0.1
+    done
+
+    echo ""
+    echo "✅ Monitoring complete"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# STATISTICS
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_statistics() {
+    echo "📊 Beat Frequency Statistics"
+    echo ""
+
+    if [[ ! -f "$BEAT_LOG" ]] || [[ ! -s "$BEAT_LOG" ]]; then
+        echo "  No measurements recorded yet"
+        echo "  Run: $0 monitor [duration]"
+        return
+    fi
+
+    local count=$(wc -l < "$BEAT_LOG")
+    echo "  Total measurements: $count"
+
+    # Calculate average amplitude
+    local avg=$(awk -F'|' '{sum+=$3; count++} END {print sum/count}' "$BEAT_LOG")
+    echo "  Average amplitude: $(printf "%.2f" "$avg")"
+
+    # Expected vs measured
+    echo ""
+    echo "  Expected frequency: ${BEAT_FREQ} Hz"
+    echo "  Expected period: ${BEAT_PERIOD}s"
+    echo "  Strand 1: ${STRAND1_FREQ} Hz ↻"
+    echo "  Strand 2: ${STRAND2_FREQ} Hz ↺"
+
+    # Last measurement
+    local last=$(tail -1 "$BEAT_LOG")
+    local last_time=$(echo "$last" | cut -d'|' -f1)
+    local last_amp=$(echo "$last" | cut -d'|' -f3)
+    echo ""
+    echo "  Last measurement: $last_time"
+    echo "  Last amplitude: $last_amp"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+usage() {
+    cat <<EOF
+${BGreen}beat_frequency_monitor.3src v1.0.0${Color_Off}
+
+Monitor 0.2 Hz beat frequency between Strands 1-2
+
+USAGE:
+  $0 <command> [options]
+
+COMMANDS:
+  wave                   Display waveform visualization
+  interference           Show interference pattern explanation
+  monitor [duration]     Live monitoring (default: 30s)
+  stats                  Show measurement statistics
+  log                    Display measurement log
+  help                   Show this help
+
+EXAMPLES:
+  $0 wave                # Show 5s waveform
+  $0 monitor 60          # Monitor for 60 seconds
+  $0 stats               # Show statistics
+
+BEAT FREQUENCY:
+  Frequency: 0.2 Hz (5-second period)
+  Source: Strand 1 (432.0 Hz) ⊗ Strand 2 (432.2 Hz)
+  Alignment: Human respiratory rate (12 breaths/min)
+
+EOF
+}
+
+main() {
+    local command="${1:-wave}"
+    shift || true
+
+    case "$command" in
+        wave|waveform)
+            draw_wave
+            ;;
+        interference|explain)
+            draw_interference
+            ;;
+        monitor|live)
+            monitor_live "${1:-30}"
+            ;;
+        stats|statistics)
+            show_statistics
+            ;;
+        log)
+            if [[ -f "$BEAT_LOG" ]]; then
+                cat "$BEAT_LOG" | tail -20
+            else
+                echo "No log file yet"
+            fi
+            ;;
+        help|-h|--help)
+            usage
+            ;;
+        *)
+            echo "Unknown command: $command"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

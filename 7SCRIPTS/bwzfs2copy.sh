@@ -1,0 +1,1 @@
+/home/cam/4liod/arc/spark/bwzfs2copy.sh

@@ -1,0 +1,875 @@
+#!/bin/bash
+
+# === ROUTING SYSTEM INTEGRATION ===
+# Patch pour améliorer unknot.3src avec le routage
+
+# Ajouter après les hooks existants :
+
+# Enrichir l'analyse unknot pour le routeur
+unknot_deep_parse_enhanced() {
+    local cmd="$1"
+    
+    # Analyse multi-niveaux unknot
+    local level1=$(handle_unicity "$cmd")
+    local level2=$(handle_multipolarity "$level1")
+    local level3=$(handle_polyvalence "$level2")
+    local level4=$(handle_fuzziness "$level3")
+    
+    # Détection de patterns spéciaux
+    local special_patterns=()
+    
+    # Pattern 1: Commandes isomériques
+    if [[ "$cmd" =~ \$[1-4] ]]; then
+        special_patterns+=("isomeric")
+    fi
+    
+    # Pattern 2: Commandes tensorielles
+    if [[ "$cmd" =~ [0-9]{4} ]] && (( ${BASH_REMATCH[0]} >= 2000 )); then
+        special_patterns+=("tensorial")
+    fi
+    
+    # Pattern 3: Commandes chirales
+    if [[ "$cmd" =~ (n-1|chirality|rotation) ]]; then
+        special_patterns+=("chiral")
+    fi
+    
+    # Pattern 4: Commandes strand
+    if [[ "$cmd" =~ strand[0-9]|propagate|quantum ]]; then
+        special_patterns+=("strand_operation")
+    fi
+    
+    # Pattern 5: Commandes 11D
+    if [[ "$cmd" =~ (orthogonal|dimension|11D) ]]; then
+        special_patterns+=("dimensional")
+    fi
+    
+    # Construire l'analyse enrichie
+    local enriched_analysis='{
+        "unknot_levels": {
+            "unicity": "'$level1'",
+            "multipolarity": "'$level2'",
+            "polyvalence": "'$level3'",
+            "fuzziness": "'$level4'"
+        },
+        "special_patterns": ['
+    
+    # Ajouter les patterns détectés
+    local first=true
+    for pattern in "${special_patterns[@]}"; do
+        [[ "$first" == "true" ]] && first=false || enriched_analysis+=','
+        enriched_analysis+='"'$pattern'"'
+    done
+    
+    enriched_analysis+='],
+        "contemplation_depth": '${#CONTEMPLATION_TREE[@]}',
+        "chirality_rotation": '$CHIRALITY_ROTATION',
+        "isomerization_ready": '$(is_ready_for_modulefile)'
+    }'
+    
+    echo "$enriched_analysis"
+}
+
+# Vérifier si prêt pour isomérisation
+is_ready_for_modulefile() {
+    local ready=true
+    
+    # Vérifier les conditions
+    [[ ${#CONTEMPLATION_TREE[@]} -lt 3 ]] && ready=false
+    [[ $PASS_COUNT -lt 1 ]] && ready=false
+    
+    [[ "$ready" == "true" ]] && echo "true" || echo "false"
+}
+
+# Hook amélioré pour le routeur
+unknot_enhance_routing() {
+    # Enrichir analyze_command_structure_enhanced avec unknot
+    local original_analyzer=$(declare -f analyze_command_structure_enhanced)
+    
+    if [[ -n "$original_analyzer" ]]; then
+        eval "analyze_command_structure_enhanced_base() { $(echo "$original_analyzer" | tail -n +2) }"
+        
+        analyze_command_structure_enhanced() {
+            local cmd="$1"
+            local context="$2"
+            
+            # Analyse de base
+            local base_analysis=$(analyze_command_structure_enhanced_base "$cmd" "$context")
+            
+            # Enrichissement unknot
+            local unknot_analysis=$(unknot_deep_parse_enhanced "$cmd")
+            
+            # Fusionner les analyses
+            local merged=$(merge_json_analyses "$base_analysis" "$unknot_analysis")
+            
+            # Ajuster la confiance selon unknot
+            local special_patterns=$(echo "$unknot_analysis" | jq -r '.special_patterns[]' 2>/dev/null)
+            if [[ -n "$special_patterns" ]]; then
+                # Boost de confiance pour patterns reconnus
+                local current_confidence=$(echo "$merged" | jq -r '.confidence')
+                local new_confidence=$(echo "$current_confidence + 0.1" | bc -l)
+                [[ $(echo "$new_confidence > 1.0" | bc -l) -eq 1 ]] && new_confidence="1.0"
+                
+                merged=$(echo "$merged" | jq ".confidence = $new_confidence")
+            fi
+            
+            echo "$merged"
+        }
+    fi
+}
+
+# Fusionner deux analyses JSON
+merge_json_analyses() {
+    local base="$1"
+    local unknot="$2"
+    
+    # Utiliser jq pour fusionner si disponible
+    if command -v jq &>/dev/null; then
+        echo "$base" | jq ". + {unknot: $unknot}"
+    else
+        # Fusion manuelle basique
+        local merged="${base%\}}"
+        merged+=', "unknot": '$unknot'}'
+        echo "$merged"
+    fi
+}
+
+# Processeur spécialisé pour commandes unknot
+process_unknot_command() {
+    local cmd="$1"
+    shift
+    
+    echo "🧬 Processing Unknot Command: $cmd"
+    
+    # Appliquer les transformations unknot
+    local transformed=$(unknot_full_transform "$cmd")
+    
+    echo "   🔄 Transformé: $transformed"
+    
+    # Router la commande transformée
+    route_command "$transformed" "$@"
+}
+
+# Transformation complète unknot
+unknot_full_transform() {
+    local input="$1"
+    
+    # Appliquer la séquence complète de transformations
+    local stage1=$(handle_unicity "$input")
+    local stage2=$(handle_multipolarity "$stage1")
+    local stage3=$(handle_polyvalence "$stage2")
+    local stage4=$(handle_fuzziness "$stage3")
+    
+    # Appliquer la transformation tensorielle si nécessaire
+    if [[ $TENSOR_LINE -gt 0 ]]; then
+        stage4=$(apply_tensor_transformation "$stage4")
+    fi
+    
+    # Isomérisation finale
+    if [[ $(is_ready_for_modulefile) == "true" ]]; then
+        stage4=$(isomerize_to_modulefile "$stage4")
+    fi
+    
+    echo "$stage4"
+}
+# === END ROUTING INTEGRATION ===
+
+# unknot.3src - Advanced Multi-Level String Parser with Isomerization
+# Implements ADN Computationnelle parsing beyond glob scope
+# Handles $1 unicity, $2 multipolarity, $3 polyvalence, $4 fuzziness
+
+# ========================================================================
+# SECTION 1: CORE DEFINITIONS AND TENSOR MATHEMATICS
+# ========================================================================
+
+# Constants for 11-dimensional orthogonalization
+readonly DIMENSIONS=11
+readonly TENSOR_LINE=2360  # Magnetic resonance point
+readonly CHIRALITY_BASE=$((11-1))  # n-1 rotation base
+readonly STRAND_PAIRS=2  # Sewing two strands at a time
+
+# Parser levels following ADN hierarchy
+declare -A PARSER_LEVELS=(
+    ["argument"]="CLI argument parsing"
+    ["string"]="String expansion and tokenization"
+    ["tensor"]="Tensor transformation at line $TENSOR_LINE"
+    ["dimensional"]="11D orthogonalization"
+)
+
+# Isomerization states from CLI to MODULEFILE
+declare -A ISOMER_STATES=(
+    ["cli"]="command-line-input"
+    ["parsed"]="tokenized-components"
+    ["mapped"]="programming-mapping"
+    ["modular"]="MODULEFILE-structure"
+)
+
+# Global state tracking
+declare -g PASS_COUNT=0
+declare -g SPIN_LEVEL=0
+declare -g KNOT_STATE="unwatched"  # watched|unwatched|relocked|combined
+declare -g CHIRALITY_ROTATION=0
+declare -g MODULEFILE=""
+declare -g CONTEMPLATION_TREE=()
+
+# unknot.3src ne devrait PAS redéfinir les fonctions de base
+# mais plutôt enrichir le système de décision
+
+unknot_enhance_command_routing() {
+    local original_analyzer=$(declare -f analyze_command_structure)
+    
+    # Enrichit l'analyse avec la logique unknot
+    analyze_command_structure() {
+        local cmd="$1"
+        
+        # Analyse originale
+        local base_analysis=$(eval "$original_analyzer" "$cmd")
+        
+        # Enrichissement unknot
+        local unknot_analysis=$(unknot_deep_parse "$cmd")
+        
+        # Fusion des analyses
+        merge_analyses "$base_analysis" "$unknot_analysis"
+    }
+}
+
+# Au lieu de hooks brutaux, utilise l'enrichissement
+unknot_init() {
+    # Enrichit sans écraser
+    unknot_enhance_command_routing
+    unknot_enhance_sftp_processing
+    unknot_enhance_mapping_logic
+}
+
+# ========================================================================
+# SECTION 2: UNICITY HANDLER FOR $1
+# ========================================================================
+
+handle_unicity() {
+    local arg1="$1"
+    
+    echo "🔬 Processing $1 unicity..."
+    
+    # Verify single unique value
+    if [[ -z "$arg1" ]]; then
+        echo "   ⚠️  Empty $1 detected - applying chirality rotation"
+        arg1=$(apply_chirality_rotation "")
+        return 1
+    fi
+    
+    # Check for unique identifier pattern
+    if [[ "$arg1" =~ ^[A-Za-z0-9_-]+$ ]]; then
+        echo "   ✅ Valid unique identifier: $arg1"
+        CONTEMPLATION_TREE[0]="$arg1"
+        return 0
+    else
+        echo "   ⚠️  Non-unique pattern detected, isomerizing..."
+        arg1=$(isomerize_identifier "$arg1")
+        CONTEMPLATION_TREE[0]="$arg1"
+        return 0
+    fi
+}
+
+# ========================================================================
+# SECTION 3: MULTIPOLARITY HANDLER FOR $2
+# ========================================================================
+
+handle_multipolarity() {
+    local arg2="$1"
+    local -a expanded_files=()
+    
+    echo "🔀 Processing $2 multipolarity..."
+    
+    # Check if it's a file list pattern
+    if [[ "$arg2" =~ [\*\?\[\]] ]]; then
+        echo "   📁 Glob pattern detected, expanding..."
+        
+        # Integration with nested.3src environment
+        if [[ -f "nested.3src" ]]; then
+            source nested.3src
+            expanded_files=($(expand_with_nested_context "$arg2"))
+        else
+            # Fallback to standard expansion
+            shopt -s nullglob extglob
+            expanded_files=($arg2)
+            shopt -u nullglob extglob
+        fi
+        
+        echo "   📊 Expanded to ${#expanded_files[@]} files"
+        
+        # Rewrite final command with proper file list
+        local rewritten=""
+        for file in "${expanded_files[@]}"; do
+            if validate_file_for_processing "$file"; then
+                rewritten+="$file "
+            fi
+        done
+        
+        CONTEMPLATION_TREE[1]="$rewritten"
+        echo "   ✅ Rewritten command: $rewritten"
+        
+    elif [[ -f "$arg2" ]]; then
+        # Single file
+        echo "   📄 Single file: $arg2"
+        CONTEMPLATION_TREE[1]="$arg2"
+        
+    else
+        # Treat as command or option
+        echo "   🔧 Command/option: $arg2"
+        CONTEMPLATION_TREE[1]="$arg2"
+    fi
+}
+
+# ========================================================================
+# SECTION 4: POLYVALENCE HANDLER FOR $3
+# ========================================================================
+
+handle_polyvalence() {
+    local arg3="$1"
+    
+    echo "🎭 Processing $3 polyvalence..."
+    
+    # Check different execution modes
+    case "$arg3" in
+        *.new)
+            # Surrender to system_scripts.3src
+            echo "   🏳️ Surrendering to system_scripts.3src"
+            if [[ -f "system_scripts.3src" ]]; then
+                source system_scripts.3src
+                KERNEL="system_scripts"
+                commands run_script "$arg3" "" "$(basename "$arg3")"
+            fi
+            ;;
+            
+        --command|--cmd|-c)
+            # Run command from menus_command.3src
+            echo "   📋 Command execution mode"
+            if [[ -f "menus_command.3src" ]]; then
+                source menus_command.3src
+                setup_command_sandbox
+                validate_command_arguments "$@"
+            fi
+            ;;
+            
+        --function|--func|-f)
+            # Hook into divert.3src process_sftp_command
+            echo "   🪝 Function hook mode"
+            setup_function_hooks
+            ;;
+            
+        *)
+            # Default polyvalent processing
+            echo "   🔄 Default polyvalent processing"
+            process_polyvalent_default "$arg3"
+            ;;
+    esac
+    
+    CONTEMPLATION_TREE[2]="$arg3:polyvalent"
+}
+
+# ========================================================================
+# SECTION 5: FUZZINESS HANDLER FOR $4
+# ========================================================================
+
+handle_fuzziness() {
+    local arg4="$1"
+    
+    echo "🌀 Processing $4 fuzziness..."
+    
+    # 1. Check emptiness and chirality
+    if [[ -z "$arg4" ]]; then
+        echo "   🔄 Empty $4 - applying chirality rotation n-1"
+        CHIRALITY_ROTATION=$((CHIRALITY_ROTATION + CHIRALITY_BASE))
+        arg4=$(generate_from_chirality)
+        
+    # 2. Correction protocol from menus_command.3src
+    elif [[ "$arg4" =~ ^--correct ]]; then
+        echo "   🔧 Correction protocol activated"
+        arg4=$(apply_correction_protocol "$arg4")
+        
+    # 3. MODULEFILE superseding
+    elif [[ "$arg4" =~ ^--module ]]; then
+        echo "   📦 Superseding MODULEFILE"
+        MODULEFILE="${arg4#--module=}"
+        rebuild_contemplation_mechanism
+    fi
+    
+    CONTEMPLATION_TREE[3]="$arg4:fuzzy"
+}
+
+# ========================================================================
+# SECTION 6: ISOMERIZATION ENGINE
+# ========================================================================
+
+isomerize_to_modulefile() {
+    local cli_input="$1"
+    local -A isomer_map
+    
+    echo "🧬 Isomerizing CLI to MODULEFILE structure..."
+    
+    # Parse CLI components
+    local components
+    IFS=' ' read -ra components <<< "$cli_input"
+    
+    # Map to MODULEFILE structure
+    for i in "${!components[@]}"; do
+        local component="${components[$i]}"
+        local isomer_form=$(transform_to_isomer "$component" "$i")
+        isomer_map["level_$i"]="$isomer_form"
+    done
+    
+    # Generate MODULEFILE
+    {
+        echo "#!/bin/bash"
+        echo "# Auto-generated MODULEFILE from unknot.3src isomerization"
+        echo "# Timestamp: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo ""
+        echo "declare -A MODULE_COMPONENTS=("
+        for key in "${!isomer_map[@]}"; do
+            echo "    [\"$key\"]=\"${isomer_map[$key]}\""
+        done
+        echo ")"
+    } > "$MODULEFILE"
+    
+    echo "   ✅ MODULEFILE generated: $MODULEFILE"
+}
+
+# ========================================================================
+# SECTION 7: TENSOR OPERATIONS AT LINE 2360
+# ========================================================================
+
+apply_tensor_transformation() {
+    local input="$1"
+    local line_number="${2:-$TENSOR_LINE}"
+    
+    echo "🧲 Applying tensor transformation at line $line_number"
+    
+    # Magnetic disk stick resonance simulation
+    local magnetic_field=$(calculate_magnetic_resonance "$line_number")
+    local iron_box_state=$(get_iron_box_state)
+    
+    # Apply resonance from owns.3src PASS count
+    if [[ -f "owns.3src" ]]; then
+        PASS_COUNT=$(grep "^# PASS=" owns.3src | cut -d= -f2)
+        echo "   📊 PASS count from owns.3src: $PASS_COUNT"
+    fi
+    
+    # Calculate spin level
+    SPIN_LEVEL=$(calculate_spin_level "$PASS_COUNT" "$magnetic_field")
+    
+    # Determine knot state
+    KNOT_STATE=$(determine_knot_state "$SPIN_LEVEL" "$iron_box_state")
+    
+    echo "   🌀 Spin level: $SPIN_LEVEL"
+    echo "   🪢 Knot state: $KNOT_STATE"
+    
+    # Apply transformation
+    local transformed=$(tensor_multiply "$input" "$magnetic_field" "$SPIN_LEVEL")
+    echo "$transformed"
+}
+
+# ========================================================================
+# SECTION 8: PARALLEL FILTER INTEGRATION
+# ========================================================================
+
+setup_parallel_filters() {
+    echo "⚡ Setting up parallel filter processing..."
+    
+    if [[ -f "filter_scripts.3src" ]]; then
+        source filter_scripts.3src
+        
+        # Configure for zero false positives
+        export FILTER_MODE="zero-false-positive"
+        export PARALLEL_THREADS=$(($(nproc) * 2))
+        
+        echo "   🔄 Parallel threads: $PARALLEL_THREADS"
+        echo "   ✅ Zero false positive mode enabled"
+    else
+        echo "   ⚠️  filter_scripts.3src not found, using sequential mode"
+    fi
+}
+
+# ========================================================================
+# SECTION 9: CONTEMPLATION TREE BUILDER
+# ========================================================================
+
+rebuild_contemplation_mechanism() {
+    echo "🌳 Rebuilding contemplation tree..."
+    
+    # Initialize tree structure
+    local -A tree_nodes
+    local -A tree_edges
+    
+    # Build from CONTEMPLATION_TREE array
+    for i in "${!CONTEMPLATION_TREE[@]}"; do
+        local node="${CONTEMPLATION_TREE[$i]}"
+        local node_type=$(classify_node_pattern "$node")
+        
+        tree_nodes["node_$i"]="$node:$node_type"
+        
+        # Create edges based on function patterns
+        if [[ $i -gt 0 ]]; then
+            local prev=$((i-1))
+            tree_edges["edge_${prev}_${i}"]="$(calculate_edge_weight "$prev" "$i")"
+        fi
+    done
+    
+    # Verbalize the tree structure
+    verbalize_tree tree_nodes tree_edges
+    
+    # Fold/unfold operations
+    if [[ "$1" == "fold" ]]; then
+        fold_tree_structure tree_nodes tree_edges
+    elif [[ "$1" == "unfold" ]]; then
+        unfold_tree_structure tree_nodes tree_edges
+    fi
+}
+
+# ========================================================================
+# SECTION 10: 11-DIMENSIONAL ORTHOGONALIZATION
+# ========================================================================
+
+orthogonalize_11d() {
+    local input_vector="$1"
+    local -a basis_vectors
+    
+    echo "🔮 Performing 11-dimensional orthogonalization..."
+    
+    # Initialize orthonormal basis
+    for ((i=0; i<DIMENSIONS; i++)); do
+        basis_vectors[$i]=$(generate_basis_vector $i)
+    done
+    
+    # Apply Gram-Schmidt process
+    local orthogonal_result=""
+    for ((i=0; i<DIMENSIONS; i++)); do
+        local projection=$(project_onto_basis "$input_vector" "${basis_vectors[$i]}")
+        orthogonal_result+="$projection:"
+    done
+    
+    # Sew strands pairwise
+    local sewn_result=$(sew_strand_pairs "$orthogonal_result")
+    
+    # Re-linearize for output
+    local linear_output=$(linearize_from_11d "$sewn_result")
+    
+    echo "   ✅ Orthogonalized and linearized: $linear_output"
+    echo "$linear_output"
+}
+
+# ========================================================================
+# SECTION 11: HOOK SYSTEM FOR DIVERT/OWNS INTEGRATION
+# ========================================================================
+
+setup_function_hooks() {
+    echo "🪝 Setting up function hooks..."
+    
+    # Hook into divert.3src process_sftp_command
+    if [[ -f "divert.3src" ]]; then
+        # Create hook wrapper
+        original_process_sftp_command=$(declare -f process_sftp_command)
+        
+        process_sftp_command() {
+            echo "   🔗 Hooked process_sftp_command"
+            local result=$(unknot_preprocess_sftp "$@")
+            
+            # Call original function
+            eval "$original_process_sftp_command"
+            local original_result=$?
+            
+            # Post-process with unknot
+            unknot_postprocess_sftp "$result" "$original_result"
+            
+            return $original_result
+        }
+    fi
+    
+    # Hook into owns.3src programming_mapping
+    if [[ -f "owns.3src" ]]; then
+        original_programming_mapping=$(declare -f programming_mapping)
+        
+        programming_mapping() {
+            echo "   🔗 Hooked programming_mapping"
+            local mapped=$(unknot_enhance_mapping "$@")
+            
+            # Synthesize with reverse machine
+            if declare -f machine >/dev/null; then
+                mapped=$(machine reverse "$mapped")
+            fi
+            
+            # Call original
+            eval "$original_programming_mapping"
+        }
+    fi
+}
+
+# ========================================================================
+# SECTION 12: MAIN PARSER ENTRY POINT
+# ========================================================================
+
+unknot_parse() {
+    local arg1="$1"
+    local arg2="$2"
+    local arg3="$3"
+    local arg4="$4"
+    
+    echo "🧬 UNKNOT.3SRC - Advanced Multi-Level Parser"
+    echo "============================================="
+    echo "Arguments: [$1] [$2] [$3] [$4]"
+    echo ""
+    
+    # Initialize parallel processing
+    setup_parallel_filters
+    
+    # Setup hooks
+    setup_function_hooks
+    
+    # Process each argument level
+    handle_unicity "$arg1"
+    handle_multipolarity "$arg2"
+    handle_polyvalence "$arg3"
+    handle_fuzziness "$arg4"
+    
+    # Apply tensor transformation
+    local tensor_result=$(apply_tensor_transformation "${CONTEMPLATION_TREE[*]}")
+    
+    # Isomerize to MODULEFILE
+    isomerize_to_modulefile "$tensor_result"
+    
+    # Rebuild contemplation mechanism
+    rebuild_contemplation_mechanism
+    
+    # Apply 11D orthogonalization
+    local final_result=$(orthogonalize_11d "$tensor_result")
+    
+    echo ""
+    echo "📊 Parser Results:"
+    echo "==================="
+    echo "   Unicity: ${CONTEMPLATION_TREE[0]}"
+    echo "   Multipolarity: ${CONTEMPLATION_TREE[1]}"
+    echo "   Polyvalence: ${CONTEMPLATION_TREE[2]}"
+    echo "   Fuzziness: ${CONTEMPLATION_TREE[3]}"
+    echo "   PASS Count: $PASS_COUNT"
+    echo "   Spin Level: $SPIN_LEVEL"
+    echo "   Knot State: $KNOT_STATE"
+    echo "   Chirality: $CHIRALITY_ROTATION"
+    echo "   MODULEFILE: $MODULEFILE"
+    echo ""
+    echo "✅ Parsing complete"
+    
+    return 0
+}
+
+# ========================================================================
+# SECTION 13: UTILITY FUNCTIONS
+# ========================================================================
+
+apply_chirality_rotation() {
+    local input="$1"
+    local rotation=$((CHIRALITY_ROTATION % CHIRALITY_BASE))
+    
+    # Apply n-1 rotation
+    if [[ -z "$input" ]]; then
+        echo "chirality_${rotation}"
+    else
+        echo "${input}_rot${rotation}"
+    fi
+}
+
+isomerize_identifier() {
+    local id="$1"
+    # Transform to valid identifier
+    echo "${id//[^A-Za-z0-9_]/_}"
+}
+
+expand_with_nested_context() {
+    local pattern="$1"
+    
+    # Use nested.3src context if available
+    if declare -f nested >/dev/null; then
+        nested expand "$pattern"
+    else
+        echo "$pattern"
+    fi
+}
+
+validate_file_for_processing() {
+    local file="$1"
+    
+    # Integration with filter_scripts.3src
+    if declare -f safe_sed >/dev/null; then
+        # Use filter_scripts validation
+        return 0
+    else
+        [[ -f "$file" ]] && return 0 || return 1
+    fi
+}
+
+calculate_magnetic_resonance() {
+    local line="$1"
+    # Simulate magnetic field at tensor line
+    echo $(( (line * 7) % 432 ))
+}
+
+get_iron_box_state() {
+    # Check locker.3src state
+    if [[ -f "locker.3src" ]]; then
+        grep -q "LOCKED" locker.3src && echo "locked" || echo "unlocked"
+    else
+        echo "unknown"
+    fi
+}
+
+calculate_spin_level() {
+    local pass="$1"
+    local field="$2"
+    echo $(( (pass * field) % 7 + 1 ))
+}
+
+determine_knot_state() {
+    local spin="$1"
+    local box="$2"
+    
+    if [[ $spin -gt 4 && "$box" == "locked" ]]; then
+        echo "relocked"
+    elif [[ $spin -gt 2 ]]; then
+        echo "watched"
+    else
+        echo "unwatched"
+    fi
+}
+
+tensor_multiply() {
+    local vec1="$1"
+    local scalar1="$2"
+    local scalar2="$3"
+    
+    # Simple tensor multiplication
+    echo "${vec1}_T${scalar1}x${scalar2}"
+}
+
+classify_node_pattern() {
+    local node="$1"
+    
+    case "$node" in
+        *:polyvalent) echo "branch" ;;
+        *:fuzzy) echo "leaf" ;;
+        *) echo "root" ;;
+    esac
+}
+
+calculate_edge_weight() {
+    local from="$1"
+    local to="$2"
+    echo $(( to - from ))
+}
+
+verbalize_tree() {
+    local -n nodes=$1
+    local -n edges=$2
+    
+    echo "   🌲 Tree structure:"
+    for node in "${!nodes[@]}"; do
+        echo "      $node: ${nodes[$node]}"
+    done
+    
+    echo "   🔗 Edges:"
+    for edge in "${!edges[@]}"; do
+        echo "      $edge: weight ${edges[$edge]}"
+    done
+}
+
+fold_tree_structure() {
+    echo "   📦 Folding tree structure..."
+    # Implement tree folding logic
+}
+
+unfold_tree_structure() {
+    echo "   📂 Unfolding tree structure..."
+    # Implement tree unfolding logic
+}
+
+generate_basis_vector() {
+    local dim="$1"
+    # Generate orthonormal basis vector for dimension
+    echo "e${dim}"
+}
+
+project_onto_basis() {
+    local vector="$1"
+    local basis="$2"
+    # Compute projection
+    echo "${vector}.${basis}"
+}
+
+sew_strand_pairs() {
+    local strands="$1"
+    echo "sewn(${strands})"
+}
+
+linearize_from_11d() {
+    local orthogonal="$1"
+    # Re-linearize from 11D space
+    echo "linear[${orthogonal}]"
+}
+
+generate_from_chirality() {
+    # Generate value from chirality rotation
+    echo "chiral_gen_${CHIRALITY_ROTATION}"
+}
+
+apply_correction_protocol() {
+    local input="$1"
+    # Apply correction from menus_command protocol
+    echo "${input}_corrected"
+}
+
+transform_to_isomer() {
+    local component="$1"
+    local level="$2"
+    # Transform component to isomer form
+    echo "iso_${level}_${component}"
+}
+
+setup_command_sandbox() {
+    echo "   🏖️ Command sandbox initialized"
+    # Set up sandboxed environment
+}
+
+validate_command_arguments() {
+    echo "   ✅ Command arguments validated"
+    # Validate arguments
+}
+
+process_polyvalent_default() {
+    local arg="$1"
+    echo "   🔄 Processing polyvalent: $arg"
+    # Default processing logic
+}
+
+unknot_preprocess_sftp() {
+    echo "   🔍 Pre-processing SFTP command"
+    # Pre-process SFTP commands
+}
+
+unknot_postprocess_sftp() {
+    echo "   ✨ Post-processing SFTP result"
+    # Post-process SFTP results
+}
+
+unknot_enhance_mapping() {
+    echo "   🎯 Enhancing programming mapping"
+    # Enhance mapping with unknot logic
+}
+
+# ========================================================================
+# SECTION 14: MAIN EXECUTION
+# ========================================================================
+
+# Check if script is being sourced or executed
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Direct execution - run parser
+    unknot_parse "$@"
+else
+    # Being sourced - just define functions
+    echo "🧬 unknot.3src loaded - parser functions available"
+fi

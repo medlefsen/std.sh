@@ -1,0 +1,12 @@
+#!/bin/bash
+while  [ -f $1 ]
+
+do
+    if [ -z "`ps aux | grep "$RUN" |grep -v grep`" ]; then
+    if [ ! -z "`ps -p $2 -o comm=`" ]; then
+        kill  -$2
+	exit
+    fi
+    fi
+        sleep 0.2
+done

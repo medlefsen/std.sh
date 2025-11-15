@@ -1,0 +1,22 @@
+[432Hz] 2025-11-03 17:11:17.800599586 [HARMONY] === Initialisation de owns.3src Ã  432Hz ===
+[432Hz] 2025-11-03 17:11:17.802863709 [INFO] Initialisation de la machine d'Ã©tat Ã  432Hz...
+[432Hz] 2025-11-03 17:11:17.805718145 [DEBUG] CLEAR pile 'state'
+[432Hz] 2025-11-03 17:11:17.807902996 [DEBUG] PUSH sur pile 'state': pile
+[432Hz] 2025-11-03 17:11:17.810012118 [DEBUG] PUSH sur pile 'state': =>
+[432Hz] 2025-11-03 17:11:17.811999342 [DEBUG] PUSH sur pile 'state': positive
+[432Hz] 2025-11-03 17:11:17.813989409 [DEBUG] PUSH sur pile 'state': +>
+[432Hz] 2025-11-03 17:11:17.815928731 [DEBUG] PUSH sur pile 'state': ground
+[432Hz] 2025-11-03 17:11:17.818108265 [DEBUG] PUSH sur pile 'state': <=
+[432Hz] 2025-11-03 17:11:17.820485210 [DEBUG] PUSH sur pile 'state': GROUND
+[432Hz] 2025-11-03 17:11:17.822687565 [DEBUG] PUSH sur pile 'state': ->
+[432Hz] 2025-11-03 17:11:17.824889566 [DEBUG] PUSH sur pile 'state': shortcut
+[432Hz] 2025-11-03 17:11:17.827172453 [DEBUG] PUSH sur pile 'state': <+
+[432Hz] 2025-11-03 17:11:17.829456634 [DEBUG] PUSH sur pile 'state': SHORTCUT
+[432Hz] 2025-11-03 17:11:17.832169606 [DEBUG] PUSH sur pile 'state': =-
+[432Hz] 2025-11-03 17:11:17.834402787 [DEBUG] PUSH sur pile 'state': negative
+[432Hz] 2025-11-03 17:11:17.836669783 [DEBUG] PUSH sur pile 'state': <-
+[432Hz] 2025-11-03 17:11:17.839133853 [DEBUG] PUSH sur pile 'state': NEGATIVE
+[432Hz] 2025-11-03 17:11:17.841328999 [DEBUG] PUSH sur pile 'state': +-
+[432Hz] 2025-11-03 17:11:17.843361172 [INFO] Machine initialisÃ©e avec 9 opÃ©rations
+[432Hz] 2025-11-03 17:11:17.845197782 [DEBUG] DATA initial: pile => positive +> ground <= GROUND -> shortcut <+ SHORTCUT =- negative <- NEGATIVE +-
+[432Hz] 2025-11-03 17:11:17.859462682 [SUCCESS] SystÃ¨me owns.3src initialisÃ© et harmonisÃ©

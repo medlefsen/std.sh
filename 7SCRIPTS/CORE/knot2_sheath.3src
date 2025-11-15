@@ -1,0 +1,45 @@
+#!/bin/bash
+# knot2.sheath.3src - Résolution Triangle 2 (tokenisation ↔ structuration)
+
+knot2_sheath_transform() {
+    local scope_data="$1"
+    local transformation_mode="$2"
+    
+    echo "🔗 Knot2.sheath: Résolution tokenisation ↔ structuration"
+    
+    case "$transformation_mode" in
+        "forloop_dominant")
+            # forloop.3src tokenise, puis adaptation pour Haskell
+            local tokenized=$(forloop_tokenize "$scope_data")
+            local haskell_compatible=$(adapt_tokens_for_haskell "$tokenized")
+            echo "PROJECT_AI[forloop_structured:$haskell_compatible]"
+            ;;
+            
+        "haskell_dominant") 
+            # Haskell structure, puis adaptation pour forloop
+            local structured=$(haskell_structure "$scope_data")
+            local forloop_compatible=$(adapt_structure_for_forloop "$structured")
+            echo "PROJECT_AI[haskell_tokenized:$forloop_compatible]"
+            ;;
+            
+        "hybrid_fusion")
+            # Fusion créative des deux paradigmes
+            local forloop_tokens=$(forloop_tokenize "$scope_data")
+            local haskell_structure=$(haskell_structure "$scope_data")
+            local fused=$(create_fusion_paradigm "$forloop_tokens" "$haskell_structure")
+            echo "PROJECT_AI[hybrid_fusion:$fused]"
+            ;;
+    esac
+}
+
+create_fusion_paradigm() {
+    local tokens="$1"
+    local structure="$2"
+    
+    # Création d'un paradigme hybride unique
+    # Les tokens forloop deviennent des "constructeurs" Haskell
+    # La structure Haskell guide l'évolution des tokens
+    
+    local fusion_result="FusionType { tokens: $tokens, structure: $structure }"
+    echo "$fusion_result"
+}

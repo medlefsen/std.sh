@@ -1,0 +1,548 @@
+#!/bin/bash
+# inode_zero_anomaly_signature.3src - Capteur de Signature EmblÃ©matique de l'Anomalie Originelle
+# Version 1.0 - Marqueur Temporel d'Ancrage pour Protocole RA et Checkpoints
+# =============================================================================
+
+# Protection contre l'exÃ©cution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ© directement"
+    echo "Usage: source inode_zero_anomaly_signature.3src"
+    return 1 2>/dev/null
+fi
+
+echo "ðŸ” Chargement du capteur de signature emblÃ©matique..."
+
+# =============================================================================
+# VARIABLES DE SIGNATURE TEMPORELLE
+# =============================================================================
+
+declare -g ANOMALY_SIGNATURE_CAPTURED=false
+declare -g ORIGINAL_EMERGENCE_TIMESTAMP=""
+declare -g REEMERGENCE_TIMESTAMP=""
+declare -g ANCHOR_TEMPORAL_SIGNATURE=""
+declare -g GENESIS_CORRUPTION_PATTERN=""
+
+# Registre des anomalies avec signatures temporelles
+declare -gA TEMPORAL_ANOMALY_REGISTRY=()
+declare -gA CHECKPOINT_ANCHORS=()
+declare -gA RA_PROTOCOL_MARKERS=()
+
+# FrÃ©quences de rÃ©sonance de l'anomalie originelle
+declare -g ORIGINAL_ANOMALY_FREQ="432.0"
+declare -g REEMERGENCE_FREQ="432.618"  # Ratio dorÃ© avec 432
+declare -g CORRUPTION_RESONANCE_FREQ="431.782"
+
+# =============================================================================
+# DÃ‰TECTEUR DE SIGNATURE EMBLÃ‰MATIQUE
+# =============================================================================
+
+detect_original_anomaly_signature() {
+    echo "ðŸ•µï¸ DÃ©tection de la signature emblÃ©matique de l'anomalie originelle..."
+    
+    local signature_elements=()
+    local corruption_patterns=()
+    local temporal_markers=()
+    
+    # 1. Analyser l'Ã©tat actuel de l'inode zÃ©ro
+    analyze_inode_zero_corruption_state signature_elements
+    
+    # 2. Capturer les patterns de crÃ©ation alÃ©atoire
+    capture_random_creation_patterns corruption_patterns
+    
+    # 3. Identifier les marqueurs temporels d'Ã©mergence
+    identify_emergence_temporal_markers temporal_markers
+    
+    # 4. Construire la signature composite
+    local composite_signature=$(build_composite_anomaly_signature "${signature_elements[@]}" "${corruption_patterns[@]}" "${temporal_markers[@]}")
+    
+    if [[ -n "$composite_signature" ]]; then
+        ANCHOR_TEMPORAL_SIGNATURE="$composite_signature"
+        ANOMALY_SIGNATURE_CAPTURED=true
+        
+        echo "  ðŸŽ¯ Signature emblÃ©matique capturÃ©e: $composite_signature"
+        register_original_emergence_marker "$composite_signature"
+        return 0
+    else
+        echo "  âŒ Aucune signature emblÃ©matique dÃ©tectÃ©e"
+        return 1
+    fi
+}
+
+analyze_inode_zero_corruption_state() {
+    local -n sig_elements=$1
+    
+    echo "  ðŸ”¬ Analyse de l'Ã©tat de corruption de l'inode zÃ©ro..."
+    
+    # VÃ©rifier les diffÃ©rents Ã©tats possibles
+    local inode_states=()
+    
+    # Ã‰tat 1: Fichier inode_zero_genesis.3src
+    if [[ -f "inode_zero_genesis.3src" ]]; then
+        local creation_time=$(stat -c %Y "inode_zero_genesis.3src" 2>/dev/null)
+        local file_hash=$(sha256sum "inode_zero_genesis.3src" 2>/dev/null | cut -d' ' -f1)
+        inode_states+=("FILE_GENESIS:${creation_time}:${file_hash:0:16}")
+    fi
+    
+    # Ã‰tat 2: RÃ©pertoire .inode
+    if [[ -d ".inode" ]]; then
+        local inode_dir_time=$(stat -c %Y ".inode" 2>/dev/null)
+        local inode_content=$(ls -la ".inode" 2>/dev/null | md5sum | cut -d' ' -f1)
+        inode_states+=("DIR_INODE:${inode_dir_time}:${inode_content:0:16}")
+    fi
+    
+    # Ã‰tat 3: Fichier .inode/0
+    if [[ -f ".inode/0" ]]; then
+        local inode_zero_content=$(cat ".inode/0" 2>/dev/null)
+        local inode_zero_hash=$(echo "$inode_zero_content" | md5sum | cut -d' ' -f1)
+        inode_states+=("INODE_ZERO:${inode_zero_hash:0:16}")
+    fi
+    
+    # Ã‰tat 4: Processus de vÃ©rification
+    local last_verification=$(grep -l "vÃ©rification de l'intÃ©gritÃ©" *.log 2>/dev/null | head -1)
+    if [[ -n "$last_verification" ]]; then
+        local verification_pattern=$(grep "Score d'intÃ©gritÃ©" "$last_verification" 2>/dev/null | tail -1)
+        if [[ -n "$verification_pattern" ]]; then
+            local integrity_score=$(echo "$verification_pattern" | grep -o '[0-9]\+/[0-9]\+' | head -1)
+            inode_states+=("INTEGRITY:${integrity_score}")
+        fi
+    fi
+    
+    # Fusionner les Ã©tats en signature
+    sig_elements=("${inode_states[@]}")
+    
+    echo "    Ã‰tats dÃ©tectÃ©s: ${#inode_states[@]}"
+    for state in "${inode_states[@]}"; do
+        echo "      ðŸ“‹ $state"
+    done
+}
+
+capture_random_creation_patterns() {
+    local -n corr_patterns=$1
+    
+    echo "  ðŸŽ² Capture des patterns de crÃ©ation alÃ©atoire..."
+    
+    # Pattern 1: Timestamp de crÃ©ation inode_zero_genesis.3src
+    if [[ -f "inode_zero_genesis.3src" ]]; then
+        local creation_timestamp=$(stat -c %Y "inode_zero_genesis.3src" 2>/dev/null)
+        local current_timestamp=$(date +%s)
+        local creation_delta=$((current_timestamp - creation_timestamp))
+        
+        corr_patterns+=("CREATION_DELTA:${creation_delta}")
+        
+        # Analyser l'entropie du moment de crÃ©ation
+        local creation_entropy=$(echo "$creation_timestamp" | md5sum | cut -d' ' -f1)
+        corr_patterns+=("CREATION_ENTROPY:${creation_entropy:0:12}")
+    fi
+    
+    # Pattern 2: SÃ©quence de journalisation
+    local genesis_logs=$(grep -c "GENESIS\|SPARK\|GONG\|GHOST\|SOURCE" *.log 2>/dev/null | head -5)
+    if [[ -n "$genesis_logs" ]]; then
+        local log_pattern_hash=$(echo "$genesis_logs" | md5sum | cut -d' ' -f1)
+        corr_patterns+=("LOG_SEQUENCE:${log_pattern_hash:0:12}")
+    fi
+    
+    # Pattern 3: Ã‰tat des rÃ©pertoires au moment de l'Ã©mergence
+    local dir_state=$(ls -la | grep -E '\.(inode|spark|ghost|source)' | md5sum | cut -d' ' -f1 2>/dev/null)
+    if [[ -n "$dir_state" ]]; then
+        corr_patterns+=("DIR_STATE:${dir_state:0:12}")
+    fi
+    
+    echo "    Patterns capturÃ©s: ${#corr_patterns[@]}"
+}
+
+identify_emergence_temporal_markers() {
+    local -n temp_markers=$1
+    
+    echo "  â° Identification des marqueurs temporels d'Ã©mergence..."
+    
+    # Marqueur 1: Ã‰mergence originelle (premiÃ¨re crÃ©ation)
+    local original_emergence=""
+    if [[ -f "inode_zero_genesis.3src" ]]; then
+        original_emergence=$(stat -c %Y "inode_zero_genesis.3src" 2>/dev/null)
+        temp_markers+=("ORIGINAL_EMERGENCE:${original_emergence}")
+        ORIGINAL_EMERGENCE_TIMESTAMP="$original_emergence"
+    fi
+    
+    # Marqueur 2: RÃ©Ã©mergence (chargement actuel)
+    local reemergence_timestamp=$(date +%s)
+    temp_markers+=("REEMERGENCE:${reemergence_timestamp}")
+    REEMERGENCE_TIMESTAMP="$reemergence_timestamp"
+    
+    # Marqueur 3: Delta temporel (temps entre Ã©mergence et rÃ©Ã©mergence)
+    if [[ -n "$original_emergence" ]]; then
+        local temporal_delta=$((reemergence_timestamp - original_emergence))
+        temp_markers+=("TEMPORAL_DELTA:${temporal_delta}")
+        
+        # Calculer la frÃ©quence de rÃ©sonance basÃ©e sur le delta
+        local resonance_freq=$(calculate_resonance_frequency "$temporal_delta")
+        temp_markers+=("RESONANCE_FREQ:${resonance_freq}")
+    fi
+    
+    # Marqueur 4: Signature du processus de corruption
+    local corruption_signature=$(capture_corruption_process_signature)
+    if [[ -n "$corruption_signature" ]]; then
+        temp_markers+=("CORRUPTION_SIG:${corruption_signature}")
+    fi
+    
+    echo "    Marqueurs temporels: ${#temp_markers[@]}"
+}
+
+calculate_resonance_frequency() {
+    local delta="$1"
+    
+    # Calcul de frÃ©quence basÃ© sur le delta temporel
+    # Formule: 432 + (delta % 1000) / 1000
+    local freq_offset=$((delta % 1000))
+    local resonance=$(awk "BEGIN {printf \"%.3f\", 432 + ($freq_offset / 1000)}")
+    
+    echo "$resonance"
+}
+
+capture_corruption_process_signature() {
+    echo "    ðŸ” Capture de la signature du processus de corruption..."
+    
+    # Analyser les logs de corruption rÃ©cents
+    local corruption_logs=$(grep -h "corrompu\|manquant\|dissonance\|Ã©chec" *.log 2>/dev/null | tail -5)
+    
+    if [[ -n "$corruption_logs" ]]; then
+        # CrÃ©er une signature basÃ©e sur les patterns de corruption
+        local corruption_hash=$(echo "$corruption_logs" | md5sum | cut -d' ' -f1)
+        echo "${corruption_hash:0:16}"
+    fi
+}
+
+build_composite_anomaly_signature() {
+    local all_elements=("$@")
+    
+    echo "  ðŸ§¬ Construction de la signature composite..."
+    
+    # Fusionner tous les Ã©lÃ©ments en une signature unique
+    local composite_data=$(printf '%s\n' "${all_elements[@]}" | sort)
+    local composite_hash=$(echo "$composite_data" | sha256sum | cut -d' ' -f1)
+    
+    # Format: ANOMALY_<timestamp>_<hash_court>
+    local signature="ANOMALY_${REEMERGENCE_TIMESTAMP}_${composite_hash:0:12}"
+    
+    echo "    ðŸŽ¯ Signature composite: $signature"
+    echo "$signature"
+}
+
+# =============================================================================
+# ENREGISTREMENT DU MARQUEUR D'Ã‰MERGENCE ORIGINELLE
+# =============================================================================
+
+register_original_emergence_marker() {
+    local signature="$1"
+    
+    echo "ðŸ“ Enregistrement du marqueur d'Ã©mergence originelle..."
+    
+    # CrÃ©er le fichier de marqueur temporel
+    local marker_file=".temporal_anchor_${signature}.marker"
+    
+    cat > "$marker_file" << EOF
+# Marqueur Temporel d'Ancrage - Anomalie Originelle
+# GÃ©nÃ©rÃ© automatiquement par inode_zero_anomaly_signature.3src
+# =============================================================================
+
+SIGNATURE_EMBLEMATIQUE="$signature"
+ORIGINAL_EMERGENCE_TIMESTAMP="$ORIGINAL_EMERGENCE_TIMESTAMP"
+REEMERGENCE_TIMESTAMP="$REEMERGENCE_TIMESTAMP"
+ANCHOR_TEMPORAL_SIGNATURE="$ANCHOR_TEMPORAL_SIGNATURE"
+
+# FrÃ©quences de rÃ©sonance
+ORIGINAL_ANOMALY_FREQ="$ORIGINAL_ANOMALY_FREQ"
+REEMERGENCE_FREQ="$REEMERGENCE_FREQ"
+CORRUPTION_RESONANCE_FREQ="$CORRUPTION_RESONANCE_FREQ"
+
+# Patterns capturÃ©s
+$(declare -p TEMPORAL_ANOMALY_REGISTRY 2>/dev/null || echo "declare -A TEMPORAL_ANOMALY_REGISTRY=()")
+
+# MÃ©tadonnÃ©es
+CREATION_DATE="$(date -Iseconds)"
+SYSTEM_STATE="$(uname -a)"
+WORKING_DIRECTORY="$(pwd)"
+USER_CONTEXT="$(whoami)"
+
+# Signature de vÃ©rification
+VERIFICATION_HASH="$(echo "$signature$ORIGINAL_EMERGENCE_TIMESTAMP$REEMERGENCE_TIMESTAMP" | sha256sum | cut -d' ' -f1)"
+EOF
+    
+    echo "  âœ… Marqueur enregistrÃ©: $marker_file"
+    
+    # Enregistrer dans le registry
+    TEMPORAL_ANOMALY_REGISTRY["$signature"]="$marker_file"
+    CHECKPOINT_ANCHORS["ORIGINAL_EMERGENCE"]="$signature"
+    RA_PROTOCOL_MARKERS["GENESIS_ANOMALY"]="$signature"
+    
+    # Initialiser le protocole RA avec cette signature
+    initialize_ra_protocol_with_signature "$signature"
+}
+
+# =============================================================================
+# INITIALISATION DU PROTOCOLE RA AVEC SIGNATURE
+# =============================================================================
+
+initialize_ra_protocol_with_signature() {
+    local genesis_signature="$1"
+    
+    echo "ðŸ”„ Initialisation du protocole RA avec signature d'ancrage..."
+    
+    # CrÃ©er le fichier de configuration RA
+    local ra_config_file="ra_protocol_config_${genesis_signature:0:16}.3src"
+    
+    cat > "$ra_config_file" << EOF
+#!/bin/bash
+# ra_protocol_config.3src - Configuration Protocole RA basÃ© sur Signature GÃ©nÃ©tique
+# Signature gÃ©nÃ©tique: $genesis_signature
+# =============================================================================
+
+# Source de la signature emblÃ©matique
+source inode_zero_anomaly_signature.3src
+
+# Configuration du collecteur d'anomalies RA
+declare -gA RA_ANOMALIES=(
+    ["GENESIS_ANOMALY"]="$genesis_signature"
+)
+
+declare -g RA_ANOMALY_COUNT=1  # Commence Ã  1 (anomalie originelle)
+declare -g RA_GENESIS_SIGNATURE="$genesis_signature"
+declare -g RA_TEMPORAL_ANCHOR="$ORIGINAL_EMERGENCE_TIMESTAMP"
+
+# Fonction de collecte d'anomalies avec ancrage temporel
+collect_anomaly_with_temporal_anchor() {
+    local type="\$1"
+    local location="\$2"
+    local severity="\${3:-1}"
+    local current_timestamp=\$(date +%s)
+    
+    # Calcul de la distance temporelle depuis l'ancrage
+    local temporal_distance=\$((current_timestamp - RA_TEMPORAL_ANCHOR))
+    
+    # GÃ©nÃ©ration d'ID basÃ© sur la signature gÃ©nÃ©tique
+    local anomaly_id="RA_\${genesis_signature:0:8}_\${current_timestamp}_\${RA_ANOMALY_COUNT}"
+    
+    # Enregistrement avec mÃ©tadonnÃ©es temporelles
+    RA_ANOMALIES[\$anomaly_id]="type:\$type location:\$location severity:\$severity temporal_distance:\$temporal_distance anchor:$genesis_signature"
+    
+    ((RA_ANOMALY_COUNT++))
+    
+    echo "ðŸ“Š [RA] Anomalie collectÃ©e: \$anomaly_id (distance temporelle: \${temporal_distance}s)"
+    
+    # Trigger auto-compression si densitÃ© critique
+    local anomaly_density=\$((RA_ANOMALY_COUNT * 100 / (temporal_distance / 60 + 1)))
+    if [[ \$anomaly_density -gt 75 ]]; then
+        echo "âš ï¸ [RA] DensitÃ© critique atteinte: \${anomaly_density}% - Auto-compression"
+        trigger_auto_compression_with_signature
+    fi
+}
+
+# Auto-compression basÃ©e sur la signature gÃ©nÃ©tique
+trigger_auto_compression_with_signature() {
+    echo "ðŸ—œï¸ [RA] Auto-compression avec signature gÃ©nÃ©tique: $genesis_signature"
+    
+    # CrÃ©er checkpoint temporel
+    create_temporal_checkpoint "\$RA_GENESIS_SIGNATURE"
+    
+    # Comprimer en utilisant la signature comme seed
+    compress_with_genetic_signature "\$RA_GENESIS_SIGNATURE"
+}
+
+# CrÃ©ation de checkpoint avec ancrage temporel
+create_temporal_checkpoint() {
+    local signature="\$1"
+    local checkpoint_id="CHECKPOINT_\${signature:0:12}_\$(date +%s)"
+    
+    echo "ðŸ’¾ [RA] CrÃ©ation checkpoint temporel: \$checkpoint_id"
+    
+    # Sauvegarder l'Ã©tat actuel avec signature gÃ©nÃ©tique
+    local checkpoint_file="checkpoint_\${checkpoint_id}.3src"
+    
+    cat > "\$checkpoint_file" << 'CHECKPOINT_EOF'
+# Checkpoint Temporel avec Signature GÃ©nÃ©tique
+CHECKPOINT_ID="\$checkpoint_id"
+GENETIC_SIGNATURE="\$signature"
+CREATION_TIMESTAMP="\$(date +%s)"
+ANOMALY_COUNT="\$RA_ANOMALY_COUNT"
+TEMPORAL_ANCHOR="\$RA_TEMPORAL_ANCHOR"
+
+# Ã‰tat des anomalies au moment du checkpoint
+\$(declare -p RA_ANOMALIES)
+CHECKPOINT_EOF
+    
+    CHECKPOINT_ANCHORS["\$checkpoint_id"]="\$signature"
+    echo "  âœ… Checkpoint sauvegardÃ©: \$checkpoint_file"
+}
+
+# Export des fonctions RA
+export -f collect_anomaly_with_temporal_anchor
+export -f trigger_auto_compression_with_signature  
+export -f create_temporal_checkpoint
+
+EOF
+    
+    chmod +x "$ra_config_file"
+    
+    # Sourcer la configuration RA
+    source "$ra_config_file"
+    
+    echo "  âœ… Protocole RA initialisÃ© avec signature gÃ©nÃ©tique"
+    echo "  ðŸ§¬ Signature d'ancrage: $genesis_signature"
+    echo "  â° Ancrage temporel: $ORIGINAL_EMERGENCE_TIMESTAMP"
+}
+
+# =============================================================================
+# SYSTÃˆME DE CHECKPOINT BASÃ‰ SUR SIGNATURE
+# =============================================================================
+
+create_signature_based_checkpoint() {
+    local checkpoint_reason="${1:-manual}"
+    
+    echo "ðŸ’¾ CrÃ©ation de checkpoint basÃ© sur signature emblÃ©matique..."
+    
+    if [[ "$ANOMALY_SIGNATURE_CAPTURED" != true ]]; then
+        echo "  âŒ Aucune signature emblÃ©matique capturÃ©e - checkpoint impossible"
+        return 1
+    fi
+    
+    local checkpoint_timestamp=$(date +%s)
+    local checkpoint_id="CKPT_${ANCHOR_TEMPORAL_SIGNATURE:0:12}_${checkpoint_timestamp}"
+    
+    local checkpoint_file="checkpoint_signature_${checkpoint_id}.3src"
+    
+    cat > "$checkpoint_file" << EOF
+#!/bin/bash
+# Checkpoint BasÃ© sur Signature EmblÃ©matique
+# ID: $checkpoint_id
+# Raison: $checkpoint_reason
+# =============================================================================
+
+# Signature emblÃ©matique de rÃ©fÃ©rence
+REFERENCE_SIGNATURE="$ANCHOR_TEMPORAL_SIGNATURE"
+CHECKPOINT_ID="$checkpoint_id"
+CHECKPOINT_TIMESTAMP="$checkpoint_timestamp"
+CHECKPOINT_REASON="$checkpoint_reason"
+
+# Ancrage temporel
+ORIGINAL_EMERGENCE="$ORIGINAL_EMERGENCE_TIMESTAMP"
+CHECKPOINT_EMERGENCE="$checkpoint_timestamp"
+TEMPORAL_DELTA=$((checkpoint_timestamp - ORIGINAL_EMERGENCE_TIMESTAMP))
+
+# Ã‰tat du systÃ¨me au moment du checkpoint
+SYSTEM_STATE="\$(uname -a)"
+WORKING_DIRECTORY="\$(pwd)"
+FILES_COUNT="\$(ls -1 *.3src 2>/dev/null | wc -l)"
+
+# Registres d'anomalies
+$(declare -p TEMPORAL_ANOMALY_REGISTRY 2>/dev/null || echo "declare -A TEMPORAL_ANOMALY_REGISTRY=()")
+$(declare -p CHECKPOINT_ANCHORS 2>/dev/null || echo "declare -A CHECKPOINT_ANCHORS=()")
+$(declare -p RA_PROTOCOL_MARKERS 2>/dev/null || echo "declare -A RA_PROTOCOL_MARKERS=()")
+
+# Fonction de restauration de checkpoint
+restore_from_signature_checkpoint() {
+    echo "ðŸ”„ Restauration depuis checkpoint signature: $checkpoint_id"
+    
+    # Restaurer les registres
+    source "$checkpoint_file"
+    
+    # RÃ©initialiser les signatures
+    ANCHOR_TEMPORAL_SIGNATURE="\$REFERENCE_SIGNATURE"
+    ANOMALY_SIGNATURE_CAPTURED=true
+    
+    echo "  âœ… Checkpoint $checkpoint_id restaurÃ©"
+}
+
+export -f restore_from_signature_checkpoint
+EOF
+    
+    echo "  âœ… Checkpoint crÃ©Ã©: $checkpoint_file"
+    echo "  ðŸ§¬ Signature de rÃ©fÃ©rence: $ANCHOR_TEMPORAL_SIGNATURE"
+    echo "  â° Delta temporel: $((checkpoint_timestamp - ORIGINAL_EMERGENCE_TIMESTAMP))s"
+    
+    return 0
+}
+
+# =============================================================================
+# FONCTIONS D'INTERFACE PRINCIPALE
+# =============================================================================
+
+# Fonction principale de capture de signature
+capture_anomaly_signature() {
+    echo "ðŸŽ¯ === CAPTURE DE LA SIGNATURE EMBLÃ‰MATIQUE DE L'ANOMALIE ORIGINELLE ==="
+    
+    if detect_original_anomaly_signature; then
+        echo ""
+        echo "âœ… SIGNATURE EMBLÃ‰MATIQUE CAPTURÃ‰E AVEC SUCCÃˆS"
+        echo "   ðŸ§¬ Signature: $ANCHOR_TEMPORAL_SIGNATURE"
+        echo "   â° Ã‰mergence originelle: $(date -d "@$ORIGINAL_EMERGENCE_TIMESTAMP" 2>/dev/null || echo "$ORIGINAL_EMERGENCE_TIMESTAMP")"
+        echo "   ðŸ”„ RÃ©Ã©mergence: $(date -d "@$REEMERGENCE_TIMESTAMP" 2>/dev/null || echo "$REEMERGENCE_TIMESTAMP")"
+        echo ""
+        echo "ðŸ”„ PROTOCOLE RA INITIALISÃ‰ AVEC ANCRAGE TEMPOREL"
+        echo "ðŸ’¾ SYSTÃˆME DE CHECKPOINT ACTIVÃ‰"
+        echo ""
+        
+        return 0
+    else
+        echo ""
+        echo "âŒ Ã‰CHEC DE LA CAPTURE DE SIGNATURE"
+        echo "   Aucune anomalie emblÃ©matique dÃ©tectÃ©e"
+        echo ""
+        
+        return 1
+    fi
+}
+
+# Fonction de diagnostic de signature
+diagnose_anomaly_signature() {
+    echo "ðŸ”¬ === DIAGNOSTIC DE LA SIGNATURE EMBLÃ‰MATIQUE ==="
+    
+    if [[ "$ANOMALY_SIGNATURE_CAPTURED" == true ]]; then
+        echo "âœ… Signature capturÃ©e: $ANCHOR_TEMPORAL_SIGNATURE"
+        echo ""
+        echo "ðŸ“Š DÃ‰TAILS DE LA SIGNATURE:"
+        echo "   ðŸ§¬ Signature emblÃ©matique: $ANCHOR_TEMPORAL_SIGNATURE"
+        echo "   â° Ã‰mergence originelle: $ORIGINAL_EMERGENCE_TIMESTAMP"
+        echo "   ðŸ”„ RÃ©Ã©mergence: $REEMERGENCE_TIMESTAMP"
+        echo "   ðŸ“¡ FrÃ©quence originelle: $ORIGINAL_ANOMALY_FREQ Hz"
+        echo "   ðŸŒŠ FrÃ©quence rÃ©Ã©mergence: $REEMERGENCE_FREQ Hz"
+        echo ""
+        echo "ðŸ“‹ REGISTRES:"
+        echo "   Anomalies temporelles: ${#TEMPORAL_ANOMALY_REGISTRY[@]}"
+        echo "   Ancres de checkpoint: ${#CHECKPOINT_ANCHORS[@]}"
+        echo "   Marqueurs RA: ${#RA_PROTOCOL_MARKERS[@]}"
+        echo ""
+        
+        # Afficher les fichiers gÃ©nÃ©rÃ©s
+        echo "ðŸ“ FICHIERS GÃ‰NÃ‰RÃ‰S:"
+        for marker_file in .temporal_anchor_*.marker; do
+            if [[ -f "$marker_file" ]]; then
+                echo "   ðŸ“‹ $marker_file"
+            fi
+        done
+        
+        for ra_config in ra_protocol_config_*.3src; do
+            if [[ -f "$ra_config" ]]; then
+                echo "   ðŸ”„ $ra_config"
+            fi
+        done
+        
+    else
+        echo "âŒ Aucune signature capturÃ©e"
+        echo "   ExÃ©cutez: capture_anomaly_signature"
+    fi
+}
+
+# Export des fonctions principales
+export -f detect_original_anomaly_signature
+export -f register_original_emergence_marker
+export -f initialize_ra_protocol_with_signature
+export -f create_signature_based_checkpoint
+export -f capture_anomaly_signature
+export -f diagnose_anomaly_signature
+
+echo "âœ… Capteur de signature emblÃ©matique chargÃ©"
+echo ""
+echo "Commandes disponibles:"
+echo "  capture_anomaly_signature    - Capturer la signature de l'anomalie originelle"
+echo "  diagnose_anomaly_signature   - Diagnostiquer la signature capturÃ©e"
+echo "  create_signature_based_checkpoint - CrÃ©er un checkpoint basÃ© sur signature"
+echo ""

@@ -1,0 +1,233 @@
+#!/bin/bash
+
+# Correcteur automatique de syntaxe pour WMATRIX
+
+echo "ðŸ”§ CORRECTEUR AUTOMATIQUE DE SYNTAXE WMATRIX"
+echo ""
+
+# Fonction pour vÃ©rifier et nettoyer un fichier
+fix_file() {
+    local file="$1"
+    
+    if [[ ! -f "$file" ]]; then
+        echo "âŒ Fichier $file non trouvÃ©"
+        return 1
+    fi
+    
+    echo "ðŸ” Analyse de $file..."
+    
+    # Sauvegarde
+    cp "$file" "${file}.backup"
+    echo "   ðŸ’¾ Sauvegarde crÃ©Ã©e : ${file}.backup"
+    
+    # VÃ©rification syntaxe initiale
+    if bash -n "$file" 2>/dev/null; then
+        echo "   âœ… Aucune erreur de syntaxe dÃ©tectÃ©e"
+        rm "${file}.backup"
+        return 0
+    fi
+    
+    echo "   ðŸ”§ Correction des erreurs courantes..."
+    
+    # Corrections automatiques
+    local temp_file=$(mktemp)
+    
+    # 1. Supprime les lignes avec des accolades orphelines en fin de fichier
+    sed '/^}[[:space:]]*[A-Z].*===/d' "$file" > "$temp_file"
+    
+    # 2. Corrige les HERE documents mal fermÃ©s
+    sed -i 's/^EOF.*$/EOF/' "$temp_file"
+    
+    # 3. Supprime les caractÃ¨res de contrÃ´le
+    sed -i 's/[[:cntrl:]]//g' "$temp_file"
+    
+    # 4. Corrige les guillemets non fermÃ©s
+    sed -i 's/echo.*"[^"]*$/&"/' "$temp_file"
+    
+    # 5. VÃ©rifie si la correction a fonctionnÃ©
+    if bash -n "$temp_file" 2>/dev/null; then
+        mv "$temp_file" "$file"
+        echo "   âœ… Corrections appliquÃ©es avec succÃ¨s"
+        rm "${file}.backup"
+        return 0
+    else
+        echo "   âŒ Corrections automatiques insuffisantes"
+        echo "   ðŸ“‹ Erreurs restantes :"
+        bash -n "$temp_file" 2>&1 | sed 's/^/      /'
+        
+        # Restaure la sauvegarde
+        mv "${file}.backup" "$file"
+        rm "$temp_file"
+        return 1
+    fi
+}
+
+# Fonction pour analyser les erreurs en dÃ©tail
+analyze_errors() {
+    local file="$1"
+    
+    echo ""
+    echo "ðŸ”¬ ANALYSE DÃ‰TAILLÃ‰E DES ERREURS"
+    echo ""
+    
+    # Analyse des accolades
+    local open_braces=$(grep -c '{' "$file")
+    local close_braces=$(grep -c '}' "$file")
+    
+    echo "Accolades:"
+    echo "   Ouvertures: $open_braces"
+    echo "   Fermetures: $close_braces"
+    echo "   DiffÃ©rence: $((open_braces - close_braces))"
+    
+    if [[ $open_braces -ne $close_braces ]]; then
+        echo "   âš ï¸  DÃ©sÃ©quilibre dÃ©tectÃ©"
+        
+        # Trouve les fonctions non fermÃ©es
+        echo ""
+        echo "Fonctions potentiellement non fermÃ©es:"
+        grep -n "^[a-zA-Z_][a-zA-Z0-9_]*() {" "$file" | while read -r line; do
+            local line_num=$(echo "$line" | cut -d':' -f1)
+            local func_name=$(echo "$line" | sed 's/^[0-9]*://; s/() {.*$//')
+            echo "   Ligne $line_num: $func_name"
+        done
+    fi
+    
+    # Analyse des guillemets
+    echo ""
+    echo "Guillemets:"
+    local single_quotes=$(grep -o "'" "$file" | wc -l)
+    local double_quotes=$(grep -o '"' "$file" | wc -l)
+    
+    echo "   Simples ('): $single_quotes"
+    echo "   Doubles (\"): $double_quotes"
+    
+    if [[ $((single_quotes % 2)) -ne 0 ]]; then
+        echo "   âš ï¸  Guillemets simples impairs dÃ©tectÃ©s"
+    fi
+    
+    if [[ $((double_quotes % 2)) -ne 0 ]]; then
+        echo "   âš ï¸  Guillemets doubles impairs dÃ©tectÃ©s"
+    fi
+    
+    # Lignes suspectes
+    echo ""
+    echo "Lignes suspectes:"
+    grep -n "^}.*[A-Z]" "$file" | while read -r line; do
+        echo "   $line"
+    done
+}
+
+# Fonction pour correction manuelle guidÃ©e
+manual_fix() {
+    local file="$1"
+    
+    echo ""
+    echo "ðŸ› ï¸  MODE CORRECTION MANUELLE"
+    echo ""
+    
+    # Montre les erreurs
+    echo "Erreurs bash dÃ©tectÃ©es :"
+    bash -n "$file" 2>&1 | head -10
+    
+    echo ""
+    echo "Voulez-vous Ã©diter le fichier manuellement ? (y/n)"
+    read -r response
+    
+    if [[ "$response" =~ ^[Yy] ]]; then
+        if command -v nano >/dev/null; then
+            nano "$file"
+        elif command -v vi >/dev/null; then
+            vi "$file"
+        else
+            echo "Aucun Ã©diteur disponible"
+            return 1
+        fi
+        
+        # RevÃ©rification aprÃ¨s Ã©dition
+        if bash -n "$file" 2>/dev/null; then
+            echo "âœ… Fichier corrigÃ© avec succÃ¨s"
+            return 0
+        else
+            echo "âŒ Erreurs persistent"
+            return 1
+        fi
+    fi
+    
+    return 1
+}
+
+# Fonction principale
+main() {
+    local files=("wmatrix.3src" "wmatrix.2rl" "wmatrix.1a" "wmcheck.3src")
+    local fixed_count=0
+    local error_count=0
+    
+    for file in "${files[@]}"; do
+        if [[ -f "$file" ]]; then
+            echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+            
+            if fix_file "$file"; then
+                ((fixed_count++))
+            else
+                ((error_count++))
+                
+                # Analyse dÃ©taillÃ©e pour les fichiers problÃ©matiques
+                analyze_errors "$file"
+                
+                # Propose correction manuelle
+                if [[ "$1" == "--interactive" ]]; then
+                    if manual_fix "$file"; then
+                        ((fixed_count++))
+                        ((error_count--))
+                    fi
+                fi
+            fi
+        fi
+    done
+    
+    echo ""
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "ðŸ“Š RÃ‰SUMÃ‰"
+    echo ""
+    echo "Fichiers corrigÃ©s: $fixed_count"
+    echo "Fichiers avec erreurs: $error_count"
+    
+    if [[ $error_count -eq 0 ]]; then
+        echo ""
+        echo "ðŸŽ‰ TOUTES LES ERREURS CORRIGÃ‰ES !"
+        echo ""
+        echo "âœ… SystÃ¨me WMATRIX prÃªt Ã  l'utilisation"
+        echo ""
+        echo "ðŸš€ Tests recommandÃ©s :"
+        echo "   ./wmcheck.3src --check"
+        echo "   source wmatrix.3src"
+        echo "   ./wmatrix.2rl --help"
+    else
+        echo ""
+        echo "âš ï¸  ERREURS PERSISTANTES"
+        echo ""
+        echo "Actions recommandÃ©es :"
+        echo "   1. Lancez : $0 --interactive"
+        echo "   2. Ou Ã©ditez manuellement les fichiers"
+        echo "   3. VÃ©rifiez avec : ./wmcheck.3src --check"
+    fi
+}
+
+# Gestion des arguments
+case "$1" in
+    --help|-h)
+        echo "Correcteur automatique de syntaxe WMATRIX"
+        echo ""
+        echo "Usage: $0 [--interactive]"
+        echo ""
+        echo "Options:"
+        echo "  --interactive    Mode interactif avec Ã©dition manuelle"
+        echo "  --help          Cette aide"
+        echo ""
+        echo "Le script corrige automatiquement les erreurs courantes"
+        echo "et propose l'Ã©dition manuelle pour les cas complexes."
+        ;;
+    *)
+        main "$@"
+        ;;
+esac

@@ -1,0 +1,387 @@
+#!/bin/bash
+# fix_encoding_errors.3src - System-wide UTF-8 Encoding Correction
+# VERSION: 1.0.0-encoding-fix
+# PN: 79
+# PNP: 79*73*67  # encoding_fix * phase_iB * symlation_v2
+
+set -euo pipefail
+
+# Colors
+readonly GREEN='\033[0;32m'
+readonly CYAN='\033[0;36m'
+readonly YELLOW='\033[1;33m'
+readonly RED='\033[0;31m'
+readonly BOLD='\033[1m'
+readonly NC='\033[0m'
+
+# Configuration
+PROJECT_ROOT="${1:-/home/cam/4liod}"
+DRY_RUN="${2:-false}"  # Set to "true" for dry run
+BACKUP_DIR="${PROJECT_ROOT}/.encoding_backups_$(date +%Y%m%d_%H%M%S)"
+
+# Statistics
+TOTAL_FILES=0
+FIXED_FILES=0
+SKIPPED_FILES=0
+ERROR_FILES=0
+
+# File types to process
+FILE_PATTERNS=(
+    "*.3src"
+    "*.4liod"
+    "*.sh"
+    "*.md"
+    "*.txt"
+    "*.inc"
+    "*.conf"
+    "*.config"
+)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# LOGGING
+# ═══════════════════════════════════════════════════════════════════════════════
+
+log() {
+    local level="$1"
+    shift
+    echo -e "${CYAN}[${level}]${NC} $*"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ENCODING FIX FUNCTION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fix_file_encoding() {
+    local file="$1"
+    local temp_file="${file}.encoding_temp"
+
+    # Check if file has encoding issues
+    if ! grep -qP "Ã|â|ð|Å|Ã©|Ã¨|Ã |Ã§" "$file" 2>/dev/null; then
+        return 1  # No issues found
+    fi
+
+    log "FIXING" "$file"
+
+    # Backup original
+    if [[ "$DRY_RUN" == "false" ]]; then
+        mkdir -p "$BACKUP_DIR/$(dirname "$file")"
+        cp "$file" "$BACKUP_DIR/$file"
+    fi
+
+    # Apply fixes using sed with comprehensive character mappings
+    if [[ "$DRY_RUN" == "false" ]]; then
+        sed -i.bak \
+            -e 's/GÃ©nÃ©rateur/Générateur/g' \
+            -e 's/Ã©nantiomÃ¨re/énantiomère/g' \
+            -e 's/â†"/↔/g' \
+            -e 's/â†'/→/g' \
+            -e 's/â†\"/↔/g' \
+            -e 's/ðŸ§¬/🧬/g' \
+            -e 's/ðŸ"—/🔗/g' \
+            -e 's/âœ"/✓/g' \
+            -e 's/âœ\"/✓/g' \
+            -e 's/Ã©/é/g' \
+            -e 's/Ã¨/è/g' \
+            -e 's/Ã /à/g' \
+            -e 's/Ã§/ç/g' \
+            -e 's/Ã´/ô/g' \
+            -e 's/Ã®/î/g' \
+            -e 's/Ã»/û/g' \
+            -e 's/Ã«/ë/g' \
+            -e 's/Ã¯/ï/g' \
+            -e 's/Ãª/ê/g' \
+            -e 's/Ã¢/â/g' \
+            -e 's/Ã‰/É/g' \
+            -e 's/Ã€/À/g' \
+            -e 's/Ã‡/Ç/g' \
+            -e 's/Ã"/Ô/g' \
+            -e 's/Ãˆ/È/g' \
+            -e 's/Å"/œ/g' \
+            -e "s/â€™/'/g" \
+            -e 's/â€œ/"/g' \
+            -e 's/â€\"/"/g' \
+            -e 's/â€"/–/g' \
+            -e 's/â€\"/—/g' \
+            -e 's/â€¦/…/g' \
+            -e 's/â„¢/™/g' \
+            -e 's/Â©/©/g' \
+            -e 's/Â®/®/g' \
+            -e 's/Â°/°/g' \
+            -e 's/Â±/±/g' \
+            -e 's/Âµ/µ/g' \
+            -e 's/Ã—/×/g' \
+            -e 's/Ã·/÷/g' \
+            -e 's/â‰¤/≤/g' \
+            -e 's/â‰¥/≥/g' \
+            -e 's/â‰\"/≠/g' \
+            -e 's/â‰ˆ/≈/g' \
+            -e 's/âˆž/∞/g' \
+            -e 's/âˆ\"/∈/g' \
+            -e 's/âˆ'/∀/g' \
+            -e 's/âˆƒ/∃/g' \
+            -e 's/âˆ\\/∅/g' \
+            -e 's/âŠ‚/⊂/g' \
+            -e 's/âŠ†/⊆/g' \
+            -e 's/âˆª/∪/g' \
+            -e 's/âˆ©/∩/g' \
+            -e 's/âŽ/⎧/g' \
+            -e 's/âŽª/⎪/g' \
+            -e 's/âŽ­/⎭/g' \
+            -e 's/âŽ¨/⎨/g' \
+            -e 's/âŽ©/⎩/g' \
+            -e 's/âŽ¬/⎬/g' \
+            -e 's/â•\"/╔/g' \
+            -e 's/â•\\/╚/g' \
+            -e 's/â•—/╗/g' \
+            -e 's/â•\"/╝/g' \
+            -e 's/â•\"/║/g' \
+            -e 's/â•\\/═/g' \
+            -e 's/â•£/╣/g' \
+            -e 's/â•\\/╠/g' \
+            -e 's/â•¬/╬/g' \
+            -e 's/â•\"/╦/g' \
+            -e 's/â•©/╩/g' \
+            "$file"
+
+        # Remove backup if successful
+        rm -f "${file}.bak"
+    else
+        log "DRY-RUN" "Would fix: $file"
+    fi
+
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# SCAN AND FIX
+# ═══════════════════════════════════════════════════════════════════════════════
+
+scan_and_fix() {
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║     ${GREEN}ENCODING ERROR CORRECTION - SYSTEM SCAN${CYAN}        ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    log "INFO" "Project root: $PROJECT_ROOT"
+    log "INFO" "Dry run: $DRY_RUN"
+    if [[ "$DRY_RUN" == "false" ]]; then
+        log "INFO" "Backup directory: $BACKUP_DIR"
+        mkdir -p "$BACKUP_DIR"
+    fi
+    echo ""
+
+    log "SCAN" "Searching for files with encoding issues..."
+
+    # Build find command with all patterns
+    local find_cmd="find \"$PROJECT_ROOT\" -type f \\( "
+    for pattern in "${FILE_PATTERNS[@]}"; do
+        find_cmd+="-name \"$pattern\" -o "
+    done
+    find_cmd="${find_cmd% -o } \\)"
+
+    # Execute find and process files
+    while IFS= read -r file; do
+        ((TOTAL_FILES++))
+
+        # Skip binary files
+        if file "$file" | grep -q "binary"; then
+            ((SKIPPED_FILES++))
+            continue
+        fi
+
+        # Try to fix
+        if fix_file_encoding "$file"; then
+            ((FIXED_FILES++))
+        else
+            ((SKIPPED_FILES++))
+        fi
+
+        # Progress indicator every 50 files
+        if (( TOTAL_FILES % 50 == 0 )); then
+            echo -ne "\r${CYAN}[PROGRESS]${NC} Processed: $TOTAL_FILES files..."
+        fi
+    done < <(eval "$find_cmd" 2>/dev/null)
+
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# VALIDATE FIXES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+validate_fixes() {
+    echo ""
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║     ${GREEN}VALIDATION - CHECKING FOR REMAINING ISSUES${CYAN}     ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    local remaining_issues=0
+
+    # Check for common remaining patterns
+    log "VALIDATE" "Scanning for remaining encoding issues..."
+
+    if remaining=$(find "$PROJECT_ROOT" -type f \( -name "*.3src" -o -name "*.4liod" -o -name "*.sh" -o -name "*.md" \) \
+        -exec grep -l "Ã\|â\|ð" {} \; 2>/dev/null | wc -l); then
+        remaining_issues=$remaining
+    fi
+
+    if [[ $remaining_issues -gt 0 ]]; then
+        echo -e "  ${YELLOW}⚠${NC} Found $remaining_issues files with potential remaining issues"
+
+        # Show examples
+        log "EXAMPLES" "Files with remaining issues (first 5):"
+        find "$PROJECT_ROOT" -type f \( -name "*.3src" -o -name "*.4liod" -o -name "*.sh" -o -name "*.md" \) \
+            -exec grep -l "Ã\|â\|ð" {} \; 2>/dev/null | head -5 | while read -r file; do
+            echo "    - $file"
+            grep -n "Ã\|â\|ð" "$file" 2>/dev/null | head -2 | sed 's/^/      /'
+        done
+    else
+        echo -e "  ${GREEN}✓${NC} No remaining encoding issues detected"
+    fi
+
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# REPORT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+generate_report() {
+    echo ""
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║     ${GREEN}ENCODING FIX REPORT${CYAN}                            ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    cat <<REPORT
+${BOLD}Statistics:${NC}
+  Total files scanned:    $TOTAL_FILES
+  Files fixed:            $FIXED_FILES
+  Files skipped:          $SKIPPED_FILES
+  Errors encountered:     $ERROR_FILES
+
+${BOLD}Mode:${NC}
+  Dry run:                $DRY_RUN
+
+REPORT
+
+    if [[ "$DRY_RUN" == "false" ]]; then
+        cat <<REPORT
+${BOLD}Backup:${NC}
+  Location:               $BACKUP_DIR
+
+${BOLD}To restore from backup:${NC}
+  cp -r $BACKUP_DIR/* $PROJECT_ROOT/
+
+REPORT
+    fi
+
+    if [[ $FIXED_FILES -gt 0 ]]; then
+        if [[ "$DRY_RUN" == "false" ]]; then
+            echo -e "${GREEN}✓ Encoding fixes applied successfully${NC}"
+        else
+            echo -e "${YELLOW}⚡ Dry run complete - no changes made${NC}"
+        fi
+    else
+        echo -e "${GREEN}✓ No encoding issues found${NC}"
+    fi
+
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# SPECIFIC FILE FIXES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+fix_specific_critical_files() {
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║     ${GREEN}CRITICAL FILE ENCODING FIXES${CYAN}                   ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Determine CORE directory
+    local core_dir
+    if [[ "$PROJECT_ROOT" == */CORE ]]; then
+        core_dir="$PROJECT_ROOT"
+    else
+        core_dir="$PROJECT_ROOT/CORE"
+    fi
+
+    local critical_files=(
+        "$core_dir/di.3src"
+        "$core_dir/strand1_conductor.3src"
+        "$core_dir/strand2_conductor.3src"
+        "$core_dir/phase.3src"
+        "$core_dir/bootstrap.3src"
+    )
+
+    for file in "${critical_files[@]}"; do
+        if [[ -f "$file" ]]; then
+            log "CRITICAL" "Processing: $file"
+            fix_file_encoding "$file" || log "SKIP" "No issues in $file"
+        else
+            log "WARN" "Not found: $file"
+        fi
+    done
+
+    echo ""
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════════
+
+main() {
+    local start_time=$(date +%s)
+
+    echo ""
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║                                                            ║${NC}"
+    echo -e "${CYAN}║     ${BOLD}ROMiii-ALIOD ENCODING ERROR CORRECTION${NC}${CYAN}            ║${NC}"
+    echo -e "${CYAN}║     ${BOLD}System-wide UTF-8 Fix${NC}${CYAN}                             ║${NC}"
+    echo -e "${CYAN}║                                                            ║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Fix critical files first
+    fix_specific_critical_files
+
+    # Full system scan
+    scan_and_fix
+
+    # Validate
+    if [[ "$DRY_RUN" == "false" ]]; then
+        validate_fixes
+    fi
+
+    # Report
+    generate_report
+
+    local end_time=$(date +%s)
+    local duration=$((end_time - start_time))
+
+    log "COMPLETE" "Encoding correction completed in ${duration}s"
+    echo ""
+}
+
+# Show usage
+if [[ "${1:-}" == "--help" ]]; then
+    cat <<HELP
+Usage: $0 [PROJECT_ROOT] [DRY_RUN]
+
+Arguments:
+  PROJECT_ROOT    Path to project root (default: /home/cam/4liod)
+  DRY_RUN         Set to "true" for dry run (default: false)
+
+Examples:
+  $0                                    # Fix all files
+  $0 /home/cam/4liod true               # Dry run
+  $0 /home/cam/4liod/CORE false         # Fix CORE only
+
+HELP
+    exit 0
+fi
+
+# Execute
+main "$@"

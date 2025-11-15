@@ -1,0 +1,48 @@
+#!/bin/bash
+# evolution_harmonizer.3src - Gestionnaire unifié de l'évolution
+
+harmonized_evolution_feedback() {
+    local omega_state="$1"
+    local kcl_emergence="$2"
+    local python_generation="$3"
+    local owns_tracking="$4"
+    
+    echo "🔄 Harmonisation de l'évolution multi-pipeline"
+    
+    # Fusion des quatre sources d'évolution
+    local computational_evolution=$(extract_computational_evolution "$omega_state")
+    local chemical_evolution=$(extract_chemical_evolution "$kcl_emergence")  
+    local generative_evolution=$(extract_python_evolution "$python_generation")
+    local tracking_evolution=$(extract_owns_evolution "$owns_tracking")
+    
+    # Création d'un état évolutif unifié
+    local unified_evolution=$(create_unified_evolution \
+        "$computational_evolution" \
+        "$chemical_evolution" \
+        "$generative_evolution" \
+        "$tracking_evolution")
+    
+    # Injection dans strand1 avec signature enrichie
+    local evolved_signature=$(generate_evolved_signature "$unified_evolution")
+    
+    echo "EVOLVED_CORE[unified:$evolved_signature]"
+}
+
+create_unified_evolution() {
+    local comp="$1"
+    local chem="$2"  
+    local gen="$3"
+    local track="$4"
+    
+    # Algorithme de fusion évolutive
+    # Chaque source contribue selon son domaine d'expertise
+    local unified="UnifiedEvolution {
+        computational: $comp,
+        chemical: $chem,
+        generative: $gen,
+        tracking: $track,
+        synthesis: $(synthesize_evolution_vectors "$comp" "$chem" "$gen" "$track")
+    }"
+    
+    echo "$unified"
+}

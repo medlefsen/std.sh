@@ -1,0 +1,374 @@
+#!/bin/bash
+#3SRC pass=0
+# system_coordinates.3src - Level-Aware System Coordinate Status
+# Provides unified 8-level hierarchical position queries
+# Version: 1.0.0
+# Date: 2025-10-30
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COLOR DEFINITIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+readonly BPurple='\033[1;35m'
+readonly BCyan='\033[1;36m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PHASE_STATE="$BASE_PATH/PHASE_STATE"
+
+# State files
+readonly STRAND1_STATE="$PHASE_STATE/strand1_resonance.state"
+readonly STRAND2_STATE="$PHASE_STATE/strand2_resonance.state"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COORDINATE EXTRACTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+get_coordinates() {
+    # Extract full 8-level coordinates from strand1 state file (authoritative source)
+    if [[ ! -f "$STRAND1_STATE" ]]; then
+        echo "ERROR: Strand 1 state file missing" >&2
+        return 1
+    fi
+
+    # Extract coordinates from JSON
+    local dimension=$(jq -r '.coordinates.dimension' "$STRAND1_STATE")
+    local dimension_name=$(jq -r '.coordinates.dimension_name' "$STRAND1_STATE")
+
+    local epoch=$(jq -r '.coordinates.epoch' "$STRAND1_STATE")
+    local epoch_symbolic=$(jq -r '.coordinates.epoch_symbolic' "$STRAND1_STATE")
+    local epoch_name=$(jq -r '.coordinates.epoch_name' "$STRAND1_STATE")
+
+    local cycle=$(jq -r '.coordinates.cycle' "$STRAND1_STATE")
+    local cycle_name=$(jq -r '.coordinates.cycle_name' "$STRAND1_STATE")
+
+    local phase=$(jq -r '.coordinates.phase' "$STRAND1_STATE")
+    local phase_name=$(jq -r '.coordinates.phase_name' "$STRAND1_STATE")
+
+    local stage=$(jq -r '.coordinates.stage' "$STRAND1_STATE")
+    local stage_name=$(jq -r '.coordinates.stage_name' "$STRAND1_STATE")
+
+    local step=$(jq -r '.coordinates.step' "$STRAND1_STATE")
+    local step_name=$(jq -r '.coordinates.step_name' "$STRAND1_STATE")
+
+    local plateau=$(jq -r '.coordinates.plateau' "$STRAND1_STATE")
+    local plateau_name=$(jq -r '.coordinates.plateau_name' "$STRAND1_STATE")
+
+    local denivelation=$(jq -r '.coordinates.denivelation' "$STRAND1_STATE")
+    local denivelation_name=$(jq -r '.coordinates.denivelation_name' "$STRAND1_STATE")
+
+    # Store in associative array for easy access
+    declare -gA COORDINATES
+    COORDINATES[dimension]="$dimension"
+    COORDINATES[dimension_name]="$dimension_name"
+    COORDINATES[epoch]="$epoch"
+    COORDINATES[epoch_symbolic]="$epoch_symbolic"
+    COORDINATES[epoch_name]="$epoch_name"
+    COORDINATES[cycle]="$cycle"
+    COORDINATES[cycle_name]="$cycle_name"
+    COORDINATES[phase]="$phase"
+    COORDINATES[phase_name]="$phase_name"
+    COORDINATES[stage]="$stage"
+    COORDINATES[stage_name]="$stage_name"
+    COORDINATES[step]="$step"
+    COORDINATES[step_name]="$step_name"
+    COORDINATES[plateau]="$plateau"
+    COORDINATES[plateau_name]="$plateau_name"
+    COORDINATES[denivelation]="$denivelation"
+    COORDINATES[denivelation_name]="$denivelation_name"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# OUTPUT FORMATS
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_all_levels() {
+    get_coordinates || return 1
+
+    cat <<EOF
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║  SYSTEM COORDINATES - 8-Level Hierarchical Position                          ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+Level 1 (Dimension):    ${COORDINATES[dimension]} (${COORDINATES[dimension_name]})
+Level 2 (Epoch):        ${COORDINATES[epoch]} (${COORDINATES[epoch_symbolic]} - ${COORDINATES[epoch_name]})
+Level 3 (Cycle):        ${COORDINATES[cycle]} (${COORDINATES[cycle_name]})
+Level 4 (Phase):        Phase ${COORDINATES[phase]} (${COORDINATES[phase_name]})
+Level 5 (Stage):        ${COORDINATES[stage]} (${COORDINATES[stage_name]})
+Level 6 (Step):         ${COORDINATES[step]} (${COORDINATES[step_name]})
+Level 7 (Plateau):      ${COORDINATES[plateau]} (${COORDINATES[plateau_name]})
+Level 8 (Denivelation): ${COORDINATES[denivelation]} (${COORDINATES[denivelation_name]})
+
+Full Position: (${COORDINATES[dimension]}, ${COORDINATES[epoch]}, ${COORDINATES[cycle]}, ${COORDINATES[phase]}, ${COORDINATES[stage]}, ${COORDINATES[step]}, ${COORDINATES[plateau]}, ${COORDINATES[denivelation]})
+
+EOF
+}
+
+show_single_level() {
+    local level=$1
+    get_coordinates || return 1
+
+    case "$level" in
+        1|dimension)
+            echo "Level 1 (Dimension): ${COORDINATES[dimension]} (${COORDINATES[dimension_name]})"
+            ;;
+        2|epoch)
+            echo "Level 2 (Epoch): ${COORDINATES[epoch]} (${COORDINATES[epoch_symbolic]} - ${COORDINATES[epoch_name]})"
+            ;;
+        3|cycle)
+            echo "Level 3 (Cycle): ${COORDINATES[cycle]} (${COORDINATES[cycle_name]})"
+            ;;
+        4|phase)
+            echo "Level 4 (Phase): Phase ${COORDINATES[phase]} (${COORDINATES[phase_name]})"
+            ;;
+        5|stage)
+            echo "Level 5 (Stage): ${COORDINATES[stage]} (${COORDINATES[stage_name]})"
+            ;;
+        6|step)
+            echo "Level 6 (Step): ${COORDINATES[step]} (${COORDINATES[step_name]})"
+            ;;
+        7|plateau)
+            echo "Level 7 (Plateau): ${COORDINATES[plateau]} (${COORDINATES[plateau_name]})"
+            ;;
+        8|denivelation)
+            echo "Level 8 (Denivelation): ${COORDINATES[denivelation]} (${COORDINATES[denivelation_name]})"
+            ;;
+        *)
+            echo "ERROR: Invalid level: $level" >&2
+            echo "Valid levels: 1-8 or dimension|epoch|cycle|phase|stage|step|plateau|denivelation" >&2
+            return 1
+            ;;
+    esac
+}
+
+show_compact() {
+    get_coordinates || return 1
+    echo "(${COORDINATES[dimension]}, ${COORDINATES[epoch]}, ${COORDINATES[cycle]}, ${COORDINATES[phase]}, ${COORDINATES[stage]}, ${COORDINATES[step]}, ${COORDINATES[plateau]}, ${COORDINATES[denivelation]})"
+}
+
+show_json() {
+    get_coordinates || return 1
+
+    cat <<EOF
+{
+  "schema_version": "1.0.0",
+  "timestamp": "$(date -Iseconds)",
+  "levels": {
+    "1_dimension": {
+      "notation": "${COORDINATES[dimension]}",
+      "name": "${COORDINATES[dimension_name]}"
+    },
+    "2_epoch": {
+      "notation": "${COORDINATES[epoch]}",
+      "symbolic": "${COORDINATES[epoch_symbolic]}",
+      "name": "${COORDINATES[epoch_name]}"
+    },
+    "3_cycle": {
+      "notation": "${COORDINATES[cycle]}",
+      "name": "${COORDINATES[cycle_name]}"
+    },
+    "4_phase": {
+      "notation": "${COORDINATES[phase]}",
+      "name": "${COORDINATES[phase_name]}"
+    },
+    "5_stage": {
+      "notation": "${COORDINATES[stage]}",
+      "name": "${COORDINATES[stage_name]}"
+    },
+    "6_step": {
+      "notation": "${COORDINATES[step]}",
+      "name": "${COORDINATES[step_name]}"
+    },
+    "7_plateau": {
+      "notation": "${COORDINATES[plateau]}",
+      "name": "${COORDINATES[plateau_name]}"
+    },
+    "8_denivelation": {
+      "notation": "${COORDINATES[denivelation]}",
+      "name": "${COORDINATES[denivelation_name]}"
+    }
+  },
+  "full_position": "(${COORDINATES[dimension]}, ${COORDINATES[epoch]}, ${COORDINATES[cycle]}, ${COORDINATES[phase]}, ${COORDINATES[stage]}, ${COORDINATES[step]}, ${COORDINATES[plateau]}, ${COORDINATES[denivelation]})"
+}
+EOF
+}
+
+validate_coordinates() {
+    get_coordinates || return 1
+
+    local issues=0
+
+    echo "🔍 Validating 8-Level Coordinates..."
+    echo ""
+
+    # Check notation format
+    if [[ ! "${COORDINATES[dimension]}" =~ ^dim/[0-9]+$ ]]; then
+        echo "  ❌ Dimension notation invalid: ${COORDINATES[dimension]}"
+        ((issues++))
+    else
+        echo "  ✓ Dimension: ${COORDINATES[dimension]}"
+    fi
+
+    if [[ ! "${COORDINATES[epoch]}" =~ ^epoch@[0-9]+$ ]]; then
+        echo "  ❌ Epoch notation invalid: ${COORDINATES[epoch]}"
+        ((issues++))
+    else
+        echo "  ✓ Epoch: ${COORDINATES[epoch]} (${COORDINATES[epoch_symbolic]})"
+    fi
+
+    if [[ ! "${COORDINATES[cycle]}" =~ ^cycle:[i]+$ ]]; then
+        echo "  ❌ Cycle notation invalid: ${COORDINATES[cycle]}"
+        ((issues++))
+    else
+        echo "  ✓ Cycle: ${COORDINATES[cycle]}"
+    fi
+
+    if [[ ! "${COORDINATES[phase]}" =~ ^i\.[A-D]$ && ! "${COORDINATES[phase]}" =~ ^ii\.[A-D]$ ]]; then
+        echo "  ❌ Phase notation invalid: ${COORDINATES[phase]}"
+        ((issues++))
+    else
+        echo "  ✓ Phase: ${COORDINATES[phase]}"
+    fi
+
+    if [[ ! "${COORDINATES[stage]}" =~ ^stage_[0-9]+$ ]]; then
+        echo "  ❌ Stage notation invalid: ${COORDINATES[stage]}"
+        ((issues++))
+    else
+        echo "  ✓ Stage: ${COORDINATES[stage]}"
+    fi
+
+    if [[ ! "${COORDINATES[step]}" =~ ^step-[0-9]+$ ]]; then
+        echo "  ❌ Step notation invalid: ${COORDINATES[step]}"
+        ((issues++))
+    else
+        echo "  ✓ Step: ${COORDINATES[step]}"
+    fi
+
+    if [[ ! "${COORDINATES[plateau]}" =~ ^plateau\+[0-9]+$ ]]; then
+        echo "  ❌ Plateau notation invalid: ${COORDINATES[plateau]}"
+        ((issues++))
+    else
+        echo "  ✓ Plateau: ${COORDINATES[plateau]}"
+    fi
+
+    if [[ ! "${COORDINATES[denivelation]}" =~ ^\#[0-9]+$ ]]; then
+        echo "  ❌ Denivelation notation invalid: ${COORDINATES[denivelation]}"
+        ((issues++))
+    else
+        echo "  ✓ Denivelation: ${COORDINATES[denivelation]}"
+    fi
+
+    echo ""
+    if [[ $issues -eq 0 ]]; then
+        echo "✅ All coordinates valid"
+        return 0
+    else
+        echo "❌ Found $issues notation issues"
+        return 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# USAGE
+# ═══════════════════════════════════════════════════════════════════════════
+
+usage() {
+    cat <<EOF
+${BGreen}system_coordinates.3src v1.0.0${Color_Off}
+
+USAGE:
+  $0 [command] [options]
+
+COMMANDS:
+  all                    Show all 8 levels (default)
+  level <N|name>         Show specific level (1-8 or name)
+  compact                One-line coordinate format
+  json                   JSON export
+  validate               Validate coordinate notation
+
+LEVEL NAMES:
+  1: dimension           2: epoch               3: cycle               4: phase
+  5: stage               6: step                7: plateau             8: denivelation
+
+EXAMPLES:
+  $0                     # Show all levels
+  $0 level 2             # Show epoch only
+  $0 level epoch         # Show epoch (by name)
+  $0 compact             # One-line format
+  $0 json                # JSON export
+  $0 validate            # Check notation validity
+
+8-LEVEL HIERARCHY:
+  Level 1 (Dimension):    Cosmological dimensions (dim/N)
+  Level 2 (Epoch):        Phase transition attractors (epoch@N)
+  Level 3 (Cycle):        Major development cycles (cycle:N)
+  Level 4 (Phase):        8-phase cycle (i.A→ii.D)
+  Level 5 (Stage):        Strand activation stages (stage_N)
+  Level 6 (Step):         Collatz transitions (step-N)
+  Level 7 (Plateau):      Consciousness plateaus (plateau+N)
+  Level 8 (Denivelation): Linear evolution commits (#N)
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local command="${1:-all}"
+
+    case "$command" in
+        all)
+            show_all_levels
+            ;;
+        level)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: level command requires an argument" >&2
+                usage
+                exit 1
+            fi
+            show_single_level "$2"
+            ;;
+        compact)
+            show_compact
+            ;;
+        json)
+            show_json
+            ;;
+        validate)
+            validate_coordinates
+            ;;
+        help|-h|--help)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+# Entry point
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

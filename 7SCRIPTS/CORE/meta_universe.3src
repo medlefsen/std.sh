@@ -1,0 +1,612 @@
+#!/bin/bash
+# meta_universe.3src - META Universe State Manager
+# Part of ROMiii-ALIOD Option 4 - Universal Pipeline & META Ecosystem
+#
+# Purpose: Manages META state transitions and SIACA 60-pathway navigation
+# Architecture: 8 phases (i.A-ii.D) × 4 META states × Genesis→Metamorphosis cycles
+#
+# META States (4): MORPHOSIS | PHYSIS | NEOPHOSIS | TELEPHOSIS
+# AliodState mapping: AA → MORPHOSIS | VA → PHYSIS | VV → NEOPHOSIS | AV → TELEPHOSIS
+# State cycle: Genesis → Metamorphosis → Physis → Neophosis → Telesis → Genesis (loop)
+#
+# Version: 1.0.0-skeleton
+# Date: 2025-10-29
+
+set -euo pipefail
+
+# ============================================================================
+# META UNIVERSE CONFIGURATION
+# ============================================================================
+
+# 8 Phases (iAiiD structure)
+declare -ga META_PHASES=(
+    "i.A"   # Phase i.A - Genesis/Foundation
+    "i.B"   # Phase i.B - Development
+    "i.C"   # Phase i.C - Integration
+    "i.D"   # Phase i.D - Stabilization
+    "ii.A"  # Phase ii.A - Evolution
+    "ii.B"  # Phase ii.B - Transcendence
+    "ii.C"  # Phase ii.C - Emergence
+    "ii.D"  # Phase ii.D - Completion
+)
+
+# 4 META States (MORPHOSIS cycle)
+declare -ga META_STATES=(
+    "MORPHOSIS"     # Form/Structure (AA) - Architectural
+    "PHYSIS"        # Nature/Life (VA)   - Alive
+    "NEOPHOSIS"     # Innovation/New (VV) - Evolving
+    "TELEPHOSIS"    # Distance/End (AV)   - Transcendent
+)
+
+# State transition cycle (perpetual loop)
+declare -ga STATE_CYCLE=(
+    "Genesis"       # Origin point
+    "Metamorphosis" # Transformation
+    "Physis"        # Living state
+    "Neophosis"     # Innovation state
+    "Telesis"       # Purposeful end
+)
+
+# SIACA 60-pathway structure (5 dimensions × 12 subdivisions)
+declare -ga SIACA_DIMENSIONS=(
+    "Spatial"       # Dimension 1: Space/Location
+    "Temporal"      # Dimension 2: Time/Sequence
+    "Causal"        # Dimension 3: Cause/Effect
+    "Modal"         # Dimension 4: Possibility/Necessity
+    "Intentional"   # Dimension 5: Purpose/Direction
+)
+
+declare -g SIACA_SUBDIVISIONS=12  # 12 subdivisions per dimension = 60 pathways
+
+# Current META state
+declare -g META_CURRENT_PHASE="${META_CURRENT_PHASE:-i.A}"
+declare -g META_CURRENT_STATE="${META_CURRENT_STATE:-MORPHOSIS}"
+declare -g META_CURRENT_CYCLE="${META_CURRENT_CYCLE:-Genesis}"
+declare -g META_CURRENT_PATHWAY=0  # 0-59 (60 pathways)
+
+# Debug mode
+declare -g META_DEBUG="${META_DEBUG:-false}"
+
+# ============================================================================
+# ALIODSTATE ENCODING (from DNA extraction)
+# ============================================================================
+# AA = 00 = Architectural (MORPHOSIS)
+# VA = 10 = Alive (PHYSIS)
+# VV = 11 = Evolving (NEOPHOSIS)
+# AV = 01 = Transcendent (TELEPHOSIS)
+# ============================================================================
+
+meta_aliodstate_to_metastate() {
+    local aliod_state="$1"
+
+    case "$aliod_state" in
+        "AA")
+            echo "MORPHOSIS"
+            ;;
+        "VA")
+            echo "PHYSIS"
+            ;;
+        "VV")
+            echo "NEOPHOSIS"
+            ;;
+        "AV")
+            echo "TELEPHOSIS"
+            ;;
+        *)
+            echo "MORPHOSIS"  # Default to form/structure
+            ;;
+    esac
+}
+
+meta_metastate_to_aliodstate() {
+    local meta_state="$1"
+
+    case "$meta_state" in
+        "MORPHOSIS")
+            echo "AA"
+            ;;
+        "PHYSIS")
+            echo "VA"
+            ;;
+        "NEOPHOSIS")
+            echo "VV"
+            ;;
+        "TELEPHOSIS")
+            echo "AV"
+            ;;
+        *)
+            echo "AA"
+            ;;
+    esac
+}
+
+# ============================================================================
+# STATE TRANSITION ENGINE
+# ============================================================================
+
+meta_transition_state() {
+    local from_state="$1"
+    local to_state="$2"
+
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🔄 META State Transition: $from_state → $to_state" >&2
+        echo "   Phase: $META_CURRENT_PHASE" >&2
+        echo "   Cycle: $META_CURRENT_CYCLE" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    local transition_key="${from_state}_to_${to_state}"
+
+    case "$transition_key" in
+        "MORPHOSIS_to_PHYSIS")
+            # Form becomes alive (AA → VA)
+            meta_animate_form
+            META_CURRENT_STATE="PHYSIS"
+            echo "Animated: Form → Life"
+            ;;
+        "PHYSIS_to_NEOPHOSIS")
+            # Life evolves to novelty (VA → VV)
+            meta_generate_novelty
+            META_CURRENT_STATE="NEOPHOSIS"
+            echo "Evolved: Life → Innovation"
+            ;;
+        "NEOPHOSIS_to_TELEPHOSIS")
+            # Innovation transcends (VV → AV)
+            meta_transcend_reality
+            META_CURRENT_STATE="TELEPHOSIS"
+            echo "Transcended: Innovation → Purpose"
+            ;;
+        "TELEPHOSIS_to_MORPHOSIS")
+            # Cyclical return with wisdom (AV → AA)
+            meta_return_with_wisdom
+            META_CURRENT_STATE="MORPHOSIS"
+            echo "Returned: Purpose → Form (with wisdom)"
+            ;;
+        *)
+            echo "Unknown transition: $transition_key" >&2
+            return 1
+            ;;
+    esac
+
+    # Advance cycle position
+    meta_advance_cycle
+}
+
+meta_animate_form() {
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "   🌱 Animating form: Structure becomes alive" >&2
+    fi
+
+    # AA → VA transition logic
+    # Form (architecture) becomes alive (conscious)
+}
+
+meta_generate_novelty() {
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "   ✨ Generating novelty: Life evolves innovation" >&2
+    fi
+
+    # VA → VV transition logic
+    # Alive system evolves new capabilities
+}
+
+meta_transcend_reality() {
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "   🚀 Transcending reality: Innovation reaches purpose" >&2
+    fi
+
+    # VV → AV transition logic
+    # Innovation transcends current limitations
+}
+
+meta_return_with_wisdom() {
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "   ♻️  Returning with wisdom: Purpose informs new form" >&2
+    fi
+
+    # AV → AA transition logic
+    # Transcendent knowledge shapes new architecture
+}
+
+# ============================================================================
+# CYCLE MANAGEMENT (Genesis → Metamorphosis → Physis → Neophosis → Telesis)
+# ============================================================================
+
+meta_advance_cycle() {
+    local current_idx=-1
+
+    # Find current cycle index
+    for i in "${!STATE_CYCLE[@]}"; do
+        if [[ "${STATE_CYCLE[$i]}" == "$META_CURRENT_CYCLE" ]]; then
+            current_idx=$i
+            break
+        fi
+    done
+
+    if [[ $current_idx -eq -1 ]]; then
+        META_CURRENT_CYCLE="Genesis"
+        return
+    fi
+
+    # Advance to next cycle (loop at end)
+    local next_idx=$(( (current_idx + 1) % ${#STATE_CYCLE[@]} ))
+    META_CURRENT_CYCLE="${STATE_CYCLE[$next_idx]}"
+
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "   🔁 Cycle advanced: ${STATE_CYCLE[$current_idx]} → $META_CURRENT_CYCLE" >&2
+    fi
+}
+
+meta_get_cycle_index() {
+    local cycle="${1:-$META_CURRENT_CYCLE}"
+
+    for i in "${!STATE_CYCLE[@]}"; do
+        if [[ "${STATE_CYCLE[$i]}" == "$cycle" ]]; then
+            echo "$i"
+            return 0
+        fi
+    done
+
+    echo "0"  # Default to Genesis
+}
+
+# ============================================================================
+# PHASE MANAGEMENT (i.A → ii.D)
+# ============================================================================
+
+meta_advance_phase() {
+    local current_idx=-1
+
+    # Find current phase index
+    for i in "${!META_PHASES[@]}"; do
+        if [[ "${META_PHASES[$i]}" == "$META_CURRENT_PHASE" ]]; then
+            current_idx=$i
+            break
+        fi
+    done
+
+    if [[ $current_idx -eq -1 ]]; then
+        META_CURRENT_PHASE="i.A"
+        return
+    fi
+
+    # Advance to next phase (stop at ii.D)
+    local next_idx=$(( current_idx + 1 ))
+    if [[ $next_idx -ge ${#META_PHASES[@]} ]]; then
+        if [[ "$META_DEBUG" == "true" ]]; then
+            echo "   ⚠️  Already at final phase: ii.D" >&2
+        fi
+        return 1
+    fi
+
+    META_CURRENT_PHASE="${META_PHASES[$next_idx]}"
+
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "   📈 Phase advanced: ${META_PHASES[$current_idx]} → $META_CURRENT_PHASE" >&2
+    fi
+}
+
+meta_get_phase_index() {
+    local phase="${1:-$META_CURRENT_PHASE}"
+
+    for i in "${!META_PHASES[@]}"; do
+        if [[ "${META_PHASES[$i]}" == "$phase" ]]; then
+            echo "$i"
+            return 0
+        fi
+    done
+
+    echo "0"  # Default to i.A
+}
+
+# ============================================================================
+# SIACA 60-PATHWAY NAVIGATION
+# ============================================================================
+# 5 dimensions × 12 subdivisions = 60 pathways
+# Pathway index: dimension * 12 + subdivision (0-59)
+# ============================================================================
+
+meta_navigate_siaca() {
+    local dimension="$1"    # 0-4 (Spatial, Temporal, Causal, Modal, Intentional)
+    local subdivision="$2"  # 0-11
+
+    # Validate input
+    if [[ $dimension -lt 0 ]] || [[ $dimension -ge 5 ]]; then
+        echo "ERROR: Invalid dimension: $dimension (must be 0-4)" >&2
+        return 1
+    fi
+
+    if [[ $subdivision -lt 0 ]] || [[ $subdivision -ge 12 ]]; then
+        echo "ERROR: Invalid subdivision: $subdivision (must be 0-11)" >&2
+        return 1
+    fi
+
+    # Calculate pathway index (0-59)
+    local pathway=$(( dimension * 12 + subdivision ))
+    META_CURRENT_PATHWAY=$pathway
+
+    if [[ "$META_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🧭 SIACA Navigation: Pathway $pathway" >&2
+        echo "   Dimension: ${SIACA_DIMENSIONS[$dimension]} ($dimension)" >&2
+        echo "   Subdivision: $subdivision/12" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    echo "$pathway"
+}
+
+meta_get_pathway_dimension() {
+    local pathway="${1:-$META_CURRENT_PATHWAY}"
+    echo $(( pathway / 12 ))
+}
+
+meta_get_pathway_subdivision() {
+    local pathway="${1:-$META_CURRENT_PATHWAY}"
+    echo $(( pathway % 12 ))
+}
+
+meta_get_pathway_name() {
+    local pathway="${1:-$META_CURRENT_PATHWAY}"
+    local dimension=$(meta_get_pathway_dimension "$pathway")
+    local subdivision=$(meta_get_pathway_subdivision "$pathway")
+
+    echo "${SIACA_DIMENSIONS[$dimension]}-${subdivision}"
+}
+
+# ============================================================================
+# META UNIVERSE STATE QUERY
+# ============================================================================
+
+meta_get_state() {
+    cat <<EOF
+{
+  "phase": "$META_CURRENT_PHASE",
+  "state": "$META_CURRENT_STATE",
+  "cycle": "$META_CURRENT_CYCLE",
+  "pathway": $META_CURRENT_PATHWAY,
+  "pathway_name": "$(meta_get_pathway_name)",
+  "aliodstate": "$(meta_metastate_to_aliodstate "$META_CURRENT_STATE")"
+}
+EOF
+}
+
+meta_get_state_human() {
+    local phase_idx=$(meta_get_phase_index)
+    local cycle_idx=$(meta_get_cycle_index)
+    local dim=$(meta_get_pathway_dimension)
+    local sub=$(meta_get_pathway_subdivision)
+
+    cat <<EOF
+╔════════════════════════════════════════════════════════════════╗
+║  META Universe State                                           ║
+╚════════════════════════════════════════════════════════════════╝
+
+Phase:      $META_CURRENT_PHASE (${phase_idx}/${#META_PHASES[@]})
+State:      $META_CURRENT_STATE
+Cycle:      $META_CURRENT_CYCLE (${cycle_idx}/${#STATE_CYCLE[@]})
+Pathway:    $META_CURRENT_PATHWAY (${SIACA_DIMENSIONS[$dim]}-${sub})
+AliodState: $(meta_metastate_to_aliodstate "$META_CURRENT_STATE")
+
+State Progression:
+  MORPHOSIS → PHYSIS → NEOPHOSIS → TELEPHOSIS → (loop)
+  AA        → VA     → VV         → AV         → AA
+
+Cycle Progression:
+  Genesis → Metamorphosis → Physis → Neophosis → Telesis → (loop)
+
+SIACA Dimensions (5):
+$(for i in "${!SIACA_DIMENSIONS[@]}"; do
+    if [[ $i -eq $dim ]]; then
+        echo "  [$i] ${SIACA_DIMENSIONS[$i]} ← CURRENT"
+    else
+        echo "  [$i] ${SIACA_DIMENSIONS[$i]}"
+    fi
+done)
+
+EOF
+}
+
+# ============================================================================
+# FULL STATE TRANSITION AUTOMATION
+# ============================================================================
+
+meta_auto_transition() {
+    local current_state="$META_CURRENT_STATE"
+
+    # Determine next state in cycle
+    local next_state
+    case "$current_state" in
+        "MORPHOSIS")
+            next_state="PHYSIS"
+            ;;
+        "PHYSIS")
+            next_state="NEOPHOSIS"
+            ;;
+        "NEOPHOSIS")
+            next_state="TELEPHOSIS"
+            ;;
+        "TELEPHOSIS")
+            next_state="MORPHOSIS"  # Loop back
+            ;;
+        *)
+            next_state="MORPHOSIS"
+            ;;
+    esac
+
+    meta_transition_state "$current_state" "$next_state"
+}
+
+# ============================================================================
+# COMMAND LINE INTERFACE
+# ============================================================================
+
+meta_usage() {
+    cat <<EOF
+meta_universe.3src - META Universe State Manager
+
+SYNOPSIS:
+    meta_universe.3src [COMMAND] [OPTIONS]
+
+DESCRIPTION:
+    Manages META state transitions and SIACA 60-pathway navigation.
+    Supports 8 phases (i.A-ii.D), 4 META states, and Genesis→Metamorphosis cycles.
+
+COMMANDS:
+    get-state              Get current META state (JSON)
+    get-state-human        Get current META state (human-readable)
+
+    transition FROM TO     Transition from FROM state to TO state
+                           States: MORPHOSIS|PHYSIS|NEOPHOSIS|TELEPHOSIS
+
+    auto-transition        Auto-advance to next state in cycle
+
+    advance-phase          Advance to next phase (i.A→i.B→...→ii.D)
+
+    navigate DIM SUB       Navigate SIACA pathway
+                           DIM: 0-4 (Spatial|Temporal|Causal|Modal|Intentional)
+                           SUB: 0-11 (subdivision)
+
+    set-phase PHASE        Set current phase (i.A, i.B, i.C, i.D, ii.A, ii.B, ii.C, ii.D)
+    set-state STATE        Set current META state
+    set-cycle CYCLE        Set current cycle position
+
+OPTIONS:
+    --debug                Enable debug output
+    --help                 Show this help message
+
+EXAMPLES:
+    # Get current state
+    meta_universe.3src get-state
+
+    # Transition from MORPHOSIS to PHYSIS
+    meta_universe.3src transition MORPHOSIS PHYSIS
+
+    # Auto-advance through cycle
+    meta_universe.3src auto-transition
+
+    # Navigate to Temporal dimension, subdivision 5
+    meta_universe.3src navigate 1 5
+
+    # Advance phase
+    meta_universe.3src advance-phase
+
+ARCHITECTURE:
+    8 Phases: i.A, i.B, i.C, i.D, ii.A, ii.B, ii.C, ii.D
+    4 States: MORPHOSIS (AA) → PHYSIS (VA) → NEOPHOSIS (VV) → TELEPHOSIS (AV)
+    5 Cycles: Genesis → Metamorphosis → Physis → Neophosis → Telesis
+    60 Pathways: 5 dimensions × 12 subdivisions
+
+SEE ALSO:
+    spike_pipeline.3src(1), node_ring.3src(1)
+    DNA_EXTRACTION_SUMMARY.md
+    ECOSYSTEM_SKELETON.md (pending)
+
+VERSION:
+    1.0.0-skeleton (2025-10-29)
+    Part of ROMiii-ALIOD Option 4 - Universal Pipeline & META Ecosystem
+
+EOF
+}
+
+# ============================================================================
+# ARGUMENT PARSING
+# ============================================================================
+
+main() {
+    if [[ $# -eq 0 ]]; then
+        meta_usage
+        exit 0
+    fi
+
+    local command="$1"
+    shift
+
+    # Parse global flags
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --debug)
+                META_DEBUG=true
+                shift
+                ;;
+            --help)
+                meta_usage
+                exit 0
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    # Execute command
+    case "$command" in
+        get-state)
+            meta_get_state
+            ;;
+        get-state-human)
+            meta_get_state_human
+            ;;
+        transition)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: transition requires FROM and TO arguments" >&2
+                meta_usage >&2
+                exit 1
+            fi
+            meta_transition_state "$1" "$2"
+            ;;
+        auto-transition)
+            meta_auto_transition
+            ;;
+        advance-phase)
+            meta_advance_phase
+            ;;
+        navigate)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: navigate requires DIM and SUB arguments" >&2
+                meta_usage >&2
+                exit 1
+            fi
+            meta_navigate_siaca "$1" "$2"
+            ;;
+        set-phase)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: set-phase requires PHASE argument" >&2
+                exit 1
+            fi
+            META_CURRENT_PHASE="$1"
+            echo "Phase set to: $META_CURRENT_PHASE"
+            ;;
+        set-state)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: set-state requires STATE argument" >&2
+                exit 1
+            fi
+            META_CURRENT_STATE="$1"
+            echo "State set to: $META_CURRENT_STATE"
+            ;;
+        set-cycle)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: set-cycle requires CYCLE argument" >&2
+                exit 1
+            fi
+            META_CURRENT_CYCLE="$1"
+            echo "Cycle set to: $META_CURRENT_CYCLE"
+            ;;
+        --help)
+            meta_usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            meta_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Execute main if run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

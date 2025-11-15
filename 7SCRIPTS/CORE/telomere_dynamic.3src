@@ -1,0 +1,40 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# telomere.3src - Généré dynamiquement par nestboot/module étrange
+
+# Chargement dynamique du système technicolor
+load_dynamic_technicolor() {
+    # Au lieu de charger color.inc statiquement
+    # On génère les couleurs selon l'état du système
+    
+    local electronegativity="${ELECTRONEGATIVITY_H:-2.1}"
+    local frequency="${HARMONIC_FREQUENCY:-432}"
+    
+    # Génération des couleurs selon l'électronégativité
+    generate_technicolor_from_en() {
+        local en="$1"
+        
+        # Mapping électronégativité → couleur
+        if (( $(echo "$en < 1.5" | bc -l) )); then
+            echo -e "\033[0;34m"  # Bleu (donneur)
+        elif (( $(echo "$en < 2.5" | bc -l) )); then
+            echo -e "\033[0;32m"  # Vert (neutre)
+        elif (( $(echo "$en < 3.5" | bc -l) )); then
+            echo -e "\033[0;33m"  # Jaune (attracteur)
+        else
+            echo -e "\033[0;31m"  # Rouge (fort attracteur)
+        fi
+    }
+    
+    # Export des couleurs dynamiques
+    export COLOR_ORBITAL=$(generate_technicolor_from_en "$electronegativity")
+    export COLOR_RESET="\033[0m"
+}
+
+# Protection des extrémités chromosomiques
+protect_endpoints() {
+    echo -e "${COLOR_ORBITAL}🧬 Protection telomere active${COLOR_RESET}"
+}
+
+load_dynamic_technicolor
+protect_endpoints

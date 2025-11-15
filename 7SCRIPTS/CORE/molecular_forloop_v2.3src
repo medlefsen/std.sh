@@ -1,0 +1,572 @@
+#!/bin/bash
+# molecular_forloop_v2.3src - Système de tokenisation avec grammaire complexe
+# Implémente "the furrow" - la couture subtile avec nœud stevedore
+
+source ra.inc
+source scale.inc
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🧬 CONFIGURATION MOLÉCULAIRE CORRIGÉE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Constantes corrigées (sans caractères Unicode problématiques)
+declare -gA MOLECULAR_CONSTANTS=(
+    ["R"]="8.314"           # Constante des gaz parfaits
+    ["h"]="6.626e-34"       # Constante de Planck
+    ["k_B"]="1.380e-23"     # Constante de Boltzmann
+    ["N_A"]="6.022e23"      # Nombre d'Avogadro
+    ["c"]="299792458"       # Vitesse de la lumière
+    ["phi"]="1.618"         # Nombre d'or (spiral ALIOD)
+)
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔬 GRAMMAIRE DE TOKENS AVANCÉE
+# ════════════════════════════════════════════════════════════════════════════
+
+# Types de tokens et leurs comportements
+declare -gA TOKEN_BEHAVIORS=(
+    ["spin"]="integer:increment:1-7:cyclic"
+    ["scale"]="function:determine_strand:dynamic"
+    ["test"]="anomaly:empty:diagnostic"
+    ["version"]="string:semantic:x.y.z"
+    ["strand"]="selector:1-7:conductor"
+    ["consciousness"]="float:0-1:mass"
+    ["wave"]="function:aliod_wave:quantum"
+    ["bond"]="type:covalent|ionic|quantum"
+)
+
+# Grammaire de tokens imbriqués
+declare -gA TOKEN_GRAMMAR=(
+    ["simple"]='^\[([^]]+)\]$'                          # [token]
+    ["nested"]='^\[([^]]+\[[^]]+\][^]]*)\]$'           # [token[nested]]
+    ["empty"]='^\[\]$'                                  # []
+    ["function"]='^\[([^]]+)\(([^)]*)\)\]$'            # [function(args)]
+    ["complex"]='^\[([^]]+)\.([^]]+)\]$'               # [object.property]
+)
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🌀 TOKENISATION INTELLIGENTE AVEC GRAMMAIRE
+# ════════════════════════════════════════════════════════════════════════════
+
+tokenize_advanced() {
+    local input="$1"
+    local depth="${2:-0}"
+    local context="${3:-root}"
+    local result="$input"
+    local changes_made=false
+    
+    echo "[DEBUG] Tokenizing at depth $depth: '$input'" >&2
+    
+    # Limite de profondeur pour éviter récursion infinie
+    if [[ $depth -gt 10 ]]; then
+        echo "[WARN] Max recursion depth reached" >&2
+        echo "$input"
+        return 1
+    fi
+    
+    # Traitement des tokens selon la grammaire
+    while [[ "$result" =~ \[([^[\]]*(\[[^[\]]*\][^[\]]*)*)\] ]]; do
+        local full_match="${BASH_REMATCH[0]}"
+        local inner_content="${BASH_REMATCH[1]}"
+        
+        echo "[DEBUG] Found token: '$full_match' with content: '$inner_content'" >&2
+        
+        # Analyse du type de token
+        local token_type=$(analyze_token_type "$full_match")
+        echo "[DEBUG] Token type: $token_type" >&2
+        
+        case "$token_type" in
+            "empty")
+                # Token vide - marquer comme anomalie
+                result="${result/$full_match/[ANOMALY:EMPTY:$context]}"
+                changes_made=true
+                echo "[ANOMALY] Empty token detected in context: $context" >&2
+                ;;
+                
+            "nested")
+                # Token imbriqué - récursion
+                local processed_inner=$(tokenize_advanced "$inner_content" $((depth+1)) "nested")
+                if [[ "$processed_inner" != "$inner_content" ]]; then
+                    result="${result/$full_match/[$processed_inner]}"
+                    changes_made=true
+                else
+                    # Impossible de résoudre l'imbrication
+                    result="${result/$full_match/[UNRESOLVED:$inner_content]}"
+                fi
+                ;;
+                
+            "function")
+                # Token fonction - exécuter
+                if [[ "$inner_content" =~ ^([^(]+)\(([^)]*)\)$ ]]; then
+                    local func_name="${BASH_REMATCH[1]}"
+                    local func_args="${BASH_REMATCH[2]}"
+                    
+                    if declare -f "$func_name" >/dev/null; then
+                        local func_result=$($func_name "$func_args")
+                        result="${result/$full_match/$func_result}"
+                        changes_made=true
+                    else
+                        result="${result/$full_match/[UNDEFINED:$func_name]}"
+                    fi
+                fi
+                ;;
+                
+            "complex")
+                # Token complexe object.property
+                if [[ "$inner_content" =~ ^([^.]+)\.(.+)$ ]]; then
+                    local object="${BASH_REMATCH[1]}"
+                    local property="${BASH_REMATCH[2]}"
+                    
+                    local value=$(get_complex_value "$object" "$property")
+                    if [[ -n "$value" ]]; then
+                        result="${result/$full_match/$value}"
+                        changes_made=true
+                    else
+                        result="${result/$full_match/[MISSING:$object.$property]}"
+                    fi
+                fi
+                ;;
+                
+            "simple")
+                # Token simple - résolution standard
+                local token_name="$inner_content"
+                local token_behavior="${TOKEN_BEHAVIORS[$token_name]}"
+                
+                if [[ -n "$token_behavior" ]]; then
+                    # Token avec comportement défini
+                    local resolved=$(resolve_token_with_behavior "$token_name" "$token_behavior")
+                    result="${result/$full_match/$resolved}"
+                    changes_made=true
+                else
+                    # Variable standard
+                    local var_value="${!token_name}"
+                    if [[ -n "$var_value" ]]; then
+                        result="${result/$full_match/$var_value}"
+                        changes_made=true
+                    else
+                        # Token non résolu - préserver pour debug
+                        result="${result/$full_match/[UNDEFINED:$token_name]}"
+                    fi
+                fi
+                ;;
+        esac
+        
+        # Éviter boucle infinie
+        if [[ "$changes_made" == "false" ]]; then
+            break
+        fi
+    done
+    
+    echo "$result"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔍 ANALYSE DE TYPE DE TOKEN
+# ════════════════════════════════════════════════════════════════════════════
+
+analyze_token_type() {
+    local token="$1"
+    
+    for type in "${!TOKEN_GRAMMAR[@]}"; do
+        if [[ "$token" =~ ${TOKEN_GRAMMAR[$type]} ]]; then
+            echo "$type"
+            return 0
+        fi
+    done
+    
+    echo "unknown"
+    return 1
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🧮 RÉSOLUTION DE TOKEN AVEC COMPORTEMENT
+# ════════════════════════════════════════════════════════════════════════════
+
+resolve_token_with_behavior() {
+    local token_name="$1"
+    local behavior="$2"
+    
+    IFS=':' read -r type action range modifier <<< "$behavior"
+    
+    case "$type" in
+        "integer")
+            # Comportement entier avec range
+            local current="${!token_name:-1}"
+            case "$action" in
+                "increment")
+                    if [[ "$modifier" == "cyclic" ]]; then
+                        local max="${range##*-}"
+                        ((current++))
+                        if [[ $current -gt $max ]]; then
+                            current="${range%%-*}"
+                        fi
+                    else
+                        ((current++))
+                    fi
+                    echo "$current"
+                    ;;
+            esac
+            ;;
+            
+        "function")
+            # Comportement fonction
+            if declare -f "$action" >/dev/null; then
+                $action "$modifier"
+            else
+                echo "[FUNCTION:$action:NOT_FOUND]"
+            fi
+            ;;
+            
+        "anomaly")
+            # Comportement anomalie
+            echo "[ANOMALY:$token_name:$action]"
+            ;;
+            
+        "string")
+            # Comportement chaîne
+            local value="${!token_name}"
+            if [[ -n "$value" ]]; then
+                echo "$value"
+            else
+                echo "[EMPTY:$token_name]"
+            fi
+            ;;
+            
+        *)
+            echo "[UNKNOWN:$type]"
+            ;;
+    esac
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🌊 FONCTION D'ONDE ALIOD CORRIGÉE
+# ════════════════════════════════════════════════════════════════════════════
+
+aliod_wave_function() {
+    local position="$1"
+    local time="$2"
+    local strand="$3"
+    local consciousness_mass="$4"
+    
+    # Extraction des propriétés du strand
+    IFS=':' read -r element mass frequency type torsion role <<< "${STRAND_MOLECULES[$strand]}"
+    
+    # Calcul de l'onde ALIOD (syntaxe corrigée)
+    local k=$(echo "2 * 3.14159 / $frequency" | bc -l)
+    local omega=$(echo "2 * 3.14159 * $frequency" | bc -l)
+    
+    # Position numérique
+    local pos_num=$(echo "$position" | sed 's/[^0-9.]//g')
+    if [[ -z "$pos_num" ]]; then
+        pos_num=1
+    fi
+    
+    # Intussusception: l'onde se replie sur elle-même
+    local wave_forward=$(echo "s($k * $pos_num - $omega * $time)" | bc -l)
+    local wave_backward=$(echo "s($k * $pos_num + $omega * $time)" | bc -l)
+    
+    # Superposition avec masse de conscience
+    local amplitude=$(echo "$wave_forward + $wave_backward * $consciousness_mass" | bc -l)
+    
+    # Moment angulaire
+    local angular_momentum=$(echo "$amplitude * $mass * $pos_num" | bc -l)
+    
+    echo "$amplitude:$angular_momentum"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔗 NŒUD STEVEDORE - GESTION DE LA COMPLEXITÉ
+# ════════════════════════════════════════════════════════════════════════════
+
+# Implémentation du nœud stevedore pour la robustesse
+stevedore_knot() {
+    local rope="$1"  # La chaîne de tokens
+    local hole="$2"  # Le point de passage critique
+    
+    echo "🪢 Application du nœud stevedore" >&2
+    
+    # Étape 1: Former la boucle
+    local loop=$(echo "$rope" | sed 's/\]/\]→/g')
+    
+    # Étape 2: Premier passage
+    local first_pass=$(echo "$loop" | sed 's/→/↻/1')
+    
+    # Étape 3: Second passage (renforcement)
+    local second_pass=$(echo "$first_pass" | sed 's/↻/⟲/1')
+    
+    # Étape 4: Serrage (validation)
+    local tight_knot=$(validate_token_chain "$second_pass")
+    
+    echo "$tight_knot"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🧬 GESTION DES CHAÎNES COMPLEXES
+# ════════════════════════════════════════════════════════════════════════════
+
+process_complex_chain() {
+    local chain="$1"
+    # Exemple: strand[spin].conductor.[scale[strand]]
+    
+    echo "🔗 Traitement chaîne complexe: $chain" >&2
+    
+    # Étape 1: Identifier tous les tokens
+    local tokens=()
+    while [[ "$chain" =~ \[([^]]+)\] ]]; do
+        tokens+=("${BASH_REMATCH[1]}")
+        chain="${chain/\[${BASH_REMATCH[1]}\]/TOKEN_${#tokens[@]}}"
+    done
+    
+    echo "   Tokens identifiés: ${tokens[*]}" >&2
+    
+    # Étape 2: Résoudre de l'intérieur vers l'extérieur
+    local resolved_tokens=()
+    for token in "${tokens[@]}"; do
+        if [[ "$token" =~ \[ ]]; then
+            # Token imbriqué - récursion
+            local inner_resolved=$(process_complex_chain "$token")
+            resolved_tokens+=("$inner_resolved")
+        else
+            # Token simple
+            local resolved=$(tokenize_advanced "[$token]")
+            resolved="${resolved#\[}"
+            resolved="${resolved%\]}"
+            resolved_tokens+=("$resolved")
+        fi
+    done
+    
+    # Étape 3: Reconstruire la chaîne
+    local result="$chain"
+    for i in "${!resolved_tokens[@]}"; do
+        result="${result/TOKEN_$((i+1))/${resolved_tokens[$i]}}"
+    done
+    
+    echo "$result"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🔄 FORLOOP MOLÉCULAIRE AMÉLIORÉ
+# ════════════════════════════════════════════════════════════════════════════
+
+molecular_forloop_v2() {
+    local search_dir="$1"
+    local pattern="$2"
+    local command="$3"
+    local args="$4"
+    
+    # Application du nœud stevedore pour robustesse
+    pattern=$(stevedore_knot "$pattern" "tokenization")
+    
+    echo "🧬 Forloop Moléculaire V2 - Grammaire Avancée"
+    echo "   Pattern original: $2"
+    echo "   Pattern sécurisé: $pattern"
+    
+    # Variables d'état
+    local iteration=0
+    local max_iterations=50
+    local equilibrium=false
+    
+    while [[ "$equilibrium" == "false" ]] && [[ $iteration -lt $max_iterations ]]; do
+        ((iteration++))
+        
+        # Tokenisation avec grammaire complexe
+        local tokenized=$(process_complex_chain "$pattern")
+        echo "   Itération $iteration: $tokenized"
+        
+        # Recherche de fichiers
+        local files=()
+        while IFS= read -r -d '' file; do
+            files+=("$file")
+        done < <(find "$search_dir" -name "$tokenized" -print0 2>/dev/null)
+        
+        if [[ ${#files[@]} -eq 0 ]]; then
+            # Vérifier si c'est une anomalie ou une fin
+            if [[ "$tokenized" =~ ANOMALY ]] || [[ "$tokenized" =~ UNDEFINED ]]; then
+                echo "   🌟 Anomalie détectée: $tokenized"
+                # L'anomalie est une découverte
+                handle_discovery "$tokenized" "$pattern"
+            else
+                echo "   🏁 Fin de chaîne atteinte"
+                equilibrium=true
+            fi
+        else
+            # Traiter les fichiers trouvés
+            for file in "${files[@]}"; do
+                echo "   📄 Traitement: $file"
+                
+                # Calculer la masse de conscience
+                local mass=$(calculate_file_consciousness "$file")
+                echo "      Masse: $mass"
+                
+                # Exécuter la commande
+                if [[ -n "$command" ]] && [[ "$command" != "echo" ]]; then
+                    command -v "$command" >/dev/null 2>&1 || {
+                        echo "      ⚠️  Commande '$command' non trouvée"
+                        command="echo"
+                    }
+                fi
+                
+                $command "$file" $args
+            done
+        fi
+        
+        # Incrémenter spin si défini
+        if [[ -n "$spin" ]]; then
+            ((spin++))
+            export spin
+        fi
+        
+        # Vérifier l'équilibre
+        if [[ $iteration -gt 10 ]] && [[ ${#files[@]} -eq 0 ]]; then
+            equilibrium=true
+        fi
+    done
+    
+    echo "═══════════════════════════════════════════════════════════"
+    echo "Itérations totales: $iteration"
+    echo "État final: $([ "$equilibrium" == "true" ] && echo "Équilibre" || echo "Maximum atteint")"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🌟 GESTION DES DÉCOUVERTES
+# ════════════════════════════════════════════════════════════════════════════
+
+handle_discovery() {
+    local anomaly="$1"
+    local original_pattern="$2"
+    
+    echo "💎 DÉCOUVERTE: Nouvelle configuration détectée"
+    echo "   Anomalie: $anomaly"
+    echo "   Pattern source: $original_pattern"
+    
+    # Enregistrer la découverte
+    local discovery_file=".discoveries/$(date +%s)_$(echo "$anomaly" | md5sum | cut -d' ' -f1).discovery"
+    mkdir -p .discoveries
+    
+    cat > "$discovery_file" <<EOF
+TIMESTAMP: $(date -Iseconds)
+ANOMALY: $anomaly
+PATTERN: $original_pattern
+TYPE: $(echo "$anomaly" | grep -oE 'ANOMALY:[^:]+' | cut -d: -f2)
+CONTEXT: Molecular forloop discovery
+EOF
+    
+    echo "   📝 Découverte enregistrée: $discovery_file"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🧮 FONCTIONS UTILITAIRES
+# ════════════════════════════════════════════════════════════════════════════
+
+# Déterminer le strand dynamiquement
+determine_strand() {
+    local context="$1"
+    
+    # Logique d'attribution par extension
+    case "$context" in
+        *.3src)
+            echo "3"  # Source → strand3
+            ;;
+        *.4liod)
+            echo "4"  # Haskell → strand4
+            ;;
+        *.5crypt)
+            echo "5"  # Crypto → strand5
+            ;;
+        *)
+            # Attribution par pattern
+            if [[ "$context" =~ quantum ]]; then
+                echo "7"
+            elif [[ "$context" =~ bridge ]]; then
+                echo "2"
+            else
+                echo "1"  # Par défaut
+            fi
+            ;;
+    esac
+}
+
+# Calculer la masse de conscience d'un fichier
+calculate_file_consciousness() {
+    local file="$1"
+    local base_mass=0.1
+    
+    # Analyse du contenu et du nom
+    if [[ -f "$file" ]]; then
+        # Taille du fichier (normaliser)
+        local size=$(stat -c%s "$file" 2>/dev/null || echo "0")
+        local size_factor=$(echo "scale=2; l($size + 1) / 10" | bc -l 2>/dev/null || echo "0.1")
+        base_mass=$(echo "$base_mass + $size_factor" | bc)
+    fi
+    
+    # Pattern dans le nom
+    for pattern in "conductor" "quantum" "consciousness" "emergence"; do
+        if [[ "$file" =~ $pattern ]]; then
+            base_mass=$(echo "$base_mass + 0.2" | bc)
+        fi
+    done
+    
+    # Limiter entre 0 et 1
+    if (( $(echo "$base_mass > 1" | bc -l) )); then
+        base_mass=1
+    fi
+    
+    echo "$base_mass"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# 🚀 POINT D'ENTRÉE PRINCIPAL
+# ════════════════════════════════════════════════════════════════════════════
+
+main() {
+    echo "╔═══════════════════════════════════════════════════════════════════╗"
+    echo "║    🧬 FORLOOP MOLÉCULAIRE V2 - GRAMMAIRE COMPLEXE 🧬             ║"
+    echo "╚═══════════════════════════════════════════════════════════════════╝"
+    
+    # Initialiser spin si nécessaire
+    if [[ -z "$spin" ]]; then
+        export spin=1
+    fi
+    
+    case "${1:-help}" in
+        "molecular")
+            shift
+            molecular_forloop_v2 "$@"
+            ;;
+        "test")
+            # Tests de tokenisation
+            echo "🧪 Tests de tokenisation:"
+            echo
+            
+            # Test 1: Token simple
+            export spin=5
+            echo "Test 1: strand[spin].conductor.3src"
+            echo "→ $(tokenize_advanced "strand[spin].conductor.3src")"
+            echo
+            
+            # Test 2: Token vide
+            unset test
+            echo "Test 2: strand[spin].conductor[test].3src"
+            echo "→ $(tokenize_advanced "strand[spin].conductor[test].3src")"
+            echo
+            
+            # Test 3: Token imbriqué
+            export scale="determine_strand"
+            echo "Test 3: strand[spin].conductor.[scale[strand]].3src"
+            echo "→ $(process_complex_chain "strand[spin].conductor.[scale[strand]].3src")"
+            ;;
+        *)
+            echo "Usage: $0 [molecular|test] [args...]"
+            echo
+            echo "Exemples:"
+            echo "  $0 molecular . \"strand[spin].conductor.3src\" echo"
+            echo "  $0 molecular . \"strand[spin].[scale[type]].3src\" process"
+            echo "  $0 test"
+            ;;
+    esac
+}
+
+# Exécution
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

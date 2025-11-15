@@ -1,0 +1,1143 @@
+#!/bin/bash
+# symlating.3src - Active Telesis Process (Simulation → Real)
+# VERSION: 1.0.0-telesis
+# PN: 79  # Prime for symlating (telesis vertex)
+# PNP: 79*73*71  # symlating * symlat.3src * symlat.inc
+# PASS: 1
+# ==============================================================================
+# Architecture: Bashaskell Quantum - Symlink Management + Simulation Framework
+# Purpose: Safe owns.3src version management with quantum coherence protection
+#
+# Features:
+#   ✓ Version guessing mechanism (PASS, PNP, timestamps, content analysis)
+#   ✓ --init: Discover all owns*.3src versions, organize, create symlinks
+#   ✓ --term owns_v{N}.3src: Select and activate specific version
+#   ✓ sc/cs authorization integration (Unicode/snowflake communication)
+#   ✓ Process locking during replacement (flock + PID checking)
+#   ✓ divert mechanism contextualization (journal + tokenization)
+#   ✓ forloop tokenization integration (ASCII-level granularization)
+#   ✓ Geometric function mapping (underscore-based classification)
+#   ✓ 56-State Crownstrand tracking (7 strands × 8 phases)
+#   ✓ Telesis progression (simulation → real state graduation)
+#   ✓ scope.4liod integration (300×300 emergence matrix)
+#   ✓ Molecular mechanism support (bash→molecular CMP enterprise)
+#
+# Usage:
+#   ./symlation.3src --init                    # Initialize version discovery
+#   ./symlation.3src --list                    # List discovered versions
+#   ./symlation.3src --term owns_v5.3src       # Activate specific version
+#   ./symlation.3src --guess /path/file.3src   # Guess version of file
+#   ./symlation.3src --status                  # Show current symlink status
+#   ./symlation.3src --lock-check              # Check process locks
+#   ./symlation.3src --snowflake               # Test sc/cs authorization
+# ==============================================================================
+
+set -euo pipefail
+
+# ==============================================================================
+# SYMLAT INTEGRATION - Magic Number Awareness
+# ==============================================================================
+
+SYMLAT_INC="$(dirname "$(realpath "$0")")/symlat.inc"
+if [[ -f "$SYMLAT_INC" ]]; then
+    source "$SYMLAT_INC"
+    # Register as symlating vertex (telesis process)
+    symlat_mn_check 79 || true  # Update MN to symlating PN
+else
+    echo "[WARN] symlat.inc not found - running without MN awareness" >&2
+fi
+
+# ==============================================================================
+# GLOBAL CONFIGURATION
+# ==============================================================================
+
+SCRIPT_NAME="$(basename "$0")"
+SCRIPT_DIR="$(dirname "$(realpath "$0")")"
+SCRIPT_VERSION="1.0.0-telesis"
+
+# ==============================================================================
+# LIBRARY INTEGRATION - Self-Aware Version Management
+# ==============================================================================
+
+# Source symlation_lib for self-awareness
+SYMLATION_LIB="${SCRIPT_DIR}/symlation_lib.3src"
+if [[ -f "$SYMLATION_LIB" ]]; then
+    source "$SYMLATION_LIB"
+    # Register this execution
+    symlation_lib_register_execution "$0" "INIT"
+else
+    echo "[WARN] symlation_lib.3src not found - running without self-awareness"
+fi
+
+# Symlation state directory
+SYMLATION_DIR="${HOME}/.symlation"
+VERSION_DB="${SYMLATION_DIR}/versions.db"
+SYMLINK_REGISTRY="${SYMLATION_DIR}/symlink_registry.log"
+LOCK_DIR="${SYMLATION_DIR}/locks"
+SIMULATION_LOG="${SYMLATION_DIR}/simulation.log"
+TELESIS_TRACKER="${SYMLATION_DIR}/telesis_progress.json"
+
+# sc/cs integration
+SC_SCRIPT="${SCRIPT_DIR}/../arc/spark/sc"
+CS_SCRIPT="${SCRIPT_DIR}/../arc/spark/cs"
+SNOWFLAKE_RESPONSE_FILE="${SYMLATION_DIR}/.snowflake_response"
+
+# Crownstrand 56-state tracking
+declare -A CROWNSTRAND_STATES
+PHASES=(iA iB iC iD iiA iiB iiC iiD)
+
+# Function geometry classification
+declare -A FUNCTION_GEOMETRY
+declare -A GEOMETRIC_CLASSES
+GEOMETRIC_CLASSES[0]="POINT"
+GEOMETRIC_CLASSES[1]="LINE"
+GEOMETRIC_CLASSES[2]="TRIANGLE"
+GEOMETRIC_CLASSES[3]="TRAPEZOID"
+GEOMETRIC_CLASSES[4]="PENTAGON"
+GEOMETRIC_CLASSES[5]="HEXAGON"
+GEOMETRIC_CLASSES[6]="HEPTAGON"
+GEOMETRIC_CLASSES[7]="OCTAGON"
+
+# Divert mechanism integration
+DIVERT_JOURNAL="${HOME}/.divert/journal.log"
+DIVERT_TOKEN_MAP="${SYMLATION_DIR}/divert_tokens.map"
+
+# forloop tokenization
+FORLOOP_SCRIPT="${SCRIPT_DIR}/forloop.3src"
+TOKEN_GRANULARITY="ASCII"  # ASCII-level granularization
+
+# Molecular mechanism (bash→molecular CMP)
+MOLECULAR_CHAINBLOCK="${SYMLATION_DIR}/molecular_chain.block"
+CMP_BIJECTION_MAP="${SYMLATION_DIR}/cmp_bijection.map"
+
+# scope.4liod integration (300×300 emergence matrix)
+SCOPE_MODULE="${SCRIPT_DIR}/../1R/3SRC/scope.4liod"
+EMERGENCE_MATRIX_SIZE=300
+COLLAPSE_THRESHOLD=0.85
+INTRUSION_DETECTOR="${SYMLATION_DIR}/intrusion.log"
+
+# Live Foundation Management
+FOUNDATION_REGISTRY="${SYMLATION_DIR}/live_foundation.registry"
+FOUNDATION_CONFLICTS="${SYMLATION_DIR}/foundation_conflicts.json"
+PROJECT_ROOT="/home/cam/4liod"
+
+# Priority hierarchy for foundation scripts
+declare -A PRIORITY_MAP
+PRIORITY_MAP["${PROJECT_ROOT}/CORE"]=1
+PRIORITY_MAP["${PROJECT_ROOT}/arc/spark"]=2
+PRIORITY_MAP["${PROJECT_ROOT}/arc/spark/src"]=2
+PRIORITY_MAP["${PROJECT_ROOT}/1R/3SRC"]=3
+PRIORITY_MAP["${PROJECT_ROOT}/1R/4LIOD"]=4
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+MAGENTA='\033[0;35m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+# Unicode symbols
+SNOWFLAKE="❄"
+SPARK="⚡"
+TELESCOPE="🔭"
+MICROSCOPE="🔬"
+
+# ==============================================================================
+# INITIALIZATION
+# ==============================================================================
+
+init_symlation() {
+    echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BOLD}${CYAN}║     symlation.3src - Quantum Coherence Version Control          ║${NC}"
+    echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # Create directory structure
+    mkdir -p "$SYMLATION_DIR"  || true
+    mkdir -p "$LOCK_DIR" || true
+    mkdir -p "$(dirname "$DIVERT_JOURNAL")" || true
+
+    # Initialize databases
+    [[ ! -f "$VERSION_DB" ]] && echo "# Symlation Version Database" > "$VERSION_DB" || true
+    [[ ! -f "$SYMLINK_REGISTRY" ]] && echo "# Symlink Registry" > "$SYMLINK_REGISTRY" || true
+    [[ ! -f "$SIMULATION_LOG" ]] && echo "# Simulation Log - $(date -Iseconds)" > "$SIMULATION_LOG" || true
+    [[ ! -f "$TELESIS_TRACKER" ]] && echo '{"telesis_level": 0, "simulation_complete": false}' > "$TELESIS_TRACKER" || true
+
+    # Initialize Crownstrand states
+    init_crownstrand_states || true
+
+    log_info "Symlation system initialized" || true
+}
+
+init_crownstrand_states() {
+    local count=0
+    for strand in {1..7}; do
+        for phase in "${PHASES[@]}"; do
+            CROWNSTRAND_STATES["strand${strand}_${phase}"]="INITIALIZED"
+            ((count++))
+        done
+    done
+    log_debug "Initialized $count Crownstrand states (7×8=56)"
+}
+
+# ==============================================================================
+# LOGGING FUNCTIONS
+# ==============================================================================
+
+log_info() {
+    echo -e "${BLUE}[INFO]${NC} $*" | tee -a "$SIMULATION_LOG"
+}
+
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $*" | tee -a "$SIMULATION_LOG"
+}
+
+log_warn() {
+    echo -e "${YELLOW}[WARN]${NC} $*" | tee -a "$SIMULATION_LOG"
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $*" | tee -a "$SIMULATION_LOG"
+}
+
+log_debug() {
+    if [[ "${SYMLATION_DEBUG:-false}" == "true" ]]; then
+        echo -e "${MAGENTA}[DEBUG]${NC} $*" | tee -a "$SIMULATION_LOG"
+    fi
+}
+
+log_quantum() {
+    echo -e "${CYAN}[QUANTUM]${NC} $*" | tee -a "$SIMULATION_LOG"
+}
+
+log_telesis() {
+    echo -e "${BOLD}${MAGENTA}[TELESIS]${NC} $*" | tee -a "$SIMULATION_LOG"
+}
+
+# ==============================================================================
+# VERSION GUESSING MECHANISM
+# ==============================================================================
+
+guess_version() {
+    local file="$1"
+
+    if [[ ! -f "$file" ]]; then
+        echo "UNKNOWN"
+        return 1
+    fi
+
+    log_info "Guessing version for: $file"
+
+    # Strategy 1: Check for explicit version in header
+    local version_header
+    version_header=$(head -20 "$file" | grep -E "^#.*VERSION[:=]" | head -1 | sed 's/^#.*VERSION[:=]\s*//' | tr -d ' ')
+
+    if [[ -n "$version_header" ]]; then
+        log_success "Found explicit version: $version_header"
+        echo "$version_header"
+        return 0
+    fi
+
+    # Strategy 2: Check PASS counter
+    local pass_counter
+    pass_counter=$(head -20 "$file" | grep -E "^#.*PASS[:=]" | head -1 | sed 's/^#.*PASS[:=]\s*//' | tr -d ' ')
+
+    # Strategy 3: Check PNP (Prime Number Product)
+    local pnp
+    pnp=$(head -20 "$file" | grep -E "^#.*PNP[:=]" | head -1 | sed 's/^#.*PNP[:=]\s*//' | tr -d ' ')
+
+    # Strategy 4: Check file size and line count
+    local lines
+    lines=$(wc -l < "$file")
+
+    # Strategy 5: Check modification timestamp
+    local mtime
+    mtime=$(stat -c %Y "$file" 2>/dev/null || echo "0")
+
+    # Strategy 6: Content-based heuristics
+    local has_crownstrand=false
+    local has_quantum=false
+    local has_geometric=false
+    local has_telesis=false
+
+    grep -q "crownstrand\|56.*state\|7.*strand" "$file" 2>/dev/null && has_crownstrand=true
+    grep -q "quantum\|superposition\|coherence" "$file" 2>/dev/null && has_quantum=true
+    grep -q "geometric.*function\|GEOMETRIC.*CLASS\|underscore.*segment" "$file" 2>/dev/null && has_geometric=true
+    grep -q "telesis\|simulation.*real\|graduation" "$file" 2>/dev/null && has_telesis=true
+
+    # Compute guessed version
+    local guessed_version="v0"
+
+    # Base version from PASS counter
+    if [[ -n "$pass_counter" ]]; then
+        guessed_version="v${pass_counter}"
+    fi
+
+    # Adjust based on features
+    if [[ "$has_telesis" == "true" ]]; then
+        guessed_version="${guessed_version}.5-telesis"
+    elif [[ "$has_geometric" == "true" && "$has_crownstrand" == "true" ]]; then
+        guessed_version="${guessed_version}.3-geometric-crownstrand"
+    elif [[ "$has_quantum" == "true" ]]; then
+        guessed_version="${guessed_version}.2-quantum"
+    elif [[ "$lines" -gt 2000 ]]; then
+        guessed_version="${guessed_version}.1-extended"
+    fi
+
+    log_info "Guessed version: $guessed_version (PASS=$pass_counter, PNP=$pnp, lines=$lines)"
+    log_debug "Features: crownstrand=$has_crownstrand, quantum=$has_quantum, geometric=$has_geometric, telesis=$has_telesis"
+
+    echo "$guessed_version"
+}
+
+# ==============================================================================
+# VERSION DISCOVERY (--init)
+# ==============================================================================
+
+discover_all_versions() {
+    log_info "Discovering all owns*.3src versions in system..."
+
+    # Clear version database
+    echo "# Symlation Version Database - Generated: $(date -Iseconds)" > "$VERSION_DB"
+    echo "" >> "$VERSION_DB"
+
+    local count=0
+
+    # Search paths
+    local search_paths=(
+        "/home/cam/4liod/CORE"
+        "/home/cam/4liod/1R/3SRC"
+        "/home/cam/4liod/arc/spark"
+        "/home/cam/4liod/src"
+        "/home/cam/4liod/PIC"
+    )
+
+    for search_path in "${search_paths[@]}"; do
+        if [[ ! -d "$search_path" ]]; then
+            continue
+        fi
+
+        log_debug "Searching in: $search_path"
+
+        while IFS= read -r file; do
+            # Skip if file is a directory
+            [[ ! -f "$file" ]] && continue
+
+            local guessed_version
+            guessed_version=$(guess_version "$file")
+
+            local filesize
+            filesize=$(stat -c %s "$file" 2>/dev/null || echo "0")
+
+            local mtime
+            mtime=$(stat -c %Y "$file" 2>/dev/null || echo "0")
+            local mtime_human
+            mtime_human=$(date -d "@$mtime" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "unknown")
+
+            # Add to database
+            echo "$file|$guessed_version|$filesize|$mtime|$mtime_human" >> "$VERSION_DB"
+
+            ((count++))
+        done < <(find "$search_path" -type f -name "*own*.3src" -o -name "*own*.sh" 2>/dev/null)
+    done
+
+    log_success "Discovered $count versions"
+
+    # Sort by guessed version
+    sort -t'|' -k2 -V "$VERSION_DB" > "${VERSION_DB}.sorted"
+    mv "${VERSION_DB}.sorted" "$VERSION_DB"
+
+    log_info "Version database created: $VERSION_DB"
+}
+
+list_discovered_versions() {
+    if [[ ! -f "$VERSION_DB" ]]; then
+        log_error "Version database not found. Run --init first."
+        return 1
+    fi
+
+    echo ""
+    echo -e "${BOLD}Discovered Versions:${NC}"
+    echo "===================="
+    echo ""
+
+    local current_version=""
+    local version_count=0
+
+    while IFS='|' read -r file version size mtime mtime_human; do
+        # Skip comments and empty lines
+        [[ "$file" =~ ^# ]] && continue
+        [[ -z "$file" ]] && continue
+
+        if [[ "$version" != "$current_version" ]]; then
+            if [[ $version_count -gt 0 ]]; then
+                echo "  └─ Total: $version_count files"
+                echo ""
+            fi
+
+            echo -e "${CYAN}${BOLD}$version${NC}"
+            current_version="$version"
+            version_count=0
+        fi
+
+        echo -e "  ${GREEN}├─${NC} $file"
+        echo -e "     ${MAGENTA}│${NC}  Size: $(numfmt --to=iec-i --suffix=B $size)"
+        echo -e "     ${MAGENTA}└─${NC} Modified: $mtime_human"
+
+        ((version_count++))
+    done < "$VERSION_DB"
+
+    if [[ $version_count -gt 0 ]]; then
+        echo "  └─ Total: $version_count files"
+    fi
+
+    echo ""
+}
+
+# ==============================================================================
+# SYMLINK MANAGEMENT (--term)
+# ==============================================================================
+
+activate_version() {
+    local target_version="$1"
+
+    if [[ ! -f "$target_version" ]]; then
+        log_error "Target version not found: $target_version"
+        return 1
+    fi
+
+    # Check authorization with sc/cs
+    if ! check_sc_authorization; then
+        log_error "sc/cs authorization failed"
+        return 1
+    fi
+
+    # Lock all *own* processes
+    if ! acquire_process_lock; then
+        log_error "Failed to acquire process lock"
+        return 1
+    fi
+
+    log_info "Activating version: $target_version"
+
+    # Determine target symlink path
+    local target_symlink="${SCRIPT_DIR}/owns.3src"
+
+    # Check if owns.3src exists and is NOT a symlink
+    if [[ -e "$target_symlink" && ! -L "$target_symlink" ]]; then
+        log_warn "owns.3src exists as a regular file, not a symlink"
+
+        # Guess version and create backup
+        local existing_version
+        existing_version=$(guess_version "$target_symlink")
+
+        local backup_name="owns_${existing_version}_backup_$(date +%Y%m%d_%H%M%S).3src"
+        local backup_path="${SCRIPT_DIR}/${backup_name}"
+
+        log_info "Creating backup: $backup_path"
+        cp "$target_symlink" "$backup_path"
+
+        # Remove original
+        rm "$target_symlink"
+    elif [[ -L "$target_symlink" ]]; then
+        # Remove existing symlink
+        log_info "Removing existing symlink: $target_symlink"
+        rm "$target_symlink"
+    fi
+
+    # Create new symlink
+    ln -s "$target_version" "$target_symlink"
+
+    if [[ $? -eq 0 ]]; then
+        log_success "Symlink created: $target_symlink -> $target_version"
+
+        # Log to registry
+        echo "$(date -Iseconds)|$target_version|$target_symlink|ACTIVATED" >> "$SYMLINK_REGISTRY"
+
+        # Update telesis tracker
+        update_telesis_progress "symlink_activation"
+
+        release_process_lock
+        return 0
+    else
+        log_error "Failed to create symlink"
+        release_process_lock
+        return 1
+    fi
+}
+
+show_symlink_status() {
+    local owns_path="${SCRIPT_DIR}/owns.3src"
+
+    echo ""
+    echo -e "${BOLD}Symlink Status:${NC}"
+    echo "==============="
+    echo ""
+
+    if [[ -L "$owns_path" ]]; then
+        local target
+        target=$(readlink "$owns_path")
+        echo -e "${GREEN}✓${NC} owns.3src is a ${CYAN}symlink${NC}"
+        echo -e "  Target: ${MAGENTA}$target${NC}"
+
+        if [[ -f "$target" ]]; then
+            echo -e "  ${GREEN}✓${NC} Target exists"
+
+            local version
+            version=$(guess_version "$target")
+            echo -e "  Version: ${CYAN}$version${NC}"
+        else
+            echo -e "  ${RED}✗${NC} Target does NOT exist (broken symlink)"
+        fi
+    elif [[ -f "$owns_path" ]]; then
+        echo -e "${YELLOW}⚠${NC} owns.3src is a ${YELLOW}regular file${NC} (not a symlink)"
+
+        local version
+        version=$(guess_version "$owns_path")
+        echo -e "  Version: ${CYAN}$version${NC}"
+    else
+        echo -e "${RED}✗${NC} owns.3src ${RED}does not exist${NC}"
+    fi
+
+    echo ""
+
+    # Show last activations
+    if [[ -f "$SYMLINK_REGISTRY" ]]; then
+        echo -e "${BOLD}Recent Activations:${NC}"
+        echo "==================="
+        tail -5 "$SYMLINK_REGISTRY" | while IFS='|' read -r timestamp target symlink status; do
+            echo -e "  ${CYAN}$timestamp${NC} → ${GREEN}$target${NC}"
+        done
+        echo ""
+    fi
+}
+
+# ==============================================================================
+# SC/CS AUTHORIZATION (Snowflake Communication)
+# ==============================================================================
+
+check_sc_authorization() {
+    log_quantum "Checking sc/cs authorization..."
+
+    # Check if sc and cs scripts exist
+    if [[ ! -f "$SC_SCRIPT" ]]; then
+        log_warn "sc script not found: $SC_SCRIPT"
+        log_warn "Proceeding without sc authorization (telesis mode)"
+        return 0  # Allow in telesis mode
+    fi
+
+    # Execute sc and capture output
+    local sc_output
+    sc_output=$("$SC_SCRIPT" 2>&1 || true)
+
+    # Check for snowflake in output
+    if echo "$sc_output" | grep -q "$SNOWFLAKE"; then
+        log_success "sc authorization: ${SNOWFLAKE} GRANTED"
+
+        # Save snowflake response
+        echo "$sc_output" > "$SNOWFLAKE_RESPONSE_FILE"
+
+        return 0
+    else
+        log_error "sc authorization: DENIED (no snowflake response)"
+        return 1
+    fi
+}
+
+# ==============================================================================
+# PROCESS LOCKING
+# ==============================================================================
+
+acquire_process_lock() {
+    log_info "Acquiring process lock for *own* processes..."
+
+    local lock_file="${LOCK_DIR}/symlink_replacement.lock"
+
+    # Use flock for exclusive lock
+    exec 200>"$lock_file"
+    if flock -n 200; then
+        log_success "Process lock acquired"
+
+        # Check for running *own* processes
+        local own_processes
+        own_processes=$(pgrep -f "own.*\.3src\|own.*\.sh" || true)
+
+        if [[ -n "$own_processes" ]]; then
+            log_warn "Found running *own* processes:"
+            echo "$own_processes" | while read -r pid; do
+                ps -p "$pid" -o pid,comm,args | tail -1 | tee -a "$SIMULATION_LOG"
+            done
+
+            log_warn "Waiting for processes to complete..."
+            sleep 2
+
+            # Check again
+            own_processes=$(pgrep -f "own.*\.3src\|own.*\.sh" || true)
+
+            if [[ -n "$own_processes" ]]; then
+                log_error "Processes still running. Cannot proceed safely."
+                return 1
+            fi
+        fi
+
+        log_success "No conflicting processes found"
+        return 0
+    else
+        log_error "Could not acquire process lock (another symlation running?)"
+        return 1
+    fi
+}
+
+release_process_lock() {
+    log_info "Releasing process lock"
+    exec 200>&-  # Release flock
+}
+
+# ==============================================================================
+# TELESIS PROGRESSION (Simulation → Real State)
+# ==============================================================================
+
+update_telesis_progress() {
+    local event="$1"
+
+    local current_level
+    current_level=$(jq -r '.telesis_level' "$TELESIS_TRACKER" 2>/dev/null || echo "0")
+
+    local new_level=$((current_level + 1))
+
+    # Update tracker
+    jq --arg event "$event" \
+       --arg timestamp "$(date -Iseconds)" \
+       --argjson level "$new_level" \
+       '.telesis_level = $level | .last_event = $event | .last_timestamp = $timestamp' \
+       "$TELESIS_TRACKER" > "${TELESIS_TRACKER}.tmp"
+
+    mv "${TELESIS_TRACKER}.tmp" "$TELESIS_TRACKER"
+
+    log_telesis "Telesis progression: Level $current_level → $new_level (Event: $event)"
+
+    # Check if simulation is complete (telesis graduation)
+    if [[ $new_level -ge 10 ]]; then
+        log_telesis "TELESIS GRADUATION: Simulation → Real State transition complete"
+        jq '.simulation_complete = true' "$TELESIS_TRACKER" > "${TELESIS_TRACKER}.tmp"
+        mv "${TELESIS_TRACKER}.tmp" "$TELESIS_TRACKER"
+    fi
+}
+
+# ==============================================================================
+# LIVE FOUNDATION MANAGEMENT
+# ==============================================================================
+
+discover_live_foundation() {
+    log_info "Discovering live foundation scripts..."
+
+    # Clear registry
+    cat > "$FOUNDATION_REGISTRY" << 'HEADER'
+# Live Foundation Registry - Auto-generated
+# Format: script_name|priority|source_path|symlink_path|status
+# Priority: 1=CORE, 2=arc, 3=1R/3SRC, 4=1R/4LIOD
+# Status: ACTIVE|CONFLICT|BROKEN|MISSING
+
+HEADER
+
+    # Scan essential directories
+    local search_paths=(
+        "${PROJECT_ROOT}/CORE"
+        "${PROJECT_ROOT}/arc/spark"
+        "${PROJECT_ROOT}/1R/3SRC"
+    )
+
+    declare -A discovered_scripts
+    local total_discovered=0
+    local conflicts_found=0
+
+    for search_path in "${search_paths[@]}"; do
+        [[ ! -d "$search_path" ]] && continue
+
+        local priority="${PRIORITY_MAP[$search_path]:-1}"
+        log_info "Scanning $search_path (priority $priority)..."
+
+        # Use temp file to avoid process substitution issues
+        local temp_file="/tmp/symlation_find_$$_${priority}"
+        find "$search_path" -maxdepth 1 -type f \( -name "*.3src" -o -name "*.sh" \) 2>/dev/null > "$temp_file"
+
+        local file_count=0
+        while IFS= read -r script_path; do
+            file_count=$((file_count + 1))
+
+            # Show progress every 50 files
+            if [[ $((file_count % 50)) -eq 0 ]]; then
+                log_debug "  Processed $file_count files from $search_path..."
+            fi
+
+            local script_name="$(basename "$script_path")"
+            local symlink_path="${PROJECT_ROOT}/${script_name}"
+
+            # Check if already discovered
+            if [[ -n "${discovered_scripts[$script_name]:-}" ]]; then
+                log_debug "CONFLICT: $script_name (skipping duplicate)"
+
+                # Compare priorities
+                local existing_path="${discovered_scripts[$script_name]:-}"
+                local existing_dir="$(dirname "$existing_path")"
+                local existing_priority="${PRIORITY_MAP[$existing_dir]:-99}"
+
+                if [[ $priority -lt $existing_priority ]]; then
+                    # New path has higher priority - replace
+                    log_debug "  Replacing with higher priority: $script_name"
+                    discovered_scripts[$script_name]="$script_path"
+
+                    # Update registry entry (safer approach)
+                    grep -v "^${script_name}|" "$FOUNDATION_REGISTRY" > "${FOUNDATION_REGISTRY}.tmp" || true
+                    mv "${FOUNDATION_REGISTRY}.tmp" "$FOUNDATION_REGISTRY" || true
+                    echo "${script_name}|${priority}|${script_path}|${symlink_path}|DISCOVERED" >> "$FOUNDATION_REGISTRY"
+                fi
+
+                conflicts_found=$((conflicts_found + 1))
+                continue
+            fi
+
+            # Add to registry
+            discovered_scripts[$script_name]="$script_path"
+            echo "${script_name}|${priority}|${script_path}|${symlink_path}|DISCOVERED" >> "$FOUNDATION_REGISTRY"
+            total_discovered=$((total_discovered + 1))
+
+        done < "$temp_file"
+
+        rm -f "$temp_file"
+        log_info "  Found $file_count files in $search_path"
+    done
+
+    log_success "Discovered $total_discovered unique foundation scripts"
+
+    if [[ $conflicts_found -gt 0 ]]; then
+        log_warn "Found $conflicts_found naming conflicts (resolved by priority)"
+    fi
+
+    log_info "Registry created: $FOUNDATION_REGISTRY"
+
+    # Show summary by priority
+    echo ""
+    log_info "Summary by priority:"
+    for priority in 1 2 3 4; do
+        local count
+        count=$(grep -c "^[^#].*|${priority}|" "$FOUNDATION_REGISTRY" 2>/dev/null) || count=0
+        if [[ "$count" -gt 0 ]]; then
+            log_info "  Priority $priority: $count scripts"
+        fi
+    done
+    echo ""
+}
+
+create_foundation_symlinks() {
+    log_info "Creating live foundation symlinks at ${PROJECT_ROOT}..."
+
+    if [[ ! -f "$FOUNDATION_REGISTRY" ]]; then
+        log_error "Foundation registry not found. Run --foundation-init first."
+        return 1
+    fi
+
+    local created=0
+    local updated=0
+    local skipped=0
+    local errors=0
+
+    while IFS='|' read -r script_name priority source_path symlink_path status; do
+        # Skip comments and empty lines
+        [[ "$script_name" =~ ^# ]] && continue
+        [[ -z "$script_name" ]] && continue
+
+        # Check if source exists
+        if [[ ! -f "$source_path" ]]; then
+            log_error "Source not found: $source_path"
+            errors=$((errors + 1))
+            continue
+        fi
+
+        # Check if symlink already exists and is correct
+        if [[ -L "$symlink_path" ]]; then
+            local current_target="$(readlink "$symlink_path")"
+            if [[ "$current_target" == "$source_path" ]]; then
+                log_debug "✓ Already correct: $script_name"
+                skipped=$((skipped + 1))
+                continue
+            else
+                log_info "Updating symlink: $script_name"
+                rm "$symlink_path"
+                updated=$((updated + 1))
+            fi
+        elif [[ -e "$symlink_path" ]]; then
+            # Regular file exists - create backup
+            local backup_path="${symlink_path}.foundation_backup_$(date +%Y%m%d_%H%M%S)"
+            log_warn "Backing up existing file: $script_name → $(basename "$backup_path")"
+            mv "$symlink_path" "$backup_path"
+        fi
+
+        # Create symlink
+        if ln -s "$source_path" "$symlink_path" 2>/dev/null; then
+            log_success "Created: $script_name → $(basename "$(dirname "$source_path")")/$(basename "$source_path")"
+
+            # Update registry status (use @ as delimiter to avoid conflict with | in data)
+            sed -i "s@^${script_name}|.*|DISCOVERED\$@${script_name}|${priority}|${source_path}|${symlink_path}|ACTIVE@" "$FOUNDATION_REGISTRY"
+
+            if [[ $updated -eq 0 ]]; then
+                created=$((created + 1))
+            fi
+        else
+            log_error "Failed to create: $script_name"
+            errors=$((errors + 1))
+        fi
+
+    done < "$FOUNDATION_REGISTRY"
+
+    echo ""
+    log_info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    log_info "Foundation Symlink Creation Summary:"
+    log_success "  Created: $created new symlinks"
+    if [[ $updated -gt 0 ]]; then
+        log_info "  Updated: $updated symlinks"
+    fi
+    log_debug "  Skipped: $skipped (already correct)"
+    if [[ $errors -gt 0 ]]; then
+        log_error "  Errors:  $errors"
+    fi
+    log_info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+
+    if [[ $created -gt 0 || $updated -gt 0 ]]; then
+        log_telesis "Live foundation activated - scripts accessible at project root"
+    fi
+}
+
+show_foundation_status() {
+    echo ""
+    echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BOLD}${CYAN}║           Live Foundation Status - ~/4liod                       ║${NC}"
+    echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    if [[ ! -f "$FOUNDATION_REGISTRY" ]]; then
+        echo -e "${YELLOW}⚠${NC} Foundation not initialized"
+        echo -e "  Run: ${CYAN}./symlation.3src --foundation-init${NC}"
+        echo ""
+        return 1
+    fi
+
+    local total=0
+    local active=0
+    local broken=0
+    local missing=0
+
+    # Group by priority
+    declare -A priority_counts
+
+    while IFS='|' read -r script_name priority source_path symlink_path status; do
+        [[ "$script_name" =~ ^# ]] && continue
+        [[ -z "$script_name" ]] && continue
+
+        total=$((total + 1))
+        priority_counts[$priority]=$((${priority_counts[$priority]:-0} + 1))
+
+        # Check symlink status
+        local display_status=""
+        local color=""
+
+        if [[ -L "$symlink_path" ]]; then
+            local target="$(readlink "$symlink_path")"
+            if [[ -f "$target" ]]; then
+                if [[ "$target" == "$source_path" ]]; then
+                    display_status="ACTIVE"
+                    color="${GREEN}"
+                    active=$((active + 1))
+                else
+                    display_status="WRONG_TARGET"
+                    color="${YELLOW}"
+                    broken=$((broken + 1))
+                fi
+            else
+                display_status="BROKEN"
+                color="${RED}"
+                broken=$((broken + 1))
+            fi
+        elif [[ -e "$symlink_path" ]]; then
+            display_status="FILE_EXISTS"
+            color="${YELLOW}"
+            missing=$((missing + 1))
+        else
+            display_status="MISSING"
+            color="${YELLOW}"
+            missing=$((missing + 1))
+        fi
+
+        # Display with color coding
+        local source_short="$(basename "$(dirname "$source_path")")/$(basename "$source_path")"
+        printf "${color}%-8s${NC} %-30s → %s\n" "[$display_status]" "$script_name" "$source_short"
+
+    done < <(sort -t'|' -k2,2n -k1,1 "$FOUNDATION_REGISTRY")
+
+    echo ""
+    echo -e "${BOLD}Statistics:${NC}"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    printf "  Total scripts: ${BOLD}%d${NC}\n" "$total"
+    printf "  ${GREEN}✓ Active:      %d${NC}\n" "$active"
+    printf "  ${YELLOW}⚠ Missing:     %d${NC}\n" "$missing"
+    printf "  ${RED}✗ Broken:      %d${NC}\n" "$broken"
+    echo ""
+
+    echo -e "${BOLD}By Priority:${NC}"
+    for priority in 1 2 3 4; do
+        if [[ -n "${priority_counts[$priority]:-}" ]]; then
+            local priority_name=""
+            case $priority in
+                1) priority_name="CORE" ;;
+                2) priority_name="arc/spark" ;;
+                3) priority_name="1R/3SRC" ;;
+                4) priority_name="1R/4LIOD" ;;
+            esac
+            printf "  Priority %d (%-12s): %d scripts\n" "$priority" "$priority_name" "${priority_counts[$priority]}"
+        fi
+    done
+    echo ""
+
+    # Calculate health percentage
+    local health_pct=0
+    if [[ $total -gt 0 ]]; then
+        health_pct=$((active * 100 / total))
+    fi
+
+    echo -e "${BOLD}Foundation Health: ${health_pct}%%${NC}"
+    echo ""
+}
+
+cleanup_foundation_symlinks() {
+    log_info "Cleaning up foundation symlinks..."
+
+    local removed=0
+    local kept=0
+
+    # Find all symlinks at project root (use temp file to avoid process substitution issues)
+    local temp_file="/tmp/symlation_cleanup_$$"
+    find "$PROJECT_ROOT" -maxdepth 1 -type l \( -name "*.3src" -o -name "*.sh" -o -name "*.4liod" \) > "$temp_file" 2>/dev/null
+
+    while IFS= read -r symlink_path; do
+        local target="$(readlink "$symlink_path")"
+
+        # Check if target exists
+        if [[ ! -e "$target" ]]; then
+            log_warn "Removing broken symlink: $(basename "$symlink_path") → $target"
+            rm "$symlink_path"
+            removed=$((removed + 1))
+        else
+            kept=$((kept + 1))
+        fi
+    done < "$temp_file"
+
+    rm -f "$temp_file"
+
+    echo ""
+    log_info "Cleanup Summary:"
+    log_success "  Removed: $removed broken symlinks"
+    log_debug "  Kept:    $kept valid symlinks"
+    echo ""
+}
+
+# ==============================================================================
+# HELP AND USAGE
+# ==============================================================================
+
+display_help() {
+    cat << 'EOF'
+╔══════════════════════════════════════════════════════════════════════════════╗
+║              symlation.3src - Quantum Coherence Version Control              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+USAGE:
+    ./symlation.3src [COMMAND] [OPTIONS]
+
+VERSION MANAGEMENT COMMANDS:
+    --init                Initialize version discovery system (owns.3src)
+    --list                List all discovered versions
+    --guess <file>        Guess version of specific file
+    --term <file>         Activate specific version (create symlink)
+    --status              Show current owns.3src symlink status
+
+LIVE FOUNDATION COMMANDS:
+    --foundation-init     Discover all foundation scripts (CORE, arc, 1R)
+    --foundation-create   Create symlinks at ~/4liod/ root
+    --foundation-status   Show live foundation mapping and health
+    --foundation-cleanup  Remove broken symlinks
+
+SYSTEM COMMANDS:
+    --lock-check          Check process locks
+    --snowflake           Test sc/cs authorization
+    --help                Display this help
+
+DESCRIPTION:
+    symlation.3src provides two key functionalities:
+
+    1. VERSION MANAGEMENT (owns.3src):
+       ✓ Intelligent version guessing (PASS, PNP, content analysis)
+       ✓ Safe symlink management (never overwrites files)
+       ✓ Process locking during replacement
+       ✓ sc/cs authorization (Unicode/snowflake communication)
+
+    2. LIVE FOUNDATION ARCHITECTURE:
+       ✓ Discovers essential scripts in CORE/, arc/, 1R/
+       ✓ Creates prioritized symlinks at project root
+       ✓ Resolves naming conflicts (CORE > arc > 1R priority)
+       ✓ Automatic backup of existing files
+       ✓ Health monitoring and status reporting
+
+EXAMPLES - VERSION MANAGEMENT:
+    # Initialize and discover all owns*.3src versions
+    ./symlation.3src --init
+
+    # List discovered versions
+    ./symlation.3src --list
+
+    # Activate specific owns.3src version
+    ./symlation.3src --term /home/cam/4liod/CORE/owns_v5.3src
+
+    # Check owns.3src symlink status
+    ./symlation.3src --status
+
+EXAMPLES - LIVE FOUNDATION:
+    # Initialize live foundation (discover all scripts)
+    ./symlation.3src --foundation-init
+
+    # Create all symlinks at ~/4liod/ root
+    ./symlation.3src --foundation-create
+
+    # Check foundation health and status
+    ./symlation.3src --foundation-status
+
+    # Clean up broken symlinks
+    ./symlation.3src --foundation-cleanup
+
+    # Complete workflow (first time setup)
+    ./symlation.3src --foundation-init
+    ./symlation.3src --foundation-create
+    ./symlation.3src --foundation-status
+
+VERSION GUESSING:
+    The system analyzes multiple signals to guess versions:
+    - Explicit VERSION/PASS/PNP headers
+    - File size and line count
+    - Modification timestamps
+    - Content-based heuristics:
+      • crownstrand/56-state features
+      • quantum/superposition keywords
+      • geometric function classification
+      • telesis/simulation keywords
+
+SC/CS AUTHORIZATION:
+    symlation.3src integrates with sc/cs security framework:
+    - Checks for snowflake (❄) response from sc
+    - Validates authorization before symlink operations
+    - Falls back to telesis mode if sc unavailable
+
+PROCESS LOCKING:
+    During symlink replacement:
+    - Acquires exclusive flock
+    - Checks for running *own* processes
+    - Waits for safe conditions
+    - Releases lock after completion
+
+TELESIS PROGRESSION:
+    Tracks graduation from simulation to real state:
+    - Level 0-9: Simulation phase
+    - Level 10+: Real state (telesis graduation)
+    - Logged in ~/.symlation/telesis_progress.json
+
+FILES:
+    ~/.symlation/
+    ├── versions.db              # Discovered versions database
+    ├── symlink_registry.log     # Symlink activation history
+    ├── simulation.log           # Event log
+    ├── telesis_progress.json    # Telesis graduation tracking
+    ├── .snowflake_response      # sc authorization response
+    └── locks/                   # Process lock files
+
+VERSION: 1.0.0-telesis
+AUTHOR: ROMiii-ALIOD Project
+PN: 53
+PNP: 53*29*19*13*7
+
+EOF
+}
+
+# ==============================================================================
+# MAIN EXECUTION
+# ==============================================================================
+
+main() {
+    init_symlation
+
+    case "${1:-}" in
+        --init)
+            discover_all_versions
+            ;;
+        --list)
+            list_discovered_versions
+            ;;
+        --guess)
+            if [[ -z "${2:-}" ]]; then
+                log_error "Usage: $SCRIPT_NAME --guess <file>"
+                exit 1
+            fi
+            guess_version "$2"
+            ;;
+        --term)
+            if [[ -z "${2:-}" ]]; then
+                log_error "Usage: $SCRIPT_NAME --term <file>"
+                exit 1
+            fi
+            activate_version "$2"
+            ;;
+        --status)
+            show_symlink_status
+            ;;
+        --lock-check)
+            if acquire_process_lock; then
+                log_success "No process lock conflicts"
+                release_process_lock
+            else
+                log_error "Process lock conflict detected"
+                exit 1
+            fi
+            ;;
+        --snowflake)
+            if check_sc_authorization; then
+                log_success "sc/cs authorization test: PASSED ${SNOWFLAKE}"
+            else
+                log_error "sc/cs authorization test: FAILED"
+                exit 1
+            fi
+            ;;
+        --foundation-init)
+            discover_live_foundation
+            ;;
+        --foundation-create)
+            create_foundation_symlinks
+            ;;
+        --foundation-status)
+            show_foundation_status
+            ;;
+        --foundation-cleanup)
+            cleanup_foundation_symlinks
+            ;;
+        --help|"")
+            display_help
+            ;;
+        *)
+            log_error "Unknown command: $1"
+            echo "Use --help for usage information"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

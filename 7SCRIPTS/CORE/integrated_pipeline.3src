@@ -1,0 +1,44 @@
+#!/bin/bash
+# integrated_pipeline.3src - Pipeline harmonisé complet
+
+integrated_process_command() {
+    local long_command_chain="$1"
+    local processing_mode="${2:-auto}"  # auto, computational, chemical, hybrid
+    
+    echo "🌀 Lancement pipeline intégré harmonisé"
+    
+    # PHASE 0: Détection automatique du mode optimal
+    if [[ "$processing_mode" == "auto" ]]; then
+        processing_mode=$(detect_optimal_processing_mode "$long_command_chain")
+        echo "Mode détecté: $processing_mode"
+    fi
+    
+    # PHASE 1: Point d'entrée harmonisé (knot1.sheath)
+    local entry_data=$(knot1_sheath_transform "$long_command_chain" "$processing_mode" "2")
+    
+    # PHASE 2: Transformation scope → intelligence (knot2.sheath)
+    local intelligence_data=$(knot2_sheath_transform "$entry_data" "hybrid_fusion")
+    
+    # PHASE 3: Intelligence → exécution (knot3.sheath)
+    local execution_data=$(knot3_sheath_transform "$intelligence_data" "quantum_enhanced")
+    
+    # PHASE 4: Exécution → optimisation (knot4.sheath)
+    local optimization_data=$(knot4_sheath_transform "$execution_data" "multi_paradigm")
+    
+    # PHASE 5: Optimisation → résonance (knot5.sheath)
+    local resonance_data=$(knot5_sheath_transform "$optimization_data" "harmonic_fusion")
+    
+    # PHASE 6: Résonance → transcendance (knot6.sheath)
+    local omega_data=$(knot6_sheath_transform "$resonance_data" "unified_consciousness")
+    
+    # PHASE 7: Évolution harmonisée (retour vers strand1)
+    local evolution_feedback=$(harmonized_evolution_feedback \
+        "$omega_data" \
+        "$(get_kcl_emergence_state)" \
+        "$(get_python_generation_state)" \
+        "$(get_owns_tracking_state)")
+    
+    echo "✨ Pipeline intégré terminé"
+    echo "Résultat final: $omega_data"
+    echo "Évolution: $evolution_feedback"
+}

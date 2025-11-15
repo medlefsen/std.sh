@@ -1,0 +1,294 @@
+#!/bin/bash
+
+# Test complet de l'intégration Master-User WMATRIX
+
+echo "🧪 TEST COMPLET INTÉGRATION MASTER-USER"
+echo ""
+
+# Codes couleur
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+RED='\033[0;31m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+test_count=0
+passed_tests=0
+failed_tests=0
+
+run_test() {
+    local test_name="$1"
+    local test_command="$2"
+    
+    ((test_count++))
+    echo -e "${BLUE}Test $test_count: $test_name${NC}"
+    
+    if eval "$test_command" >/dev/null 2>&1; then
+        echo -e "   ${GREEN}✅ RÉUSSI${NC}"
+        ((passed_tests++))
+        return 0
+    else
+        echo -e "   ${RED}❌ ÉCHOUÉ${NC}"
+        ((failed_tests++))
+        return 1
+    fi
+}
+
+echo "═══════════════════════════════════════════════════"
+echo "📁 PHASE 1: VÉRIFICATION DES FICHIERS"
+echo "═══════════════════════════════════════════════════"
+
+run_test "Présence wmatrix.3src" "[[ -f wmatrix.3src ]]"
+run_test "Présence wmcheck.3src" "[[ -f wmcheck.3src ]]"
+run_test "Présence wmuser.3src" "[[ -f wmuser.3src ]]"
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "📝 PHASE 2: TESTS DE SYNTAXE"
+echo "═══════════════════════════════════════════════════"
+
+run_test "Syntaxe wmatrix.3src" "bash -n wmatrix.3src"
+run_test "Syntaxe wmcheck.3src" "bash -n wmcheck.3src"
+run_test "Syntaxe wmuser.3src" "bash -n wmuser.3src"
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "🔄 PHASE 3: TESTS DE CHARGEMENT"
+echo "═══════════════════════════════════════════════════"
+
+run_test "Chargement wmatrix.3src" "(source wmatrix.3src)"
+
+if source wmatrix.3src >/dev/null 2>&1; then
+    # Test des nouvelles fonctions d'intégration
+    run_test "Fonction wmatrix_master_status" "declare -F wmatrix_master_status"
+    run_test "Fonction wmatrix_process_master_queue" "declare -F wmatrix_process_master_queue" 
+    run_test "Fonction wmatrix_cleanup_all_users" "declare -F wmatrix_cleanup_all_users"
+    run_test "Fonction wmatrix_show_users" "declare -F wmatrix_show_users"
+fi
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "👤 PHASE 4: CRÉATION ET TEST UTILISATEUR"
+echo "═══════════════════════════════════════════════════"
+
+# Crée une console utilisateur de test
+USERNAME_TEST="testuser"
+USER_CONSOLE_TEST="wm${USERNAME_TEST}.3src"
+
+echo "Création d'une console utilisateur de test: $USER_CONSOLE_TEST"
+
+# Génère temporairement une console utilisateur pour les tests
+cat > "$USER_CONSOLE_TEST" << EOF
+#!/bin/bash
+# Console test générée automatiquement
+
+if [[ "\${BASH_SOURCE[0]}" == "\${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé"
+    exit 1
+fi
+
+declare -g WMUSER_CONSOLE_ID="test_user_\$\$"
+declare -g WMUSER_RUNNING=false
+
+wmuser_start() {
+    echo "Test function wmuser_start"
+    return 0
+}
+
+wmuser_status() {
+    echo "Test function wmuser_status"
+    return 0
+}
+
+wmuser_help() {
+    echo "Test function wmuser_help"
+    return 0
+}
+
+echo "Console utilisateur test $USERNAME_TEST chargée"
+EOF
+
+run_test "Syntaxe console utilisateur test" "bash -n $USER_CONSOLE_TEST"
+run_test "Chargement console utilisateur test" "(source $USER_CONSOLE_TEST)"
+
+if source "$USER_CONSOLE_TEST" >/dev/null 2>&1; then
+    run_test "Fonction wmuser_start" "declare -F wmuser_start"
+    run_test "Fonction wmuser_status" "declare -F wmuser_status"
+    run_test "Fonction wmuser_help" "declare -F wmuser_help"
+fi
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "🔗 PHASE 5: TESTS D'INTÉGRATION"
+echo "═══════════════════════════════════════════════════"
+
+# Recharge le système principal pour tester l'intégration
+if source wmatrix.3src >/dev/null 2>&1; then
+    
+    # Test de détection des consoles utilisateur
+    echo "Test de détection des consoles utilisateur..."
+    if _wmatrix_detect_user_consoles >/dev/null 2>&1; then
+        echo -e "   ${GREEN}✅ Détection utilisateur fonctionnelle${NC}"
+        ((passed_tests++))
+    else
+        echo -e "   ${RED}❌ Détection utilisateur échouée${NC}"
+        ((failed_tests++))
+    fi
+    ((test_count++))
+    
+    # Test des permissions
+    echo "Test de la hiérarchie des permissions..."
+    if wmatrix_show_users >/dev/null 2>&1; then
+        echo -e "   ${GREEN}✅ Système de permissions fonctionnel${NC}"
+        ((passed_tests++))
+    else
+        echo -e "   ${RED}❌ Système de permissions échoué${NC}"
+        ((failed_tests++))
+    fi
+    ((test_count++))
+    
+    # Test du statut master
+    echo "Test du statut master..."
+    if wmatrix_master_status >/dev/null 2>&1; then
+        echo -e "   ${GREEN}✅ Statut master fonctionnel${NC}"
+        ((passed_tests++))
+    else
+        echo -e "   ${RED}❌ Statut master échoué${NC}"
+        ((failed_tests++))
+    fi
+    ((test_count++))
+fi
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "🛠️  PHASE 6: TESTS WMCHECK ÉTENDU"
+echo "═══════════════════════════════════════════════════"
+
+run_test "wmcheck --help" "./wmcheck.3src --help"
+run_test "wmcheck --status" "./wmcheck.3src --status"
+
+# Test des nouvelles fonctions si elles existent
+if grep -q "detect_all_matrix_processes" wmcheck.3src; then
+    echo -e "   ${GREEN}✅ Nouvelles fonctions wmcheck détectées${NC}"
+    ((passed_tests++))
+else
+    echo -e "   ${YELLOW}⚠️  Nouvelles fonctions wmcheck non intégrées${NC}"
+fi
+((test_count++))
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "🧹 PHASE 7: NETTOYAGE ET FINALISATION"
+echo "═══════════════════════════════════════════════════"
+
+# Nettoie la console de test
+echo "Nettoyage de la console de test..."
+if [[ -f "$USER_CONSOLE_TEST" ]]; then
+    rm "$USER_CONSOLE_TEST"
+    echo -e "   ${GREEN}✅ Console test supprimée${NC}"
+else
+    echo -e "   ${YELLOW}⚠️  Console test déjà supprimée${NC}"
+fi
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo "📊 RÉSULTATS FINAUX"
+echo "═══════════════════════════════════════════════════"
+
+echo ""
+echo "Tests exécutés: $test_count"
+echo "Tests réussis: $passed_tests"
+echo "Tests échoués: $failed_tests"
+
+if [[ $test_count -gt 0 ]]; then
+    success_rate=$(( (passed_tests * 100) / test_count ))
+    echo "Taux de réussite: ${success_rate}%"
+else
+    success_rate=0
+fi
+
+echo ""
+
+if [[ $failed_tests -eq 0 ]]; then
+    echo -e "${GREEN}🎉 INTÉGRATION MASTER-USER PLEINEMENT FONCTIONNELLE !${NC}"
+    echo ""
+    echo "✅ Tous les tests sont passés"
+    echo "✅ wmatrix.3src (ADMIN) opérationnel"
+    echo "✅ wmuser.3src (USER) opérationnel"
+    echo "✅ wmcheck.3src étendu fonctionnel"
+    echo "✅ Hiérarchie des permissions établie"
+    echo ""
+    echo -e "${BLUE}🚀 SYSTÈME PRÊT POUR UTILISATION COMPLÈTE${NC}"
+    echo ""
+    echo "📋 COMMANDES DISPONIBLES:"
+    echo ""
+    echo "   # Administration (wmatrix.3src)"
+    echo "   source wmatrix.3src"
+    echo "   wmatrix_master_status              # Vue complète admin + users"
+    echo "   wmatrix_process_master_queue       # Traite toutes les files"
+    echo "   wmatrix_show_users                 # Gestion des utilisateurs"
+    echo ""
+    echo "   # Création d'utilisateur"
+    echo "   ./wmuser.3src                      # Crée wm<username>.3src"
+    echo ""
+    echo "   # Utilisation utilisateur"
+    echo "   source wm<username>.3src"
+    echo "   wmuser_start 'code'                # Ajoute à la file personnelle"
+    echo "   wmuser_status                      # Statut utilisateur"
+    echo ""
+    echo "   # Gestion système" 
+    echo "   ./wmcheck.3src --status            # État complet"
+    echo "   ./wmcheck.3src --stop              # Arrêt sécurisé complet"
+    
+elif [[ $success_rate -ge 75 ]]; then
+    echo -e "${YELLOW}⚠️  INTÉGRATION PARTIELLEMENT FONCTIONNELLE${NC}"
+    echo ""
+    echo "La plupart des fonctionnalités marchent, mais quelques ajustements sont nécessaires."
+    echo ""
+    echo "Actions recommandées:"
+    echo "   1. Relancez ./master_integration.sh si pas fait"
+    echo "   2. Vérifiez les permissions des fichiers"
+    echo "   3. Testez manuellement les fonctions qui ont échoué"
+    
+else
+    echo -e "${RED}❌ INTÉGRATION NON FONCTIONNELLE${NC}"
+    echo ""
+    echo "Trop d'erreurs pour un fonctionnement correct."
+    echo ""
+    echo "Actions requises:"
+    echo "   1. Vérifiez la syntaxe de tous les fichiers"
+    echo "   2. Relancez ./master_integration.sh"
+    echo "   3. Consultez les logs d'erreur"
+fi
+
+echo ""
+echo "═══════════════════════════════════════════════════"
+echo -e "${BLUE}📋 ARCHITECTURE FINALE${NC}"
+echo "═══════════════════════════════════════════════════"
+
+echo ""
+echo "🏗️  HIÉRARCHIE ÉTABLIE:"
+echo ""
+echo "   ┌─────────────────────────────────────────┐"
+echo "   │            wmatrix.3src                 │"
+echo "   │         (ADMINISTRATEUR)                │"
+echo "   │  • Voit toutes les files d'attente      │"
+echo "   │  • Traite dans l'ordre d'arrivée        │"
+echo "   │  • Gère les utilisateurs                │"
+echo "   │  • Permissions complètes                │"
+echo "   └─────────────────┬───────────────────────┘"
+echo "                     │"
+echo "                     ▼ (file unidirectionnelle)"
+echo "   ┌─────────────────────────────────────────┐"
+echo "   │          wm<user>.3src                  │"
+echo "   │           (UTILISATEUR)                 │"
+echo "   │  • Voit seulement sa file               │"
+echo "   │  • Paramètres limités automatiquement  │"
+echo "   │  • Ajoute à la file principale          │"
+echo "   │  • Permissions réduites                 │"
+echo "   └─────────────────────────────────────────┘"
+echo ""
+echo "🔗 FLUX DES DONNÉES:"
+echo "   wm<user>.3src → file personnelle → file principale → wmatrix.3src"
+echo ""
+echo "Test d'intégration terminé !"

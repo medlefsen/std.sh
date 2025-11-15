@@ -1,0 +1,839 @@
+#!/bin/bash
+
+# ============================================================================
+# cwisdom.3src - Système circulaire qui orchestre les autres scripts
+# ============================================================================
+# Description: Wrapper intelligent qui utilise nupletline.3src pour 
+#              implémenter la sagesse bi-polaire et les cycles récursifs
+# Dépendances: nupletline.3src (le script de déduplication de base)
+# Usage: ./cwisdom.3src [MODE] [OPTIONS] [ARGUMENTS...]
+# ============================================================================
+
+set -euo pipefail
+
+# Configuration et métadonnées
+SCRIPT_NAME="cwisdom.3src"
+VERSION="1.0-orchestrator"
+DEBUG=${DEBUG:-false}
+
+# Chemin vers le script de déduplication (à adapter selon votre installation)
+DEDUP_SCRIPT="${DEDUP_SCRIPT:-$(dirname "$0")/nupletline.3src}"
+
+# Vérification que le script de déduplication existe
+check_dependencies() {
+    if [[ ! -f "$DEDUP_SCRIPT" ]]; then
+        echo "❌ Erreur: Script de déduplication non trouvé: $DEDUP_SCRIPT" >&2
+        echo "💡 Solutions possibles:" >&2
+        echo "   1. Placez nupletline.3src dans le même répertoire" >&2
+        echo "   2. Définissez DEDUP_SCRIPT=/path/to/nupletline.3src" >&2
+        echo "   3. Utilisez: export DEDUP_SCRIPT=/path/to/your/script" >&2
+        exit 1
+    fi
+    
+    if [[ ! -x "$DEDUP_SCRIPT" ]]; then
+        echo "🔧 Rendons le script de déduplication exécutable..." >&2
+        chmod +x "$DEDUP_SCRIPT" || {
+            echo "❌ Impossible de rendre $DEDUP_SCRIPT exécutable" >&2
+            exit 1
+        }
+    fi
+    
+    echo "✅ Dépendances vérifiées: $DEDUP_SCRIPT" >&2
+}
+
+# Variables globales pour la sagesse circulaire 
+declare -a LEWISPILE=()      # Pile des tensions créatives
+declare -a DOCK=()           # Port d'amarrage pour fragments
+declare -g BIPOLAR_MODE=""   # Mode actuel: "source" ou "dock"
+declare -g TURING_MODE=false # Mode surveillance perpétuelle
+declare -g ITERATION_COUNT=0
+
+# Répertoire de travail pour ce système
+declare -g WORK_DIR="/tmp/circular_wisdom_$$"
+
+# ============================================================================
+# INTERFACE VERS LE SCRIPT DE DÉDUPLICATION
+# ============================================================================
+
+# Wrapper robuste pour appeler le script de déduplication avec isolation complète des canaux
+call_deduplication() {
+    local input_file="$1"
+    local output_file="$2"
+    local mode="${3:-normal}"
+    
+    # Rediriger tous les messages informatifs vers stderr dès le début
+    exec 3>&1  # Sauvegarder stdout original
+    echo "🔄 Appel du déduplicateur: $mode sur $(basename "$input_file")" >&2
+    
+    # Vérifications préalables robustes
+    if [[ ! -f "$input_file" ]]; then
+        echo "❌ Fichier d'entrée manquant: $input_file" >&2
+        exec 1>&3 3>&-  # Restaurer stdout
+        return 1
+    fi
+    
+    if [[ ! -s "$input_file" ]]; then
+        echo "⚠️  Fichier d'entrée vide: $input_file" >&2
+        touch "$output_file"
+        exec 1>&3 3>&-  # Restaurer stdout
+        return 0
+    fi
+    
+    # Construire la commande selon le mode demandé
+    local cmd=("$DEDUP_SCRIPT")
+    
+    case "$mode" in
+        "motif")
+            cmd+=("--keep-only-motif")
+            ;;
+        "patron") 
+            cmd+=("--keep-only-patron")
+            ;;
+        "normal")
+            # Mode déduplication standard
+            ;;
+        *)
+            echo "⚠️  Mode de déduplication inconnu: $mode, utilisation du mode normal" >&2
+            ;;
+    esac
+    
+    cmd+=("$input_file" "$output_file")
+    
+    # Debug : afficher la commande si demandé
+    if [[ "$DEBUG" == "true" ]]; then
+        echo "🐛 Commande: ${cmd[*]}" >&2
+    fi
+    
+    # Exécuter la déduplication en redirigeant TOUTE la sortie vers stderr
+    # Cela évite complètement la pollution de stdout
+    if "${cmd[@]}" >&2; then
+        # Vérifier que le fichier de sortie a été créé
+        if [[ -f "$output_file" ]]; then
+            local line_count=$(wc -l < "$output_file" 2>/dev/null || echo 0)
+            echo "✅ Déduplication réussie: $line_count lignes" >&2
+            
+            # SEULEMENT le chemin du fichier va vers stdout (canal de données)
+            echo "$output_file" >&1
+            exec 1>&3 3>&-  # Restaurer stdout
+            return 0
+        else
+            echo "❌ Fichier de sortie non créé" >&2
+            exec 1>&3 3>&-  # Restaurer stdout
+            return 1
+        fi
+    else
+        local exit_code=$?
+        echo "❌ Erreur lors de la déduplication (code: $exit_code)" >&2
+        exec 1>&3 3>&-  # Restaurer stdout
+        return $exit_code
+    fi
+}
+
+# ============================================================================
+# SYSTÈME DE SAGESSE BI-POLAIRE (simplifié pour éviter la complexité)
+# ============================================================================
+
+# Développer la sagesse selon la situation
+develop_wisdom() {
+    local situation="$1"
+    local context="$2"
+    
+    echo "🧘 Sagesse pour $situation dans contexte $context" >&2
+    
+    case "$situation" in
+        "confrontation")
+            echo "⚔️  Mode confrontationnel: opposition créative des patterns" >&2
+            BIPOLAR_MODE="source"
+            ;;
+        "accumulation")
+            echo "🏠 Mode accumulation: amarrage patient des fragments" >&2
+            BIPOLAR_MODE="dock"
+            ;;
+        "cycle")
+            echo "🌀 Cycle de sagesse: intégration des découvertes" >&2
+            ;;
+    esac
+    
+    # Moment de réflexion (sagesse vs rapidité)
+    sleep 0.1
+}
+
+# Gestion de la pile Lewis pour les tensions
+manage_lewis_pile() {
+    local action="$1"
+    local data="${2:-}"
+    
+    case "$action" in
+        "push")
+            LEWISPILE+=(":")
+            echo "🔥 Tension ajoutée: niveau ${#LEWISPILE[@]}" >&2
+            ;;
+        "measure")
+            echo "📊 LEWISPILE: ${#LEWISPILE[@]} tensions" >&2
+            ;;
+        "release")
+            local energy=${#LEWISPILE[@]}
+            LEWISPILE=()
+            echo "💫 $energy unités d'énergie libérées" >&2
+            ;;
+    esac
+}
+
+# Gestion robuste du port DOCK avec validation des états
+manage_dock() {
+    local action="$1"
+    local data="${2:-}"
+    
+    case "$action" in
+        "init")
+            # Initialisation sécurisée du DOCK avec validation
+            DOCK=("reserved_0" "reserved_1" ":" "")  # Structure de base
+            echo "🏗️  DOCK initialisé avec structure de base" >&2
+            ;;
+        "add")
+            # Vérifier que le DOCK est initialisé avant d'ajouter
+            if [[ ${#DOCK[@]} -lt 4 ]]; then
+                echo "⚠️  DOCK non initialisé, initialisation automatique" >&2
+                manage_dock "init"
+            fi
+            
+            if [[ -n "$data" ]]; then
+                DOCK+=("$data")
+                echo "📦 Fragment amarré: données ajoutées" >&2
+            else
+                echo "⚠️  Tentative d'ajout de données vides au DOCK" >&2
+            fi
+            ;;
+        "measure")
+            # Calcul sécurisé du nombre de fragments
+            local total_elements=${#DOCK[@]}
+            local fragments=0
+            
+            if [[ $total_elements -gt 4 ]]; then
+                fragments=$((total_elements - 4))
+            fi
+            
+            echo "🏠 DOCK: $fragments fragments amarrés (total: $total_elements éléments)" >&2
+            ;;
+        "status")
+            # Affichage détaillé de l'état du DOCK pour debugging
+            echo "📊 État détaillé du DOCK:" >&2
+            echo "   Éléments totaux: ${#DOCK[@]}" >&2
+            if [[ ${#DOCK[@]} -gt 0 ]]; then
+                echo "   DOCK[0]: ${DOCK[0]:-'(vide)'}" >&2
+                echo "   DOCK[1]: ${DOCK[1]:-'(vide)'}" >&2
+                echo "   DOCK[2]: ${DOCK[2]:-'(vide)'}" >&2
+                echo "   DOCK[3]: ${DOCK[3]:-'(vide)'}" >&2
+                if [[ ${#DOCK[@]} -gt 4 ]]; then
+                    echo "   Fragments: $((${#DOCK[@]} - 4))" >&2
+                fi
+            fi
+            ;;
+    esac
+}
+
+# ============================================================================
+# WORKFLOW PRINCIPAL UTILISANT nupletline.3src
+# ============================================================================
+
+# Étape 1: Extraire les déclarations de fonctions
+extract_function_declarations() {
+    local source_files=("$@")
+    local output_file="$WORK_DIR/step1_declarations.txt"
+    
+    echo "📋 Étape 1: Extraction des déclarations de fonctions" >&2
+    
+    > "$output_file"
+    
+    for file in "${source_files[@]}"; do
+        if [[ -f "$file" ]]; then
+            echo "🔍 Analyse: $(basename "$file")" >&2
+            
+            # Patterns plus restrictifs pour les vraies déclarations de fonction
+            {
+                # Déclarations avec mot-clé function
+                grep -n "^[[:space:]]*function[[:space:]]\+[a-zA-Z_][a-zA-Z0-9_]*[[:space:]]*(" "$file" 2>/dev/null || true
+                
+                # Déclarations directes (nom suivi immédiatement de parenthèses ET d'accolade)
+                grep -n "^[[:space:]]*[a-zA-Z_][a-zA-Z0-9_]*()[[:space:]]*{" "$file" 2>/dev/null || true
+            } | while IFS=':' read -r line_num declaration; do
+                echo "$declaration" >> "$output_file"
+                manage_lewis_pile "push" >&2
+            done
+        else
+            echo "⚠️  Fichier non trouvé: $file" >&2
+        fi
+    done
+    
+    local count=$(wc -l < "$output_file" 2>/dev/null || echo 0)
+    echo "📊 Déclarations extraites: $count" >&2
+    echo "$output_file"
+}
+# Étape 2: Nettoyer avec notre script de déduplication - VERSION TOTALEMENT CORRIGÉE
+clean_declarations() {
+    local input_file="$1"
+    local mode="${2:-normal}"  # normal, motif, patron
+    local output_file="$WORK_DIR/step2_cleaned.txt"
+    
+    # Tous les messages informatifs vont vers stderr dès le début
+    echo "🧹 Étape 2: Nettoyage des déclarations (mode: $mode)" >&2
+    
+    # Vérifications préalables avec gestion des cas limites
+    if [[ ! -f "$input_file" ]]; then
+        echo "❌ Fichier d'entrée manquant pour le nettoyage: $input_file" >&2
+        # Créer un fichier de sortie vide pour éviter les erreurs en cascade
+        touch "$output_file"
+        # SEULEMENT le chemin retourne vers stdout
+        echo "$output_file"
+        return 1
+    fi
+    
+    local input_lines=$(wc -l < "$input_file" 2>/dev/null || echo 0)
+    if [[ $input_lines -eq 0 ]]; then
+        echo "⚠️  Fichier d'entrée vide, création d'un fichier de sortie vide" >&2
+        touch "$output_file"
+        # SEULEMENT le chemin retourne vers stdout
+        echo "$output_file"
+        return 0
+    fi
+    
+    echo "📊 Lignes à traiter: $input_lines" >&2
+    
+    # Tentative d'utilisation du script de déduplication principal
+    # La fonction call_deduplication retourne maintenant proprement le chemin
+    local dedup_result_path
+    if dedup_result_path=$(call_deduplication "$input_file" "$output_file" "$mode"); then
+        echo "✅ Nettoyage réussi avec script principal" >&2
+        # Vérifier que le fichier retourné existe et est valide
+        if [[ -f "$dedup_result_path" ]]; then
+            # SEULEMENT le chemin retourne vers stdout
+            echo "$dedup_result_path"
+            return 0
+        else
+            echo "⚠️  Fichier de résultat introuvable, application du fallback" >&2
+        fi
+    else
+        echo "⚠️  Erreur du script principal, utilisation du fallback" >&2
+    fi
+    
+    # Fallback robuste : déduplication simple avec awk
+    echo "🔄 Application du fallback de déduplication..." >&2
+    if awk '!seen[$0]++' "$input_file" > "$output_file" 2>/dev/null; then
+        echo "✅ Fallback réussi" >&2
+    else
+        echo "❌ Échec du fallback, création d'un fichier vide" >&2
+        touch "$output_file"
+    fi
+    
+    # Vérification finale du fichier de sortie
+    if [[ -f "$output_file" ]]; then
+        local cleaned_count=$(wc -l < "$output_file" 2>/dev/null || echo 0)
+        echo "📊 Lignes nettoyées: $cleaned_count" >&2
+        
+        # SEULEMENT le chemin retourne vers stdout - PAS de pollution
+        echo "$output_file"
+        return 0
+    else
+        echo "❌ Échec complet du nettoyage" >&2
+        touch "$output_file"  # Assurer qu'un fichier existe
+        echo "$output_file"
+        return 1
+    fi
+}
+
+# Étape 3: Recherche grep et analyse de fichiers - VERSION ENTIÈREMENT CORRIGÉE
+search_and_analyze() {
+    local cleaned_file="$1"
+    local pattern_mode="${2:-motif}"
+    local output_file="$WORK_DIR/step3_grep_results.txt"
+    
+    echo "🔍 Étape 3: Recherche grep et analyse $pattern_mode" >&2
+    if [[ "$DEBUG" == "true" ]]; then
+    echo "🐛 DEBUG: output_file = '$output_file'" >&2
+    echo "🐛 DEBUG: WORK_DIR = '$WORK_DIR'" >&2
+    fi
+    if [[ ! -f "$cleaned_file" ]]; then
+        echo "❌ Fichier nettoyé manquant: $cleaned_file" >&2
+        touch "$output_file"
+        echo "$output_file" >&2
+        return 1
+    fi
+    
+    > "$output_file"
+    if [[ "$DEBUG" == "true" ]]; then
+    echo "🐛 DEBUG: Fichier créé, test d'écriture..." >&2
+    echo "test" >> "$output_file"
+    fi
+    if [[ -s "$output_file" ]]; then
+       if [[ "$DEBUG" == "true" ]]; then
+        echo "🐛 DEBUG: Écriture dans output_file fonctionne" >&2
+       fi
+        > "$output_file"  # Vider après le test
+    else
+       if [[ "$DEBUG" == "true" ]]; then
+        echo "🐛 DEBUG: PROBLÈME - Impossible d'écrire dans output_file" >&2
+       fi
+    fi    
+    local total_lines=$(wc -l < "$cleaned_file" 2>/dev/null || echo 0)
+    echo "📊 Lignes à rechercher: $total_lines" >&2
+    
+    if [[ $total_lines -eq 0 ]]; then
+        echo "⚠️  Aucune ligne à traiter" >&2
+        echo "$output_file" >&2
+        return 0
+    fi
+    
+    local line_count=0
+    local matches_found=0
+    
+    while IFS= read -r line; do
+        if [[ -n "$line" && ! "$line" =~ ^[[:space:]]*$ ]]; then
+            ((line_count++))
+            
+            if [[ $((line_count % 10)) -eq 0 ]]; then
+                echo "   📊 Traité $line_count/$total_lines lignes..." >&2
+            fi
+            
+            local grep_results
+#if [[ -n "$line" ]] && grep_results=$(timeout 10s grep -rnwF . -e "$line" 2>/dev/null | head -20); then
+
+echo $line >&2
+echo "🔍 RECHERCHE: [$line]" >&2
+read -r line_clean <<< "$line"
+grep_results=$(timeout 10s grep -rnF . -e "$line" 2>/dev/null | head -20)
+            if [[ -n "$grep_results" ]]; then
+               if [[ "$DEBUG" == "true" ]]; then
+                echo "🐛 DEBUG: grep_results pour '$line':" >&2
+                echo "🐛 DEBUG: longueur = ${#grep_results}" >&2
+	       fi
+                if [[ -n "$grep_results" ]]; then
+	       if [[ "$DEBUG" == "true" ]]; then
+                    echo "🐛 DEBUG: Tentative d'écriture dans $output_file" >&2
+	       fi
+                    echo "$grep_results" >> "$output_file"
+                    local write_result=$?
+               if [[ "$DEBUG" == "true" ]]; then
+                    echo "🐛 DEBUG: Code de retour écriture = $write_result" >&2
+               fi
+                    # Vérifier que l'écriture a fonctionné
+                    if [[ $write_result -eq 0 && -s "$output_file" ]]; then
+               if [[ "$DEBUG" == "true" ]]; then
+                        echo "🐛 DEBUG: Écriture réussie" >&2
+               fi
+                        ((matches_found++))
+                    else
+               if [[ "$DEBUG" == "true" ]]; then
+                        echo "🐛 DEBUG: ÉCHEC écriture" >&2
+               fi 
+                    fi
+                    
+                    # Gestion bi-polaire selon le mode (si DOCK est initialisé)
+                    if [[ "$BIPOLAR_MODE" == "dock" && ${#DOCK[@]} -gt 0 ]]; then
+                        # Traiter chaque résultat grep pour le DOCK
+                        while IFS=':' read -r filepath line_num content; do
+                            manage_dock "add" "$filepath:$content" >&2
+                        done <<< "$grep_results"
+                    fi
+                    
+                    # Compter les tensions ":" mais seulement si LEWISPILE est initialisé
+                    if [[ ${#LEWISPILE[@]} -ge 0 ]]; then
+                        local colon_count=$(echo "$grep_results" | tr -cd ':' | wc -c)
+                        for ((i=0; i<colon_count; i++)); do
+                            manage_lewis_pile "push" >&2 2>/dev/null || true
+                        done
+                    fi
+                fi
+            else
+             if [[ "$DEBUG" == "true" ]]; then
+                echo "🐛 DEBUG: Aucun résultat grep pour '$line'" >&2
+             fi
+            fi
+        fi
+    done < "$cleaned_file"
+    
+    echo "📊 Recherche terminée: $matches_found correspondances trouvées" >&2
+    if [[ "$DEBUG" == "true" ]]; then
+    echo "🐛 DEBUG: Taille finale du fichier: $(wc -l < "$output_file" 2>/dev/null || echo 0) lignes" >&2
+    fi
+    echo "$output_file"
+    echo "📊 Recherche terminée: $matches_found correspondances trouvées" >&2
+}
+
+search_and_analyze_original() {
+    local cleaned_file="$1"
+    local pattern_mode="${2:-motif}"
+    local output_file="$WORK_DIR/step3_grep_results.txt"
+    
+    # Tous les messages informatifs vers stderr exclusivement
+    echo "🔍 Étape 3: Recherche grep et analyse $pattern_mode" >&2
+    
+    # Vérification que le fichier d'entrée existe et est lisible
+    if [[ ! -f "$cleaned_file" ]]; then
+        echo "❌ Fichier nettoyé manquant: $cleaned_file" >&2
+        # Créer un fichier de sortie vide pour éviter les erreurs en cascade
+        touch "$output_file"
+        echo "$output_file"
+        return 1
+    fi
+    
+    # Vider le fichier de sortie proprement
+    > "$output_file"
+    
+    # Compter les lignes à traiter pour information
+    local total_lines=$(wc -l < "$cleaned_file" 2>/dev/null || echo 0)
+    echo "📊 Lignes à rechercher: $total_lines" >&2
+    
+    if [[ $total_lines -eq 0 ]]; then
+        echo "⚠️  Aucune ligne à traiter, fichier de sortie vide créé" >&2
+        # SEULEMENT le chemin retourne vers stdout
+        echo "$output_file"
+        return 0
+    fi
+    
+    # Pour chaque ligne nettoyée, faire grep -rnw avec gestion d'erreur
+    local line_count=0
+    local matches_found=0
+    
+    while IFS= read -r line; do
+        # Ignorer les lignes vides ou contenant seulement des espaces
+        if [[ -n "$line" && ! "$line" =~ ^[[:space:]]*$ ]]; then
+            ((line_count++))
+            
+            # Affichage de progression périodique
+            if [[ $((line_count % 50)) -eq 0 ]]; then
+                echo "   📊 Traité $line_count/$total_lines lignes..." >&2
+            fi
+            
+            # Rechercher cette ligne dans tous les fichiers avec timeout et limitation
+            # Limiter à 20 résultats par ligne pour éviter l'explosion de données
+            local grep_results
+            if grep_results=$(timeout 10s grep -rnw . -e "$line" 2>/dev/null); then
+                if [[ -n "$grep_results" ]]; then
+                    echo "$grep_results" >> "$output_file"
+                    ((matches_found++))
+                    
+                    # Gestion bi-polaire selon le mode (si DOCK est initialisé)
+                    if [[ "$BIPOLAR_MODE" == "dock" && ${#DOCK[@]} -gt 0 ]]; then
+                        # Traiter chaque résultat grep pour le DOCK
+                        while IFS=':' read -r filepath line_num content; do
+                            manage_dock "add" "$filepath:$content" >&2
+                        done <<< "$grep_results"
+                    fi
+                    
+                    # Compter les tensions ":" mais seulement si LEWISPILE est initialisé
+                    if [[ ${#LEWISPILE[@]} -ge 0 ]]; then
+                        local colon_count=$(echo "$grep_results" | tr -cd ':' | wc -c)
+                        for ((i=0; i<colon_count; i++)); do
+                            manage_lewis_pile "push" >&2 2>/dev/null || true
+                        done
+                    fi
+                fi
+            fi
+        fi
+    done < "$cleaned_file"
+    
+    echo "📊 Recherche terminée: $matches_found correspondances trouvées" >&2
+    
+    # SEULEMENT le chemin retourne vers stdout
+    echo "$output_file"
+}
+
+# Étape 4: Analyser les patterns de noms de fichiers 
+analyze_filename_patterns() {
+    local grep_file="$1"
+    local analysis_mode="${2:-motif}"  # motif ou patron
+    local output_file="$WORK_DIR/step4_final.txt"
+    
+    echo "📁 Étape 4: Analyse des patterns de fichiers ($analysis_mode)" >&2
+    
+    # Extraire les noms de fichiers uniques
+    local temp_filenames="$WORK_DIR/temp_filenames.txt"
+    cut -d':' -f1 "$grep_file" | sort -u > "$temp_filenames"
+    
+    # Utiliser notre script de déduplication pour analyser les relations entre fichiers
+    local temp_analyzed="$WORK_DIR/temp_analyzed.txt"
+    call_result=$(call_deduplication "$temp_filenames" "$temp_analyzed" "$analysis_mode")
+    if [[ -n "$call_result" ]]; then
+        echo "✅ Analyse des fichiers réussie" >&2
+        
+        # Reconstruire le fichier final avec les lignes correspondantes
+        > "$output_file"
+        while IFS= read -r filtered_filename; do
+            if [[ -n "$filtered_filename" ]]; then
+                grep "^$filtered_filename:" "$grep_file" >> "$output_file"
+            fi
+        done < "$temp_analyzed"
+    else
+        echo "⚠️  Analyse échouée, copie du fichier original" >&2
+        cp "$grep_file" "$output_file"
+    fi
+    
+    local final_count=$(wc -l < "$output_file" 2>/dev/null || echo 0)
+    echo "📊 Lignes finales: $final_count" >&2
+    
+    echo "$output_file"
+}
+
+# ============================================================================
+# CYCLE COMPLET ORCHESTRÉ
+# ============================================================================
+
+run_complete_cycle() {
+    local source_files=("$@")
+    local pattern_mode="${PATTERN_MODE:-motif}"
+    
+    echo "🌀 Cycle complet de sagesse circulaire" >&2
+    echo "🎭 Mode bi-polaire: $BIPOLAR_MODE" >&2
+    echo "🔍 Analyse: $pattern_mode" >&2
+    
+    # Workflow en 4 étapes chainées
+    local step1_output=$(extract_function_declarations "${source_files[@]}")
+    local step2_output=$(clean_declarations "$step1_output" "normal")
+    local step3_output=$(search_and_analyze "$step2_output" "$pattern_mode")
+if [[ ! -f "$step3_output" ]]; then
+  echo "🚨 ERREUR: Le fichier grep n'existe pas : [$step3_output]" >&2
+  exit 1
+fi
+    local step4_output=$(analyze_filename_patterns "$step3_output" "$pattern_mode")
+    
+    # Copier le résultat final vers un nom stable
+    local final_result="$WORK_DIR/circular_wisdom_result.txt"
+    cp "$step4_output" "$final_result"
+    
+    # Statistiques finales
+    echo ""
+    echo "🎯 Résultats du cycle de sagesse:" >&2
+    manage_lewis_pile "measure"
+    manage_dock "measure"
+    echo "📁 Résultat final: $final_result" >&2
+    echo "📊 Lignes dans résultat: $(wc -l < "$final_result" 2>/dev/null || echo 0)" >&2
+    
+    echo "$final_result"
+}
+
+# Mode Turing pour surveillance perpétuelle
+run_turing_mode() {
+    local max_iterations="${1:-100}"
+    local source_files=("${@:2}")
+    
+    echo "♾️  Mode Turing: surveillance perpétuelle ($max_iterations max)" >&2
+    
+    local previous_result=""
+    local convergence_count=0
+    
+    for ((ITERATION_COUNT=1; ITERATION_COUNT<=max_iterations; ITERATION_COUNT++)); do
+        echo "🔄 Itération Turing #$ITERATION_COUNT" >&2
+        
+        # Exécuter un cycle complet
+        local current_result=$(run_complete_cycle "${source_files[@]}")
+        
+        # Vérifier la convergence
+        if [[ -n "$previous_result" ]]; then
+            if diff -q "$current_result" "$previous_result" >/dev/null 2>&1; then
+                ((convergence_count++))
+                echo "📊 Convergence détectée (compteur: $convergence_count)" >&2
+                
+                if [[ $convergence_count -ge 3 ]]; then
+                    echo "✅ Système convergé après $ITERATION_COUNT itérations" >&2
+                    break
+                fi
+            else
+                convergence_count=0
+            fi
+        fi
+        
+        previous_result="$current_result"
+        
+        # Libération périodique d'énergie Lewis
+        if [[ $((ITERATION_COUNT % 5)) -eq 0 ]]; then
+            manage_lewis_pile "release"
+        fi
+        
+        # Pause entre itérations
+        sleep 1
+        
+        # Mécanisme d'arrêt d'urgence
+        if [[ -f "$WORK_DIR/STOP_TURING" ]]; then
+            echo "🛑 Arrêt d'urgence détecté" >&2
+            break
+        fi
+    done
+    
+    echo "🏁 Mode Turing terminé après $ITERATION_COUNT itérations" >&2
+}
+
+# ============================================================================
+# INTERFACE UTILISATEUR
+# ============================================================================
+
+show_help() {
+    cat << 'EOF'
+cwisdom.3src - Orchestrateur de sagesse circulaire
+
+Description:
+    Script orchestrateur qui utilise nupletline.3src pour implémenter
+    un système de sagesse circulaire avec comportement bi-polaire.
+    
+    Analyse vos fichiers sources pour extraire, nettoyer et analyser
+    les déclarations de fonctions avec une approche itérative.
+
+Modes de fonctionnement:
+    --source        Mode confrontationnel (opposition créative)
+    --dock          Mode accumulation (amarrage patient) 
+    --turing        Mode surveillance perpétuelle
+
+Options d'analyse:
+    --motif         Analyser les motifs (fragments de base)
+    --patron        Analyser les patrons (versions complètes)
+
+Options de contrôle:
+    --max-iter N    Limite d'itérations en mode Turing (défaut: 100)
+    --debug         Mode debug détaillé
+    --dedup-script  Chemin vers nupletline.3src
+
+Variables d'environnement:
+    DEDUP_SCRIPT    Chemin vers le script de déduplication
+
+Exemples:
+
+    Analyse simple avec motifs:
+    ./cwisdom.3src --source --motif *.sh
+
+    Mode dock avec accumulation:
+    ./cwisdom.3src --dock --patron /path/to/files/*
+
+    Surveillance Turing:
+    ./cwisdom.3src --turing --max-iter 50 *.3src
+
+    Avec script personnalisé:
+    DEDUP_SCRIPT=/path/to/my_dedup.sh ./cwisdom.3src --motif *.txt
+
+Architecture:
+    cwisdom.3src (ce script)
+    └── appelle nupletline.3src pour la déduplication
+        └── utilise les options --keep-only-motif/--keep-only-patron
+
+EOF
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE
+# ============================================================================
+
+main() {
+    local source_files=()
+    local pattern_mode="motif"
+    local max_iterations=100
+    
+    # Parser les arguments
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --source)
+                develop_wisdom "confrontation" "user_request"
+                shift
+                ;;
+            --dock)
+                develop_wisdom "accumulation" "user_request"
+                manage_dock "init"
+                shift
+                ;;
+            --turing)
+                TURING_MODE=true
+                develop_wisdom "cycle" "turing_activation"
+                shift
+                ;;
+            --motif)
+                pattern_mode="motif"
+                echo "🔤 Mode motif: analyse des fragments de base" >&2
+                shift
+                ;;
+            --patron)
+                pattern_mode="patron"
+                echo "📋 Mode patron: analyse des versions complètes" >&2
+                shift
+                ;;
+            --max-iter)
+                max_iterations="$2"
+                shift 2
+                ;;
+            --dedup-script)
+                DEDUP_SCRIPT="$2"
+                shift 2
+                ;;
+            --debug)
+                DEBUG=true
+                set -x
+                shift
+                ;;
+            --help|-h)
+                show_help
+                exit 0
+                ;;
+            -*)
+                echo "❌ Option inconnue: $1" >&2
+                echo "💡 Utilisez --help pour voir les options" >&2
+                exit 1
+                ;;
+            *)
+                source_files+=("$1")
+                shift
+                ;;
+        esac
+    done
+    
+    # Initialisation du système
+    mkdir -p "$WORK_DIR"
+    echo "🌀 Initialisation du système de sagesse circulaire" >&2
+    
+    # Vérifier les dépendances
+    check_dependencies
+    
+    # Exporter les variables pour les sous-processus
+    export PATTERN_MODE="$pattern_mode"
+    
+    # Validation des fichiers source
+    if [[ ${#source_files[@]} -eq 0 ]]; then
+        echo "❌ Aucun fichier source spécifié" >&2
+        echo "💡 Spécifiez des fichiers .sh, .3src, etc." >&2
+        exit 1
+    fi
+    
+    echo "📁 Fichiers à analyser: ${#source_files[@]}" >&2
+    
+    # Nettoyage conditionnel selon le mode debug
+    if [[ "$DEBUG" == "true" ]]; then
+        echo "🐛 Mode debug : conservation des fichiers temporaires dans $WORK_DIR" >&2
+        echo "🐛 Pour nettoyer manuellement : rm -rf $WORK_DIR" >&2
+        # En mode debug, ne pas supprimer automatiquement les fichiers
+    else
+        # En mode normal, nettoyage automatique
+        trap 'rm -rf "$WORK_DIR" 2>/dev/null || true' EXIT
+    fi
+    
+    # Exécution selon le mode choisi
+    if [[ "$TURING_MODE" == "true" ]]; then
+        run_turing_mode "$max_iterations" "${source_files[@]}"
+    else
+        local result=$(run_complete_cycle "${source_files[@]}")
+        echo "📄 Résultat disponible dans: $result" >&2
+        
+        # Afficher un aperçu du résultat
+        if [[ -f "$result" ]]; then
+            local line_count=$(wc -l < "$result")
+            echo "📊 Total: $line_count lignes analysées" >&2
+            
+            if [[ $line_count -gt 0 ]]; then
+                echo "👀 Aperçu (5 premières lignes):" >&2
+                head -5 "$result" | sed 's/^/   /' >&2
+            fi
+        fi
+    fi
+    
+    echo "✨ Sagesse circulaire développée avec succès" >&2
+}
+
+# Exécution si appelé directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
+sleep 20

@@ -1,0 +1,1245 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# adaptive_bootstrap.3src - SystÃ¨me de Bootstrap Adaptatif pour Chargement Contextuel
+# ImplÃ©mente un systÃ¨me de chargement intelligent avec modes surjectif/bijectif
+# et structure dipÃ´le-socle-nÅ“ud-boucle (Ankor seed)
+
+# ============================================================================
+# CONSTANTES & VARIABLES GLOBALES
+# ============================================================================
+
+readonly BOOTSTRAP_VERSION="1.0.0"
+readonly BOOTSTRAP_ROOT="${BOOTSTRAP_ROOT:-$HOME/.3src}"
+readonly BOOTSTRAP_CONFIG="${BOOTSTRAP_CONFIG:-$BOOTSTRAP_ROOT/config}"
+readonly BOOTSTRAP_LIBS="${BOOTSTRAP_LIBS:-$BOOTSTRAP_ROOT/libs}"
+readonly BOOTSTRAP_TEMP="${BOOTSTRAP_TEMP:-/tmp/3src_bootstrap}"
+
+# Modes opÃ©rationnels
+declare -A BOOTSTRAP_MODES=(
+    ["surjectif_intussusception"]="mode oÃ¹ plusieurs composants peuvent partager des fonctions"
+    ["bijectif_intussusception"]="mode oÃ¹ chaque composant a ses propres fonctions dÃ©diÃ©es"
+    ["surjectif_replication"]="mode oÃ¹ les fonctions sont rÃ©pliquÃ©es entre composants"
+    ["bijectif_stabilisation"]="mode oÃ¹ les fonctions sont stabilisÃ©es entre composants"
+)
+
+# Ensembles fonctionnels selon les 8 modÃ¨les d'organisation
+declare -A FUNCTIONAL_SETS=(
+    ["set1"]="processus instances menu_wrapper inittab index_function datefile buildX init_functions X menu journal work functions codes modules functions_compare commands machine database"
+    ["set2_execution"]="processus instances menu_wrapper inittab journal X menu buildX work commands machine database"
+    ["set2_indexation"]="index_function datefile init_functions functions codes modules functions_compare"
+    ["set3_nexe"]="processus instances menu_wrapper inittab machine database commands"
+    ["set3_indx"]="index_function datefile init_functions functions codes modules functions_compare work"
+    ["set3_iusr"]="X menu journal buildX"
+    ["set4_gpro"]="processus instances menu_wrapper inittab"
+    ["set4_sidx"]="index_function datefile init_functions work functions_compare"
+    ["set4_intj"]="X menu journal buildX"
+    ["set4_anmc"]="functions codes modules commands machine database"
+    ["set5_cexe"]="processus instances menu_wrapper inittab"
+    ["set5_ifnc"]="index_function datefile work"
+    ["set5_iusr"]="X menu buildX"
+    ["set5_acod"]="functions codes modules functions_compare"
+    ["set5_ssys"]="journal commands machine database init_functions"
+    ["set6_gpro"]="processus instances menu_wrapper"
+    ["set6_init"]="inittab init_functions machine"
+    ["set6_indx"]="index_function datefile work"
+    ["set6_intf"]="X menu buildX"
+    ["set6_acod"]="functions codes modules functions_compare"
+    ["set6_srvb"]="journal commands database"
+    ["set7_gpro"]="processus instances menu_wrapper"
+    ["set7_init"]="inittab init_functions"
+    ["set7_indx"]="index_function datefile"
+    ["set7_iusr"]="X menu buildX"
+    ["set7_acod"]="functions codes functions_compare"
+    ["set7_gmod"]="modules work"
+    ["set7_ssys"]="journal commands machine database"
+    ["set8_spro"]="processus instances"
+    ["set8_gmnu"]="menu_wrapper menu buildX"
+    ["set8_init"]="inittab init_functions"
+    ["set8_indx"]="index_function datefile"
+    ["set8_intf"]="X journal"
+    ["set8_asyn"]="functions functions_compare"
+    ["set8_gmod"]="modules codes work"
+    ["set8_sfnd"]="commands machine database"
+    ["set9_core"]="processus journal datefile index_function buildX"
+)
+
+# Couples de fonctions toujours ensemble
+declare -A FUNCTION_COUPLES=(
+    ["couple1"]="index_function datefile"
+    ["couple2"]="menu buildX"
+    ["couple3"]="processus instances"
+    ["couple4"]="machine database"
+)
+
+# Triplets de fonctions souvent ensemble
+declare -A FUNCTION_TRIPLETS=(
+    ["triplet1"]="processus instances menu_wrapper"
+    ["triplet2"]="index_function datefile work"
+    ["triplet3"]="functions codes modules"
+    ["triplet4"]="X menu buildX"
+    ["triplet5"]="journal commands database"
+)
+
+# Ã‰tat du bootstrap
+declare -A BOOTSTRAP_STATE=(
+    ["loaded_sets"]=0
+    ["loaded_libs"]=0
+    ["active_mode"]=""
+    ["dipole_state"]="neutral"
+    ["current_context"]=""
+    ["anchor_attached"]=0
+)
+
+# Tableau des fonctions dÃ©jÃ  chargÃ©es
+declare -a LOADED_FUNCTIONS=()
+
+# ============================================================================
+# UTILITAIRES DE BASE
+# ============================================================================
+
+# Log avec formatage colorÃ© selon le niveau
+# Usage: _log "INFO" "Message"
+_log() {
+    local level="$1"
+    local message="$2"
+    local color=""
+    
+    case "$level" in
+        "DEBUG") color="\033[36m" ;; # Cyan
+        "INFO")  color="\033[32m" ;; # Vert
+        "WARN")  color="\033[33m" ;; # Jaune
+        "ERROR") color="\033[31m" ;; # Rouge
+        "FATAL") color="\033[35m" ;; # Magenta
+        *)       color="\033[0m"  ;; # Normal
+    esac
+    
+    echo -e "${color}[$(date '+%Y-%m-%d %H:%M:%S')] [${level}] ${message}\033[0m"
+}
+
+# VÃ©rifie si une fonction est dÃ©jÃ  chargÃ©e
+# Usage: _is_function_loaded "nom_fonction"
+_is_function_loaded() {
+    local func_name="$1"
+    
+    # VÃ©rifier si la fonction existe
+    if declare -F "$func_name" > /dev/null; then
+        for loaded in "${LOADED_FUNCTIONS[@]}"; do
+            if [[ "$loaded" == "$func_name" ]]; then
+                return 0
+            fi
+        done
+    fi
+    
+    return 1
+}
+
+# CrÃ©e la structure de rÃ©pertoires nÃ©cessaire
+# Usage: _ensure_directories
+_ensure_directories() {
+    mkdir -p "$BOOTSTRAP_ROOT" "$BOOTSTRAP_CONFIG" "$BOOTSTRAP_LIBS" "$BOOTSTRAP_TEMP"
+    
+    # Sous-rÃ©pertoires pour les diffÃ©rents ensembles
+    for i in {1..9}; do
+        mkdir -p "$BOOTSTRAP_LIBS/set$i"
+    done
+    
+    # Sous-rÃ©pertoires pour les modes
+    for mode in "${!BOOTSTRAP_MODES[@]}"; do
+        mkdir -p "$BOOTSTRAP_LIBS/$mode"
+    done
+    
+    # Sous-rÃ©pertoires pour les couples et triplets
+    mkdir -p "$BOOTSTRAP_LIBS/couples" "$BOOTSTRAP_LIBS/triplets"
+}
+
+# ============================================================================
+# ANALYSE DE DÃ‰PENDANCES
+# ============================================================================
+
+# Analyse les dÃ©pendances d'une fonction dans le contexte actuel
+# Usage: analyze_dependencies "nom_fonction"
+analyze_dependencies() {
+    local function_name="$1"
+    local dependencies=()
+    
+    case "$function_name" in
+        "processus")
+            dependencies=("journal")
+            ;;
+        "journal")
+            dependencies=()
+            ;;
+        "datefile")
+            dependencies=()
+            ;;
+        "index_function")
+            dependencies=("datefile" "journal" "processus")
+            # VÃ©rifier si nous sommes en mode surjectif avec intussusception
+            if [[ "${BOOTSTRAP_STATE[active_mode]}" == "surjectif_intussusception" ]]; then
+                dependencies+=("register_function")
+            fi
+            ;;
+        "functions")
+            dependencies=("index_function" "journal")
+            ;;
+        "modules")
+            dependencies=("functions" "codes" "processus" "journal")
+            ;;
+        "codes")
+            dependencies=("journal")
+            ;;
+        "buildX")
+            dependencies=("journal")
+            ;;
+        "menu")
+            dependencies=("journal" "commands")
+            ;;
+        "menu_wrapper")
+            dependencies=("journal" "instances")
+            ;;
+        "instances")
+            dependencies=("journal" "menu_wrapper")
+            ;;
+        "inittab")
+            dependencies=("journal" "instances" "buildX" "X")
+            ;;
+        "commands")
+            dependencies=("journal")
+            ;;
+        "machine")
+            dependencies=("journal")
+            ;;
+        "database")
+            dependencies=("journal")
+            if [[ "${BOOTSTRAP_STATE[active_mode]}" == "surjectif_replication" ]]; then
+                dependencies+=("is_prime" "factorize")
+            fi
+            ;;
+        "X")
+            dependencies=()
+            ;;
+        "work")
+            dependencies=("journal" "processus")
+            ;;
+        "init_functions")
+            dependencies=("journal" "codes" "modules" "processus")
+            ;;
+        "functions_compare")
+            dependencies=("journal")
+            ;;
+        *)
+            _log "WARN" "Fonction inconnue: $function_name"
+            ;;
+    esac
+    
+    echo "${dependencies[@]}"
+}
+
+# ============================================================================
+# GESTIONNAIRE DE CONTEXTE ET CHARGEMENT
+# ============================================================================
+
+# DÃ©termine le meilleur ensemble Ã  charger pour le contexte actuel
+# Usage: determine_optimal_set "contexte" "fonction_appelante"
+determine_optimal_set() {
+    local context="$1"
+    local caller="$2"
+    local optimal_set=""
+    
+    # VÃ©rifier les modes spÃ©cifiques d'abord
+    case "${BOOTSTRAP_STATE[active_mode]}" in
+        "surjectif_intussusception")
+            if [[ "$caller" == "menu_wrapper" ]]; then
+                optimal_set="set3_iusr"
+                _log "INFO" "Mode surjectif d'intussusception dÃ©tectÃ© pour menu_wrapper"
+            elif [[ "$caller" == "menu" ]]; then
+                optimal_set="set3_iusr"
+                _log "INFO" "Mode surjectif d'intussusception dÃ©tectÃ© pour menu"
+            fi
+            ;;
+        "bijectif_intussusception")
+            if [[ "$context" == "intussusception" ]]; then
+                optimal_set="set2_indexation"
+                _log "INFO" "Mode bijectif d'intussusception dÃ©tectÃ©"
+            fi
+            ;;
+        "surjectif_replication")
+            optimal_set="set9_core"
+            _log "INFO" "Mode surjectif de rÃ©plication dÃ©tectÃ©"
+            ;;
+        "bijectif_stabilisation")
+            optimal_set="set9_core"
+            _log "INFO" "Mode bijectif de stabilisation dÃ©tectÃ©"
+            ;;
+    esac
+    
+    # Si pas de mode spÃ©cifique, utiliser l'heuristique basÃ©e sur la fonction appelante
+    if [[ -z "$optimal_set" ]]; then
+        case "$caller" in
+            "processus"|"journal"|"datefile"|"index_function"|"buildX")
+                optimal_set="set9_core"
+                ;;
+            "menu"|"menu_wrapper"|"X")
+                optimal_set="set3_iusr"
+                ;;
+            "functions"|"codes"|"modules"|"functions_compare")
+                optimal_set="set3_indx"
+                ;;
+            "instances"|"inittab"|"commands"|"machine"|"database")
+                optimal_set="set3_nexe"
+                ;;
+            *)
+                # Par dÃ©faut, charger le set le plus minimaliste possible
+                for i in {9..1}; do
+                    for set_name in "${!FUNCTIONAL_SETS[@]}"; do
+                        if [[ "$set_name" == "set${i}"* && "${FUNCTIONAL_SETS[$set_name]}" == *"$caller"* ]]; then
+                            optimal_set="$set_name"
+                            break 2
+                        fi
+                    done
+                done
+                
+                # Si toujours pas trouvÃ©, utiliser le set complet
+                if [[ -z "$optimal_set" ]]; then
+                    optimal_set="set1"
+                fi
+                ;;
+        esac
+    fi
+    
+    echo "$optimal_set"
+}
+
+# Charge un ensemble spÃ©cifique de fonctions
+# Usage: load_functional_set "nom_ensemble"
+load_functional_set() {
+    local set_name="$1"
+    local functions_to_load="${FUNCTIONAL_SETS[$set_name]}"
+    
+    _log "INFO" "Chargement de l'ensemble fonctionnel: $set_name"
+    
+    # Charger chaque fonction de l'ensemble
+    for func in $functions_to_load; do
+        load_function "$func" "$set_name"
+    done
+    
+    # Mettre Ã  jour l'Ã©tat
+    BOOTSTRAP_STATE[loaded_sets]=$((BOOTSTRAP_STATE[loaded_sets] + 1))
+    _log "INFO" "Ensemble $set_name chargÃ© avec succÃ¨s"
+}
+
+# Charge une fonction spÃ©cifique et ses dÃ©pendances
+# Usage: load_function "nom_fonction" "ensemble_source"
+load_function() {
+    local func_name="$1"
+    local source_set="$2"
+    
+    # VÃ©rifier si la fonction est dÃ©jÃ  chargÃ©e
+    if _is_function_loaded "$func_name"; then
+        _log "DEBUG" "Fonction $func_name dÃ©jÃ  chargÃ©e"
+        return 0
+    fi
+    
+    _log "DEBUG" "Chargement de la fonction: $func_name depuis $source_set"
+    
+    # Charger d'abord les dÃ©pendances
+    local dependencies
+    dependencies=($(analyze_dependencies "$func_name"))
+    
+    for dep in "${dependencies[@]}"; do
+        load_function "$dep" "$source_set"
+    done
+    
+    # DÃ©terminer le chemin du fichier source
+    local source_file=""
+    
+    case "${BOOTSTRAP_STATE[active_mode]}" in
+        "surjectif_intussusception"|"bijectif_intussusception")
+            source_file="$BOOTSTRAP_LIBS/intussusception/${func_name}.func"
+            ;;
+        "surjectif_replication")
+            source_file="$BOOTSTRAP_LIBS/replication/${func_name}.func"
+            ;;
+        "bijectif_stabilisation")
+            source_file="$BOOTSTRAP_LIBS/stabilisation/${func_name}.func"
+            ;;
+        *)
+            # Par dÃ©faut, utiliser le chemin basÃ© sur l'ensemble
+            source_file="$BOOTSTRAP_LIBS/$source_set/${func_name}.func"
+            ;;
+    esac
+    
+    # VÃ©rifier les couples et triplets
+    for couple in "${!FUNCTION_COUPLES[@]}"; do
+        if [[ "${FUNCTION_COUPLES[$couple]}" == *"$func_name"* ]]; then
+            local couple_file="$BOOTSTRAP_LIBS/couples/${couple}.func"
+            if [[ -f "$couple_file" ]]; then
+                source_file="$couple_file"
+                _log "DEBUG" "Utilisation du fichier couple: $couple_file"
+                break
+            fi
+        fi
+    done
+    
+    for triplet in "${!FUNCTION_TRIPLETS[@]}"; do
+        if [[ "${FUNCTION_TRIPLETS[$triplet]}" == *"$func_name"* ]]; then
+            local triplet_file="$BOOTSTRAP_LIBS/triplets/${triplet}.func"
+            if [[ -f "$triplet_file" ]]; then
+                source_file="$triplet_file"
+                _log "DEBUG" "Utilisation du fichier triplet: $triplet_file"
+                break
+            fi
+        fi
+    done
+    
+    # Si le fichier source existe, le charger
+    if [[ -f "$source_file" ]]; then
+        source "$source_file"
+        LOADED_FUNCTIONS+=("$func_name")
+        _log "INFO" "Fonction $func_name chargÃ©e depuis $source_file"
+    else
+        # Tenter de trouver la fonction dans owns.3src ou cleqc.sh
+        if [[ -f "owns.3src" ]]; then
+            # Extraire la fonction de owns.3src
+            awk "/^$func_name\(\)/ { flag=1; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" > "$BOOTSTRAP_TEMP/${func_name}.temp"
+            
+            if [[ -s "$BOOTSTRAP_TEMP/${func_name}.temp" ]]; then
+                source "$BOOTSTRAP_TEMP/${func_name}.temp"
+                LOADED_FUNCTIONS+=("$func_name")
+                _log "INFO" "Fonction $func_name extraite de owns.3src"
+            fi
+        fi
+        
+        if ! _is_function_loaded "$func_name" && [[ -f "cleqc.sh" ]]; then
+            # Extraire la fonction de cleqc.sh
+            awk "/^$func_name\(\)/ { flag=1; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" > "$BOOTSTRAP_TEMP/${func_name}.temp"
+            
+            if [[ -s "$BOOTSTRAP_TEMP/${func_name}.temp" ]]; then
+                source "$BOOTSTRAP_TEMP/${func_name}.temp"
+                LOADED_FUNCTIONS+=("$func_name")
+                _log "INFO" "Fonction $func_name extraite de cleqc.sh"
+            fi
+        fi
+        
+        if ! _is_function_loaded "$func_name"; then
+            _log "ERROR" "Impossible de charger la fonction $func_name"
+            return 1
+        fi
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# GESTION DES MODES ET TRANSITIONS
+# ============================================================================
+
+# Active un mode spÃ©cifique
+# Usage: activate_mode "nom_mode"
+activate_mode() {
+    local mode="$1"
+    
+    if [[ -z "${BOOTSTRAP_MODES[$mode]}" ]]; then
+        _log "ERROR" "Mode inconnu: $mode"
+        return 1
+    fi
+    
+    _log "INFO" "Activation du mode: $mode"
+    BOOTSTRAP_STATE[active_mode]="$mode"
+    
+    # Configuration spÃ©cifique au mode
+    case "$mode" in
+        "surjectif_intussusception")
+            BOOTSTRAP_STATE[dipole_state]="active"
+            BOOTSTRAP_STATE[anchor_attached]=1
+            ;;
+        "bijectif_intussusception")
+            BOOTSTRAP_STATE[dipole_state]="isolated"
+            BOOTSTRAP_STATE[anchor_attached]=1
+            ;;
+        "surjectif_replication")
+            BOOTSTRAP_STATE[dipole_state]="replicating"
+            BOOTSTRAP_STATE[anchor_attached]=0
+            ;;
+        "bijectif_stabilisation")
+            BOOTSTRAP_STATE[dipole_state]="stable"
+            BOOTSTRAP_STATE[anchor_attached]=0
+            ;;
+    esac
+    
+    return 0
+}
+
+# DÃ©finit le contexte courant
+# Usage: set_context "nom_contexte"
+set_context() {
+    local context="$1"
+    
+    _log "INFO" "DÃ©finition du contexte: $context"
+    BOOTSTRAP_STATE[current_context]="$context"
+    
+    return 0
+}
+
+# ============================================================================
+# FONCTION BOOTSTRAP PRINCIPALE
+# ============================================================================
+
+# Fonction bootstrap principale
+# Usage: bootstrap_adaptive ["mode"] ["contexte"] ["fonction_Ã _charger"]
+bootstrap_adaptive() {
+    local mode="${1:-auto}"
+    local context="${2:-default}"
+    local function_to_load="$3"
+    local caller="${FUNCNAME[1]:-main}"
+    
+    # Initialisation des rÃ©pertoires
+    _ensure_directories
+    
+    _log "INFO" "Bootstrap adaptatif dÃ©marrÃ© (mode: $mode, contexte: $context, appelant: $caller)"
+    
+    # DÃ©terminer et activer le mode appropriÃ©
+    if [[ "$mode" == "auto" ]]; then
+        # DÃ©tection automatique du mode basÃ©e sur le contexte et l'appelant
+        if [[ "$caller" == "menu_wrapper" ]]; then
+            mode="surjectif_intussusception"
+        elif [[ "$context" == "intussusception" ]]; then
+            mode="bijectif_intussusception"
+        elif [[ -f "bootstrap.3src" ]]; then
+            mode="surjectif_replication"
+        else
+            mode="bijectif_stabilisation"
+        fi
+    fi
+    
+    activate_mode "$mode"
+    set_context "$context"
+    
+    # DÃ©terminer l'ensemble optimal Ã  charger
+    local optimal_set
+    optimal_set=$(determine_optimal_set "$context" "$caller")
+    
+    # Si une fonction spÃ©cifique est demandÃ©e
+    if [[ -n "$function_to_load" ]]; then
+        load_function "$function_to_load" "$optimal_set"
+    else
+        # Sinon, charger l'ensemble optimal
+        load_functional_set "$optimal_set"
+    fi
+    
+    # Ã‰tat final
+    _log "INFO" "Bootstrap terminÃ©. Mode: ${BOOTSTRAP_STATE[active_mode]}, Context: ${BOOTSTRAP_STATE[current_context]}"
+    _log "INFO" "Fonctions chargÃ©es: ${#LOADED_FUNCTIONS[@]}"
+    
+    # ImplÃ©menter la boucle si nÃ©cessaire
+    if [[ "${BOOTSTRAP_STATE[anchor_attached]}" -eq 1 ]]; then
+        _log "INFO" "Activation de la boucle Ankor"
+        
+        # Boucle principale (Ankor loop)
+        # Cette boucle est activÃ©e uniquement en mode intussusception
+        if [[ "${BOOTSTRAP_STATE[active_mode]}" == *"intussusception" ]]; then
+            # ImplÃ©menter ici la logique de boucle pour les modes d'intussusception
+            _log "DEBUG" "Boucle d'intussusception activÃ©e"
+            
+            # Exemple simplifiÃ© de boucle
+            if [[ "$function_to_load" == "menu_wrapper" ]]; then
+                # Si menu_wrapper a Ã©tÃ© demandÃ©, l'exÃ©cuter maintenant
+                if _is_function_loaded "menu_wrapper"; then
+                    _log "INFO" "ExÃ©cution de menu_wrapper depuis la boucle Ankor"
+                    menu_wrapper
+                fi
+            fi
+        fi
+    fi
+    
+    return 0
+}
+
+# ============================================================================
+# FONCTIONS D'EXTRACTION ET GÃ‰NÃ‰RATION
+# ============================================================================
+
+# Extrait les fonctions des fichiers source et gÃ©nÃ¨re les bibliothÃ¨ques
+# Usage: extract_functions_to_libraries
+extract_functions_to_libraries() {
+    _log "INFO" "DÃ©marrage de l'extraction des fonctions vers les bibliothÃ¨ques"
+    
+    # VÃ©rifier les fichiers source
+    if [[ ! -f "owns.3src" || ! -f "cleqc.sh" ]]; then
+        _log "ERROR" "Fichiers source manquants (owns.3src ou cleqc.sh)"
+        return 1
+    fi
+    
+    # CrÃ©er les rÃ©pertoires nÃ©cessaires
+    _ensure_directories
+    
+    # Traiter chaque ensemble fonctionnel
+    for set_name in "${!FUNCTIONAL_SETS[@]}"; do
+        local set_dir="$BOOTSTRAP_LIBS/$set_name"
+        mkdir -p "$set_dir"
+        
+        _log "INFO" "Traitement de l'ensemble: $set_name"
+        
+        # Extraire chaque fonction de l'ensemble
+        for func_name in ${FUNCTIONAL_SETS[$set_name]}; do
+            local func_file="$set_dir/${func_name}.func"
+            
+            # VÃ©rifier si la fonction est identique dans les deux fichiers
+            if is_function_identical "$func_name"; then
+                # Extraire depuis owns.3src (ils sont identiques de toute faÃ§on)
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" > "$func_file"
+                _log "DEBUG" "Fonction identique $func_name extraite vers $func_file"
+            else
+                # Fonction diffÃ©rente, extraire des deux sources avec des marqueurs
+                echo "# Function from owns.3src:" > "$func_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$func_file"
+                echo -e "\n# Function from cleqc.sh:" >> "$func_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" >> "$func_file"
+                
+                # Ajouter une logique pour choisir la version appropriÃ©e
+                echo -e "\n# Adaptive selection based on mode:" >> "$func_file"
+                echo "if [[ \"\${BOOTSTRAP_STATE[active_mode]}\" == \"surjectif_intussusception\" ]]; then" >> "$func_file"
+                echo "    # Use the enhanced version with registration capabilities" >> "$func_file"
+                echo "    # From owns.3src" >> "$func_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$func_file"
+                echo "else" >> "$func_file"
+                echo "    # Use the cleaner version" >> "$func_file"
+                echo "    # From cleqc.sh" >> "$func_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" >> "$func_file"
+                echo "fi" >> "$func_file"
+                
+                _log "DEBUG" "Fonction diffÃ©renciÃ©e $func_name extraite vers $func_file"
+            fi
+        done
+    done
+    
+    # Traiter les couples de fonctions
+    for couple_name in "${!FUNCTION_COUPLES[@]}"; do
+        local couple_dir="$BOOTSTRAP_LIBS/couples"
+        mkdir -p "$couple_dir"
+        
+        local couple_file="$couple_dir/${couple_name}.func"
+        local couple_funcs="${FUNCTION_COUPLES[$couple_name]}"
+        
+        _log "INFO" "Traitement du couple: $couple_name ($couple_funcs)"
+        
+        # Extraire les fonctions du couple
+        > "$couple_file"  # CrÃ©er un fichier vide
+        
+        for func_name in $couple_funcs; do
+            echo "# Function: $func_name" >> "$couple_file"
+            
+            if is_function_identical "$func_name"; then
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$couple_file"
+            else
+                echo "# Adaptive version based on mode:" >> "$couple_file"
+                echo "if [[ \"\${BOOTSTRAP_STATE[active_mode]}\" == \"surjectif_intussusception\" ]]; then" >> "$couple_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$couple_file"
+                echo "else" >> "$couple_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" >> "$couple_file"
+                echo "fi" >> "$couple_file"
+            fi
+            
+            echo -e "\n" >> "$couple_file"
+        done
+        
+        _log "DEBUG" "Couple $couple_name extrait vers $couple_file"
+    done
+    
+    # Traiter les triplets de fonctions (similaire aux couples)
+    for triplet_name in "${!FUNCTION_TRIPLETS[@]}"; do
+        local triplet_dir="$BOOTSTRAP_LIBS/triplets"
+        mkdir -p "$triplet_dir"
+        
+        local triplet_file="$triplet_dir/${triplet_name}.func"
+        local triplet_funcs="${FUNCTION_TRIPLETS[$triplet_name]}"
+        
+        _log "INFO" "Traitement du triplet: $triplet_name ($triplet_funcs)"
+        
+        # Extraire les fonctions du triplet
+        > "$triplet_file"  # CrÃ©er un fichier vide
+        
+        for func_name in $triplet_funcs; do
+            echo "# Function: $func_name" >> "$triplet_file"
+            
+            if is_function_identical "$func_name"; then
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$triplet_file"
+            else
+                echo "# Adaptive version based on mode:" >> "$triplet_file"
+                echo "if [[ \"\${BOOTSTRAP_STATE[active_mode]}\" == \"surjectif_intussusception\" ]]; then" >> "$triplet_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$triplet_file"
+                echo "else" >> "$triplet_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" >> "$triplet_file"
+                echo "fi" >> "$triplet_file"
+            fi
+            
+            echo -e "\n" >> "$triplet_file"
+        done
+        
+        _log "DEBUG" "Triplet $triplet_name extrait vers $triplet_file"
+    done
+    
+    # CrÃ©er le noyau minimal pour le mode bijectif_stabilisation
+    local core_dir="$BOOTSTRAP_LIBS/set9_core"
+    mkdir -p "$core_dir"
+    
+    for func_name in processus journal datefile index_function buildX; do
+        local core_file="$core_dir/${func_name}.func"
+        
+        if is_function_identical "$func_name"; then
+            awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" > "$core_file"
+            _log "DEBUG" "Fonction core $func_name extraite vers $core_file"
+        else
+            # Pour le core, on prend toujours la version la plus stable
+            if [[ "$func_name" == "journal" || "$func_name" == "processus" || "$func_name" == "datefile" ]]; then
+                # Ces fonctions sont identiques Ã  100%
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" > "$core_file"
+            elif [[ "$func_name" == "index_function" || "$func_name" == "buildX" ]]; then
+                # Ces fonctions sont similaires Ã  95%
+                echo "# Adaptive core function (stabilized version):" > "$core_file"
+                echo "if [[ \"\${BOOTSTRAP_STATE[active_mode]}\" == \"surjectif_replication\" ]]; then" >> "$core_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" >> "$core_file"
+                echo "else" >> "$core_file"
+                awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" >> "$core_file"
+                echo "fi" >> "$core_file"
+            fi
+            _log "DEBUG" "Fonction core adaptative $func_name extraite vers $core_file"
+        fi
+    done
+    
+    # CrÃ©er les modes spÃ©cifiques
+    create_mode_libraries
+    
+    _log "INFO" "Extraction des fonctions terminÃ©e avec succÃ¨s"
+    return 0
+}
+
+# VÃ©rifie si une fonction est identique dans les deux fichiers source
+# Usage: is_function_identical "nom_fonction"
+is_function_identical() {
+    local func_name="$1"
+    local temp_dir="$BOOTSTRAP_TEMP"
+    
+    # Extraire la fonction de chaque fichier
+    awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "owns.3src" > "$temp_dir/${func_name}.owns"
+    awk "/^$func_name\(\)/ { flag=1; print; } flag && /^}/ { print; flag=0; next; } flag { print; }" "cleqc.sh" > "$temp_dir/${func_name}.cleqc"
+    
+    # Comparer les fichiers (ignorer les espaces)
+    if diff -w "$temp_dir/${func_name}.owns" "$temp_dir/${func_name}.cleqc" >/dev/null; then
+        return 0  # Identiques
+    else
+        return 1  # DiffÃ©rentes
+    fi
+}
+
+# CrÃ©e les bibliothÃ¨ques spÃ©cifiques aux modes
+# Usage: create_mode_libraries
+create_mode_libraries() {
+    _log "INFO" "CrÃ©ation des bibliothÃ¨ques spÃ©cifiques aux modes"
+    
+    # Mode surjectif d'intussusception (fonctions spÃ©cialement adaptÃ©es)
+    local intussusception_dir="$BOOTSTRAP_LIBS/intussusception"
+    mkdir -p "$intussusception_dir"
+    
+    # CrÃ©er la version amÃ©liorÃ©e de menu et menu_wrapper
+    cat > "$intussusception_dir/menu.func" << 'EOF'
+#!/bin/bash
+
+###############################################################################
+# menu() - Interface de sÃ©lection de fonctions
+###############################################################################
+menu() {
+    ###########################################################################
+    # menu()
+    # -------------------------------------------------------------------------
+    # Cette fonction affiche une boÃ®te de dialogue graphique pour la sÃ©lection
+    # multiple de fichiers de bibliothÃ¨que de fonctions provenant de plusieurs
+    # rÃ©pertoires. Elle utilise kdialog si disponible, sinon elle se rabat sur
+    # un menu textuel (dialog).
+    #
+    # Elle rassemble les listes de fichiers des rÃ©pertoires suivants :
+    # (fonctions, codes, programs, instances) en utilisant la tactique :
+    #   ls -1 /path/to/directory | grep -v _code | nl
+    #
+    # Les fichiers sÃ©lectionnÃ©s sont stockÃ©s dans un tableau FNCSELECTED.
+    ###########################################################################
+    journal INFO "DÃ©marrage du menu de sÃ©lection de fonctions"
+    
+    # DÃ©finition des rÃ©pertoires Ã  scanner
+    local functions_dir="$PWD/fonctions"
+    local codes_dir="$PWD/codes"
+    local programs_dir="$PWD/programs"
+    local instances_dir="$PWD/instances"
+    local file_list=""
+    
+    # Construction d'une liste unifiÃ©e de fonctions Ã  partir des rÃ©pertoires
+    for dir in "$functions_dir" "$codes_dir" "$programs_dir" "$instances_dir"; do
+        if [ -d "$dir" ]; then
+            journal DEBUG "Analyse du rÃ©pertoire: $dir"
+            file_list+="$(ls -1 "$dir" 2>/dev/null | grep -v _code | nl --width=3 --number-format=rn)$(printf '\n')"
+        else
+            journal DEBUG "RÃ©pertoire non trouvÃ©: $dir"
+        fi
+    done
+    
+    # Si aucun fichier n'a Ã©tÃ© trouvÃ©, informer l'utilisateur et sortir
+    if [ -z "$file_list" ]; then
+        journal WARN "Aucun fichier de fonction trouvÃ© dans les rÃ©pertoires standards."
+        return 1
+    fi
+    
+    # Utiliser kdialog si disponible, sinon se rabattre sur dialog
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
+        journal INFO "Utilisation de kdialog pour l'interface graphique"
+        FNCSELECTED=( $(kdialog --multiple --checklist "SÃ©lectionnez les fonctions Ã  utiliser" 0 0 0 $file_list) )
+    elif command -v dialog >/dev/null 2>&1; then
+        journal INFO "Utilisation de dialog pour l'interface textuelle"
+        # Se rabattre sur dialog (exemple simple; Ã  affiner selon les besoins)
+        FNCSELECTED=( $(dialog --checklist "SÃ©lectionnez les fonctions Ã  utiliser" 15 50 5 $file_list 3>&1 1>&2 2>&3) )
+        clear
+    else
+        journal WARN "Ni kdialog ni dialog n'ont Ã©tÃ© trouvÃ©s; utilisation d'une invite textuelle."
+        echo -e "\n=== Liste des fonctions disponibles ===\n"
+        echo "$file_list"
+        echo -e "\n======================================\n"
+        read -rp "Entrez les numÃ©ros des fonctions Ã  sÃ©lectionner, sÃ©parÃ©s par des espaces: " selections
+        FNCSELECTED=( $selections )
+    fi
+    
+    # VÃ©rifier si des fonctions ont Ã©tÃ© sÃ©lectionnÃ©es
+    if [ ${#FNCSELECTED[@]} -eq 0 ]; then
+        journal WARN "Aucune fonction sÃ©lectionnÃ©e."
+        return 0
+    fi
+    
+    journal INFO "Fonctions sÃ©lectionnÃ©es: ${FNCSELECTED[*]}"
+    
+    # Traitement des fonctions sÃ©lectionnÃ©es pour crÃ©er une fonction agrÃ©gÃ©e
+    local aggregate_fn="aggregate_$(date +%s)"
+    local agg_dir="$PWD/codes/$aggregate_fn"
+    local agg_file="$agg_dir/${script}.code"
+    
+    # CrÃ©er le rÃ©pertoire si nÃ©cessaire
+    mkdir -p "$agg_dir" || {
+        journal ERROR "Impossible de crÃ©er le rÃ©pertoire pour la fonction agrÃ©gÃ©e: $agg_dir"
+        return 1
+    }
+    
+    # Enregistrer la fonction agrÃ©gÃ©e
+    commands register_function "$aggregate_fn" "$agg_file"
+    journal INFO "Fonction agrÃ©gÃ©e enregistrÃ©e: $aggregate_fn dans $agg_file"
+    
+    return 0
+}
+EOF
+
+    cat > "$intussusception_dir/menu_wrapper.func" << 'EOF'
+#!/bin/bash
+
+###############################################################################
+# menu_wrapper() - Menu de gestion des instances
+###############################################################################
+menu_wrapper() {
+    ###########################################################################
+    # menu_wrapper()
+    # -------------------------------------------------------------------------
+    # Affiche un menu textuel ou graphique pour gÃ©rer les instances en cours
+    # d'exÃ©cution. Options incluent:
+    #   1) Rattacher un terminal Ã  un PID (via reptyr)
+    #   2) ExÃ©cuter une nouvelle instance de script
+    #   3) Annuler
+    #   4) DÃ©finir un piÃ¨ge de dÃ©bogage sur un PID
+    #   5) Tuer une instance en cours d'exÃ©cution
+    #   6) Mettre en pause une instance (SIGSTOP)
+    #   7) Reprendre une instance en pause (SIGCONT)
+    #   8) Afficher les journaux d'une instance
+    ###########################################################################
+    local pids=("$@")
+    
+    # En-tÃªte d'information
+    local header="-----------------------------------------------------\n"
+    header+="           GESTION DES INSTANCES EN COURS\n"
+    header+="-----------------------------------------------------\n\n"
+    header+="Instances en cours d'exÃ©cution:\n"
+    
+    # Collecter les informations sur chaque instance
+    local instance_info=""
+    for pid in "${pids[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+            local cmd status
+            cmd=$(ps -p "$pid" -o cmd= 2>/dev/null)
+            status=$(ps -p "$pid" -o stat= 2>/dev/null)
+            instance_info+="PID: $pid - Ã‰tat: $status - Commande: $cmd\n"
+        fi
+    done
+    
+    # VÃ©rifier s'il y a des instances en cours
+    if [ -z "$instance_info" ]; then
+        journal INFO "Aucune instance active trouvÃ©e."
+        echo -e "Aucune instance active trouvÃ©e."
+        return 0
+    fi
+    
+    local full_message="$header$instance_info\n"
+    
+    # Options du menu
+    local options="1) Rattacher un terminal Ã  un PID (reptyr)\n"
+    options+="2) ExÃ©cuter une nouvelle instance de script\n"
+    options+="3) Annuler\n"
+    options+="4) DÃ©finir un piÃ¨ge de dÃ©bogage sur un PID\n"
+    options+="5) Tuer une instance en cours d'exÃ©cution\n"
+    options+="6) Mettre en pause une instance (SIGSTOP)\n"
+    options+="7) Reprendre une instance en pause (SIGCONT)\n"
+    options+="8) Afficher les journaux d'une instance\n"
+    
+    local full_menu="$full_message\n$options"
+    
+    # Afficher le menu avec kdialog si disponible
+    local option
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
+        echo -e "$full_message"
+        option=$(kdialog --menu "SÃ©lectionnez une option:" \
+            1 "Rattacher un terminal Ã  un PID (reptyr)" \
+            2 "ExÃ©cuter une nouvelle instance de script" \
+            3 "Annuler" \
+            4 "DÃ©finir un piÃ¨ge de dÃ©bogage sur un PID" \
+            5 "Tuer une instance en cours d'exÃ©cution" \
+            6 "Mettre en pause une instance (SIGSTOP)" \
+            7 "Reprendre une instance en pause (SIGCONT)" \
+            8 "Afficher les journaux d'une instance")
+    else
+        # Menu en mode texte
+        echo -e "$full_menu"
+        read -rp "Entrez le numÃ©ro de l'option choisie: " option
+    fi
+    
+    # Traiter l'option sÃ©lectionnÃ©e
+    case $option in
+        1)
+            read -rp "Entrez le PID Ã  rattacher: " target_pid
+            journal INFO "Tentative de rattachement au PID $target_pid..."
+            if command -v reptyr >/dev/null 2>&1; then
+                reptyr "$target_pid" || journal ERROR "Ã‰chec du rattachement au PID $target_pid"
+            else
+                journal WARN "reptyr n'est pas installÃ©. Installation nÃ©cessaire pour cette fonction."
+                echo "reptyr n'est pas installÃ©. Voulez-vous l'installer? (o/N)"
+                read -r install_reptyr
+                if [[ "$install_reptyr" =~ ^[Oo]$ ]]; then
+                    echo "Installation de reptyr..."
+                    if command -v apt-get >/dev/null 2>&1; then
+                        sudo apt-get install -y reptyr
+                    elif command -v yum >/dev/null 2>&1; then
+                        sudo yum install -y reptyr
+                    else
+                        journal ERROR "SystÃ¨me de paquets non reconnu. Veuillez installer reptyr manuellement."
+                    fi
+                fi
+            fi
+            ;;
+        2)
+            read -rp "Entrez le script Ã  exÃ©cuter (avec chemin): " script_name
+            if [ -f "$script_name" ]; then
+                journal INFO "Lancement d'une nouvelle instance du script: $script_name"
+                bash "$script_name" &
+                new_pid=$!
+                journal INFO "Nouvelle instance dÃ©marrÃ©e avec PID $new_pid."
+            else
+                journal WARN "Script '$script_name' non trouvÃ©."
+            fi
+            ;;
+        3)
+            journal INFO "Annulation de la gestion d'instance."
+            ;;
+        4)
+            read -rp "Entrez le PID pour dÃ©finir un piÃ¨ge de dÃ©bogage: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                journal INFO "DÃ©finition d'un piÃ¨ge de dÃ©bogage sur le PID $target_pid..."
+                # ImplÃ©menter le piÃ¨ge de dÃ©bogage rÃ©el ici
+                echo "trap 'echo \"DÃ©boggage activÃ© sur ligne \$LINENO\"' DEBUG" | sudo tee /proc/$target_pid/fd/0 >/dev/null
+                journal INFO "PiÃ¨ge de dÃ©bogage dÃ©fini sur le PID $target_pid"
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        5)
+            read -rp "Entrez le PID Ã  tuer: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                read -rp "Voulez-vous vraiment tuer le processus $target_pid? (o/N): " confirm
+                if [[ "$confirm" =~ ^[Oo]$ ]]; then
+                    kill "$target_pid"
+                    journal INFO "Signal TERM envoyÃ© au PID $target_pid."
+                else
+                    journal INFO "OpÃ©ration annulÃ©e."
+                fi
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        6)
+            read -rp "Entrez le PID Ã  mettre en pause: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                kill -STOP "$target_pid"
+                journal INFO "Le processus $target_pid a Ã©tÃ© mis en pause (SIGSTOP)."
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        7)
+            read -rp "Entrez le PID Ã  reprendre: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                kill -CONT "$target_pid"
+                journal INFO "Le processus $target_pid a Ã©tÃ© repris (SIGCONT)."
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        8)
+            read -rp "Entrez le PID dont vous souhaitez voir les journaux: " target_pid
+            if kill -0 "$target_pid" 2>/dev/null; then
+                # Trouver les fichiers journaux associÃ©s au processus
+                local log_file="${SCRIPT_NAME:-script}.log"
+                if [ -f "$log_file" ]; then
+                    echo "Contenu du journal pour le PID $target_pid:"
+                    grep "$target_pid" "$log_file" || echo "Aucune entrÃ©e trouvÃ©e pour le PID $target_pid."
+                else
+                    journal WARN "Fichier journal $log_file non trouvÃ©."
+                fi
+            else
+                journal ERROR "PID $target_pid invalide ou inaccessible."
+            fi
+            ;;
+        *)
+            journal WARN "Option invalide sÃ©lectionnÃ©e."
+            ;;
+    esac
+}
+EOF
+
+    # Version adaptÃ©e de journal pour le mode d'intussusception
+    cat > "$intussusception_dir/journal.func" << 'EOF'
+#!/bin/bash
+
+# Version amÃ©liorÃ©e de journal pour le mode surjectif d'intussusception
+journal() {
+    # Usage: journal LEVEL "Message"
+    # LEVEL: DEBUG, INFO, WARN, ERROR, etc.
+    # Cette version avancÃ©e supporte le mode d'intussusception avec formatage amÃ©liorÃ©
+
+    local level="$1"
+    shift
+    local message="$*"
+    local timestamp
+    timestamp=$(date +"%Y-%m-%d %H:%M:%S")
+    
+    # DÃ©terminer la fonction appelante (support pour intussusception)
+    local caller="${FUNCNAME[1]}"
+    local depth="${FUNCNAME[2]:-main}"
+    local include_func=""
+    
+    # Support pour l'intussusception : afficher la hiÃ©rarchie d'appels
+    if [[ "${BOOTSTRAP_STATE[active_mode]}" == *"intussusception"* ]]; then
+        # Construire une reprÃ©sentation de la profondeur d'appel
+        local call_path=""
+        for ((i=1; i<${#FUNCNAME[@]}-1; i++)); do
+            call_path+="${FUNCNAME[$i]}â†’"
+        done
+        call_path="${call_path%â†’}"  # Enlever la derniÃ¨re flÃ¨che
+        
+        if [[ -n "$call_path" ]]; then
+            include_func="[$call_path]"
+        fi
+    } else {
+        # Mode standard : vÃ©rifier si dans FNCSELECTED
+        if [ -n "${FNCSELECTED[*]}" ]; then
+            for func in "${FNCSELECTED[@]}"; do
+                if [ "$caller" = "$func" ]; then
+                    include_func="[$caller]"
+                    break
+                fi
+            done
+        fi
+    }
+    
+    # Construire la ligne de journal
+    local log_line="[$timestamp] [$level] ${include_func} $message"
+    
+    # Ajouter au fichier journal
+    local log_file="${SCRIPT_NAME:-script}.log"
+    echo -e "$log_line" >> "$log_file"
+    
+    # Sortie console avec couleur
+    local color=""
+    case "$level" in
+        "DEBUG") color="\033[36m" ;; # Cyan
+        "INFO")  color="\033[32m" ;; # Vert
+        "WARN")  color="\033[33m" ;; # Jaune
+        "ERROR") color="\033[31m" ;; # Rouge
+        "FATAL") color="\033[35m" ;; # Magenta
+        *)       color="\033[0m"  ;; # Normal
+    esac
+    
+    echo -e "${color}${log_line}\033[0m"
+}
+EOF
+
+    # Mode bijectif d'intussusception
+    local bijectif_dir="$BOOTSTRAP_LIBS/bijectif_intussusception"
+    mkdir -p "$bijectif_dir"
+    
+    # CrÃ©er des liens symboliques vers les fichiers pertinents
+    ln -sf "$intussusception_dir/journal.func" "$bijectif_dir/journal.func"
+    
+    # Mode surjectif de rÃ©plication
+    local replication_dir="$BOOTSTRAP_LIBS/replication"
+    mkdir -p "$replication_dir"
+    
+    # Version spÃ©ciale de journal pour la rÃ©plication
+    cat > "$replication_dir/journal.func" << 'EOF'
+#!/bin/bash
+
+# Version spÃ©cialisÃ©e de journal pour le mode surjectif de rÃ©plication
+journal() {
+    # Usage: journal LEVEL "Message"
+    # Cette version supporte la rÃ©plication des journaux entre instances
+
+    local level="$1"
+    shift
+    local message="$*"
+    local timestamp
+    timestamp=$(date +"%Y-%m-%d %H:%M:%S")
+    
+    # DÃ©terminer la fonction appelante
+    local caller="${FUNCNAME[1]}"
+    local include_func=""
+    
+    # VÃ©rifier si FNCSELECTED existe et n'est pas vide
+    if [ -n "${FNCSELECTED[*]}" ]; then
+        for func in "${FNCSELECTED[@]}"; do
+            if [ "$caller" = "$func" ]; then
+                include_func="[$caller]"
+                break
+            fi
+        done
+    fi
+    
+    # Construire la ligne de journal
+    local log_line="[$timestamp] [$level] ${include_func} $message"
+    
+    # Ajouter au fichier journal local
+    local log_file="${SCRIPT_NAME:-script}.log"
+    echo -e "$log_line" >> "$log_file"
+    
+    # Mode rÃ©plication : copier les journaux vers d'autres instances si nÃ©cessaire
+    if [[ "${BOOTSTRAP_STATE[active_mode]}" == "surjectif_replication" ]]; then
+        # VÃ©rifier s'il existe un rÃ©pertoire de rÃ©plication
+        local repl_dir="$BOOTSTRAP_ROOT/replication"
+        if [[ -d "$repl_dir" ]]; then
+            # Ajouter l'entrÃ©e au journal partagÃ©
+            echo -e "$log_line" >> "$repl_dir/shared.log"
+        fi
+    fi
+    
+    # Sortie console avec couleur
+    local color=""
+    case "$level" in
+        "DEBUG") color="\033[36m" ;; # Cyan
+        "INFO")  color="\033[32m" ;; # Vert
+        "WARN")  color="\033[33m" ;; # Jaune
+        "ERROR") color="\033[31m" ;; # Rouge
+        "FATAL") color="\033[35m" ;; # Magenta
+        *)       color="\033[0m"  ;; # Normal
+    esac
+    
+    echo -e "${color}${log_line}\033[0m"
+}
+EOF
+
+    # Mode bijectif de stabilisation
+    local stabilisation_dir="$BOOTSTRAP_LIBS/stabilisation"
+    mkdir -p "$stabilisation_dir"
+    
+    # CrÃ©er un lien vers la version standard de journal
+    cp "$BOOTSTRAP_LIBS/set9_core/journal.func" "$stabilisation_dir/journal.func"
+    
+    _log "INFO" "BibliothÃ¨ques de mode crÃ©Ã©es avec succÃ¨s"
+    return 0
+}
+
+# ============================================================================
+# FONCTION PRINCIPALE
+# ============================================================================
+
+# Fonction d'entrÃ©e principale pour l'intÃ©gration
+# Usage: bootstrap_main ["commande"] [arguments...]
+bootstrap_main() {
+    local command="${1:-help}"
+    shift || true
+    
+    case "$command" in
+        "extract")
+            # Extraire les fonctions vers les bibliothÃ¨ques
+            extract_functions_to_libraries
+            ;;
+        "load")
+            # Charger une fonction spÃ©cifique ou un ensemble
+            local mode="${1:-auto}"
+            local context="${2:-default}"
+            local function_to_load="$3"
+            bootstrap_adaptive "$mode" "$context" "$function_to_load"
+            ;;
+        "menu")
+            # Charger et exÃ©cuter le menu
+            bootstrap_adaptive "surjectif_intussusception" "menu" "menu"
+            menu
+            ;;
+        "menu_wrapper")
+            # Charger et exÃ©cuter menu_wrapper
+            bootstrap_adaptive "surjectif_intussusception" "menu_wrapper" "menu_wrapper"
+            menu_wrapper "$@"
+            ;;
+        "install")
+            # Installer la bibliothÃ¨que adaptative
+            _ensure_directories
+            extract_functions_to_libraries
+            
+            # CrÃ©er un script d'entrÃ©e
+            local install_script="$BOOTSTRAP_ROOT/bootstrap.sh"
+            cat > "$install_script" << 'EOF'
+#!/bin/bash
+# Script d'entrÃ©e pour le bootstrap adaptatif
+source "$(dirname "$0")/adaptive_bootstrap.3src"
+bootstrap_main "$@"
+EOF
+            chmod +x "$install_script"
+            
+            # Copier le fichier bootstrap actuel
+            cp "$0" "$BOOTSTRAP_ROOT/adaptive_bootstrap.3src"
+            
+            _log "INFO" "Installation terminÃ©e avec succÃ¨s dans $BOOTSTRAP_ROOT"
+            ;;
+        "help"|*)
+            # Afficher l'aide
+            echo "Usage: $(basename "$0") [command] [arguments...]"
+            echo ""
+            echo "Commands:"
+            echo "  extract                Extraire les fonctions vers les bibliothÃ¨ques"
+            echo "  load [mode] [context] [function]  Charger une fonction ou un ensemble"
+            echo "  menu                   Charger et exÃ©cuter le menu"
+            echo "  menu_wrapper [args]    Charger et exÃ©cuter menu_wrapper"
+            echo "  install                Installer la bibliothÃ¨que adaptative"
+            echo "  help                   Afficher cette aide"
+            echo ""
+            echo "Modes:"
+            for mode in "${!BOOTSTRAP_MODES[@]}"; do
+                echo "  $mode: ${BOOTSTRAP_MODES[$mode]}"
+            done
+            echo ""
+            echo "Version: $BOOTSTRAP_VERSION"
+            ;;
+    esac
+}
+
+# ExÃ©cution automatique si ce script est appelÃ© directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    bootstrap_main "$@"
+fi

@@ -1,0 +1,1455 @@
+#!/bin/bash
+# dependency_orchestrator.3src - Orchestrateur Principal ROMiii-ALIOD
+# Version 2.2 - Gestion intelligente et automatisée des dépendances
+# =============================================================================
+
+PS4=':${BASH_SOURCE}:${LINENO}+'
+SCRIPT_DIR="$(dirname "$0")"
+ORCHESTRATOR_VERSION="2.2"
+
+# Configuration couleurs et styles
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+DIM='\033[2m'
+BLINK='\033[5m'
+NC='\033[0m'
+
+# Variables globales d'orchestration
+SESSION_ID="$(date +%Y%m%d_%H%M%S)_$$"
+ORCHESTRATION_LOG="orchestration_${SESSION_ID}.log"
+WORKSPACE_DIR="workspace_${SESSION_ID}"
+BACKUP_DIR="backup_${SESSION_ID}"
+
+# Résultats des outils
+ANALYZER_RESULT=""
+FIXER_RESULT=""
+VALIDATOR_RESULT=""
+
+# Métriques globales
+START_TIME=$(date +%s)
+TOTAL_OPERATIONS=0
+SUCCESSFUL_OPERATIONS=0
+FAILED_OPERATIONS=0
+
+# État de l'orchestration
+declare -A ORCHESTRATION_STATE
+ORCHESTRATION_STATE["phase"]="INIT"
+ORCHESTRATION_STATE["analyzer_run"]="false"
+ORCHESTRATION_STATE["fixer_run"]="false"
+ORCHESTRATION_STATE["validator_run"]="false"
+ORCHESTRATION_STATE["backup_created"]="false"
+ORCHESTRATION_STATE["workspace_created"]="false"
+
+# Configuration des outils
+ANALYZER_SCRIPT="dependency_analyzer.3src"
+FIXER_SCRIPT="dependency_fixer.3src"
+VALIDATOR_SCRIPT="system_validator.3src"
+
+# Fonction de log orchestrée
+log_orchestration() {
+    local level="$1"
+    local message="$2"
+    local component="${3:-ORCHESTRATOR}"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%3N')
+    local phase="${ORCHESTRATION_STATE[phase]}"
+    
+    local log_entry="[$timestamp] [$level] [$phase:$component] $message"
+    
+    case "$level" in
+        "CRITICAL")
+            echo -e "${RED}${BLINK}🚨 [CRITICAL] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ;;
+        "ERROR")
+            echo -e "${RED}❌ [ERROR] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ((FAILED_OPERATIONS++))
+            ;;
+        "WARN")
+            echo -e "${YELLOW}⚠️  [WARN] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ;;
+        "SUCCESS")
+            echo -e "${GREEN}✅ [SUCCESS] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ((SUCCESSFUL_OPERATIONS++))
+            ;;
+        "INFO")
+            echo -e "${BLUE}ℹ️  [INFO] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ;;
+        "PHASE")
+            echo -e "${PURPLE}${BOLD}🔄 [PHASE] $message${NC}" | tee -a "$ORCHESTRATION_LOG"
+            ORCHESTRATION_STATE["phase"]="$component"
+            ;;
+        "METRIC")
+            echo -e "${CYAN}📊 [METRIC] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ;;
+        "PROGRESS")
+            echo -e "${DIM}⏳ [PROGRESS] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ;;
+        *)
+            echo -e "${CYAN}📝 [LOG] [$phase:$component]${NC} $message" | tee -a "$ORCHESTRATION_LOG"
+            ;;
+    esac
+    
+    echo "$log_entry" >> "$ORCHESTRATION_LOG"
+    ((TOTAL_OPERATIONS++))
+}
+
+# =============================================================================
+# SECTION 1: FONCTIONS UTILITAIRES D'ORCHESTRATION
+# =============================================================================
+
+# Affichage de bannière animée
+show_banner() {
+    clear
+    echo -e "${PURPLE}${BOLD}"
+    cat << 'EOF'
+🎭═══════════════════════════════════════════════════════════════════🎭
+         ____   ____  __  __  _____ _____ _____       _      _      _  ____  ____  
+        |  _ \ / __ \|  \/  ||_   _|_   _|_   _|     / \    | |    | |/ __ \|  _ \ 
+        | |_) | |  | | |\/| |  | |   | |   | |      / _ \   | |    | | |  | | | | |
+        |  _ <| |  | | |  | |  | |   | |   | |     / ___ \  | |___ | | |  | | |_| |
+        |_| \_\|____/|_|  |_| |___|  |_|  |___|   /_/   \_\ |_____||_|____/|____/ 
+                                                                                   
+    🧬 ORCHESTRATEUR DE DÉPENDANCES - Architecture Bashaskell Quantum v2.2 🧬
+    
+EOF
+    echo -e "${NC}"
+    
+    # Animation de chargement
+    local chars="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    for i in {1..20}; do
+        local char=${chars:$((i % ${#chars})):1}
+        echo -ne "${CYAN}${char} Initialisation de l'orchestrateur...${NC}\r"
+        sleep 0.1
+    done
+    echo -e "${GREEN}✅ Orchestrateur initialisé${NC}                    "
+    echo
+}
+
+# Création de l'espace de travail
+create_workspace() {
+    log_orchestration "PHASE" "WORKSPACE_SETUP" "WORKSPACE"
+    
+    if [[ ! -d "$WORKSPACE_DIR" ]]; then
+        mkdir -p "$WORKSPACE_DIR"/{logs,reports,backups,temp}
+        log_orchestration "SUCCESS" "Espace de travail créé: $WORKSPACE_DIR" "WORKSPACE"
+        ORCHESTRATION_STATE["workspace_created"]="true"
+        
+        # Copie des logs d'orchestration dans l'espace de travail
+        cp "$ORCHESTRATION_LOG" "$WORKSPACE_DIR/logs/" 2>/dev/null
+    else
+        log_orchestration "INFO" "Espace de travail existant réutilisé: $WORKSPACE_DIR" "WORKSPACE"
+    fi
+    
+    # Liens symboliques pour faciliter l'accès
+    ln -sf "$PWD/$WORKSPACE_DIR" "current_workspace" 2>/dev/null
+    log_orchestration "INFO" "Lien symbolique créé: current_workspace -> $WORKSPACE_DIR" "WORKSPACE"
+}
+
+# Création de sauvegarde intelligente
+create_smart_backup() {
+    log_orchestration "PHASE" "BACKUP_CREATION" "BACKUP"
+    
+    if [[ "${ORCHESTRATION_STATE[backup_created]}" == "true" ]]; then
+        log_orchestration "INFO" "Sauvegarde déjà créée" "BACKUP"
+        return 0
+    fi
+    
+    local backup_items=(
+        "common_functions.lib"
+        "CONFIG"
+        "DATA"
+        "3SRC"
+        "4LIOD"
+        "owns.3src"
+        "bootstrap.3src"
+    )
+    
+    mkdir -p "$BACKUP_DIR"
+    local backed_up_items=0
+    
+    for item in "${backup_items[@]}"; do
+        if [[ -e "$item" ]]; then
+            if cp -r "$item" "$BACKUP_DIR/" 2>/dev/null; then
+                log_orchestration "SUCCESS" "Sauvegardé: $item" "BACKUP"
+                ((backed_up_items++))
+            else
+                log_orchestration "WARN" "Échec sauvegarde: $item" "BACKUP"
+            fi
+        else
+            log_orchestration "INFO" "Élément absent (normal): $item" "BACKUP"
+        fi
+    done
+    
+    # Métadonnées de sauvegarde
+    cat > "$BACKUP_DIR/backup_metadata.txt" << EOF
+# Métadonnées de sauvegarde ROMiii-ALIOD
+Date: $(date)
+Session: $SESSION_ID
+Éléments sauvegardés: $backed_up_items/${#backup_items[@]}
+Version orchestrateur: $ORCHESTRATOR_VERSION
+Répertoire de travail: $PWD
+EOF
+    
+    ORCHESTRATION_STATE["backup_created"]="true"
+    log_orchestration "SUCCESS" "Sauvegarde complète créée: $BACKUP_DIR ($backed_up_items éléments)" "BACKUP"
+    
+    # Copie vers l'espace de travail
+    cp -r "$BACKUP_DIR" "$WORKSPACE_DIR/backups/" 2>/dev/null
+}
+
+# Vérification des prérequis d'orchestration
+check_orchestration_prerequisites() {
+    log_orchestration "PHASE" "PREREQ_CHECK" "PREREQ"
+    
+    local prerequisites_ok=true
+    
+    # Vérification des outils d'orchestration
+    local required_tools=("$ANALYZER_SCRIPT" "$FIXER_SCRIPT" "$VALIDATOR_SCRIPT")
+    
+    for tool in "${required_tools[@]}"; do
+        if [[ -f "$tool" && -x "$tool" ]]; then
+            log_orchestration "SUCCESS" "Outil disponible: $tool" "PREREQ"
+        else
+            log_orchestration "ERROR" "Outil manquant ou non exécutable: $tool" "PREREQ"
+            prerequisites_ok=false
+        fi
+    done
+    
+    # Vérification des commandes système
+    local system_commands=("bash" "awk" "sed" "grep" "find" "bc")
+    
+    for cmd in "${system_commands[@]}"; do
+        if command -v "$cmd" &>/dev/null; then
+            log_orchestration "SUCCESS" "Commande système disponible: $cmd" "PREREQ"
+        else
+            log_orchestration "ERROR" "Commande système manquante: $cmd" "PREREQ"
+            prerequisites_ok=false
+        fi
+    done
+    
+    # Vérification des permissions d'écriture
+    if [[ -w "." ]]; then
+        log_orchestration "SUCCESS" "Permissions d'écriture dans le répertoire courant" "PREREQ"
+    else
+        log_orchestration "ERROR" "Permissions d'écriture insuffisantes" "PREREQ"
+        prerequisites_ok=false
+    fi
+    
+    if [[ "$prerequisites_ok" == "true" ]]; then
+        log_orchestration "SUCCESS" "Tous les prérequis sont satisfaits" "PREREQ"
+        return 0
+    else
+        log_orchestration "CRITICAL" "Prérequis manquants - arrêt de l'orchestration" "PREREQ"
+        return 1
+    fi
+}
+
+# =============================================================================
+# SECTION 2: ORCHESTRATION DES OUTILS PRINCIPAUX
+# =============================================================================
+
+# Exécution intelligente de l'analyseur
+run_dependency_analyzer() {
+    log_orchestration "PHASE" "ANALYSIS" "ANALYZER"
+    
+    if [[ ! -f "$ANALYZER_SCRIPT" ]]; then
+        log_orchestration "ERROR" "Analyseur manquant: $ANALYZER_SCRIPT" "ANALYZER"
+        return 1
+    fi
+    
+    log_orchestration "INFO" "Démarrage de l'analyse des dépendances..." "ANALYZER"
+    
+    # Exécution avec capture des résultats
+    local analyzer_log="$WORKSPACE_DIR/logs/analyzer_${SESSION_ID}.log"
+    local analyzer_json="$WORKSPACE_DIR/reports/analyzer_${SESSION_ID}.json"
+    
+    # Analyse standard avec log détaillé
+    if ./"$ANALYZER_SCRIPT" --detailed 2>&1 | tee "$analyzer_log"; then
+        log_orchestration "SUCCESS" "Analyse standard terminée" "ANALYZER"
+    else
+        log_orchestration "WARN" "Analyse standard avec avertissements" "ANALYZER"
+    fi
+    
+    # Analyse JSON pour traitement automatique
+    if ./"$ANALYZER_SCRIPT" --json > "$analyzer_json" 2>/dev/null; then
+        log_orchestration "SUCCESS" "Rapport JSON généré: $analyzer_json" "ANALYZER"
+        
+        # Extraction des métriques clés
+        if command -v jq &>/dev/null; then
+            local critical=$(jq -r '.summary.critical' "$analyzer_json" 2>/dev/null || echo "unknown")
+            local warnings=$(jq -r '.summary.warning' "$analyzer_json" 2>/dev/null || echo "unknown")
+            local total=$(jq -r '.summary.total' "$analyzer_json" 2>/dev/null || echo "unknown")
+            
+            log_orchestration "METRIC" "Analyse - Critiques: $critical, Avertissements: $warnings, Total: $total" "ANALYZER"
+            
+            # Décision automatique basée sur les résultats
+            if [[ "$critical" =~ ^[0-9]+$ && $critical -gt 0 ]]; then
+                log_orchestration "WARN" "Problèmes critiques détectés - réparation recommandée" "ANALYZER"
+                ANALYZER_RESULT="CRITICAL_ISSUES"
+            elif [[ "$warnings" =~ ^[0-9]+$ && $warnings -gt 5 ]]; then
+                log_orchestration "WARN" "Nombreux avertissements - réparation suggérée" "ANALYZER"
+                ANALYZER_RESULT="MANY_WARNINGS"
+            else
+                log_orchestration "SUCCESS" "Système en bon état" "ANALYZER"
+                ANALYZER_RESULT="HEALTHY"
+            fi
+        else
+            log_orchestration "INFO" "jq non disponible - analyse JSON manuelle" "ANALYZER"
+            ANALYZER_RESULT="JSON_MANUAL"
+        fi
+    else
+        log_orchestration "WARN" "Impossible de générer le rapport JSON" "ANALYZER"
+        ANALYZER_RESULT="NO_JSON"
+    fi
+    
+    ORCHESTRATION_STATE["analyzer_run"]="true"
+    
+    # Analyse des tendances si logs précédents disponibles
+    analyze_trends
+    
+    return 0
+}
+
+# Analyse des tendances et évolution
+analyze_trends() {
+    log_orchestration "INFO" "Analyse des tendances d'évolution..." "TRENDS"
+    
+    local previous_logs=$(find . -name "orchestration_*.log" -mtime -7 | head -5)
+    
+    if [[ -n "$previous_logs" ]]; then
+        local trend_report="$WORKSPACE_DIR/reports/trends_${SESSION_ID}.txt"
+        
+        {
+            echo "# Rapport de tendances ROMiii-ALIOD"
+            echo "# Généré le $(date)"
+            echo "# Session: $SESSION_ID"
+            echo ""
+            
+            echo "## Évolution des métriques sur 7 jours:"
+            while IFS= read -r log_file; do
+                if [[ -f "$log_file" ]]; then
+                    local log_date=$(stat -c %y "$log_file" | cut -d' ' -f1)
+                    local critical_count=$(grep -c "CRITICAL" "$log_file" 2>/dev/null || echo "0")
+                    local error_count=$(grep -c "ERROR" "$log_file" 2>/dev/null || echo "0")
+                    local success_count=$(grep -c "SUCCESS" "$log_file" 2>/dev/null || echo "0")
+                    
+                    echo "$log_date: Critiques=$critical_count, Erreurs=$error_count, Succès=$success_count"
+                fi
+            done <<< "$previous_logs"
+            
+            echo ""
+            echo "## Recommandations basées sur les tendances:"
+            
+            local recent_criticals=$(find . -name "orchestration_*.log" -mtime -1 -exec grep -c "CRITICAL" {} + 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo "0")
+            
+            if [[ $recent_criticals -gt 0 ]]; then
+                echo "- Augmentation des problèmes critiques détectée"
+                echo "- Maintenance corrective recommandée"
+            else
+                echo "- Système stable sur la période récente"
+                echo "- Maintenance préventive suggérée"
+            fi
+            
+        } > "$trend_report"
+        
+        log_orchestration "SUCCESS" "Rapport de tendances généré: $trend_report" "TRENDS"
+    else
+        log_orchestration "INFO" "Pas de logs précédents pour analyse de tendances" "TRENDS"
+    fi
+}
+
+# Exécution conditionnelle du correcteur
+run_dependency_fixer() {
+    log_orchestration "PHASE" "REPAIR" "FIXER"
+    
+    if [[ ! -f "$FIXER_SCRIPT" ]]; then
+        log_orchestration "ERROR" "Correcteur manquant: $FIXER_SCRIPT" "FIXER"
+        return 1
+    fi
+    
+    # Décision intelligente basée sur l'analyse
+    local should_fix=false
+    local fix_options=""
+    
+    case "$ANALYZER_RESULT" in
+        "CRITICAL_ISSUES")
+            should_fix=true
+            fix_options="--all --backup"
+            log_orchestration "INFO" "Problèmes critiques détectés - réparation complète requise" "FIXER"
+            ;;
+        "MANY_WARNINGS")
+            should_fix=true
+            fix_options="--structure --config --sources"
+            log_orchestration "INFO" "Nombreux avertissements - réparation ciblée recommandée" "FIXER"
+            ;;
+        "HEALTHY")
+            log_orchestration "INFO" "Système sain - réparation non nécessaire" "FIXER"
+            should_fix=false
+            ;;
+        *)
+            # Demande de confirmation interactive
+            echo -e "\n${YELLOW}🤔 Analyse incomplète. Voulez-vous exécuter le correcteur?${NC}"
+            echo -e "${BLUE}1)${NC} Oui, réparation complète"
+            echo -e "${BLUE}2)${NC} Oui, réparation partielle"
+            echo -e "${BLUE}3)${NC} Non, passer à la validation"
+            read -p "Votre choix (1-3): " -n 1 -r
+            echo
+            
+            case $REPLY in
+                1)
+                    should_fix=true
+                    fix_options="--all --backup"
+                    ;;
+                2)
+                    should_fix=true
+                    fix_options="--structure --config"
+                    ;;
+                3)
+                    should_fix=false
+                    ;;
+                *)
+                    log_orchestration "WARN" "Choix invalide - réparation ignorée" "FIXER"
+                    should_fix=false
+                    ;;
+            esac
+            ;;
+    esac
+    
+    if [[ "$should_fix" == "true" ]]; then
+        log_orchestration "INFO" "Démarrage de la réparation: $fix_options" "FIXER"
+        
+        local fixer_log="$WORKSPACE_DIR/logs/fixer_${SESSION_ID}.log"
+        
+        # Exécution du correcteur avec capture des résultats
+        if ./"$FIXER_SCRIPT" $fix_options 2>&1 | tee "$fixer_log"; then
+            local exit_code=${PIPESTATUS[0]}
+            
+            if [[ $exit_code -eq 0 ]]; then
+                log_orchestration "SUCCESS" "Réparation terminée avec succès" "FIXER"
+                FIXER_RESULT="SUCCESS"
+            else
+                log_orchestration "WARN" "Réparation terminée avec avertissements (code: $exit_code)" "FIXER"
+                FIXER_RESULT="WARNING"
+            fi
+        else
+            log_orchestration "ERROR" "Échec de la réparation" "FIXER"
+            FIXER_RESULT="FAILED"
+            return 1
+        fi
+        
+        # Analyse post-réparation
+        analyze_repair_results "$fixer_log"
+        
+    else
+        log_orchestration "INFO" "Réparation ignorée par décision" "FIXER"
+        FIXER_RESULT="SKIPPED"
+    fi
+    
+    ORCHESTRATION_STATE["fixer_run"]="true"
+    return 0
+}
+
+# Analyse des résultats de réparation
+analyze_repair_results() {
+    local fixer_log="$1"
+    
+    if [[ ! -f "$fixer_log" ]]; then
+        log_orchestration "WARN" "Log de réparation introuvable: $fixer_log" "FIXER"
+        return 1
+    fi
+    
+    log_orchestration "INFO" "Analyse des résultats de réparation..." "FIXER"
+    
+    local created_files=$(grep -c "Fichier créé\|File created\|CREATE" "$fixer_log" 2>/dev/null || echo "0")
+    local created_dirs=$(grep -c "Répertoire créé\|Directory created\|DIR" "$fixer_log" 2>/dev/null || echo "0")
+    local errors=$(grep -c "ERROR\|ERREUR" "$fixer_log" 2>/dev/null || echo "0")
+    
+    log_orchestration "METRIC" "Réparation - Fichiers créés: $created_files, Répertoires: $created_dirs, Erreurs: $errors" "FIXER"
+    
+    # Génération d'un rapport de réparation
+    local repair_report="$WORKSPACE_DIR/reports/repair_${SESSION_ID}.txt"
+    
+    {
+        echo "# Rapport de réparation ROMiii-ALIOD"
+        echo "# Session: $SESSION_ID"
+        echo "# Date: $(date)"
+        echo ""
+        echo "## Statistiques:"
+        echo "- Fichiers créés: $created_files"
+        echo "- Répertoires créés: $created_dirs"
+        echo "- Erreurs rencontrées: $errors"
+        echo ""
+        echo "## Détails:"
+        echo "Options utilisées: $fix_options"
+        echo "Résultat: $FIXER_RESULT"
+        echo ""
+        echo "## Log complet:"
+        cat "$fixer_log"
+    } > "$repair_report"
+    
+    log_orchestration "SUCCESS" "Rapport de réparation généré: $repair_report" "FIXER"
+}
+
+# Validation post-réparation intelligente
+run_system_validator() {
+    log_orchestration "PHASE" "VALIDATION" "VALIDATOR"
+    
+    if [[ ! -f "$VALIDATOR_SCRIPT" ]]; then
+        log_orchestration "ERROR" "Validateur manquant: $VALIDATOR_SCRIPT" "VALIDATOR"
+        return 1
+    fi
+    
+    # Choix du niveau de validation basé sur les opérations précédentes
+    local validation_level=""
+    
+    if [[ "$FIXER_RESULT" == "SUCCESS" ]]; then
+        validation_level="--full"
+        log_orchestration "INFO" "Validation complète après réparation réussie" "VALIDATOR"
+    elif [[ "$FIXER_RESULT" == "WARNING" ]]; then
+        validation_level="--strands --config --functions"
+        log_orchestration "INFO" "Validation ciblée après réparation avec avertissements" "VALIDATOR"
+    elif [[ "$FIXER_RESULT" == "SKIPPED" ]]; then
+        validation_level="--quick"
+        log_orchestration "INFO" "Validation rapide - aucune réparation effectuée" "VALIDATOR"
+    else
+        validation_level="--architecture --strands"
+        log_orchestration "INFO" "Validation de base après échec de réparation" "VALIDATOR"
+    fi
+    
+    log_orchestration "INFO" "Démarrage de la validation: $validation_level" "VALIDATOR"
+    
+    local validator_log="$WORKSPACE_DIR/logs/validator_${SESSION_ID}.log"
+    local validator_json="$WORKSPACE_DIR/reports/validator_${SESSION_ID}.json"
+    
+    # Exécution de la validation avec capture des résultats
+    local validation_exit_code=0
+    
+    # Validation standard
+    if ./"$VALIDATOR_SCRIPT" $validation_level 2>&1 | tee "$validator_log"; then
+        validation_exit_code=${PIPESTATUS[0]}
+    else
+        validation_exit_code=$?
+    fi
+    
+    # Validation JSON pour métriques
+    ./"$VALIDATOR_SCRIPT" $validation_level --json > "$validator_json" 2>/dev/null
+    
+    # Analyse des résultats de validation
+    case $validation_exit_code in
+        0)
+            log_orchestration "SUCCESS" "Validation réussie - système opérationnel" "VALIDATOR"
+            VALIDATOR_RESULT="SUCCESS"
+            ;;
+        1)
+            log_orchestration "WARN" "Validation avec avertissements - système fonctionnel" "VALIDATOR"
+            VALIDATOR_RESULT="WARNING"
+            ;;
+        2)
+            log_orchestration "ERROR" "Validation échouée - problèmes critiques" "VALIDATOR"
+            VALIDATOR_RESULT="CRITICAL"
+            ;;
+        *)
+            log_orchestration "ERROR" "Erreur inattendue de validation (code: $validation_exit_code)" "VALIDATOR"
+            VALIDATOR_RESULT="ERROR"
+            ;;
+    esac
+    
+    # Extraction des métriques de validation
+    if [[ -f "$validator_json" ]] && command -v jq &>/dev/null; then
+        local global_score=$(jq -r '.summary.global_score' "$validator_json" 2>/dev/null || echo "unknown")
+        local critical_issues=$(jq -r '.summary.critical' "$validator_json" 2>/dev/null || echo "unknown")
+        local total_tests=$(jq -r '.summary.total_tests' "$validator_json" 2>/dev/null || echo "unknown")
+        local passed_tests=$(jq -r '.summary.passed' "$validator_json" 2>/dev/null || echo "unknown")
+        
+        log_orchestration "METRIC" "Validation - Score: $global_score%, Tests: $passed_tests/$total_tests, Critiques: $critical_issues" "VALIDATOR"
+    fi
+    
+    ORCHESTRATION_STATE["validator_run"]="true"
+    
+    # Recommandations post-validation
+    generate_post_validation_recommendations
+    
+    return $validation_exit_code
+}
+
+# Génération de recommandations post-validation
+generate_post_validation_recommendations() {
+    log_orchestration "INFO" "Génération des recommandations post-validation..." "VALIDATOR"
+    
+    local recommendations_file="$WORKSPACE_DIR/reports/recommendations_${SESSION_ID}.txt"
+    
+    {
+        echo "# Recommandations Post-Validation ROMiii-ALIOD"
+        echo "# Session: $SESSION_ID"
+        echo "# Date: $(date)"
+        echo ""
+        
+        case "$VALIDATOR_RESULT" in
+            "SUCCESS")
+                echo "## ✅ SYSTÈME OPÉRATIONNEL"
+                echo ""
+                echo "### Recommandations de maintenance:"
+                echo "- Planifier une validation périodique (hebdomadaire)"
+                echo "- Surveiller les logs système régulièrement"
+                echo "- Maintenir les sauvegardes à jour"
+                echo "- Documenter les configurations actuelles"
+                echo ""
+                echo "### Optimisations suggérées:"
+                echo "- Activer le monitoring continu des strands"
+                echo "- Configurer les alertes de performance"
+                echo "- Étendre les tests automatisés"
+                ;;
+                
+            "WARNING")
+                echo "## ⚠️ SYSTÈME FONCTIONNEL AVEC AVERTISSEMENTS"
+                echo ""
+                echo "### Actions prioritaires:"
+                echo "- Examiner les avertissements dans le log de validation"
+                echo "- Corriger les configurations incomplètes"
+                echo "- Vérifier les permissions des fichiers"
+                echo "- Tester les fonctionnalités critiques manuellement"
+                echo ""
+                echo "### Surveillance renforcée:"
+                echo "- Monitoring quotidien recommandé"
+                echo "- Validation hebdomadaire obligatoire"
+                echo "- Sauvegardes avant chaque modification"
+                ;;
+                
+            "CRITICAL"|"ERROR")
+                echo "## 🚨 SYSTÈME AVEC PROBLÈMES CRITIQUES"
+                echo ""
+                echo "### Actions immédiates requises:"
+                echo "- NE PAS utiliser en production"
+                echo "- Examiner tous les problèmes critiques"
+                echo "- Relancer l'orchestrateur avec réparation forcée"
+                echo "- Contacter le support technique si nécessaire"
+                echo ""
+                echo "### Plan de remédiation:"
+                echo "1. Sauvegarder l'état actuel"
+                echo "2. Relancer: ./dependency_orchestrator.3src --force-repair"
+                echo "3. Valider étape par étape"
+                echo "4. Tester toutes les fonctionnalités"
+                ;;
+        esac
+        
+        echo ""
+        echo "## 🔧 Commandes utiles:"
+        echo "- Analyse détaillée: ./$ANALYZER_SCRIPT --detailed"
+        echo "- Réparation manuelle: ./$FIXER_SCRIPT --all --backup"
+        echo "- Validation ciblée: ./$VALIDATOR_SCRIPT --strands --config"
+        echo "- Monitoring: bash TOOLS/analysis/monitoring.sh"
+        echo "- Bootstrap: ./bootstrap.3src"
+        echo ""
+        echo "## 📊 Logs et rapports de cette session:"
+        echo "- Orchestration: $ORCHESTRATION_LOG"
+        echo "- Analyse: $WORKSPACE_DIR/logs/analyzer_${SESSION_ID}.log"
+        
+        if [[ "$FIXER_RESULT" != "SKIPPED" ]]; then
+            echo "- Réparation: $WORKSPACE_DIR/logs/fixer_${SESSION_ID}.log"
+        fi
+        
+        echo "- Validation: $WORKSPACE_DIR/logs/validator_${SESSION_ID}.log"
+        echo "- Sauvegarde: $BACKUP_DIR"
+        
+    } > "$recommendations_file"
+    
+    log_orchestration "SUCCESS" "Recommandations générées: $recommendations_file" "VALIDATOR"
+}
+
+# =============================================================================
+# SECTION 3: RAPPORTS ET SYNTHÈSE FINALE
+# =============================================================================
+
+# Génération du rapport de synthèse global
+generate_global_synthesis() {
+    log_orchestration "PHASE" "SYNTHESIS" "REPORT"
+    
+    local end_time=$(date +%s)
+    local total_duration=$((end_time - START_TIME))
+    local synthesis_file="$WORKSPACE_DIR/reports/synthesis_${SESSION_ID}.md"
+    
+    {
+        echo "# 🎭 RAPPORT DE SYNTHÈSE ORCHESTRATION ROMiii-ALIOD"
+        echo ""
+        echo "**Session:** \`$SESSION_ID\`  "
+        echo "**Date:** $(date)  "
+        echo "**Durée totale:** ${total_duration}s  "
+        echo "**Version:** $ORCHESTRATOR_VERSION  "
+        echo ""
+        
+        echo "## 📊 Résumé Exécutif"
+        echo ""
+        echo "| Phase | Outil | Résultat | Statut |"
+        echo "|-------|-------|----------|--------|"
+        echo "| Analyse | $ANALYZER_SCRIPT | $ANALYZER_RESULT | ${ORCHESTRATION_STATE[analyzer_run]} |"
+        echo "| Réparation | $FIXER_SCRIPT | $FIXER_RESULT | ${ORCHESTRATION_STATE[fixer_run]} |"
+        echo "| Validation | $VALIDATOR_SCRIPT | $VALIDATOR_RESULT | ${ORCHESTRATION_STATE[validator_run]} |"
+        echo ""
+        
+        echo "## 🎯 Score Global de l'Orchestration"
+        echo ""
+        
+        local global_orchestration_score=0
+        local max_score=300
+        
+        # Calcul du score basé sur les résultats
+        case "$ANALYZER_RESULT" in
+            "HEALTHY") ((global_orchestration_score += 100)) ;;
+            "MANY_WARNINGS") ((global_orchestration_score += 70)) ;;
+            "CRITICAL_ISSUES") ((global_orchestration_score += 40)) ;;
+            *) ((global_orchestration_score += 50)) ;;
+        esac
+        
+        case "$FIXER_RESULT" in
+            "SUCCESS") ((global_orchestration_score += 100)) ;;
+            "WARNING") ((global_orchestration_score += 70)) ;;
+            "SKIPPED") ((global_orchestration_score += 80)) ;;  # Pas de problème détecté
+            *) ((global_orchestration_score += 30)) ;;
+        esac
+        
+        case "$VALIDATOR_RESULT" in
+            "SUCCESS") ((global_orchestration_score += 100)) ;;
+            "WARNING") ((global_orchestration_score += 70)) ;;
+            "CRITICAL") ((global_orchestration_score += 20)) ;;
+            *) ((global_orchestration_score += 40)) ;;
+        esac
+        
+        local final_percentage=$(( (global_orchestration_score * 100) / max_score ))
+        
+        if [[ $final_percentage -ge 90 ]]; then
+            echo "### 🏆 EXCELLENT ($final_percentage%)"
+            echo ""
+            echo "- ✅ Système parfaitement opérationnel"
+            echo "- ✅ Toutes les dépendances satisfaites"
+            echo "- ✅ Architecture 1R complète"
+            echo "- ✅ Prêt pour production"
+            
+        elif [[ $final_percentage -ge 75 ]]; then
+            echo "### 👍 BON ($final_percentage%)"
+            echo ""
+            echo "- ✅ Système fonctionnel"
+            echo "- ⚠️ Quelques améliorations mineures"
+            echo "- ✅ Utilisable en développement"
+            echo "- 🔧 Maintenance recommandée"
+            
+        elif [[ $final_percentage -ge 50 ]]; then
+            echo "### ⚠️ ACCEPTABLE ($final_percentage%)"
+            echo ""
+            echo "- ⚠️ Système partiellement fonctionnel"
+            echo "- ❌ Corrections nécessaires"
+            echo "- 🔧 Maintenance requise"
+            echo "- 🚫 Non recommandé pour production"
+            
+        else
+            echo "### ❌ INSUFFISANT ($final_percentage%)"
+            echo ""
+            echo "- ❌ Système dysfonctionnel"
+            echo "- 🚨 Corrections critiques requises"
+            echo "- 🔧 Intervention technique nécessaire"
+            echo "- 🚫 Ne pas utiliser"
+        fi
+        
+        echo ""
+        echo "## 📈 Métriques d'Orchestration"
+        echo ""
+        echo "- **Opérations totales:** $TOTAL_OPERATIONS"
+        echo "- **Opérations réussies:** $SUCCESSFUL_OPERATIONS"
+        echo "- **Opérations échouées:** $FAILED_OPERATIONS"
+        echo "- **Taux de succès:** $(( TOTAL_OPERATIONS > 0 ? (SUCCESSFUL_OPERATIONS * 100) / TOTAL_OPERATIONS : 0 ))%"
+        echo ""
+        
+        echo "## 🗂️ Artefacts Générés"
+        echo ""
+        echo "### 📋 Logs"
+        echo "- Orchestration principale: \`$ORCHESTRATION_LOG\`"
+        
+        if [[ -f "$WORKSPACE_DIR/logs/analyzer_${SESSION_ID}.log" ]]; then
+            echo "- Analyse des dépendances: \`$WORKSPACE_DIR/logs/analyzer_${SESSION_ID}.log\`"
+        fi
+        
+        if [[ -f "$WORKSPACE_DIR/logs/fixer_${SESSION_ID}.log" ]]; then
+            echo "- Réparation: \`$WORKSPACE_DIR/logs/fixer_${SESSION_ID}.log\`"
+        fi
+        
+        if [[ -f "$WORKSPACE_DIR/logs/validator_${SESSION_ID}.log" ]]; then
+            echo "- Validation: \`$WORKSPACE_DIR/logs/validator_${SESSION_ID}.log\`"
+        fi
+        
+        echo ""
+        echo "### 📊 Rapports"
+        
+        if [[ -f "$WORKSPACE_DIR/reports/analyzer_${SESSION_ID}.json" ]]; then
+            echo "- Analyse JSON: \`$WORKSPACE_DIR/reports/analyzer_${SESSION_ID}.json\`"
+        fi
+        
+        if [[ -f "$WORKSPACE_DIR/reports/validator_${SESSION_ID}.json" ]]; then
+            echo "- Validation JSON: \`$WORKSPACE_DIR/reports/validator_${SESSION_ID}.json\`"
+        fi
+        
+        if [[ -f "$WORKSPACE_DIR/reports/recommendations_${SESSION_ID}.txt" ]]; then
+            echo "- Recommandations: \`$WORKSPACE_DIR/reports/recommendations_${SESSION_ID}.txt\`"
+        fi
+        
+        echo ""
+        echo "### 💾 Sauvegardes"
+        
+        if [[ "${ORCHESTRATION_STATE[backup_created]}" == "true" ]]; then
+            echo "- Sauvegarde complète: \`$BACKUP_DIR\`"
+            echo "- Métadonnées: \`$BACKUP_DIR/backup_metadata.txt\`"
+        fi
+        
+        echo ""
+        echo "## 🚀 Prochaines Étapes Recommandées"
+        echo ""
+        
+        case "$final_percentage" in
+            9[0-9]|100)
+                echo "1. ✅ **Système prêt** - Aucune action immédiate requise"
+                echo "2. 📅 Planifier une maintenance préventive mensuelle"
+                echo "3. 📊 Configurer le monitoring continu"
+                echo "4. 📚 Documenter la configuration finale"
+                ;;
+            7[5-9]|8[0-9])
+                echo "1. 🔍 Examiner les avertissements dans les logs"
+                echo "2. 🔧 Appliquer les corrections mineures suggérées"
+                echo "3. ✅ Re-valider le système après corrections"
+                echo "4. 📅 Planifier une validation hebdomadaire"
+                ;;
+            5[0-9]|6[0-9]|7[0-4])
+                echo "1. 🚨 **PRIORITÉ:** Corriger les problèmes identifiés"
+                echo "2. 🔄 Relancer l'orchestrateur avec \`--force-repair\`"
+                echo "3. 🧪 Tester manuellement les fonctionnalités critiques"
+                echo "4. 📞 Considérer une assistance technique"
+                ;;
+            *)
+                echo "1. 🛑 **ARRÊT:** Ne pas utiliser le système en l'état"
+                echo "2. 📋 Analyser tous les logs de cette session"
+                echo "3. 🔄 Recommencer l'orchestration depuis le début"
+                echo "4. 📞 **URGENT:** Contacter le support technique"
+                ;;
+        esac
+        
+        echo ""
+        echo "## 🔗 Liens Utiles"
+        echo ""
+        echo "- [Espace de travail]($WORKSPACE_DIR/)"
+        echo "- [Logs]($WORKSPACE_DIR/logs/)"
+        echo "- [Rapports]($WORKSPACE_DIR/reports/)"
+        echo "- [Sauvegardes]($BACKUP_DIR/)"
+        echo ""
+        echo "---"
+        echo ""
+        echo "*Rapport généré automatiquement par l'Orchestrateur ROMiii-ALIOD v$ORCHESTRATOR_VERSION*  "
+        echo "*Session ID: \`$SESSION_ID\`*"
+        
+    } > "$synthesis_file"
+    
+    log_orchestration "SUCCESS" "Rapport de synthèse généré: $synthesis_file" "REPORT"
+    
+    # Affichage du résumé dans la console
+    echo -e "\n${PURPLE}${BOLD}═══════════════════════════════════════════════════════════════════${NC}"
+    echo -e "${PURPLE}${BOLD}                    SYNTHÈSE FINALE D'ORCHESTRATION${NC}"
+    echo -e "${PURPLE}${BOLD}═══════════════════════════════════════════════════════════════════${NC}"
+    
+    echo -e "\n${CYAN}📊 SCORE GLOBAL: ${BOLD}$final_percentage%${NC}"
+    
+    if [[ $final_percentage -ge 90 ]]; then
+        echo -e "${GREEN}🏆 Système EXCELLENT - Prêt pour production${NC}"
+    elif [[ $final_percentage -ge 75 ]]; then
+        echo -e "${YELLOW}👍 Système BON - Améliorations mineures${NC}"
+    elif [[ $final_percentage -ge 50 ]]; then
+        echo -e "${YELLOW}⚠️ Système ACCEPTABLE - Corrections nécessaires${NC}"
+    else
+        echo -e "${RED}❌ Système INSUFFISANT - Intervention requise${NC}"
+    fi
+    
+    echo -e "\n${BLUE}📂 Artefacts générés:${NC}"
+    echo -e "${DIM}   • Espace de travail: $WORKSPACE_DIR${NC}"
+    echo -e "${DIM}   • Rapport de synthèse: $synthesis_file${NC}"
+    echo -e "${DIM}   • Log d'orchestration: $ORCHESTRATION_LOG${NC}"
+    
+    if [[ "${ORCHESTRATION_STATE[backup_created]}" == "true" ]]; then
+        echo -e "${DIM}   • Sauvegarde: $BACKUP_DIR${NC}"
+    fi
+    
+    echo -e "\n${PURPLE}${BOLD}═══════════════════════════════════════════════════════════════════${NC}\n"
+    
+    return $final_percentage
+}
+
+# =============================================================================
+# SECTION 4: MODES D'ORCHESTRATION SPÉCIALISÉS
+# =============================================================================
+
+# Mode de réparation forcée
+force_repair_mode() {
+    log_orchestration "PHASE" "FORCE_REPAIR" "FORCE"
+    
+    log_orchestration "WARN" "Mode réparation forcée activé - aucune confirmation requise" "FORCE"
+    
+    # Sauvegarde obligatoire
+    create_smart_backup
+    
+    # Réparation complète forcée
+    ANALYZER_RESULT="CRITICAL_ISSUES"  # Force la réparation
+    run_dependency_fixer
+    
+    # Validation post-réparation
+    run_system_validator
+    
+    log_orchestration "SUCCESS" "Mode réparation forcée terminé" "FORCE"
+}
+
+# Mode de validation continue
+continuous_validation_mode() {
+    log_orchestration "PHASE" "CONTINUOUS" "CONTINUOUS"
+    
+    local max_iterations=5
+    local iteration=1
+    local last_score=0
+    
+    while [[ $iteration -le $max_iterations ]]; do
+        log_orchestration "INFO" "Itération de validation continue: $iteration/$max_iterations" "CONTINUOUS"
+        
+        # Analyse
+        run_dependency_analyzer
+        
+        # Réparation si nécessaire
+        if [[ "$ANALYZER_RESULT" =~ (CRITICAL_ISSUES|MANY_WARNINGS) ]]; then
+            run_dependency_fixer
+        fi
+        
+        # Validation
+        run_system_validator
+        
+        # Extraction du score pour évaluer l'amélioration
+        local validator_json="$WORKSPACE_DIR/reports/validator_${SESSION_ID}.json"
+        if [[ -f "$validator_json" ]] && command -v jq &>/dev/null; then
+            local current_score=$(jq -r '.summary.global_score' "$validator_json" 2>/dev/null || echo "0")
+            
+            if [[ "$current_score" =~ ^[0-9]+$ ]]; then
+                log_orchestration "METRIC" "Itération $iteration - Score: $current_score% (précédent: $last_score%)" "CONTINUOUS"
+                
+                # Vérification de l'amélioration
+                if [[ $current_score -ge 90 ]]; then
+                    log_orchestration "SUCCESS" "Score excellent atteint ($current_score%) - arrêt des itérations" "CONTINUOUS"
+                    break
+                elif [[ $iteration -gt 1 && $current_score -le $last_score ]]; then
+                    log_orchestration "WARN" "Aucune amélioration détectée - arrêt des itérations" "CONTINUOUS"
+                    break
+                fi
+                
+                last_score=$current_score
+            fi
+        fi
+        
+        ((iteration++))
+        
+        if [[ $iteration -le $max_iterations ]]; then
+            log_orchestration "INFO" "Pause avant prochaine itération..." "CONTINUOUS"
+            sleep 2
+        fi
+    done
+    
+    log_orchestration "SUCCESS" "Mode validation continue terminé après $((iteration-1)) itération(s)" "CONTINUOUS"
+}
+
+# Mode diagnostic avancé
+advanced_diagnostic_mode() {
+    log_orchestration "PHASE" "ADVANCED_DIAG" "DIAGNOSTIC"
+    
+    # Collecte d'informations système avancées
+    local diag_file="$WORKSPACE_DIR/reports/advanced_diagnostic_${SESSION_ID}.txt"
+    
+    {
+        echo "# DIAGNOSTIC AVANCÉ ROMiii-ALIOD"
+        echo "# Session: $SESSION_ID"
+        echo "# Date: $(date)"
+        echo ""
+        
+        echo "## Informations Système"
+        echo "- OS: $(uname -a)"
+        echo "- Shell: $SHELL ($BASH_VERSION)"
+        echo "- Utilisateur: $(whoami)"
+        echo "- Répertoire: $PWD"
+        echo "- Permissions: $(ls -ld . | awk '{print $1}')"
+        echo ""
+        
+        echo "## Environnement"
+        echo "- PATH: $PATH"
+        echo "- HOME: $HOME"
+        echo "- TERM: $TERM"
+        echo "- Variables 3SRC:"
+        env | grep -E "(STRAND|TENSOR|FINDEX|QUANTUM)" | sort
+        echo ""
+        
+        echo "## Ressources Système"
+        echo "- CPU: $(grep 'model name' /proc/cpuinfo | head -1 | cut -d: -f2 | sed 's/^ *//' 2>/dev/null || echo 'N/A')"
+        echo "- Mémoire: $(free -h | grep '^Mem:' | awk '{print $2 " total, " $3 " utilisée, " $7 " disponible"}' 2>/dev/null || echo 'N/A')"
+        echo "- Disque: $(df -h . | tail -1 | awk '{print $2 " total, " $3 " utilisé, " $4 " libre (" $5 " utilisé)"}' 2>/dev/null || echo 'N/A')"
+        echo ""
+        
+        echo "## Commandes Disponibles"
+        echo "### Outils ROMiii-ALIOD:"
+        for tool in "$ANALYZER_SCRIPT" "$FIXER_SCRIPT" "$VALIDATOR_SCRIPT"; do
+            if [[ -f "$tool" ]]; then
+                echo "- ✅ $tool ($(stat -c %y "$tool" | cut -d' ' -f1))"
+            else
+                echo "- ❌ $tool (manquant)"
+            fi
+        done
+        
+        echo ""
+        echo "### Commandes Système:"
+        for cmd in bash awk sed grep find bc jq tmux nano ghc cabal git docker; do
+            if command -v "$cmd" &>/dev/null; then
+                local version=$(command -v "$cmd" 2>/dev/null && ($cmd --version 2>/dev/null | head -1 || echo "version inconnue"))
+                echo "- ✅ $cmd: $version"
+            else
+                echo "- ❌ $cmd: non disponible"
+            fi
+        done
+        
+        echo ""
+        echo "## Structure du Projet"
+        echo "### Répertoires:"
+        find . -maxdepth 2 -type d | grep -E "^\./(0CORE|1A|2RL|3SRC|4LIOD|5CRYPT|CONFIG|DATA|TESTS|WORKSPACE|TOOLS|MODULES)" | sort
+        
+        echo ""
+        echo "### Fichiers critiques:"
+        local critical_files=("common_functions.lib" "owns.3src" "bootstrap.3src" "toolbox.sh")
+        for file in "${critical_files[@]}"; do
+            if [[ -f "$file" ]]; then
+                echo "- ✅ $file ($(stat -c %s "$file") octets, $(stat -c %y "$file" | cut -d' ' -f1))"
+            else
+                echo "- ❌ $file (manquant)"
+            fi
+        done
+        
+        echo ""
+        echo "## Analyse des Logs"
+        echo "### Logs récents:"
+        find . -name "*.log" -mtime -7 | head -10
+        
+        echo ""
+        echo "### Erreurs récentes:"
+        if [[ -f "$ORCHESTRATION_LOG" ]]; then
+            grep -i "error\|critical" "$ORCHESTRATION_LOG" | tail -5
+        fi
+        
+        echo ""
+        echo "## Recommandations de Diagnostic"
+        
+        # Analyse automatique des problèmes potentiels
+        local issues=()
+        
+        # Vérification de l'espace disque
+        local disk_usage=$(df . | tail -1 | awk '{print $5}' | sed 's/%//')
+        if [[ $disk_usage -gt 90 ]]; then
+            issues+=("Espace disque critique: ${disk_usage}% utilisé")
+        fi
+        
+        # Vérification de la mémoire
+        local mem_usage=$(free | grep Mem | awk '{printf "%.0f", $3/$2 * 100.0}')
+        if [[ $mem_usage -gt 90 ]]; then
+            issues+=("Utilisation mémoire élevée: ${mem_usage}%")
+        fi
+        
+        # Vérification des permissions
+        if [[ ! -w "." ]]; then
+            issues+=("Permissions d'écriture insuffisantes dans le répertoire courant")
+        fi
+        
+        # Vérification des outils manquants
+        for tool in "$ANALYZER_SCRIPT" "$FIXER_SCRIPT" "$VALIDATOR_SCRIPT"; do
+            if [[ ! -f "$tool" ]]; then
+                issues+=("Outil manquant: $tool")
+            fi
+        done
+        
+        if [[ ${#issues[@]} -gt 0 ]]; then
+            echo "### ⚠️ Problèmes détectés:"
+            for issue in "${issues[@]}"; do
+                echo "- $issue"
+            done
+        else
+            echo "### ✅ Aucun problème système majeur détecté"
+        fi
+        
+    } > "$diag_file"
+    
+    log_orchestration "SUCCESS" "Diagnostic avancé généré: $diag_file" "DIAGNOSTIC"
+    
+    # Exécution des trois outils en mode diagnostic
+    log_orchestration "INFO" "Exécution des outils en mode diagnostic..." "DIAGNOSTIC"
+    
+    run_dependency_analyzer
+    run_dependency_fixer
+    run_system_validator
+    
+    log_orchestration "SUCCESS" "Mode diagnostic avancé terminé" "DIAGNOSTIC"
+}
+
+# =============================================================================
+# SECTION 5: FONCTION PRINCIPALE ET GESTION DES ARGUMENTS
+# =============================================================================
+
+show_help() {
+    cat << 'EOF'
+🎭 ORCHESTRATEUR DE DÉPENDANCES ROMiii-ALIOD v2.2
+═══════════════════════════════════════════════════
+
+USAGE:
+    ./dependency_orchestrator.3src [OPTIONS]
+
+OPTIONS PRINCIPALES:
+    --help, -h              Affiche cette aide
+    --auto, -a              Mode automatique complet (défaut)
+    --interactive, -i       Mode interactif avec confirmations
+    --quick, -q             Orchestration rapide (analyse + validation)
+    --force-repair, -f      Force la réparation complète
+    --continuous, -c        Validation continue avec améliorations
+    --diagnostic, -d        Mode diagnostic avancé
+    --dry-run, -n           Simulation sans modifications
+
+OPTIONS AVANCÉES:
+    --no-backup             Ne pas créer de sauvegarde
+    --workspace DIR         Répertoire de travail personnalisé
+    --session-id ID         Identifiant de session personnalisé
+    --max-iterations N      Nombre max d'itérations (mode continu)
+    --verbose, -v           Mode verbeux
+    --quiet, -s             Mode silencieux
+    --json                  Sortie JSON pour intégration
+
+OPTIONS DE PERSONNALISATION:
+    --analyzer-opts OPTS    Options pour l'analyseur
+    --fixer-opts OPTS       Options pour le correcteur
+    --validator-opts OPTS   Options pour le validateur
+
+MODES D'ORCHESTRATION:
+    🎯 Auto (défaut)        - Analyse → Réparation si nécessaire → Validation
+    🤝 Interactif          - Confirmations à chaque étape
+    ⚡ Rapide              - Analyse + validation seulement
+    🔧 Force-repair        - Réparation complète obligatoire
+    🔄 Continu             - Itérations jusqu'à amélioration optimale
+    🔍 Diagnostic          - Analyse système approfondie
+
+EXEMPLES:
+    ./dependency_orchestrator.3src                     # Mode automatique
+    ./dependency_orchestrator.3src --interactive       # Mode interactif
+    ./dependency_orchestrator.3src --force-repair      # Réparation forcée
+    ./dependency_orchestrator.3src --continuous        # Amélioration continue
+    ./dependency_orchestrator.3src --diagnostic        # Diagnostic complet
+    ./dependency_orchestrator.3src --quick --json      # Rapide avec JSON
+
+WORKFLOW STANDARD:
+    1. 🔍 Analyse des dépendances (dependency_analyzer.3src)
+    2. 🔧 Réparation si nécessaire (dependency_fixer.3src)
+    3. ✅ Validation du système (system_validator.3src)
+    4. 📊 Génération des rapports et recommandations
+
+ARTEFACTS GÉNÉRÉS:
+    • 📁 Espace de travail: workspace_YYYYMMDD_HHMMSS/
+    • 📋 Logs détaillés: orchestration_*.log
+    • 📊 Rapports JSON: reports/*.json
+    • 💾 Sauvegardes: backup_*/
+    • 📝 Synthèse finale: synthesis_*.md
+
+CODES DE SORTIE:
+    0   : Succès complet (score ≥ 90%)
+    1   : Succès avec avertissements (score 50-89%)
+    2   : Échec avec problèmes critiques (score < 50%)
+    3   : Erreur d'orchestration
+    4   : Prérequis non satisfaits
+
+EOF
+}
+
+main() {
+    local mode="auto"
+    local interactive_mode=false
+    local quick_mode=false
+    local force_repair=false
+    local continuous_mode=false
+    local diagnostic_mode=false
+    local dry_run=false
+    local no_backup=false
+    local custom_workspace=""
+    local custom_session_id=""
+    local max_iterations=5
+    local verbose_mode=false
+    local quiet_mode=false
+    local json_mode=false
+    local analyzer_opts=""
+    local fixer_opts=""
+    local validator_opts=""
+    
+    # Traitement des arguments
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --help|-h)
+                show_help
+                exit 0
+                ;;
+            --auto|-a)
+                mode="auto"
+                shift
+                ;;
+            --interactive|-i)
+                mode="interactive"
+                interactive_mode=true
+                shift
+                ;;
+            --quick|-q)
+                mode="quick"
+                quick_mode=true
+                shift
+                ;;
+            --force-repair|-f)
+                mode="force-repair"
+                force_repair=true
+                shift
+                ;;
+            --continuous|-c)
+                mode="continuous"
+                continuous_mode=true
+                shift
+                ;;
+            --diagnostic|-d)
+                mode="diagnostic"
+                diagnostic_mode=true
+                shift
+                ;;
+            --dry-run|-n)
+                dry_run=true
+                shift
+                ;;
+            --no-backup)
+                no_backup=true
+                shift
+                ;;
+            --workspace)
+                custom_workspace="$2"
+                shift 2
+                ;;
+            --session-id)
+                custom_session_id="$2"
+                shift 2
+                ;;
+            --max-iterations)
+                max_iterations="$2"
+                shift 2
+                ;;
+            --verbose|-v)
+                verbose_mode=true
+                shift
+                ;;
+            --quiet|-s)
+                quiet_mode=true
+                shift
+                ;;
+            --json)
+                json_mode=true
+                shift
+                ;;
+            --analyzer-opts)
+                analyzer_opts="$2"
+                shift 2
+                ;;
+            --fixer-opts)
+                fixer_opts="$2"
+                shift 2
+                ;;
+            --validator-opts)
+                validator_opts="$2"
+                shift 2
+                ;;
+            *)
+                log_orchestration "ERROR" "Option inconnue: $1" "ARGS"
+                show_help
+                exit 3
+                ;;
+        esac
+    done
+    
+    # Configuration personnalisée
+    if [[ -n "$custom_session_id" ]]; then
+        SESSION_ID="$custom_session_id"
+        ORCHESTRATION_LOG="orchestration_${SESSION_ID}.log"
+        WORKSPACE_DIR="workspace_${SESSION_ID}"
+        BACKUP_DIR="backup_${SESSION_ID}"
+    fi
+    
+    if [[ -n "$custom_workspace" ]]; then
+        WORKSPACE_DIR="$custom_workspace"
+    fi
+    
+    # Mode silencieux
+    if [[ "$quiet_mode" == "true" ]]; then
+        exec 3>&1
+        exec 1>/dev/null
+    fi
+    
+    # Bannière d'accueil (sauf en mode JSON ou silencieux)
+    if [[ "$json_mode" != "true" && "$quiet_mode" != "true" ]]; then
+        show_banner
+    fi
+    
+    # Initialisation
+    log_orchestration "INFO" "🎭 Démarrage de l'orchestrateur ROMiii-ALIOD v$ORCHESTRATOR_VERSION" "INIT"
+    log_orchestration "INFO" "Mode sélectionné: $mode" "INIT"
+    log_orchestration "INFO" "Session ID: $SESSION_ID" "INIT"
+    
+    # Mode dry-run
+    if [[ "$dry_run" == "true" ]]; then
+        log_orchestration "WARN" "🧪 Mode simulation activé - aucune modification ne sera effectuée" "INIT"
+        ANALYZER_SCRIPT="echo # [DRY-RUN] $ANALYZER_SCRIPT"
+        FIXER_SCRIPT="echo # [DRY-RUN] $FIXER_SCRIPT"
+        VALIDATOR_SCRIPT="echo # [DRY-RUN] $VALIDATOR_SCRIPT"
+    fi
+    
+    # Vérification des prérequis
+    if ! check_orchestration_prerequisites; then
+        log_orchestration "CRITICAL" "Prérequis non satisfaits - arrêt de l'orchestration" "INIT"
+        exit 4
+    fi
+    
+    # Création de l'espace de travail
+    create_workspace
+    
+    # Création de sauvegarde (sauf si explicitement désactivé)
+    if [[ "$no_backup" != "true" && "$dry_run" != "true" ]]; then
+        create_smart_backup
+    fi
+    
+    # Exécution selon le mode sélectionné
+    local orchestration_result=0
+    
+    case "$mode" in
+        "auto")
+            log_orchestration "INFO" "🎯 Mode automatique - Orchestration complète" "AUTO"
+            run_dependency_analyzer
+            run_dependency_fixer
+            run_system_validator
+            ;;
+            
+        "interactive")
+            log_orchestration "INFO" "🤝 Mode interactif - Confirmations requises" "INTERACTIVE"
+            
+            echo -e "\n${BLUE}🔍 Voulez-vous exécuter l'analyse des dépendances?${NC}"
+            read -p "Continuer? (O/n): " -n 1 -r
+            echo
+            if [[ $REPLY =~ ^[OoYy]$ ]] || [[ -z $REPLY ]]; then
+                run_dependency_analyzer
+            fi
+            
+            echo -e "\n${BLUE}🔧 Voulez-vous exécuter la réparation des dépendances?${NC}"
+            read -p "Continuer? (O/n): " -n 1 -r
+            echo
+            if [[ $REPLY =~ ^[OoYy]$ ]] || [[ -z $REPLY ]]; then
+                run_dependency_fixer
+            fi
+            
+            echo -e "\n${BLUE}✅ Voulez-vous exécuter la validation du système?${NC}"
+            read -p "Continuer? (O/n): " -n 1 -r
+            echo
+            if [[ $REPLY =~ ^[OoYy]$ ]] || [[ -z $REPLY ]]; then
+                run_system_validator
+            fi
+            ;;
+            
+        "quick")
+            log_orchestration "INFO" "⚡ Mode rapide - Analyse et validation seulement" "QUICK"
+            run_dependency_analyzer
+            FIXER_RESULT="SKIPPED"  # Marquer comme ignoré
+            run_system_validator
+            ;;
+            
+        "force-repair")
+            log_orchestration "INFO" "🔧 Mode réparation forcée" "FORCE"
+            force_repair_mode
+            ;;
+            
+        "continuous")
+            log_orchestration "INFO" "🔄 Mode continu - Améliorations itératives" "CONTINUOUS"
+            continuous_validation_mode
+            ;;
+            
+        "diagnostic")
+            log_orchestration "INFO" "🔍 Mode diagnostic avancé" "DIAGNOSTIC"
+            advanced_diagnostic_mode
+            ;;
+            
+        *)
+            log_orchestration "ERROR" "Mode d'orchestration inconnu: $mode" "ERROR"
+            exit 3
+            ;;
+    esac
+    
+    # Génération de la synthèse finale
+    if [[ "$quiet_mode" == "true" ]]; then
+        exec 1>&3
+    fi
+    
+    if [[ "$json_mode" == "true" ]]; then
+        # Sortie JSON pour intégration
+        local final_score=$(generate_global_synthesis 2>/dev/null)
+        cat << EOF
+{
+    "orchestration": {
+        "session_id": "$SESSION_ID",
+        "version": "$ORCHESTRATOR_VERSION",
+        "mode": "$mode",
+        "duration": $(($(date +%s) - START_TIME)),
+        "final_score": $final_score
+    },
+    "results": {
+        "analyzer": "$ANALYZER_RESULT",
+        "fixer": "$FIXER_RESULT",
+        "validator": "$VALIDATOR_RESULT"
+    },
+    "metrics": {
+        "total_operations": $TOTAL_OPERATIONS,
+        "successful_operations": $SUCCESSFUL_OPERATIONS,
+        "failed_operations": $FAILED_OPERATIONS
+    },
+    "artifacts": {
+        "workspace": "$WORKSPACE_DIR",
+        "orchestration_log": "$ORCHESTRATION_LOG",
+        "backup": "$BACKUP_DIR"
+    }
+}
+EOF
+    else
+        orchestration_result=$(generate_global_synthesis)
+    fi
+    
+    # Nettoyage et finalisation
+    log_orchestration "INFO" "🧹 Finalisation de l'orchestration..." "CLEANUP"
+    
+    # Copie finale des logs vers l'espace de travail
+    cp "$ORCHESTRATION_LOG" "$WORKSPACE_DIR/logs/" 2>/dev/null
+    
+    # Création d'un lien vers le dernier espace de travail
+    ln -sf "$WORKSPACE_DIR" "latest_orchestration" 2>/dev/null
+    
+    log_orchestration "SUCCESS" "🎭 Orchestration terminée - Session: $SESSION_ID" "FINAL"
+    
+    # Code de sortie basé sur le score final
+    if [[ $orchestration_result -ge 90 ]]; then
+        exit 0  # Succès complet
+    elif [[ $orchestration_result -ge 50 ]]; then
+        exit 1  # Succès avec avertissements
+    else
+        exit 2  # Échec avec problèmes critiques
+    fi
+}
+
+# Point d'entrée principal
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

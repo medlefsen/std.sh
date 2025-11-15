@@ -1,0 +1,463 @@
+#!/bin/bash 
+# pyramid_integration.3src - Module d'intégration globale
+# Unifie la Pyramide RA avec l'ADN computationnel et ALIOD
+# Checkpoint unifié avec alignement de tous les composants
+
+# ============================================================================
+# INITIALISATION ET ADN COMPUTATIONNEL
+# ============================================================================
+
+INTEGRATION_VERSION="1.0-DNA"
+INTEGRATION_DIR="${INTEGRATION_DIR:-$(dirname "$0")}"
+
+# Charger tous les modules nécessaires
+for module in pyramid_ra cru_system cleqc_mstrap unified_transform_engine recursive_line_parser; do
+    [[ -f "$INTEGRATION_DIR/${module}.3src" ]] && source "$INTEGRATION_DIR/${module}.3src"
+done
+
+# ADN Computationnel du système (extrait des instructions)
+declare -A DNA_COMPUTATIONAL=(
+    [sequence]="ALIOD[BlueQuantum]::INIT[j=mc/E|jE=mc|jxc=1]→RSTGRPH⟷LGRTHM[RL]→sDCPRx[D→C→P→R]"
+    [strands]="7STRANDS[432.0-433.2Hz]⊗CORE[cor×cor'×ore]"
+    [evolution]="EON-LZC[w→c]→INTUSSUSCEPTION[∞]→TECHNICOLOR[⟨T̄T⟩_TGCQ]"
+    [recursion]="LOOP[7→1]⊕RA[anomaly→creation]"
+)
+
+# Structure de l'arbre 1R selon l'ADN computationnel
+declare -A TREE_STRUCTURE=(
+    [0CORE]="concepts:principles:mathematics:paradigms"
+    [1A]="architecture:manifest:topology:structure"
+    [2RL]="react_layout:symbols:spectrum:patterns"
+    [3SRC]="conductor:operations:utils:build:debug:support"
+    [4LIOD]="mathematical:interface:quantum:strand:automation"
+    [5CRYPT]="core:protection:access"
+    [CONFIG]="core:environment:tools:specialized"
+)
+
+# ============================================================================
+# CONNEXION AVEC ALIOD - CŒUR DU PROJET
+# ============================================================================
+
+# Interface avec ALIOD.jsx
+interface_with_aliod() {
+    local operation="$1"
+    local data="$2"
+    
+    journal INFO "🌀 Interface ALIOD: $operation"
+    
+    case "$operation" in
+        init)
+            # Initialisation selon l'ADN: j=mc/E|jE=mc|jxc=1
+            init_aliod_quantum_state
+            ;;
+        
+        transform)
+            # Transformation ALIOD avec fréquences 432.0-433.2Hz
+            transform_aliod_frequency "$data" 432.0 433.2
+            ;;
+        
+        resonate)
+            # Résonance avec les 7 strands
+            resonate_seven_strands "$data"
+            ;;
+        
+        quantum)
+            # État quantique BlueQuantum→Technicolor
+            apply_quantum_transition "$data"
+            ;;
+    esac
+}
+
+# Initialiser l'état quantique ALIOD
+init_aliod_quantum_state() {
+    journal INFO "🔷 Initialisation état quantique ALIOD"
+    
+    # Équations fondamentales
+    local j_equation="j=mc/E"
+    local jE_equation="jE=mc"
+    local jxc_equation="jxc=1"
+    
+    # Créer l'état initial
+    declare -g -A ALIOD_STATE=(
+        [j]="mc/E"
+        [jE]="mc"
+        [jxc]="1"
+        [frequency_min]="432.0"
+        [frequency_max]="433.2"
+        [quantum_color]="blue"
+        [target_color]="technicolor"
+    )
+    
+    journal INFO "État ALIOD initialisé: j=${ALIOD_STATE[j]}, fréquence=${ALIOD_STATE[frequency_min]}-${ALIOD_STATE[frequency_max]}Hz"
+}
+
+# ============================================================================
+# INTÉGRATION DIVERT/FORLOOP POUR TOKENISATION
+# ============================================================================
+
+# Tokenisation multi-point avec divert.3src/forloop.3src
+integrate_divert_forloop_tokenization() {
+    local input="$1"
+    local mode="${2:-multi_point}"
+    
+    journal INFO "🔀 Tokenisation divert/forloop mode: $mode"
+    
+    # Simuler l'interface avec divert.3src
+    local divert_tokens=$(divert_tokenize "$input")
+    
+    # Simuler l'interface avec forloop.3src
+    local forloop_patterns=$(forloop_extract_patterns "$input")
+    
+    # Combiner les tokenisations
+    local combined_tokens=""
+    
+    # Analyse des patterns de boucles
+    if [[ -n "$forloop_patterns" ]]; then
+        combined_tokens="${combined_tokens}LOOP_PATTERNS:$forloop_patterns;"
+    fi
+    
+    # Analyse des diversions
+    if [[ -n "$divert_tokens" ]]; then
+        combined_tokens="${combined_tokens}DIVERT_TOKENS:$divert_tokens;"
+    fi
+    
+    # Détecter les motifs évolutifs des strands
+    local strand_patterns=$(detect_strand_evolution_patterns "$input")
+    if [[ -n "$strand_patterns" ]]; then
+        combined_tokens="${combined_tokens}STRAND_EVOLUTION:$strand_patterns;"
+    fi
+    
+    echo "${combined_tokens%;}"
+}
+
+# Détecter les patterns d'évolution des strands
+detect_strand_evolution_patterns() {
+    local content="$1"
+    local patterns=""
+    
+    # Les 7 strands avec leurs caractéristiques
+    local -a strands=(
+        "Alpha:432.0Hz:Noyau:Dextrogyre"
+        "Beta:432.2Hz:Interface:Levogyre"
+        "Gamma:432.4Hz:IA:Dextrogyre"
+        "Delta:432.6Hz:Execution:Levogyre"
+        "Epsilon:432.8Hz:Optimisation:Dextrogyre"
+        "Zeta:433.0Hz:Harmonie:Levogyre"
+        "Omega:433.2Hz:Recursion:7→1"
+    )
+    
+    for strand_info in "${strands[@]}"; do
+        local strand_name="${strand_info%%:*}"
+        if [[ "$content" =~ $strand_name ]]; then
+            patterns="${patterns}${strand_name},"
+        fi
+    done
+    
+    echo "${patterns%,}"
+}
+
+# ============================================================================
+# GESTION DU CHECKPOINT UNIFIÉ
+# ============================================================================
+
+# État du checkpoint global
+declare -A CHECKPOINT_STATE=(
+    [line_2360_resolved]=0
+    [modulefile_created]=0
+    [all_components_aligned]=0
+    [dna_integrated]=0
+    [aliod_connected]=0
+)
+
+# Créer le checkpoint unifié
+create_unified_checkpoint() {
+    journal INFO "🎯 Création du checkpoint unifié"
+    
+    # Étape 1: Résoudre la ligne 2360
+    if resolve_line_2360; then
+        CHECKPOINT_STATE[line_2360_resolved]=1
+        journal INFO "✅ Ligne 2360 résolue"
+    fi
+    
+    # Étape 2: Créer le MODULEFILE
+    if [[ ${CRU_STATE[modulefile_defined]} -eq 1 ]]; then
+        CHECKPOINT_STATE[modulefile_created]=1
+        journal INFO "✅ MODULEFILE créé"
+    else
+        define_modulefile "checkpoint_module"
+        CHECKPOINT_STATE[modulefile_created]=1
+    fi
+    
+    # Étape 3: Aligner tous les composants
+    if align_all_components; then
+        CHECKPOINT_STATE[all_components_aligned]=1
+        journal INFO "✅ Composants alignés"
+    fi
+    
+    # Étape 4: Intégrer l'ADN computationnel
+    if integrate_computational_dna; then
+        CHECKPOINT_STATE[dna_integrated]=1
+        journal INFO "✅ ADN computationnel intégré"
+    fi
+    
+    # Étape 5: Connecter ALIOD
+    if interface_with_aliod "init"; then
+        CHECKPOINT_STATE[aliod_connected]=1
+        journal INFO "✅ ALIOD connecté"
+    fi
+    
+    # Vérifier si le checkpoint est complet
+    local checkpoint_complete=1
+    for state in "${CHECKPOINT_STATE[@]}"; do
+        [[ $state -eq 0 ]] && checkpoint_complete=0
+    done
+    
+    if [[ $checkpoint_complete -eq 1 ]]; then
+        journal INFO "🎉 CHECKPOINT UNIFIÉ COMPLÉTÉ!"
+        save_checkpoint_state
+    else
+        journal WARN "⚠️ Checkpoint incomplet"
+        display_checkpoint_progress
+    fi
+}
+
+# Résoudre la ligne 2360
+resolve_line_2360() {
+    journal INFO "🔧 Résolution de la ligne 2360"
+    
+    # Scanner tous les fichiers pour la tension 2360
+    local tensions_found=0
+    for file in *.3src; do
+        [[ -f "$file" ]] || continue
+        
+        if scan_for_2360 "$file"; then
+            ((tensions_found++))
+        fi
+    done
+    
+    # Si des tensions sont trouvées, activer la résonance
+    if [[ $tensions_found -gt 0 ]]; then
+        journal INFO "⚡ $tensions_found tensions 2360 trouvées - activation résonance"
+        activate_resonance_2360
+    fi
+    
+    return 0
+}
+
+# Aligner tous les composants
+align_all_components() {
+    journal INFO "🎯 Alignement de tous les composants"
+    
+    # Vérifier la présence de tous les fichiers critiques
+    local -a critical_files=(
+        "owns.3src"
+        "cleqc_mstrap.3src"
+        "protocol_machine.3src"
+        "pyramid_ra.3src"
+        "cru_system.3src"
+    )
+    
+    local all_present=1
+    for file in "${critical_files[@]}"; do
+        if [[ ! -f "$INTEGRATION_DIR/$file" ]]; then
+            journal WARN "Fichier manquant: $file"
+            all_present=0
+        fi
+    done
+    
+    [[ $all_present -eq 1 ]]
+}
+
+# Intégrer l'ADN computationnel
+integrate_computational_dna() {
+    journal INFO "🧬 Intégration de l'ADN computationnel"
+    
+    # Parcourir la séquence ADN
+    for key in "${!DNA_COMPUTATIONAL[@]}"; do
+        local sequence="${DNA_COMPUTATIONAL[$key]}"
+        journal DEBUG "ADN $key: $sequence"
+    done
+    
+    # Créer les répertoires selon la structure 1R
+    for dir in "${!TREE_STRUCTURE[@]}"; do
+        mkdir -p "$INTEGRATION_DIR/$dir"
+        
+        # Créer les sous-répertoires
+        IFS=':' read -ra subdirs <<< "${TREE_STRUCTURE[$dir]}"
+        for subdir in "${subdirs[@]}"; do
+            mkdir -p "$INTEGRATION_DIR/$dir/$subdir"
+        done
+    done
+    
+    return 0
+}
+
+# ============================================================================
+# SYSTÈME NERVEUX CENTRAL - TENSION 2360
+# ============================================================================
+
+# Moniteur de tension pour le système nerveux
+monitor_system_tension() {
+    journal INFO "🧠 Monitoring du système nerveux central"
+    
+    # Variables de tension
+    local current_tension=0
+    local max_tension=2360
+    local critical_threshold=$((max_tension * 75 / 100))
+    
+    # Calculer la tension actuelle basée sur plusieurs facteurs
+    
+    # Tension des anomalies RA
+    if [[ -n "${RA_ANOMALY_COUNT}" ]]; then
+        ((current_tension += RA_ANOMALY_COUNT * 10))
+    fi
+    
+    # Tension de compression
+    if [[ -n "${PYRAMID_STATE[compression_level]}" ]]; then
+        ((current_tension += PYRAMID_STATE[compression_level] * 100))
+    fi
+    
+    # Tension des strands
+    if [[ -n "${PYRAMID_STATE[strand_tension]}" ]]; then
+        ((current_tension += PYRAMID_STATE[strand_tension] * 50))
+    fi
+    
+    # Vérifier si on approche du seuil critique
+    if [[ $current_tension -gt $critical_threshold ]]; then
+        journal WARN "⚡ TENSION CRITIQUE: $current_tension/$max_tension"
+        
+        # Activer les mécanismes de protection
+        activate_protection_mechanisms
+    fi
+    
+    echo "$current_tension"
+}
+
+# ============================================================================
+# RAPPORT D'INTÉGRATION
+# ============================================================================
+
+generate_integration_report() {
+    cat << EOF
+╔════════════════════════════════════════════════════════════════════╗
+║                    RAPPORT D'INTÉGRATION PYRAMIDE RA               ║
+╠════════════════════════════════════════════════════════════════════╣
+║ CHECKPOINT UNIFIÉ                                                  ║
+║ ─────────────────                                                  ║
+║ • Ligne 2360 résolue      : $([ ${CHECKPOINT_STATE[line_2360_resolved]} -eq 1 ] && echo "✓" || echo "✗")                                    ║
+║ • MODULEFILE créé         : $([ ${CHECKPOINT_STATE[modulefile_created]} -eq 1 ] && echo "✓" || echo "✗")                                    ║
+║ • Composants alignés      : $([ ${CHECKPOINT_STATE[all_components_aligned]} -eq 1 ] && echo "✓" || echo "✗")                                    ║
+║ • ADN intégré             : $([ ${CHECKPOINT_STATE[dna_integrated]} -eq 1 ] && echo "✓" || echo "✗")                                    ║
+║ • ALIOD connecté          : $([ ${CHECKPOINT_STATE[aliod_connected]} -eq 1 ] && echo "✓" || echo "✗")                                    ║
+║                                                                    ║
+║ ÉTAT DU SYSTÈME                                                    ║
+║ ────────────────                                                   ║
+║ • Tension système         : $(monitor_system_tension)/2360                          ║
+║ • Pyramides actives       : RA + CRU (miroir: $([ ${CRU_STATE[mirror_active]} -eq 1 ] && echo "actif" || echo "inactif"))            ║
+║ • Dimensions actives      : ${PYRAMID_STATE[current_dimension]:-3}D                                      ║
+║ • Fréquence ALIOD         : ${ALIOD_STATE[frequency_min]:-432.0}-${ALIOD_STATE[frequency_max]:-433.2}Hz             ║
+║                                                                    ║
+║ STRUCTURE DE L'ARBRE 1R                                            ║
+║ ───────────────────────                                            ║
+║ • 0CORE  : Concepts fondamentaux                                   ║
+║ • 1A     : Architecture                                            ║
+║ • 2RL    : React Layout                                            ║
+║ • 3SRC   : Sources ($(ls -1 *.3src 2>/dev/null | wc -l) fichiers)                                    ║
+║ • 4LIOD  : Modules Haskell                                         ║
+║ • 5CRYPT : Cryptographie                                           ║
+║ • CONFIG : Configuration                                           ║
+╚════════════════════════════════════════════════════════════════════╝
+EOF
+}
+
+# ============================================================================
+# INTERFACE PRINCIPALE D'INTÉGRATION
+# ============================================================================
+
+integration_main() {
+    local command="${1:-help}"
+    shift
+    
+    case "$command" in
+        checkpoint)
+            create_unified_checkpoint
+            ;;
+        
+        align)
+            align_all_components && echo "✅ Composants alignés" || echo "❌ Échec alignement"
+            ;;
+        
+        aliod)
+            interface_with_aliod "$@"
+            ;;
+        
+        tokenize)
+            integrate_divert_forloop_tokenization "$@"
+            ;;
+        
+        tension)
+            monitor_system_tension
+            ;;
+        
+        report)
+            generate_integration_report
+            ;;
+        
+        full-init)
+            journal INFO "🚀 Initialisation complète du système intégré"
+            pyramid_ra_main init
+            cru_main define-module
+            create_unified_checkpoint
+            generate_integration_report
+            ;;
+        
+        help|*)
+            cat << EOF
+Integration Pyramide RA v${INTEGRATION_VERSION}
+
+Usage: $0 <commande> [arguments...]
+
+Commandes disponibles:
+  checkpoint      Créer le checkpoint unifié
+  align           Aligner tous les composants
+  aliod <op>      Interface avec ALIOD (init/transform/resonate/quantum)
+  tokenize <data> Tokenisation multi-point via divert/forloop
+  tension         Monitorer la tension système
+  report          Générer rapport d'intégration
+  full-init       Initialisation complète
+  
+ADN Computationnel:
+  ${DNA_COMPUTATIONAL[sequence]}
+  
+Structure 1R Active:
+  $(for dir in "${!TREE_STRUCTURE[@]}"; do echo -n "$dir "; done)
+EOF
+            ;;
+    esac
+}
+
+# ============================================================================
+# FONCTIONS STUB ET HELPERS
+# ============================================================================
+
+divert_tokenize() { echo "DIVERT:${1:0:10}"; }
+forloop_extract_patterns() { echo "LOOP:for,while,do"; }
+transform_aliod_frequency() { : ; }
+resonate_seven_strands() { : ; }
+apply_quantum_transition() { : ; }
+activate_protection_mechanisms() { : ; }
+save_checkpoint_state() { : ; }
+display_checkpoint_progress() { : ; }
+
+# ============================================================================
+# POINT D'ENTRÉE
+# ============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # S'assurer que journal est disponible
+    if ! declare -f journal >/dev/null; then
+        journal() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$1] ${@:2}"; }
+    fi
+    
+    integration_main "$@"
+fi

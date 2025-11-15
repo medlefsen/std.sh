@@ -1,0 +1,1 @@
+/home/cam/4liod/CORE/fix_encoding_iconv.sh

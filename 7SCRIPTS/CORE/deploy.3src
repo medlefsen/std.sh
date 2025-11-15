@@ -1,0 +1,425 @@
+#!/bin/bash
+set +v
+# 1. Creer le superutilisateur (4liod) de la base de donnée
+# GRANT ALL PRIVILEGES ON *.* TO 4liod@localhost WITH GRANT OPTION;
+# 2. Créer l'utilisateur Apache (www-data)
+# CREATE USER 'www-data'@'localhost' IDENTIFIED BY 'password';
+# 3. Extract 4LIOD.tar.gz
+# 4. Go into sites directory
+# 5. Run .deploy SITE-NAME 'admin-user' 'password'
+
+#run Extensif non nécessaire
+#if [[ ! $RUN=1 ]]; then
+#RUN=1 bash $0 $*
+#exit
+#fi
+3src go go &
+LCNAME="${1,,}"
+source color.inc
+txtred=$(tput setaf 1)    # Red
+txtgrn=$(tput setaf 2)    # Green
+txtylw=$(tput setaf 3)    # Yellow
+
+set -m
+
+drushpath="/var/www/3src/src/vendor/bin/"
+#trap cleanup SIGINT
+
+function cleanup() {
+
+#Never rm $0 :(
+rmdir ._./tmp --ignore-fail-on-non-empty
+rmdir ._. --ignore-fail-on-non-empty
+sleep 1
+#kill -9 $PID
+#kill -9 $$
+}
+
+
+
+if [[ ! -e ._./tmp ]]; then
+mkdir -p ._./tmp
+fi
+echo "PID est $$"
+if [[ -z `echo $0 |grep ".run"` ]]; then
+if [[ ! -e ._./$LCNAME._$$.lock ]]; then 
+echo "create ._./$LCNAME._$$.run"
+touch ._./$LCNAME._$$.lock
+cp $0 ._./$LCNAME._$$.run
+echo "run ._./$LCNAME._$$.run"
+#    bash -c "$* $input" &
+PID=$$ LOCK="._./$LCNAME._$PID.lock" bash ._./$LCNAME._$$.run $*
+echo "delete ._./$LCNAME._$$.run"
+rm ._./$LCNAME._$$.run
+echo "finish arch $0"
+cleanup $LOCK
+exit
+fi
+fi
+rm $LOCK
+
+
+
+
+
+
+
+
+function 4uthentifier() {
+if [[ -e /home/$LCNAME ]]; then
+if [[ ! -e /home/$LCNAME/.lock ]]; then
+ls /home/$LCNAME/
+read -p "L'utilisateur $LCNAME existe, voulez-vous le protéger [O/n] ?" DELUSER
+if [[ "$DELUSER"="n" ]]; then
+deluser $LCNAME --remove-home
+  read -p "Êtes-vous certains de vouloir supprimer /home/$LCNAME/* ? [Oui/non]" DLU
+	if [[ $DLU=Oui ]]; then
+		if [[ -e /home/$LCNAME ]]; then
+		rm -R /home/$LCNAME
+		fi
+	fi
+  else
+sudo -u $DBROOT mkdir -p $LCNAME/files/translations 
+sudo -u $DBROOT ln -s /home/$LCNAME/web $LCNAME/files/$LCNAME
+chown -h $DBROOT:$DBROOT $LCNAME/files/$LCNAME
+chmod 775 -R $LCNAME/files/$LCNAME
+touch /home/$LCNAME/.lock
+fi
+else
+echo "Utilisateur protégé, l'incident sera reporté"
+exit
+
+fi
+fi
+if [[ ! -e /home/$LCNAME ]]; then
+adduser $LCNAME --quiet --allow-bad-names
+adduser $LCNAME $DBROOT
+rm $DIR/../../archives/$LCNAME
+sudo -u $DBROOT ln -s /home/$LCNAME/archives $DIR/../../archives/$LCNAME
+chown -h $DBROOT:$DBROOT $DIR/../../archives/$LCNAME
+chmod -R 755 $DIR/../../archives/$LCNAME
+fi
+
+}
+
+
+function manage_settings() {
+
+if [[ -e $LCNAME/settings.php ]]; then 
+chown $DBROOT:$DBROOT $DIR/$LCNAME/settings.php
+chmod 775 $DIR/$LCNAME/settings.php
+else
+return
+fi
+sed -i '/\$settings\['\'trusted_host_patterns\''\] = \[/d' $DIR/$LCNAME/settings.php
+echo "\$settings['trusted_host_patterns'] = [  '^$DOMAIN\\.$EXT\$',  '^.+\\.$DOMAIN\\.$EXT\$', ];"  >> $DIR/$LCNAME/settings.php
+sed -i '/\$settings\['\'file_private_path\''\]/d' $DIR/$LCNAME/settings.php
+echo "\$settings['file_private_path'] = \$app_root . '/../private';" >> $DIR/$LCNAME/settings.php
+sed -i '/\$settings\['\'file_public_path\''\]/d' $DIR/$LCNAME/settings.php
+echo "\$settings['file_public_path'] = 'sites/$LCNAME/files';" >> $DIR/$LCNAME/settings.php
+sed -i '/'\'$DOMAIN.$EXT\''/d' $DIR/sites.php
+echo "\$sites['$DOMAIN.$EXT'] = '$LCNAME';" >> $DIR/sites.php
+sed -i 's/# \$settings\['\'maintenance_theme\''\]/\$settings\['\'maintenance_theme\''\]/' $DIR/$LCNAME/settings.php
+echo -e "${On_IGreen}${BBlue}Ajout dans crontab pour le $LCNAME de $2 sur $DOMAIN/$EXT ${Color_Off}"
+sed -i '/--uri=3src.com/d' /etc/crontab
+sudo echo "10 * * * * $DBROOT cd /var/www/3src/src/web && /usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COLUMNS=72 ../vendor/bin/drush --uri=$DOMAIN.$EXT --quiet maint:status && /usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COLUMNS=72 ../vendor/bin/drush --uri=$DOMAIN.$EXT --quiet cron" >> /etc/crontab
+}
+
+function grow() {
+case $1 in
+backup|restore)
+basepath="$DIR/../.." #4ex "/Users/monojones/www"
+backuppath="$basepath/archives"
+drushpath="/var/www/3src/src/vendor/bin/"
+sitename="$LCNAME"
+tempdir="$backuppath/backup_$sitename"
+systempaths="$basepath/web"
+$1
+;;
+esac
+}
+
+
+function backup() {
+
+if [ -d $backuppath ]; then
+ echo "Backup path finded. [ $backuppath ]"
+else
+  echo "Creating backup path... [ $backuppath ]"
+  mkdir $backuppath
+fi
+
+echo "${txtylw}Backing up $sitename ... ${txtgrn}"
+if [ -d "$backuppath/$sitename" ]; then
+ echo "Backup subdir finded."
+else
+ echo "Creating $backuppath/$sitename" 
+sudo -u $DBROOT  mkdir $backuppath/$sitename
+fi
+echo "${txtylw}"
+mkdir $tempdir
+trap "" SIGINT
+$drushpath/drush -r $basepath/$sitename  sql-dump --result-file=$tempdir/data.sql --uri=$sitename
+trap - SIGINT
+tar -pczf $tempdir/files.tgz $basepath/web/sites/$sitename $systempaths
+tar -pczf $backuppath/$sitename/$sitename.backup_$(date +%Y%m%d%H%M).tar.gz $tempdir
+mv $LCNAME ._./$PASTAMP
+mv $tempdir/data.sql ._./$PASTAMP/
+rm -rf $tempdir
+
+}
+
+function restore() {
+DEPTH=$1
+ls -1|tail -n $DEPTH|nl
+echo -e "${On_IRed}${BBlack}Combien doit-on reculer d'archive [$(($DEPTH+1))]? ${Color_Off}"
+read -p ">" -i "$(($DEPTH+1))" DODEPTH
+
+echo "${txtylw}Canceling the last [$DODEPTH] backups of ${txtred}$sitename ${txtylw} database: ${txtgrn}"
+FILE=`ls -1 $backuppath/$sitename/$sitename.backup_* | tail -n "$(($DODEPTH))"|sort -r|tail -n 1`
+echo "Last [$DODEPTH]nd backup files cancelled: ${txtpur} $FILE ${txtylw}"
+mkdir temp_drupalbackup_$sitename 
+tar -C temp_drupalbackup_$sitename -zxvf $FILE ${backuppath:$DODEPTH}/backup_$sitename/data.sql
+$drushpath/drush sql-drop
+trap "" SIGINT
+$drushpath/drush sql-cli <  temp_drupalbackup_$sitename/${backuppath:$DODEPTH}/backup_$sitename/data.sql
+trap - SIGINT
+rm -R temp_drupalbackup_$sitename
+
+}
+DBROOT="www-data"
+if [ -z $6 ];then USER="4liod"; fi
+if [ -z $7 ];then PASS="!C0r3l3"; fi
+if [ -e ".config.$1" ];then 
+source .config.$1 #DOMAIN=, EXT=, DBROOT=
+else
+DIR="/var/www/3src/src/web/sites"
+DOMAIN="3src"
+EXT="com"
+fi
+DIR="/var/www/3src/src/web/sites"
+echo "DIR=$DIR"
+cd $DIR
+MYSQL=`which mysql`
+EXPECTED_ARGS=3
+QA="DROP USER '$LCNAME'@'localhost';"
+Q0="CREATE USER '$LCNAME'@'localhost' IDENTIFIED BY '$3';"
+Q1="USE $1;"
+Q2="GRANT ALL ON *.* TO '$LCNAME'@'localhost';"
+Q3="FLUSH PRIVILEGES;"
+SQL="${Q1}${Q2}${Q3}"
+SQL0="${QA}${Q0}"
+
+if [ $# -ne $EXPECTED_ARGS ]
+then
+  echo "Usage: $0 SITE-NAME 'admin-user' 'password'"
+  exit $E_BADARGS
+fi
+rmdir $DIR --ignore-fail-on-non-empty
+
+if [ -e $DIR/$LCNAME/$LCNAME.log ]; then
+echo -e "${On_IRed}${BBlue}Execution de deploy sur $DOMAIN/$EXT ${Color_Off} "  > $DIR/$LCNAME/$LCNAME.log
+fi
+touch $DIR/$LCNAME.log 
+echo -e "${On_IBlue}${BBlue}Explorez une installation de $LCNAME par $2 sur $DOMAIN/$EXT ${Color_Off} " 
+
+
+STD=$DIR/$LCNAME.log
+#colortail -f $STD & 
+#./scope.3src $STD & 
+pid=$!
+RUN="scope.3src" bash watchdog.3src $STD $pid &
+
+if [[ -e $LCNAME ]]; then
+if [[ -z `sudo rmdir $LCNAME --ignore-fail-on-non-empty` ]]; then
+echo -e "${On_IYellow}${BBlue}$LCNAME existe, déplacer [Oui], Modifier [Non], Faire une Sauvegarde [S], restorer le backup [Undo] ou ne rien faire [*] ? ${Color_Off} " 
+read -p ">" PURGE
+case $PURGE in
+Oui )
+PASTAMP="$LCNAME-delete-`date +%s`" 
+grow backup
+;;
+Non )
+echo -e  "${On_IYellow}${BBlue}Alors traitons `cat $DIR/list-disabled.txt` ${Color_Off} " 
+;;
+Undo)
+grow restore
+;;
+S)
+grow backup
+exit
+;;
+* )
+  exit $E_BADARGS
+;;
+esac
+fi
+fi
+
+#sudo -u $LCNAME mkdir $LCNAME
+
+echo -e "${On_IYellow}${BBlue}Faut-il installer $LCNAME avec drush maintenant [Oui], attendre la fin de l'installation sur navigateur [Non] ou garder l'installation [*] ? ${Color_Off} "
+read -p ">" DOINSTALL
+case $DOINSTALL in
+Oui )
+4uthentifier
+#trap "" SIGINT
+$MYSQL -uroot -p -e "$SQL0"
+sudo -u $LCNAME bash $drushpath/drush sql:create --debug --db-su=$USER --db-su-pw=$PASS --db-url="mysql://$LCNAME:$3@localhost/$1" 
+#2>&1 >> $DIR/$LCNAME.log
+$MYSQL -uroot -p -e "$SQL"
+sudo -u $DBROOT bash $drushpath/drush site-install cloud3src --debug --db-url=mysql://$LCNAME:$3@localhost/$1  --site-name=$1 --account-name=$2 --account-pass=$3 --account-mail=$LCNAME@$DOMAIN.$EXT --locale=en --sites-subdir=$LCNAME --site-mail=$LCNAME@$DOMAIN.$EXT  
+$MYSQL -u $LCNAME -p -e "USE $1; ALTER TABLE opigno_tincan_activity_type_properties MODIFY id INT AUTO_INCREMENT PRIMARY KEY;"
+$MYSQL -u $LCNAME -p -e "USE $1; ALTER TABLE opigno_tincan_activity_answers ADD COLUMN aid INT AUTO_INCREMENT PRIMARY KEY AFTER registration;"
+#trap - SIGINT
+
+#rmdir $LCNAME --ignore-fail-on-non-empty
+#cp -rp $LCNAME/files/* /home/$LCNAME/files/
+#( cd $LCNAME ; tar cf - . ) | ( cd $LCNAME/ ; tar xf - )
+#rm -R $LCNAME/files
+#mv $LCNAME/* ._./tmp/
+
+###ln -s /home/$LCNAME $LCNAME/files/home
+
+#mv ._./tmp/files/translations $LCNAME/files/
+#cp -rp ._./tmp/files/* $LCNAME/files/
+#mv ._./tmp/files/.* $LCNAME/files/
+#rmdir ._./tmp/files
+#( cd ._./tmp/files ; tar cf - . ) | ( cd $LCNAME/files ; tar xf - )
+#chown -h $LCNAME:$DBROOT $LCNAME/files 
+###chown -h $LCNAME:$DBROOT $LCNAME/files/home 
+chown -R $DBROOT:$DBROOT $LCNAME 
+###chmod -R 775 $LCNAME/files/home
+chmod -R 755 $LCNAME
+
+#
+#cp -rp $LCNAME ._./tmp/
+#rm -R $LCNAME
+#ln -s /home/$LCNAME/ $LCNAME
+#cp -rp ._./tmp/$LCNAME/* $LCNAME/
+#chown -h $DBROOT:$DBROOT $LCNAME 
+#chown -R $DBROOT:$DBROOT $LCNAME 
+#chmod -R 775 $LCNAME/files
+#chmod -R 755 $LCNAME
+
+manage_settings
+;;
+Non )
+4uthentifier
+trap "" SIGINT
+sudo -u $LCNAME bash $drushpath/drush sql:create --verbose --db-su=$USER --db-su-pw=$PASS --db-url="mysql://$2:$3@localhost/$1" 2>&1 >> $DIR/$LCNAME.log |tee -a output.stdout
+trap - SIGINT
+$MYSQL -uroot -p -e "$SQL"
+#rmdir $LCNAME --ignore-fail-on-non-empty
+
+#rmdir $LCNAME --ignore-fail-on-non-empty
+#cp -rp $LCNAME/files/* /home/$LCNAME/files/
+#( cd $LCNAME ; tar cf - . ) | ( cd $LCNAME/ ; tar xf - )
+#rm -R $LCNAME/files
+#mv $LCNAME/* ._./tmp/
+
+###ln -s /home/$LCNAME $LCNAME/files/home
+
+#mv ._./tmp/files/translations $LCNAME/files/
+#cp -rp ._./tmp/files/* $LCNAME/files/
+#mv ._./tmp/files/.* $LCNAME/files/
+#rmdir ._./tmp/files
+#( cd ._./tmp/files ; tar cf - . ) | ( cd $LCNAME/files ; tar xf - )
+#chown -h $LCNAME:$DBROOT $LCNAME/files 
+###chown -h $LCNAME:$DBROOT $LCNAME/files/home 
+chown -R $DBROOT:$DBROOT $LCNAME 
+###chmod -R 775 $LCNAME/files/home
+chmod -R 755 $LCNAME
+
+
+
+
+
+cp $DIR/default/default.settings.php $DIR/$LCNAME/settings.php
+manage_settings
+
+
+start=$(date +%s)
+DRINST=""
+echo -e "${On_IYellow}${BBlue}Copiez des notes lorsque l'installation par le navigateur sera complété:  ${Color_Off} " 
+while [ -z "$DRINST"  ]; do
+time="$(($(date +%s) - $start))"
+read -t6 -p ">" DRINST
+printf '%s\r' "$(date -u -d "@$time" +%H:%M:%S)" 
+done
+echo $DRINST  2>&1 >> $DIR/$LCNAME.log
+$MYSQL -u $LCNAME -p -e "USE $1; ALTER TABLE opigno_tincan_activity_type_properties MODIFY id INT AUTO_INCREMENT PRIMARY KEY;"  2>&1 >> $DIR/$LCNAME.log
+$MYSQL -u $LCNAME -p -e "USE $1; ALTER TABLE opigno_tincan_activity_answers ADD COLUMN aid INT AUTO_INCREMENT PRIMARY KEY AFTER registration;"  2>&1 >> $DIR/$LCNAME.log
+;;
+esac
+
+cd $DIR/$LCNAME
+trap "" SIGINT
+echo "Quelques nettoyages"
+sudo -u $LCNAME bash $drushpath/drush state:set opigno_module.requirements_v1.restrict_message_ignore TRUE 
+sudo -u $LCNAME bash $drushpath/drush core-cron  2>&1 >> $DIR/$LCNAME.log
+sudo -u $LCNAME bash $drushpath/drush updatedb  2>&1 |tee -a output.stdout
+sudo -u $LCNAME bash $drushpath/drush sset system.maintenance_mode TRUE 
+#sudo -u $LCNAME bash $drushpath/drush updatedb 
+trap - SIGINT
+
+echo -e "${On_IYellow}${BBlue}Faut-il que l'installation des extensions supplémentaires soit traitée [Oui] ou ne rien faire [*] ? ${Color_Off} " 
+read -p ">" SUPEXT
+case $SUPEXT in
+Oui)
+  while IFS= read -r line
+	do
+		sudo -u $DBROOT bash $drushpath/drush  en "$line" --verbose  2>&1 >> $DIR/$LCNAME.log |tee -a output.stdout
+		#sudo -u $LCNAME bash $drushpath/drush updatedb 2>&1 |tee -a output.stdout
+	done < $DIR/$LCNAME/../list-extension.txt
+trap "" SIGINT
+		sudo -u $DBROOT bash $drushpath/drush updatedb  2>&1 |tee -a output.stdout
+trap - SIGINT
+
+;;
+esac
+echo -e "${On_IYellow}${BBlue}Faut-il que les extensions inactives soit spécialement éliminées [Oui], soit réactivées [Non] ou faut-il ne rien en faire [*] ? ${Color_Off} " 
+read -p ">" DOJOB
+
+case $DOJOB in
+Non)
+pwd
+   while IFS= read -r line
+	do
+trap "" SIGINT
+		sudo -u $DBROOT bash $drushpath/drush en "$line" --verbose  2>&1 >> $DIR/$LCNAME.log |tee -a output.stdout
+trap - SIGINT
+		#sudo -u $LCNAME bash $drushpath/drush updatedb  2>&1 |tee -a output.stdout
+	done < $DIR/$LCNAME/../list-disabled.txt
+		sudo -u $DBROOT bash $drushpath/drush updatedb  2>&1 |tee -a output.stdout
+;;
+Oui)
+   while IFS= read -r line
+	do
+	echo "Disabled"
+		sudo -u $DBROOT bash $drushpath/drush pm-uninstall "$line" --verbose  2>&1 >> $DIR/$LCNAME.log  |tee -a output.stdout
+	done < $DIR/$LCNAME/../list-disabled.txt
+;;
+esac
+
+echo -e "${On_IYellow}${BBlue}Faut-il importer le fichier de traduction [Oui] ou le laisser inchangé [*] ? ${Color_Off} "  
+read -p ">" TRAD
+
+case $TRAD in
+Oui)
+trap "" SIGINT
+
+sudo -u $LCNAME bash $drushpath/drush locale:import fr /var/www/3src/src/web/profiles/contrib/3src/translations/fr/drupal-10.x.fr.po --override=all  2>&1 >> $DIR/$LCNAME.log |tee -a output.stdout
+sudo -u $LCNAME bash $drushpath/drush locale:import fr /var/www/3src/src/web/profiles/contrib/3src/translations/fr/drupal-10.4.fr.po --override=all  2>&1 >> $DIR/$LCNAME.log |tee -a output.stdout
+trap - SIGINT
+;;
+esac
+sudo -u $LCNAME bash $drushpath/drush sset system.maintenance_mode FALSE
+sudo -u $LCNAME bash $drushpath/drush core-cron  2>&1 >> $DIR/$LCNAME.log
+mv $DIR/$LCNAME.log $DIR/$LCNAME/$LCNAME.log
+
+echo -e "${On_IBlack}${BWhite}Exploration terminée, appuyez sur CTRL+C pour sortir du déploiement ${Color_Off} "  
+#!/bin/bash
+# Text color variables
+#rm $GRUN
+

@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+# CORE/askloop.3src
+# Query-Based Conditional Loop (Medium Abstraction Level)
+# Part of Tri-Mode Loop Architecture
+#
+# Created: 2025-11-10
+# Status: Phase 2 Implementation
+#
+# Usage: askloop '<condition_command>' <action_command> [additional_commands...]
+#
+# Example:
+#   askloop '(find . -name "*.php")' "wc -l"
+#   askloop '(ls *.txt)' "cat" "rm"
+#   askloop '(git ls-files | grep ".3src")' "chmod +x"
+#
+# Theory: See TRIMODE_LOOP_ARCHITECTURE.md
+# Bosons: W± (creation/deletion), Z⁰ (transformation)
+#
+# Learning: Queries conditions → emits W/Z bosons → suggests findloop (simpler) or tagloop (more abstract)
+
+# ==============================================================================
+# I. CONFIGURATION & INITIALIZATION
+# ==============================================================================
+
+# Source dependencies
+# Resolve to actual script location (not symlink)
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+
+# Source boson field (optional)
+if [[ -f "$SCRIPT_DIR/boson_field.inc" ]]; then
+    source "$SCRIPT_DIR/boson_field.inc" 2>/dev/null || true
+fi
+
+# Source memory system
+if [[ -f "$SCRIPT_DIR/forloop_memory.inc" ]]; then
+    source "$SCRIPT_DIR/forloop_memory.inc"
+else
+    echo "ERROR: forloop_memory.inc not found in $SCRIPT_DIR" >&2
+    exit 1
+fi
+
+# Mode name
+MODE="askloop"
+
+# Debug mode
+DEBUG_ASKLOOP="${DEBUG_ASKLOOP:-false}"
+
+# ==============================================================================
+# II. USAGE & HELP
+# ==============================================================================
+
+askloop_usage() {
+    cat <<EOF
+askloop - Query-Based Conditional Loop
+
+USAGE:
+    askloop '<condition_command>' <action_command> [additional_commands...]
+
+ARGUMENTS:
+    condition_command  - Command that generates file list (in quotes)
+                        Must be enclosed in parentheses: (command)
+    action_command     - Command to run on each file from condition
+    additional         - Additional commands (optional, run sequentially)
+
+CONDITION FORMATS:
+    (find . -name "*.php")          - Find command
+    (ls *.txt)                       - List command
+    (git ls-files | grep ".3src")   - Piped commands
+    (locate pattern)                 - Locate command
+
+EXAMPLES:
+    # Find and process PHP files
+    askloop '(find . -name "*.php")' "wc -l"
+
+    # List and clean temp files
+    askloop '(ls temp_*)' "cat" "rm"
+
+    # Git files with grep
+    askloop '(git ls-files | grep ".3src")' "chmod +x"
+
+    # Multiple actions
+    askloop '(find . -name "*.log")' "gzip" "mv {} archive/"
+
+FEATURES:
+    - Emits W± bosons for create/delete operations
+    - Emits Z⁰ bosons for transformations
+    - Stores conditions in memory for learning
+    - Suggests findloop for simple patterns
+    - Suggests tagloop for sequence patterns
+    - Cross-mode learning via gluon exchange
+
+SEE ALSO:
+    findloop  - Pattern-based discovery (simpler)
+    tagloop   - Token navigation (more abstract)
+
+EOF
+}
+
+# ==============================================================================
+# III. CONDITION PARSING & VALIDATION
+# ==============================================================================
+
+askloop_parse_condition() {
+    local condition="$1"
+
+    # Condition must be in parentheses
+    if [[ ! "$condition" =~ ^\((.*)\)$ ]]; then
+        echo "ERROR: Condition must be enclosed in parentheses: (command)" >&2
+        echo "Example: askloop '(find . -name \"*.php\")' 'wc -l'" >&2
+        return 1
+    fi
+
+    # Extract command from parentheses
+    local command="${BASH_REMATCH[1]}"
+
+    # Remove leading/trailing whitespace
+    command=$(echo "$command" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+
+    if [[ -z "$command" ]]; then
+        echo "ERROR: Empty condition" >&2
+        return 1
+    fi
+
+    echo "$command"
+}
+
+# Detect operation type from action commands
+askloop_detect_operation() {
+    local actions=("$@")
+
+    # Check for destructive operations (deletion)
+    for action in "${actions[@]}"; do
+        if [[ "$action" =~ ^rm|delete|unlink ]]; then
+            echo "delete"
+            return 0
+        fi
+    done
+
+    # Check for creation operations
+    for action in "${actions[@]}"; do
+        if [[ "$action" =~ ^(touch|mkdir|create|cp|mv.*to) ]]; then
+            echo "create"
+            return 0
+        fi
+    done
+
+    # Default: transformation
+    echo "transform"
+}
+
+# ==============================================================================
+# IV. CORE ASKLOOP LOGIC
+# ==============================================================================
+
+askloop_execute() {
+    local condition="$1"
+    shift
+    local actions=("$@")
+
+    # Validate arguments
+    if [[ -z "$condition" ]]; then
+        echo "ERROR: Condition required" >&2
+        askloop_usage
+        return 1
+    fi
+
+    if [[ ${#actions[@]} -eq 0 ]]; then
+        echo "ERROR: At least one action command required" >&2
+        askloop_usage
+        return 1
+    fi
+
+    # Parse condition
+    local command
+    command=$(askloop_parse_condition "$condition") || return 1
+
+    # Debug output
+    if [[ "$DEBUG_ASKLOOP" == "true" ]]; then
+        echo "[ASKLOOP] Condition: $condition" >&2
+        echo "[ASKLOOP] Command: $command" >&2
+        echo "[ASKLOOP] Actions: ${actions[*]}" >&2
+    fi
+
+    # Execute condition command to get file list
+    local found_files=()
+    while IFS= read -r file; do
+        # Skip empty lines
+        [[ -z "$file" ]] && continue
+        # Skip if file doesn't exist
+        [[ ! -e "$file" ]] && continue
+        found_files+=("$file")
+    done < <(eval "$command" 2>/dev/null)
+
+    local result_count=${#found_files[@]}
+
+    # Check if any files found
+    if [[ $result_count -eq 0 ]]; then
+        echo "No files found matching condition: $condition"
+        forloop_memory_store "$MODE" "$condition" "$(pwd)" 0 "EMPTY"
+        return 0
+    fi
+
+    echo "Found $result_count file(s) from condition"
+
+    # Detect operation type
+    local operation
+    operation=$(askloop_detect_operation "${actions[@]}")
+
+    # Emit W/Z boson based on operation
+    if declare -F askloop_emit_w_boson >/dev/null 2>&1; then
+        askloop_emit_w_boson "$operation" "$condition:$result_count files"
+    fi
+
+    # Execute actions on each file
+    local file_index=0
+    for file in "${found_files[@]}"; do
+        ((file_index++))
+        echo ""
+        echo "[$file_index/$result_count] $file"
+        echo "$(printf '=%.0s' {1..60})"
+
+        # Run each action on the file
+        for action in "${actions[@]}"; do
+            if [[ "$DEBUG_ASKLOOP" == "true" ]]; then
+                echo "[ASKLOOP] Executing: $action \"$file\"" >&2
+            fi
+
+            # Execute action with file as argument
+            bash -c "$action \"$file\"" 2>&1
+        done
+    done
+
+    # Store in memory
+    forloop_memory_store "$MODE" "$condition" "$(pwd)" "$result_count" "SUCCESS"
+
+    # Analyze results for learning suggestions
+    askloop_analyze_results "$condition" "$command" "${found_files[@]}"
+
+    echo ""
+    echo "✅ Processed $result_count file(s)"
+
+    return 0
+}
+
+# ==============================================================================
+# V. LEARNING & ANALYSIS
+# ==============================================================================
+
+askloop_analyze_results() {
+    local condition="$1"
+    local command="$2"
+    shift 2
+    local found_files=("$@")
+
+    # Try to simplify to findloop pattern
+    # Check if condition is a simple find with -name
+    if [[ "$command" =~ find[[:space:]]+([^[:space:]]+)[[:space:]]+-name[[:space:]]+[\"\'](.*?)[\"\'] ]]; then
+        local find_dir="${BASH_REMATCH[1]}"
+        local find_pattern="${BASH_REMATCH[2]}"
+
+        echo ""
+        echo "💡 LEARNING SUGGESTION:"
+        echo "   Your condition can be simplified to findloop:"
+        echo "   Try: findloop $find_dir \"$find_pattern\" <actions>"
+        echo ""
+
+        # Create mapping
+        forloop_memory_map_create "$MODE" "findloop" "$condition" "$find_pattern in $find_dir"
+    fi
+
+    # Detect sequences for tagloop suggestion
+    local sequence_detected
+    sequence_detected=$(forloop_learning_detect_sequences "${found_files[@]}")
+
+    if [[ "$sequence_detected" == "SEQUENCE_DETECTED" ]]; then
+        echo ""
+        echo "💡 LEARNING SUGGESTION:"
+        echo "   Your files contain numeric sequences!"
+        echo "   Try tagloop for token-based navigation:"
+        echo "   Example: tagloop . \"[number]\" <actions>"
+        echo ""
+
+        # Create mapping
+        forloop_memory_map_create "$MODE" "tagloop" "$condition" "[sequence] or [number]"
+    fi
+
+    # Emit gluon for cross-learning
+    if declare -F gluon_exchange >/dev/null 2>&1; then
+        gluon_exchange "$MODE" "findloop" "condition:$condition|files:${#found_files[@]}" 3 2>/dev/null || true
+    fi
+}
+
+# ==============================================================================
+# VI. SYMLINK MODE DETECTION
+# ==============================================================================
+
+detect_invocation_mode() {
+    local invoked_name
+    invoked_name=$(basename "$0")
+
+    case "$invoked_name" in
+        askloop*)
+            echo "askloop"
+            ;;
+        findloop*)
+            echo "findloop"
+            ;;
+        tagloop*)
+            echo "tagloop"
+            ;;
+        *)
+            echo "askloop"  # Default
+            ;;
+    esac
+}
+
+# ==============================================================================
+# VII. MAIN ENTRY POINT
+# ==============================================================================
+
+main() {
+    # Handle help
+    if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+        askloop_usage
+        exit 0
+    fi
+
+    # Handle stats
+    if [[ "$1" == "--stats" ]]; then
+        forloop_memory_stats "askloop"
+        exit 0
+    fi
+
+    # Handle memory clear
+    if [[ "$1" == "--clear-memory" ]]; then
+        forloop_memory_clear "askloop"
+        exit 0
+    fi
+
+    # Check invocation mode
+    local invoked_mode
+    invoked_mode=$(detect_invocation_mode)
+
+    if [[ "$invoked_mode" != "askloop" ]]; then
+        echo "ERROR: This script ($0) is askloop, but was invoked as $invoked_mode" >&2
+        echo "Please use: askloop '<condition>' <action>" >&2
+        exit 1
+    fi
+
+    # Execute askloop
+    askloop_execute "$@"
+}
+
+# Run main if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

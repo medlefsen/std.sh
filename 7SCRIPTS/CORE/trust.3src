@@ -1,0 +1,726 @@
+#!/bin/bash
+# trust.3src - Gestionnaire de Confiance Unifié Multi-Hôte
+# Intègre .config.* avec divert.3src et gère la propagation automatique
+
+# Protection contre l'exécution directe
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    echo "ERREUR: Ce script doit être sourcé, pas exécuté directement"
+    echo "Usage: source trust.3src"
+    exit 1
+fi
+
+# ============================================================================
+# VARIABLES GLOBALES DU SYSTÈME DE CONFIANCE
+# ============================================================================
+
+declare -g TRUST_VERSION="1.0-MULTI-HOST"
+declare -g TRUST_CONFIG_DIR="$HOME/.trust_configs"
+declare -g TRUST_REGISTRY="$TRUST_CONFIG_DIR/host_registry"
+declare -g TRUST_PROPAGATION_LOG="$TRUST_CONFIG_DIR/propagation.log"
+
+# États de confiance et registres
+declare -gA TRUSTED_HOSTS
+declare -gA PROJECT_CONFIGS
+declare -gA PROPAGATION_RULES
+declare -gA SSH_CREDENTIALS
+
+# ============================================================================
+# INITIALISATION DU SYSTÈME DE CONFIANCE
+# ============================================================================
+
+trust_init() {
+    echo "🔐 Initialisation du Système de Confiance Multi-Hôte"
+    
+    # Création des répertoires
+    mkdir -p "$TRUST_CONFIG_DIR"/{hosts,projects,keys,logs}
+    touch "$TRUST_REGISTRY"
+    touch "$TRUST_PROPAGATION_LOG"
+    
+    # Chargement des configurations existantes
+    load_existing_configs
+    
+    # Détection des outils d'authentification disponibles
+    detect_auth_tools
+    
+    echo "✅ Système de confiance prêt"
+}
+# trust.3src - Système de confiance sophistiqué
+validate_trust_chain() {
+    local source_host="$1"
+    local target_host="$2" 
+    local file="$3"
+    
+    # Vérifie TRUST_MAP et PERM_KEY
+    local trust_level=$(calculate_trust_level "$source_host" "$target_host")
+    local file_signature=$(generate_file_signature "$file")
+    
+    # Utilise les permutations de wmsentry pour validation
+    local validation=$(wmsentry_create_hydrogen_bond "$trust_level" "$file_signature")
+    
+    echo "$validation"
+}
+
+# ============================================================================
+# GESTION DES MOTS DE PASSE ET AUTHENTIFICATION
+# ============================================================================
+
+# Structure pour stocker les informations d'authentification par projet
+declare -gA PROJECT_PASSWORDS
+declare -gA PROJECT_HOSTS
+declare -gA PROJECT_USERS
+
+# Charger et parser une configuration projet complète
+load_project_config_enhanced() {
+    local project="$1"
+    local config_file=".config.$project"
+    
+    if [[ ! -f "$config_file" ]]; then
+        echo "❌ Configuration non trouvée: $config_file"
+        return 1
+    fi
+    
+    echo "🔧 Chargement configuration projet: $project"
+    
+    # Source le fichier dans un sous-shell pour éviter la pollution
+    local config_vars=$(
+        source "$config_file" 2>/dev/null
+        # Exporter toutes les variables importantes
+        declare -p BNAME DOMAIN EXT PASSF TRUST_MAP PERM_KEY PERM_MODE PARTNER_SIGNATURE 2>/dev/null
+    )
+    
+    # Évaluer les variables dans notre contexte
+    eval "$config_vars"
+    
+    # Parser TRUST_MAP pour extraire les informations d'hôte
+    if [[ -n "$TRUST_MAP" ]]; then
+        source perm.inc
+        parse_trust_map "$TRUST_MAP"
+        
+        # Stocker les informations d'authentification
+        PROJECT_PASSWORDS["$project"]="$PASSF"
+        PROJECT_HOSTS["$project"]="$PERM_HOST"
+        PROJECT_USERS["$project"]="$PERM_USER"
+        
+        # Créer l'entrée d'hôte de confiance
+        local host_key="${PERM_USER}@${PERM_HOST}"
+        TRUSTED_HOSTS["${project}_host"]="$host_key"
+        TRUSTED_HOSTS["${project}_path"]="$PERM_PATH"
+        SSH_CREDENTIALS["${project}_password"]="$PASSF"
+        
+        echo "   ✓ Projet: $project"
+        echo "   ✓ Hôte: $host_key"
+        echo "   ✓ Chemin: $PERM_PATH"
+        echo "   ✓ Mot de passe: [MASQUÉ]"
+    fi
+    
+    # Stocker toutes les configurations du projet
+    for var in BNAME DOMAIN EXT PASSF TRUST_MAP PERM_KEY PERM_MODE PARTNER_SIGNATURE; do
+        if [[ -n "${!var}" ]]; then
+            PROJECT_CONFIGS["${project}_${var}"]="${!var}"
+        fi
+    done
+    
+    return 0
+}
+
+# Résoudre le bon mot de passe pour une connexion
+resolve_password_for_connection() {
+    local connection="$1"  # Format: user@host ou juste host
+    local project="$2"     # Projet optionnel
+    
+    # Si un projet est spécifié, utiliser son mot de passe
+    if [[ -n "$project" ]] && [[ -n "${PROJECT_PASSWORDS[$project]}" ]]; then
+        echo "${PROJECT_PASSWORDS[$project]}"
+        return 0
+    fi
+    
+    # Sinon, chercher par correspondance d'hôte
+    local search_host="${connection#*@}"  # Extraire l'hôte
+    
+    for proj in "${!PROJECT_HOSTS[@]}"; do
+        if [[ "${PROJECT_HOSTS[$proj]}" == "$search_host" ]]; then
+            echo "${PROJECT_PASSWORDS[$proj]}"
+            return 0
+        fi
+    done
+    
+    # Dernier recours : PASSF global
+    if [[ -n "$PASSF" ]]; then
+        echo "$PASSF"
+        return 0
+    fi
+    
+    return 1
+}
+
+# Connexion sécurisée améliorée avec résolution de mot de passe
+secure_connect_enhanced() {
+    local project="$1"
+    local command="$2"
+    local use_sftp="${3:-false}"
+    
+    # Résoudre l'hôte et l'utilisateur
+    local host="${TRUSTED_HOSTS["${project}_host"]}"
+    local user="${PROJECT_USERS[$project]}"
+    local password="${PROJECT_PASSWORDS[$project]}"
+    
+    if [[ -z "$host" ]]; then
+        # Essayer de construire depuis les configs
+        local domain="${PROJECT_CONFIGS["${project}_DOMAIN"]}"
+        local ext="${PROJECT_CONFIGS["${project}_EXT"]}"
+        
+        if [[ -n "$domain" && -n "$ext" ]]; then
+            host="${user:-$USER}@${domain}.${ext}"
+        else
+            echo "❌ Impossible de résoudre l'hôte pour le projet: $project"
+            return 1
+        fi
+    fi
+    
+    echo "🔗 Connexion sécurisée vers $host (projet: $project)"
+    
+    # Vérifier les méthodes disponibles
+    local auth_methods=($(detect_auth_tools))
+    
+    # Tenter la connexion avec le bon mot de passe
+    if [[ -n "$password" ]]; then
+        if [[ " ${auth_methods[*]} " =~ " sshpass " ]]; then
+            connect_with_sshpass "$host" "$password" "$command" "$use_sftp"
+        elif [[ " ${auth_methods[*]} " =~ " expect " ]]; then
+            connect_with_expect "$host" "$password" "$command" "$use_sftp"
+        else
+            echo "⚠️ Mot de passe disponible mais aucun outil pour l'utiliser"
+            echo "   Installer sshpass: sudo apt-get install sshpass"
+            connect_interactive "$host" "$command" "$use_sftp"
+        fi
+    else
+        # Pas de mot de passe, essayer les clés SSH
+        if [[ " ${auth_methods[*]} " =~ " ssh-keys " ]]; then
+            connect_with_keys "$host" "$command" "$use_sftp"
+        else
+            connect_interactive "$host" "$command" "$use_sftp"
+        fi
+    fi
+}
+
+# Fonction de transfert sécurisé utilisant les bonnes credentials
+trust_transfer() {
+    local local_file="$1"
+    local remote_dest="$2"
+    local project="${3:-$CURRENT_PROJECT}"
+    
+    # Parser la destination
+    local dest_user="${remote_dest%%@*}"
+    local dest_host_path="${remote_dest#*@}"
+    local dest_host="${dest_host_path%%:*}"
+    local dest_path="${dest_host_path#*:}"
+    
+    # Trouver le projet correspondant si non spécifié
+    if [[ -z "$project" ]]; then
+        for proj in "${!PROJECT_HOSTS[@]}"; do
+            if [[ "${PROJECT_HOSTS[$proj]}" == "$dest_host" ]]; then
+                project="$proj"
+                break
+            fi
+        done
+    fi
+    
+    echo "📤 Transfert sécurisé: $local_file → $remote_dest"
+    echo "   Projet détecté: ${project:-aucun}"
+    
+    # Résoudre le mot de passe
+    local password=$(resolve_password_for_connection "$remote_dest" "$project")
+    
+    if [[ -n "$password" ]]; then
+        # Créer un batch SFTP
+        local batch_file=$(mktemp)
+        cat > "$batch_file" << EOF
+cd $dest_path
+put $local_file
+bye
+EOF
+        
+        # Utiliser sshpass si disponible
+        if command -v sshpass &>/dev/null; then
+            export SSHPASS="$password"
+            sshpass -e sftp -b "$batch_file" "${dest_user}@${dest_host}"
+            local result=$?
+            unset SSHPASS
+            rm -f "$batch_file"
+            return $result
+        fi
+    fi
+    
+    # Fallback sur méthodes sans mot de passe
+    scp "$local_file" "$remote_dest"
+}
+# ============================================================================
+# CHARGEMENT ET GESTION DES CONFIGURATIONS
+# ============================================================================
+
+# Charge toutes les configurations .config.* trouvées
+load_existing_configs() {
+    echo "📋 Chargement des configurations existantes..."
+    
+    local config_count=0
+    for config_file in .config.*; do
+        if [[ -f "$config_file" && "$config_file" != ".config.*" ]]; then
+            local project_name="${config_file#.config.}"
+            load_project_config "$project_name"
+            ((config_count++))
+        fi
+    done
+    
+    echo "   Configurations chargées: $config_count"
+}
+
+# Charge une configuration projet spécifique
+load_project_config() {
+    local project="$1"
+    local config_file=".config.$project"
+    
+    if [[ ! -f "$config_file" ]]; then
+        echo "❌ Configuration non trouvée: $config_file"
+        return 1
+    fi
+    
+    echo "🔧 Chargement configuration projet: $project"
+    
+    # Source la configuration dans un sous-shell pour isolation
+    local config_data=$(
+        source "$config_file" 2>/dev/null
+        echo "BNAME=$BNAME"
+        echo "DOMAIN=$DOMAIN"
+        echo "EXT=$EXT"
+        echo "PASSF=$PASSF"
+        echo "TRUST_MAP=$TRUST_MAP"
+        echo "PERM_KEY=$PERM_KEY"
+        echo "PERM_MODE=$PERM_MODE"
+        echo "PARTNER_SIGNATURE=$PARTNER_SIGNATURE"
+    )
+    
+    # Parse et stocke les données
+    while IFS='=' read -r key value; do
+        PROJECT_CONFIGS["${project}_${key}"]="$value"
+    done <<< "$config_data"
+    
+    # Extraction et validation des informations critiques
+    extract_trust_info "$project"
+    
+    echo "   ✓ Configuration $project chargée"
+}
+
+# Extrait les informations de confiance du TRUST_MAP
+extract_trust_info() {
+    local project="$1"
+    local trust_map="${PROJECT_CONFIGS["${project}_TRUST_MAP"]}"
+    local passf="${PROJECT_CONFIGS["${project}_PASSF"]}"
+    
+    if [[ -n "$trust_map" ]]; then
+        # Parse TRUST_MAP: "Δ7-2BH|TK148|⋇13SRC|root@hostB:/pile/|S1"
+        IFS='|' read -r crypto_sig token_sig src_sig host_path strand_sig <<< "$trust_map"
+        
+        # Extraction de l'hôte
+        local host="${host_path%:*}"
+        local path="${host_path#*:}"
+        
+        # Enregistrement des informations d'hôte
+        TRUSTED_HOSTS["${project}_host"]="$host"
+        TRUSTED_HOSTS["${project}_path"]="$path"
+        SSH_CREDENTIALS["${project}_password"]="$passf"
+        
+        echo "   🌐 Hôte de confiance: $host (projet: $project)"
+    fi
+}
+
+# ============================================================================
+# DÉTECTION DES OUTILS D'AUTHENTIFICATION
+# ============================================================================
+
+detect_auth_tools() {
+    echo "🔍 Détection des outils d'authentification..."
+    
+    local tools_found=()
+    
+    # Test sshpass
+    if command -v sshpass &>/dev/null; then
+        tools_found+=("sshpass")
+    fi
+    
+    # Test expect
+    if command -v expect &>/dev/null; then
+        tools_found+=("expect")
+    fi
+    
+    # Test ssh-agent
+    if command -v ssh-agent &>/dev/null; then
+        tools_found+=("ssh-agent")
+    fi
+    
+    # Test clés SSH
+    if [[ -f "$HOME/.ssh/id_rsa" || -f "$HOME/.ssh/id_ed25519" ]]; then
+        tools_found+=("ssh-keys")
+    fi
+    
+    if [[ ${#tools_found[@]} -eq 0 ]]; then
+        echo "⚠️  Aucun outil d'authentification détecté"
+        echo "   Recommandation: installer sshpass ou configurer clés SSH"
+    else
+        echo "   Outils disponibles: ${tools_found[*]}"
+    fi
+    
+    # Stockage pour utilisation ultérieure
+    TRUST_AUTH_TOOLS=("${tools_found[@]}")
+}
+
+# ============================================================================
+# AUTHENTIFICATION SÉCURISÉE MULTI-MÉTHODE
+# ============================================================================
+
+# Effectue une connexion sécurisée avec fallback
+secure_connect() {
+    local project="$1"
+    local command="$2"
+    local use_sftp="${3:-false}"
+    
+    local host="${TRUSTED_HOSTS["${project}_host"]}"
+    local password="${SSH_CREDENTIALS["${project}_password"]}"
+    
+    if [[ -z "$host" ]]; then
+        echo "❌ Hôte non configuré pour projet: $project"
+        return 1
+    fi
+    
+    echo "🔗 Connexion sécurisée vers $host (projet: $project)"
+    
+    # Tentative avec différentes méthodes
+    if [[ " ${TRUST_AUTH_TOOLS[*]} " =~ " sshpass " ]] && [[ -n "$password" ]]; then
+        connect_with_sshpass "$host" "$password" "$command" "$use_sftp"
+    elif [[ " ${TRUST_AUTH_TOOLS[*]} " =~ " ssh-keys " ]]; then
+        connect_with_keys "$host" "$command" "$use_sftp"
+    elif [[ " ${TRUST_AUTH_TOOLS[*]} " =~ " expect " ]] && [[ -n "$password" ]]; then
+        connect_with_expect "$host" "$password" "$command" "$use_sftp"
+    else
+        # Connexion interactive fallback
+        connect_interactive "$host" "$command" "$use_sftp"
+    fi
+}
+
+# Connexion avec sshpass (méthode préférée si disponible)
+connect_with_sshpass() {
+    local host="$1"
+    local password="$2"
+    local command="$3"
+    local use_sftp="$4"
+    
+    export SSHPASS="$password"
+    
+    if [[ "$use_sftp" == "true" ]]; then
+        # Correction du problème SFTP batch mode
+        echo "$command" | sshpass -e sftp -b - "$host"
+    else
+        sshpass -e ssh "$host" "$command"
+    fi
+    
+    unset SSHPASS
+}
+
+# Connexion avec clés SSH
+connect_with_keys() {
+    local host="$1"
+    local command="$2"
+    local use_sftp="$3"
+    
+    if [[ "$use_sftp" == "true" ]]; then
+        echo "$command" | sftp -b - "$host"
+    else
+        ssh "$host" "$command"
+    fi
+}
+
+# Connexion avec expect
+connect_with_expect() {
+    local host="$1"
+    local password="$2"
+    local command="$3"
+    local use_sftp="$4"
+    
+    if [[ "$use_sftp" == "true" ]]; then
+        expect -c "
+            spawn sftp $host
+            expect \"password:\"
+            send \"$password\r\"
+            expect \"sftp>\"
+            send \"$command\r\"
+            expect \"sftp>\"
+            send \"quit\r\"
+            expect eof
+        "
+    else
+        expect -c "
+            spawn ssh $host
+            expect \"password:\"
+            send \"$password\r\"
+            expect \"$\"
+            send \"$command\r\"
+            expect \"$\"
+            send \"exit\r\"
+            expect eof
+        "
+    fi
+}
+
+# Connexion interactive (fallback)
+connect_interactive() {
+    local host="$1"
+    local command="$2"
+    local use_sftp="$3"
+    
+    echo "🔐 Connexion interactive requise pour $host"
+    
+    if [[ "$use_sftp" == "true" ]]; then
+        echo "$command" | sftp -b - "$host"
+    else
+        ssh "$host" "$command"
+    fi
+}
+
+# ============================================================================
+# CORRECTION DES PROBLÈMES DIVERT.3SRC
+# ============================================================================
+
+# Fonction de remplacement pour fastconnect de divert.3src
+trust_fastconnect() {
+    local project="$1"
+    local local_file="$2"
+    local remote_file="${3:-$local_file}"
+    
+    echo "📤 Upload sécurisé: $local_file → $remote_file"
+    
+    # Commandes SFTP correctes
+    local sftp_commands="put $local_file $remote_file
+quit"
+    
+    secure_connect "$project" "$sftp_commands" true
+}
+
+# Fonction de remplacement pour les commandes SFTP de divert.3src
+trust_sftp_command() {
+    local project="$1"
+    local sftp_command="$2"
+    
+    echo "📋 Commande SFTP: $sftp_command"
+    
+    # Correction syntaxe SFTP
+    local fixed_command="$sftp_command
+quit"
+    
+    secure_connect "$project" "$fixed_command" true
+}
+
+# ============================================================================
+# SYSTÈME DE PROPAGATION MULTI-HÔTE
+# ============================================================================
+
+# Enregistre une règle de propagation
+register_propagation_rule() {
+    local file_pattern="$1"
+    local target_projects="$2"
+    local condition="${3:-always}"
+    
+    PROPAGATION_RULES["$file_pattern"]="$target_projects:$condition"
+    
+    echo "📡 Règle propagation: $file_pattern → $target_projects ($condition)"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') RULE_ADD $file_pattern $target_projects $condition" >> "$TRUST_PROPAGATION_LOG"
+}
+
+# Vérifie si un fichier doit être propagé
+should_propagate() {
+    local file="$1"
+    local current_project="$2"
+    
+    for pattern in "${!PROPAGATION_RULES[@]}"; do
+        if [[ "$file" =~ $pattern ]]; then
+            local rule="${PROPAGATION_RULES[$pattern]}"
+            local targets="${rule%:*}"
+            local condition="${rule#*:}"
+            
+            # Évaluation des conditions
+            case "$condition" in
+                "always")
+                    echo "$targets"
+                    return 0
+                    ;;
+                "consciousness")
+                    # Intégration avec wmsentry pour évaluation conscience
+                    if command -v wmsentry_scan_consciousness &>/dev/null; then
+                        local consciousness_level=$(wmsentry_scan_consciousness "$file")
+                        if (( $(echo "$consciousness_level > 0.5" | bc -l 2>/dev/null || echo 0) )); then
+                            echo "$targets"
+                            return 0
+                        fi
+                    fi
+                    ;;
+                "modified")
+                    # Intégration avec owns.3src pour détection modifications
+                    if command -v owns_check_modification &>/dev/null; then
+                        if owns_check_modification "$file"; then
+                            echo "$targets"
+                            return 0
+                        fi
+                    fi
+                    ;;
+            esac
+        fi
+    done
+    
+    return 1
+}
+
+# Propage un fichier vers les projets cibles
+propagate_file() {
+    local file="$1"
+    local current_project="$2"
+    
+    local targets=$(should_propagate "$file" "$current_project")
+    
+    if [[ -n "$targets" ]]; then
+        echo "🌐 Propagation de $file vers: $targets"
+        
+        IFS=',' read -ra target_array <<< "$targets"
+        for target_project in "${target_array[@]}"; do
+            target_project=$(echo "$target_project" | xargs) # trim whitespace
+            
+            if [[ "$target_project" != "$current_project" ]]; then
+                echo "   → Propagation vers $target_project"
+                trust_fastconnect "$target_project" "$file" "$file"
+                
+                # Log de propagation
+                echo "$(date '+%Y-%m-%d %H:%M:%S') PROPAGATE $file $current_project $target_project" >> "$TRUST_PROPAGATION_LOG"
+            fi
+        done
+    fi
+}
+
+# ============================================================================
+# INTÉGRATION AVEC WMSENTRY (PONT VERS WMATRIX)
+# ============================================================================
+
+# Utilise wmsentry comme pont vers fonctionnalités wmatrix
+trust_matrix_bridge() {
+    local operation="$1"
+    local data="$2"
+    
+    if ! command -v wmsentry_oscilloscope &>/dev/null; then
+        echo "⚠️  wmsentry.3src non disponible - simulation basique"
+        return 1
+    fi
+    
+    case "$operation" in
+        "scan_propagation")
+            # Utilise l'oscilloscope de conscience pour évaluer propagation
+            wmsentry_oscilloscope scan "$data"
+            ;;
+        "generate_trust")
+            # Génère une parapermutation pour validation confiance
+            wmsentry_generate_parapermutation "prime" "13" "300"
+            ;;
+        "synchronize_hosts")
+            # Synchronise via résonance Van der Waals
+            wmsentry_synchronize_via_resonance "host1" "host2" "host3"
+            ;;
+    esac
+}
+
+# ============================================================================
+# INTERFACE UTILISATEUR
+# ============================================================================
+
+# Affiche le statut du système de confiance
+trust_status() {
+    echo "🔐 STATUT SYSTÈME DE CONFIANCE"
+    echo "═══════════════════════════════"
+    echo ""
+    
+    echo "📋 Projets configurés:"
+    local project_count=0
+    for key in "${!PROJECT_CONFIGS[@]}"; do
+        if [[ "$key" =~ _BNAME$ ]]; then
+            local project="${key%_BNAME}"
+            local bname="${PROJECT_CONFIGS[$key]}"
+            echo "   • $project: $bname"
+            ((project_count++))
+        fi
+    done
+    echo "   Total: $project_count projets"
+    
+    echo ""
+    echo "🌐 Hôtes de confiance:"
+    for key in "${!TRUSTED_HOSTS[@]}"; do
+        if [[ "$key" =~ _host$ ]]; then
+            local project="${key%_host}"
+            local host="${TRUSTED_HOSTS[$key]}"
+            echo "   • $project: $host"
+        fi
+    done
+    
+    echo ""
+    echo "🔧 Outils d'authentification:"
+    for tool in "${TRUST_AUTH_TOOLS[@]}"; do
+        echo "   ✓ $tool"
+    done
+    
+    echo ""
+    echo "📡 Règles de propagation:"
+    for pattern in "${!PROPAGATION_RULES[@]}"; do
+        echo "   • $pattern: ${PROPAGATION_RULES[$pattern]}"
+    done
+}
+
+# Aide du système de confiance
+trust_help() {
+    cat << EOF
+🔐 TRUST.3SRC - Gestionnaire de Confiance Multi-Hôte
+
+UTILISATION:
+  source trust.3src
+
+FONCTIONS PRINCIPALES:
+  trust_status              - Affiche statut système
+  load_project_config       - Charge configuration projet
+  secure_connect           - Connexion sécurisée multi-méthode
+  trust_fastconnect        - Upload sécurisé (remplace divert fastconnect)
+  propagate_file           - Propagation automatique multi-hôte
+  register_propagation_rule - Enregistre règle propagation
+
+INTÉGRATION:
+  • Corrige les problèmes sshpass de divert.3src
+  • Utilise .config.* existants automatiquement
+  • Pont avec wmsentry.3src pour fonctionnalités wmatrix
+  • Support multi-méthode: sshpass, clés SSH, expect, interactif
+
+PROPAGATION:
+  • Règles basées sur patterns de fichiers
+  • Conditions: always, consciousness, modified
+  • Integration owns.3src pour détection changements
+  • Integration wmsentry.3src pour évaluation conscience
+
+EXEMPLES:
+  load_project_config "myproject"
+  secure_connect "myproject" "ls -la"
+  trust_fastconnect "myproject" "local.txt" "remote.txt"
+  register_propagation_rule "*.3src" "project1,project2" "consciousness"
+
+EOF
+}
+
+# ============================================================================
+# AUTO-INITIALISATION
+# ============================================================================
+
+# Initialise automatiquement si sourcé
+if [[ -z "$TRUST_INITIALIZED" ]]; then
+    trust_init
+    TRUST_INITIALIZED=true
+    echo "💫 Trust System prêt - Configurations multi-hôte actives"
+fi

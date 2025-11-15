@@ -1,0 +1,267 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# safe_bc_utils.3src - Utilitaires pour calculs bc sÃ©curisÃ©s
+# Version 2.0 - HarmonisÃ© Ã  432Hz avec gestion d'erreurs robuste
+# =============================================================================
+# Ce module fait partie du systÃ¨me de tressage des strands et assure
+# l'intÃ©gritÃ© des calculs mathÃ©matiques dans tout l'Ã©cosystÃ¨me
+# =============================================================================
+
+# Configuration harmonique
+readonly HARMONIC_FREQUENCY=432
+readonly PRECISION=10  # PrÃ©cision bc par dÃ©faut
+
+# Grand Journal pour traÃ§abilitÃ©
+SAFE_BC_JOURNAL="${SAFE_BC_JOURNAL:-/tmp/safe_bc_journal_$(date +%Y%m%d_%H%M%S).log}"
+
+# Journalisation harmonisÃ©e
+log_bc() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%N')
+    echo "[432Hz] ${timestamp} [${level}] safe_bc: ${message}" >> "$SAFE_BC_JOURNAL"
+}
+
+# =============================================================================
+# FONCTION clean_for_bc - Nettoyage sÃ©curisÃ© pour bc
+# =============================================================================
+# Cette fonction nettoie une expression pour qu'elle soit sÃ»re Ã  passer Ã  bc
+# en prÃ©servant uniquement les caractÃ¨res mathÃ©matiques valides
+
+clean_for_bc() {
+    local expr="$1"
+    
+    # Journaliser l'entrÃ©e
+    log_bc "DEBUG" "Expression brute: '$expr'"
+    
+    # VÃ©rification d'entrÃ©e vide
+    if [[ -z "$expr" ]]; then
+        log_bc "WARN" "Expression vide reÃ§ue"
+        echo "0"
+        return 0
+    fi
+    
+    # Nettoyage en plusieurs passes pour Ã©viter les problÃ¨mes d'intervalle sed
+    # Pass 1: Remplacer les caractÃ¨res dangereux par des espaces
+    local cleaned=$(echo "$expr" | tr -c '0-9+\-*/.()eE \n' ' ')
+    
+    # Pass 2: Nettoyer les espaces multiples
+    cleaned=$(echo "$cleaned" | sed 's/  */ /g' | sed 's/^ *//;s/ *$//')
+    
+    # Pass 3: Validation de syntaxe basique
+    # VÃ©rifier les parenthÃ¨ses Ã©quilibrÃ©es
+    local open_parens=$(echo "$cleaned" | tr -cd '(' | wc -c)
+    local close_parens=$(echo "$cleaned" | tr -cd ')' | wc -c)
+    
+    if [[ $open_parens -ne $close_parens ]]; then
+        log_bc "ERROR" "ParenthÃ¨ses non Ã©quilibrÃ©es: $open_parens ouvertes, $close_parens fermÃ©es"
+        echo "0"
+        return 1
+    fi
+    
+    # Pass 4: GÃ©rer les cas spÃ©ciaux
+    # Remplacer -- par + (double nÃ©gatif)
+    cleaned=$(echo "$cleaned" | sed 's/--/+/g')
+    
+    # Remplacer les opÃ©rateurs consÃ©cutifs invalides
+    cleaned=$(echo "$cleaned" | sed 's/\*\*/^/g')  # ** devient ^ (puissance)
+    
+    # VÃ©rifier qu'il reste quelque chose de valide
+    if [[ -z "$cleaned" ]] || [[ "$cleaned" =~ ^[[:space:]]*$ ]]; then
+        log_bc "WARN" "Expression nettoyÃ©e vide, retour Ã  0"
+        echo "0"
+        return 0
+    fi
+    
+    log_bc "DEBUG" "Expression nettoyÃ©e: '$cleaned'"
+    echo "$cleaned"
+}
+
+# =============================================================================
+# FONCTION safe_bc - Calcul bc sÃ©curisÃ© avec gestion d'erreurs
+# =============================================================================
+# Cette fonction exÃ©cute bc de maniÃ¨re sÃ©curisÃ©e avec timeout et validation
+
+safe_bc() {
+    local expr="${1:-}"
+    local precision="${2:-$PRECISION}"
+    local timeout="${3:-5}"  # Timeout en secondes
+    
+    # Validation d'entrÃ©e
+    if [[ -z "$expr" ]]; then
+        log_bc "WARN" "Expression vide pour safe_bc"
+        echo "0"
+        return 0
+    fi
+    
+    # Nettoyer l'expression
+    local clean_expr=$(clean_for_bc "$expr")
+    
+    # VÃ©rifier si le nettoyage a Ã©chouÃ©
+    if [[ $? -ne 0 ]] || [[ -z "$clean_expr" ]]; then
+        log_bc "ERROR" "Ã‰chec du nettoyage de l'expression"
+        echo "0"
+        return 1
+    fi
+    
+    # CrÃ©er un fichier temporaire pour capturer les erreurs
+    local temp_err=$(mktemp /tmp/safe_bc_err_XXXXXX)
+    local temp_out=$(mktemp /tmp/safe_bc_out_XXXXXX)
+    
+    # ExÃ©cuter bc avec timeout et capture d'erreurs
+    if command -v timeout &>/dev/null; then
+        timeout "$timeout" bash -c "echo 'scale=$precision; $clean_expr' | bc -l" \
+            > "$temp_out" 2> "$temp_err"
+        local bc_status=$?
+    else
+        # Fallback sans timeout
+        echo "scale=$precision; $clean_expr" | bc -l > "$temp_out" 2> "$temp_err"
+        local bc_status=$?
+    fi
+    
+    # Lire les rÃ©sultats
+    local result=$(cat "$temp_out" 2>/dev/null)
+    local errors=$(cat "$temp_err" 2>/dev/null)
+    
+    # Nettoyer les fichiers temporaires
+    rm -f "$temp_err" "$temp_out"
+    
+    # VÃ©rifier les erreurs
+    if [[ $bc_status -ne 0 ]] || [[ -n "$errors" ]]; then
+        log_bc "ERROR" "Erreur bc: status=$bc_status, errors='$errors'"
+        echo "0"
+        return 1
+    fi
+    
+    # Valider le rÃ©sultat
+    if [[ -z "$result" ]]; then
+        log_bc "WARN" "RÃ©sultat vide de bc"
+        echo "0"
+        return 0
+    fi
+    
+    # VÃ©rifier que le rÃ©sultat est numÃ©rique
+    if ! [[ "$result" =~ ^-?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$ ]]; then
+        log_bc "ERROR" "RÃ©sultat non numÃ©rique: '$result'"
+        echo "0"
+        return 1
+    fi
+    
+    log_bc "SUCCESS" "Calcul rÃ©ussi: $clean_expr = $result"
+    echo "$result"
+    return 0
+}
+
+# =============================================================================
+# FONCTION safe_bc_array - Calcul sur tableau avec agrÃ©gation
+# =============================================================================
+# Permet de calculer des sommes, moyennes, etc. sur des tableaux
+
+safe_bc_array() {
+    local operation="$1"  # sum, avg, min, max
+    shift
+    local values=("$@")
+    
+    case "$operation" in
+        "sum")
+            local expr=$(printf "%s+" "${values[@]}")
+            expr="${expr%+}"  # Enlever le dernier +
+            safe_bc "$expr"
+            ;;
+            
+        "avg")
+            local sum=$(safe_bc_array "sum" "${values[@]}")
+            local count=${#values[@]}
+            safe_bc "$sum / $count"
+            ;;
+            
+        "min")
+            local min="${values[0]}"
+            for val in "${values[@]:1}"; do
+                local comp=$(safe_bc "($val < $min)")
+                [[ "$comp" == "1" ]] && min="$val"
+            done
+            echo "$min"
+            ;;
+            
+        "max")
+            local max="${values[0]}"
+            for val in "${values[@]:1}"; do
+                local comp=$(safe_bc "($val > $max)")
+                [[ "$comp" == "1" ]] && max="$val"
+            done
+            echo "$max"
+            ;;
+            
+        *)
+            log_bc "ERROR" "OpÃ©ration inconnue: $operation"
+            return 1
+            ;;
+    esac
+}
+
+# =============================================================================
+# FONCTION harmonize_frequency - Harmonisation Ã  432Hz
+# =============================================================================
+# Ajuste une valeur pour qu'elle rÃ©sonne avec la frÃ©quence harmonique
+
+harmonize_frequency() {
+    local value="$1"
+    local base_freq="${2:-$HARMONIC_FREQUENCY}"
+    
+    # Calculer le ratio harmonique
+    local ratio=$(safe_bc "$value / $base_freq")
+    
+    # Trouver l'harmonique la plus proche
+    local harmonic=$(safe_bc "scale=0; $ratio + 0.5" | cut -d. -f1)
+    
+    # Calculer la valeur harmonisÃ©e
+    local harmonized=$(safe_bc "$harmonic * $base_freq")
+    
+    log_bc "HARMONY" "Valeur $value harmonisÃ©e Ã  $harmonized (harmonique $harmonic de ${base_freq}Hz)"
+    echo "$harmonized"
+}
+
+# =============================================================================
+# TESTS AUTOMATIQUES
+# =============================================================================
+
+test_safe_bc() {
+    echo "ðŸ§ª Tests de safe_bc..."
+    
+    # Test 1: Expression simple
+    local result=$(safe_bc "2 + 2")
+    [[ "$result" == "4" ]] && echo "âœ… Test simple: OK" || echo "âŒ Test simple: Ã‰CHEC ($result)"
+    
+    # Test 2: Expression avec dÃ©cimales
+    result=$(safe_bc "3.14 * 2")
+    [[ "$result" == "6.28" ]] && echo "âœ… Test dÃ©cimal: OK" || echo "âŒ Test dÃ©cimal: Ã‰CHEC ($result)"
+    
+    # Test 3: Expression vide
+    result=$(safe_bc "")
+    [[ "$result" == "0" ]] && echo "âœ… Test vide: OK" || echo "âŒ Test vide: Ã‰CHEC ($result)"
+    
+    # Test 4: Expression avec caractÃ¨res invalides
+    result=$(safe_bc "2 + 2; rm -rf /")
+    [[ "$result" == "4" ]] && echo "âœ… Test sÃ©curitÃ©: OK" || echo "âŒ Test sÃ©curitÃ©: Ã‰CHEC ($result)"
+    
+    # Test 5: ParenthÃ¨ses
+    result=$(safe_bc "(2 + 3) * 4")
+    [[ "$result" == "20" ]] && echo "âœ… Test parenthÃ¨ses: OK" || echo "âŒ Test parenthÃ¨ses: Ã‰CHEC ($result)"
+    
+    # Test 6: Double nÃ©gatif
+    result=$(safe_bc "5 -- 3")
+    [[ "$result" == "8" ]] && echo "âœ… Test double nÃ©gatif: OK" || echo "âŒ Test double nÃ©gatif: Ã‰CHEC ($result)"
+    
+    # Test 7: Harmonisation
+    result=$(harmonize_frequency "440")
+    echo "ðŸŽµ 440Hz harmonisÃ©: $result"
+}
+
+# Message d'initialisation
+log_bc "INFO" "Module safe_bc initialisÃ© - FrÃ©quence harmonique: ${HARMONIC_FREQUENCY}Hz"
+
+# Si exÃ©cutÃ© directement, lancer les tests
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    test_safe_bc
+fi

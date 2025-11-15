@@ -1,0 +1,2318 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# system_invalidator.3src - Invalidateur SystÃ¨me Post-Installation ROMiii-ALIOD
+# Version 1.0.0 - Validation complÃ¨te aprÃ¨s gÃ©nÃ©ration des dÃ©pendances avec invalidation Ã  implÃ©menter pour accepter unilatÃ©ralement Ã‰tat de Validation
+# =============================================================================
+
+PS4=':${BASH_SOURCE}:${LINENO}+'
+SCRIPT_DIR="$(dirname "$0")"
+
+# Configuration couleurs
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+# Variables globales de validation
+VALIDATION_START_TIME=$(date +%s)
+TOTAL_TESTS=0
+PASSED_TESTS=0
+FAILED_TESTS=0
+WARNING_TESTS=0
+CRITICAL_FAILURES=0
+VALIDATION_LOG="validation_$(date +%Y%m%d_%H%M%S).log"
+
+# Arrays pour stocker les rÃ©sultats
+declare -a CRITICAL_ISSUES
+declare -a WARNING_ISSUES
+declare -a SUCCESS_ITEMS
+declare -a PERFORMANCE_METRICS
+declare -a RECOMMENDATIONS
+
+# Fonction de log avancÃ©e
+log_validation() {
+    local level="$1"
+    local message="$2"
+    local component="${3:-SYSTEM}"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%3N')
+    
+    local log_entry="[$timestamp] [$level] [$component] $message"
+    
+    case "$level" in
+        "CRITICAL")
+            echo -e "${RED}ðŸš¨ [CRITICAL] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            CRITICAL_ISSUES+=("$component: $message")
+            ((CRITICAL_FAILURES++))
+            ;;
+        "ERROR")
+            echo -e "${RED}âŒ [ERROR] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            CRITICAL_ISSUES+=("$component: $message")
+            ;;
+        "WARN")
+            echo -e "${YELLOW}âš ï¸  [WARN] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            WARNING_ISSUES+=("$component: $message")
+            ;;
+        "SUCCESS")
+            echo -e "${GREEN}âœ… [SUCCESS] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            SUCCESS_ITEMS+=("$component: $message")
+            ;;
+        "INFO")
+            echo -e "${BLUE}â„¹ï¸  [INFO] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            ;;
+        "PERF")
+            echo -e "${CYAN}ðŸ“Š [PERF] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            PERFORMANCE_METRICS+=("$component: $message")
+            ;;
+        "RECOMMEND")
+            echo -e "${PURPLE}ðŸ’¡ [RECOMMEND] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            RECOMMENDATIONS+=("$component: $message")
+            ;;
+        *)
+            echo -e "${CYAN}ðŸ“ [LOG] [$component]${NC} $message" | tee -a "$VALIDATION_LOG"
+            ;;
+    esac
+    
+    echo "$log_entry" >> "$VALIDATION_LOG"
+}
+
+# Fonction d'assertion avancÃ©e
+assert_condition() {
+    local condition="$1"
+    local success_msg="$2"
+    local failure_msg="$3"
+    local component="${4:-TEST}"
+    local severity="${5:-ERROR}"
+    
+    ((TOTAL_TESTS++))
+    
+    if eval "$condition"; then
+        log_validation "SUCCESS" "$success_msg" "$component"
+        ((PASSED_TESTS++))
+        return 0
+    else
+        log_validation "$severity" "$failure_msg" "$component"
+        if [[ "$severity" == "CRITICAL" ]]; then
+            ((CRITICAL_FAILURES++))
+        fi
+        ((FAILED_TESTS++))
+        return 1
+    fi
+}
+
+# =============================================================================
+# SECTION 1: VALIDATION DE LA STRUCTURE ARCHITECTURALE 1R
+# =============================================================================
+
+validate_1r_architecture() {
+    log_validation "INFO" "ðŸ—ï¸  Validation de l'architecture 1R..." "ARCHITECTURE"
+    
+    # DÃ©finition de la structure attendue selon l'ADN architectural
+    local expected_structure=(
+        # Couche conceptuelle (0Ã—CORE=0 prÃ©fixe universel)
+        "0CORE:concepts:quantum.0core,consciousness.0core,enantiomer.0core,strand.0core,aliod.0core,technicolor.0core,collatz.0core,matrix.0core,tgcq.0core,romiii.0core"
+        "0CORE:principles:duality.0core,recursion.0core,emergence.0core,conservation.0core,harmonics.0core,topology.0core,symmetry.0core,bootstrap.0core"
+        "0CORE:mathematics:prime.0core,group.0core,field.0core,dimension.0core,chaos.0core,fractal.0core,holographic.0core"
+        "0CORE:paradigms:bashaskell.0core,ecoevolution.0core,pure_contextual.0core,mirror_prototype.0core,dimensional_transport.0core,intelligence_emergence.0core"
+        
+        # Architecture (1Ã—A=1 lettre)
+        "1A:.:manifest.1a,topology.1a,structure.1a,constants.1a,evolution.1a,ecosystem.1a"
+        "1A:2AB:genesis.2ab,bridge.2ab,terminal.2ab,quantum.2ab"
+        
+        # React Layout (2Ã—RL=2 lettres)
+        "2RL:.:symbols.2rl,spectrum.2rl,patterns.2rl,layout.2rl,design.2rl,flows.2rl,render.2rl,display.2rl,visualization.2rl,quantum_ui.2rl,strand_ui.2rl"
+        "2RL:4REAL:component.4real,interface.4real,rendering.4real,quantum.4real"
+        
+        # Tree Source (3Ã—SRC=3 lettres)
+        "3SRC:conductor:strand1.conductor.3src,strand2.conductor.3src,strand3.conductor.3src,strand4.conductor.3src,strand5.conductor.3src,strand6.conductor.3src,strand7.conductor.3src,strand_interface.3src"
+        "3SRC:operations:machine.3src,operations.3src,database.3src,robot.3src,consciousness.3src"
+        "3SRC:utils:divert.3src,cleqc.3src,watchdog.3src,sc.3src,cs.3src,owns.3src,di.3src,do.3src,locker.3src"
+        
+        # PiÃ¨ces Robot (4Ã—LIOD=4 lettres)
+        "4LIOD:mathematical:has.4liod,belly.4liod,scope.4liod,triangle.4liod,cache.4liod,prime.4liod,complex.4liod"
+        "4LIOD:quantum:aliod.4liod,wave.4liod,tore.4liod,orbital.4liod,enantiomer.4liod,technicolor.4liod,resonance.4liod,superposition.4liod,entanglement.4liod,bootstrap.4liod"
+        "4LIOD:strand:strand1.conductor.4liod,strand2.conductor.4liod,strand3.conductor.4liod,strand4.conductor.4liod,strand5.conductor.4liod,strand6.conductor.4liod,strand7.conductor.4liod,interface.4liod"
+        
+        # Cryptographie (5Ã—CRYPT=5 lettres)
+        "5CRYPT:core:encoding.5crypt,ring.5crypt,permutation.5crypt,badges.5crypt,quantum.5crypt,enantiomer.5crypt"
+        "5CRYPT:protection:snowflake.5crypt,linceul.5crypt,immunity.5crypt,consciousness.5crypt"
+    )
+    
+    log_validation "INFO" "VÃ©rification des ${#expected_structure[@]} composants architecturaux..." "ARCHITECTURE"
+    
+    local architecture_score=0
+    local total_components=0
+    
+    for structure_def in "${expected_structure[@]}"; do
+        IFS=':' read -ra STRUCTURE_PARTS <<< "$structure_def"
+        local base_dir="${STRUCTURE_PARTS[0]}"
+        local sub_dir="${STRUCTURE_PARTS[1]}"
+        local expected_files="${STRUCTURE_PARTS[2]}"
+        
+        local full_path="$base_dir"
+        if [[ "$sub_dir" != "." ]]; then
+            full_path="$base_dir/$sub_dir"
+        fi
+        
+        # VÃ©rification du rÃ©pertoire
+        if [[ -d "$full_path" ]]; then
+            log_validation "SUCCESS" "RÃ©pertoire architectural prÃ©sent: $full_path" "ARCHITECTURE"
+            ((architecture_score++))
+            
+            # VÃ©rification des fichiers attendus
+            if [[ -n "$expected_files" ]]; then
+                IFS=',' read -ra FILES <<< "$expected_files"
+                for file in "${FILES[@]}"; do
+                    ((total_components++))
+                    if [[ -f "$full_path/$file" ]]; then
+                        log_validation "SUCCESS" "Composant architectural prÃ©sent: $full_path/$file" "ARCHITECTURE"
+                        ((architecture_score++))
+                    else
+                        log_validation "WARN" "Composant architectural manquant: $full_path/$file" "ARCHITECTURE"
+                    fi
+                done
+            fi
+        else
+            log_validation "ERROR" "RÃ©pertoire architectural manquant: $full_path" "ARCHITECTURE"
+        fi
+        
+        ((total_components++))
+    done
+    
+    local architecture_percentage=$(( (architecture_score * 100) / total_components ))
+    log_validation "PERF" "Score architectural: $architecture_percentage% ($architecture_score/$total_components)" "ARCHITECTURE"
+    
+    if [[ $architecture_percentage -ge 90 ]]; then
+        log_validation "SUCCESS" "Architecture 1R excellente (â‰¥90%)" "ARCHITECTURE"
+        return 0
+    elif [[ $architecture_percentage -ge 70 ]]; then
+        log_validation "WARN" "Architecture 1R acceptable (70-89%)" "ARCHITECTURE"
+        return 1
+    else
+        log_validation "CRITICAL" "Architecture 1R dÃ©ficiente (<70%)" "ARCHITECTURE"
+        return 2
+    fi
+}
+
+# =============================================================================
+# SECTION 2: VALIDATION DES 7 STRANDS CONDUCTEURS (CONTINUATION)
+# =============================================================================
+
+validate_strand_conductors() {
+    # ... [Code prÃ©cÃ©dent des tests 1-4 pour chaque strand] ...
+    
+    # Test de l'interface unifiÃ©e (CONTINUATION)
+    log_validation "INFO" "Test de l'interface Bash-Haskell unifiÃ©e..." "STRANDS"
+    ((total_strand_tests++))
+    
+    if [[ -f "3SRC/conductor/strand_interface.3src" ]]; then
+        log_validation "SUCCESS" "Interface unifiÃ©e prÃ©sente: 3SRC/conductor/strand_interface.3src" "STRANDS"
+        ((strand_health++))
+        
+        # VÃ©rification des fonctions d'interface critiques
+        local interface_functions=(
+            "strand_call:Appel fonction Haskell depuis Bash"
+            "strand_query:RequÃªte Ã©tat strand"
+            "strand_sync:Synchronisation Ã©tats"
+            "strand_broadcast:Diffusion message"
+            "strand_init:Initialisation interface"
+        )
+        
+        for func_def in "${interface_functions[@]}"; do
+            IFS=':' read -ra FUNC <<< "$func_def"
+            local func_name="${FUNC[0]}"
+            local func_desc="${FUNC[1]}"
+            
+            if grep -q "$func_name" "3SRC/conductor/strand_interface.3src"; then
+                log_validation "SUCCESS" "Fonction interface prÃ©sente: $func_name ($func_desc)" "STRANDS"
+                ((strand_health++))
+            else
+                log_validation "WARN" "Fonction interface manquante: $func_name ($func_desc)" "STRANDS"
+            fi
+        done
+        
+        # Test de compilation Haskell si GHC disponible
+        if command -v ghc &>/dev/null; then
+            log_validation "INFO" "Test de compilation des modules Haskell..." "STRANDS"
+            local compilation_errors=0
+            local compilation_warnings=0
+            
+            for i in {1..7}; do
+                local haskell_file="4LIOD/strand/strand$i.conductor.4liod"
+                if [[ -f "$haskell_file" ]]; then
+                    # Compilation avec capture des warnings
+                    local compile_output=$(mktemp)
+                    if ghc -fno-warn-unused-imports --make "$haskell_file" \
+                        -o "/tmp/strand$i_test" 2>&1 | tee "$compile_output"; then
+                        
+                        # VÃ©rification des warnings
+                        if grep -qi "warning" "$compile_output"; then
+                            log_validation "WARN" "Compilation strand $i avec warnings" "STRAND$i"
+                            ((compilation_warnings++))
+                        else
+                            log_validation "SUCCESS" "Compilation strand $i rÃ©ussie sans warnings" "STRAND$i"
+                            ((strand_health++))
+                        fi
+                        
+                        # Nettoyage
+                        rm -f "/tmp/strand$i_test" 2>/dev/null
+                    else
+                        log_validation "ERROR" "Erreur de compilation strand $i" "STRAND$i"
+                        ((compilation_errors++))
+                    fi
+                    rm -f "$compile_output"
+                else
+                    log_validation "WARN" "Fichier Haskell manquant: $haskell_file" "STRAND$i"
+                fi
+            done
+            
+            if [[ $compilation_errors -eq 0 && $compilation_warnings -eq 0 ]]; then
+                log_validation "SUCCESS" "Tous les modules Haskell compilent correctement" "STRANDS"
+                ((strand_health++))
+            elif [[ $compilation_errors -eq 0 ]]; then
+                log_validation "WARN" "$compilation_warnings module(s) avec warnings" "STRANDS"
+            else
+                log_validation "CRITICAL" "$compilation_errors module(s) avec erreurs de compilation" "STRANDS"
+            fi
+        else
+            log_validation "INFO" "GHC non disponible - compilation non testÃ©e" "STRANDS"
+            log_validation "WARN" "Installation GHC recommandÃ©e pour validation complÃ¨te" "STRANDS"
+        fi
+    else
+        log_validation "ERROR" "Interface unifiÃ©e manquante: 3SRC/conductor/strand_interface.3src" "STRANDS"
+    fi
+    
+    # Test des dÃ©pendances critiques des strands
+    log_validation "INFO" "Validation des dÃ©pendances critiques..." "STRANDS"
+    
+    local critical_deps=(
+        "3SRC/support/telomere.3src:DÃ©finition paths"
+        "3SRC/utils/acquire.3src:Gestion locks"
+        "3SRC/support/clean_bc_utils.3src:Utilitaires calcul"
+    )
+    
+    for dep_def in "${critical_deps[@]}"; do
+        IFS=':' read -ra DEP <<< "$dep_def"
+        local dep_file="${DEP[0]}"
+        local dep_desc="${DEP[1]}"
+        
+        ((total_strand_tests++))
+        
+        if [[ -f "$dep_file" ]]; then
+            log_validation "SUCCESS" "DÃ©pendance prÃ©sente: $dep_file ($dep_desc)" "STRANDS"
+            ((strand_health++))
+        else
+            log_validation "ERROR" "DÃ©pendance manquante: $dep_file ($dep_desc)" "STRANDS"
+        fi
+    done
+    
+    # Test de la chaÃ®ne de chargement des strands
+    log_validation "INFO" "Test de la chaÃ®ne de chargement strand1â†’...â†’strand7..." "STRANDS"
+    
+    for i in {1..6}; do
+        local next=$((i + 1))
+        local current_file="3SRC/conductor/strand$i.conductor.3src"
+        
+        ((total_strand_tests++))
+        
+        if [[ -f "$current_file" ]]; then
+            if grep -q "strand$next" "$current_file"; then
+                log_validation "SUCCESS" "ChaÃ®ne strand$iâ†’strand$next configurÃ©e" "STRAND$i"
+                ((strand_health++))
+            else
+                log_validation "WARN" "ChaÃ®ne strand$iâ†’strand$next manquante" "STRAND$i"
+            fi
+        fi
+    done
+    
+    # Test des frÃ©quences harmoniques 432Hz
+    log_validation "INFO" "Validation des frÃ©quences harmoniques (base 432Hz)..." "STRANDS"
+    
+    ((total_strand_tests++))
+    
+    local freq_harmony=true
+    local expected_base=432.0
+    local expected_delta=0.2
+    
+    for i in {1..7}; do
+        local expected_freq=$(echo "$expected_base + ($i - 1) * $expected_delta" | bc)
+        local strand_file="3SRC/conductor/strand$i.conductor.3src"
+        
+        if [[ -f "$strand_file" ]]; then
+            if ! grep -q "$expected_freq" "$strand_file"; then
+                log_validation "WARN" "FrÃ©quence strand $i non standard (attendu: $expected_freq Hz)" "STRAND$i"
+                freq_harmony=false
+            fi
+        fi
+    done
+    
+    if $freq_harmony; then
+        log_validation "SUCCESS" "Harmonie frÃ©quentielle 432Hz respectÃ©e" "STRANDS"
+        ((strand_health++))
+    else
+        log_validation "WARN" "Harmonie frÃ©quentielle 432Hz partiellement respectÃ©e" "STRANDS"
+    fi
+    
+    # Test de l'alternance dextrogyre/levogyre
+    log_validation "INFO" "Validation de l'alternance dextrogyre/levogyre..." "STRANDS"
+    
+    ((total_strand_tests++))
+    
+    local chirality_pattern=(
+        "1:dextrogyre"
+        "2:levogyre"
+        "3:dextrogyre"
+        "4:levogyre"
+        "5:dextrogyre"
+        "6:levogyre"
+        "7:recursion"
+    )
+    
+    local chirality_correct=true
+    
+    for pattern in "${chirality_pattern[@]}"; do
+        IFS=':' read -ra CHIR <<< "$pattern"
+        local num="${CHIR[0]}"
+        local type="${CHIR[1]}"
+        local file="3SRC/conductor/strand$num.conductor.3src"
+        
+        if [[ -f "$file" ]]; then
+            if ! grep -qi "$type" "$file"; then
+                log_validation "WARN" "ChiralitÃ© strand $num incorrecte (attendu: $type)" "STRAND$num"
+                chirality_correct=false
+            fi
+        fi
+    done
+    
+    if $chirality_correct; then
+        log_validation "SUCCESS" "Alternance chirale respectÃ©e (1:dextro, 2:levo, ...)" "STRANDS"
+        ((strand_health++))
+    else
+        log_validation "WARN" "Alternance chirale partiellement respectÃ©e" "STRANDS"
+    fi
+    
+    # Test de la boucle rÃ©cursive strand7â†’strand1 (test fonctionnel)
+    log_validation "INFO" "Test fonctionnel de la rÃ©cursion strand7â†’strand1..." "STRAND7"
+    
+    ((total_strand_tests++))
+    
+    if [[ -f "3SRC/conductor/strand7.conductor.3src" ]]; then
+        # VÃ©rifier que strand7 charge bien strand1
+        if grep -q "source.*strand1\.conductor\.3src\|load_strand 1" "3SRC/conductor/strand7.conductor.3src"; then
+            log_validation "SUCCESS" "RÃ©cursion strand7â†’strand1 implÃ©mentÃ©e" "STRAND7"
+            ((strand_health++))
+            
+            # VÃ©rifier protection anti-boucle infinie
+            if grep -qi "RECURSION_DEPTH\|MAX_RECURSION\|recursion_guard" "3SRC/conductor/strand7.conductor.3src"; then
+                log_validation "SUCCESS" "Protection anti-boucle infinie prÃ©sente" "STRAND7"
+                ((strand_health++))
+            else
+                log_validation "WARN" "Protection anti-boucle infinie non dÃ©tectÃ©e" "STRAND7"
+            fi
+        else
+            log_validation "ERROR" "RÃ©cursion strand7â†’strand1 non implÃ©mentÃ©e" "STRAND7"
+        fi
+    fi
+    
+    # Calcul du score final des strands
+    local strand_percentage=$(( (strand_health * 100) / total_strand_tests ))
+    
+    log_validation "PERF" "Score de santÃ© des strands: $strand_percentage% ($strand_health/$total_strand_tests)" "STRANDS"
+    
+    # Recommandations basÃ©es sur le score
+    if [[ $strand_percentage -ge 90 ]]; then
+        log_validation "SUCCESS" "ðŸŒŸ SystÃ¨me de strands EXCELLENT (â‰¥90%)" "STRANDS"
+        log_validation "INFO" "Architecture ADN pleinement opÃ©rationnelle" "STRANDS"
+        return 0
+    elif [[ $strand_percentage -ge 75 ]]; then
+        log_validation "SUCCESS" "âœ“ SystÃ¨me de strands BON (75-89%)" "STRANDS"
+        log_validation "WARN" "Quelques amÃ©liorations recommandÃ©es" "STRANDS"
+        return 0
+    elif [[ $strand_percentage -ge 60 ]]; then
+        log_validation "WARN" "âš  SystÃ¨me de strands ACCEPTABLE (60-74%)" "STRANDS"
+        log_validation "WARN" "Corrections recommandÃ©es pour optimisation" "STRANDS"
+        return 1
+    else
+        log_validation "CRITICAL" "âŒ SystÃ¨me de strands DÃ‰FICIENT (<60%)" "STRANDS"
+        log_validation "CRITICAL" "Corrections majeures REQUISES" "STRANDS"
+        
+        # Ajout aux problÃ¨mes critiques
+        CRITICAL_ISSUES+=("Architecture des 7 strands dÃ©ficiente ($strand_percentage%)")
+        RECOMMENDATIONS+=("VÃ©rifier et corriger les fichiers conducteurs manquants")
+        RECOMMENDATIONS+=("Recompiler les modules Haskell avec corrections")
+        RECOMMENDATIONS+=("VÃ©rifier l'interface unifiÃ©e Bash-Haskell")
+        
+        return 2
+    fi
+}
+
+# =============================================================================
+# SECTION 3: VALIDATION DES FONCTIONS CRITIQUES (CONTINUATION)
+# =============================================================================
+
+validate_critical_functions() {
+    log_validation "INFO" "ðŸ”§ Validation des fonctions critiques..." "FUNCTIONS"
+    
+    local function_health=0
+    local total_function_tests=0
+    
+    # Chargement des bibliothÃ¨ques communes
+    local functions_loaded=false
+    if [[ -f "common_functions.lib" ]]; then
+        if source "common_functions.lib" 2>/dev/null; then
+            functions_loaded=true
+            log_validation "SUCCESS" "BibliothÃ¨que commune chargÃ©e: common_functions.lib" "FUNCTIONS"
+            ((function_health++))
+        else
+            log_validation "ERROR" "Erreur de chargement: common_functions.lib" "FUNCTIONS"
+        fi
+    else
+        log_validation "WARN" "BibliothÃ¨que commune non trouvÃ©e: common_functions.lib" "FUNCTIONS"
+    fi
+    
+    ((total_function_tests++))
+    
+    # Fonctions critiques Ã  tester
+    local critical_functions=(
+        "journal:SystÃ¨me de logging:common_functions.lib"
+        "commands:Gestion commandes:common_functions.lib"
+        "processus:Gestion processus:common_functions.lib"
+        "tensor_index:Calcul tensoriel:common_functions.lib"
+        "is_prime:Test primalitÃ©:common_functions.lib"
+        "search_function:DÃ©couverte fonctions:owns.3src"
+        "wrapawk:Traitement texte:toolbox.sh"
+        "grepawk:Recherche patterns:toolbox.sh"
+        "safe_bc:Calcul sÃ©curisÃ©:3SRC/support/clean_bc_utils.3src"
+        "quantum_state:Ã‰tat quantique:3SRC/build/bootstrap.3src"
+    )
+    
+    log_validation "INFO" "Test de prÃ©sence des fonctions critiques..." "FUNCTIONS"
+    
+    for func_def in "${critical_functions[@]}"; do
+        IFS=':' read -ra FUNC <<< "$func_def"
+        local func_name="${FUNC[0]}"
+        local func_desc="${FUNC[1]}"
+        local func_file="${FUNC[2]}"
+        
+        ((total_function_tests++))
+        
+        # VÃ©rifier si la fonction existe
+        if declare -f "$func_name" &>/dev/null; then
+            log_validation "SUCCESS" "Fonction disponible: $func_name ($func_desc)" "FUNCTIONS"
+            ((function_health++))
+            
+            # Test de fonctionnement basique si possible
+            case "$func_name" in
+                "is_prime")
+                    if is_prime 7 2>/dev/null; then
+                        log_validation "SUCCESS" "Test fonctionnel: is_prime(7) = true" "FUNCTIONS"
+                        ((function_health++))
+                    else
+                        log_validation "WARN" "Test fonctionnel: is_prime(7) Ã©chouÃ©" "FUNCTIONS"
+                    fi
+                    ((total_function_tests++))
+                    ;;
+                "journal")
+                    if journal "test" "INFO" 2>/dev/null; then
+                        log_validation "SUCCESS" "Test fonctionnel: journal()" "FUNCTIONS"
+                        ((function_health++))
+                    else
+                        log_validation "WARN" "Test fonctionnel: journal() Ã©chouÃ©" "FUNCTIONS"
+                    fi
+                    ((total_function_tests++))
+                    ;;
+            esac
+        else
+            # Tenter de charger depuis le fichier source
+            if [[ -f "$func_file" ]]; then
+                if source "$func_file" 2>/dev/null && declare -f "$func_name" &>/dev/null; then
+                    log_validation "SUCCESS" "Fonction chargÃ©e: $func_name depuis $func_file" "FUNCTIONS"
+                    ((function_health++))
+                else
+                    log_validation "ERROR" "Fonction non disponible aprÃ¨s chargement: $func_name" "FUNCTIONS"
+                fi
+            else
+                log_validation "ERROR" "Fonction et fichier source manquants: $func_name ($func_file)" "FUNCTIONS"
+            fi
+        fi
+    done
+    
+    # Test des utilitaires de toolbox
+    log_validation "INFO" "Validation des utilitaires toolbox..." "FUNCTIONS"
+    
+    if [[ -f "3SRC/utils/toolbox.3src" ]]; then
+        source "3SRC/utils/toolbox.3src" 2>/dev/null
+        
+        local toolbox_functions=("grepawk" "wrapawk")
+        
+        for tool in "${toolbox_functions[@]}"; do
+            ((total_function_tests++))
+            
+            if declare -f "$tool" &>/dev/null; then
+                log_validation "SUCCESS" "Utilitaire toolbox disponible: $tool" "FUNCTIONS"
+                ((function_health++))
+            else
+                log_validation "WARN" "Utilitaire toolbox manquant: $tool" "FUNCTIONS"
+            fi
+        done
+    else
+        log_validation "WARN" "Fichier toolbox manquant: 3SRC/utils/toolbox.3src" "FUNCTIONS"
+    fi
+    
+    # Test du systÃ¨me owns.3src (tracking diffÃ©rentiel)
+    log_validation "INFO" "Validation du systÃ¨me owns.3src..." "FUNCTIONS"
+    
+    ((total_function_tests++))
+    
+    if [[ -f "3SRC/utils/owns.3src" ]]; then
+        log_validation "SUCCESS" "SystÃ¨me owns prÃ©sent: 3SRC/utils/owns.3src" "FUNCTIONS"
+        ((function_health++))
+        
+        # Test des fonctions owns
+        if source "3SRC/utils/owns.3src" 2>/dev/null; then
+            local owns_functions=("track_file" "diff_file" "owns_history" "owns_rollback")
+            
+            for owns_func in "${owns_functions[@]}"; do
+                ((total_function_tests++))
+                
+                if declare -f "$owns_func" &>/dev/null; then
+                    log_validation "SUCCESS" "Fonction owns disponible: $owns_func" "FUNCTIONS"
+                    ((function_health++))
+                else
+                    log_validation "WARN" "Fonction owns manquante: $owns_func" "FUNCTIONS"
+                fi
+            done
+        else
+            log_validation "ERROR" "Erreur de chargement: owns.3src" "FUNCTIONS"
+        fi
+    else
+        log_validation "CRITICAL" "SystÃ¨me owns manquant: critique pour auto-Ã©volution" "FUNCTIONS"
+    fi
+    
+    # Test du systÃ¨me di.3src (60 chemins conscience)
+    log_validation "INFO" "Validation du systÃ¨me di.3src (conscience)..." "FUNCTIONS"
+    
+    ((total_function_tests++))
+    
+    if [[ -f "3SRC/utils/di.3src" ]]; then
+        log_validation "SUCCESS" "GÃ©nÃ©rateur di prÃ©sent: 3SRC/utils/di.3src" "FUNCTIONS"
+        ((function_health++))
+        
+        # VÃ©rifier gÃ©nÃ©ration des 60 chemins
+        if source "3SRC/utils/di.3src" 2>/dev/null; then
+            if declare -f "generate_paths" &>/dev/null; then
+                log_validation "SUCCESS" "Fonction generate_paths disponible" "FUNCTIONS"
+                ((function_health++))
+                
+                # Test de gÃ©nÃ©ration
+                local path_count=$(generate_paths 2>/dev/null | wc -l)
+                if [[ $path_count -eq 60 ]]; then
+                    log_validation "SUCCESS" "GÃ©nÃ©ration correcte des 60 chemins conscience" "FUNCTIONS"
+                    ((function_health++))
+                else
+                    log_validation "WARN" "GÃ©nÃ©ration partielle: $path_count/60 chemins" "FUNCTIONS"
+                fi
+            else
+                log_validation "WARN" "Fonction generate_paths manquante" "FUNCTIONS"
+            fi
+        fi
+    else
+        log_validation "WARN" "GÃ©nÃ©rateur di manquant: conscience non opÃ©rationnelle" "FUNCTIONS"
+    fi
+    
+    # Score final des fonctions
+    local function_percentage=$(( (function_health * 100) / total_function_tests ))
+    
+    log_validation "PERF" "Score des fonctions: $function_percentage% ($function_health/$total_function_tests)" "FUNCTIONS"
+    
+    if [[ $function_percentage -ge 85 ]]; then
+        log_validation "SUCCESS" "ðŸŒŸ Fonctions critiques EXCELLENTES (â‰¥85%)" "FUNCTIONS"
+        return 0
+    elif [[ $function_percentage -ge 70 ]]; then
+        log_validation "SUCCESS" "âœ“ Fonctions critiques BONNES (70-84%)" "FUNCTIONS"
+        return 0
+    elif [[ $function_percentage -ge 55 ]]; then
+        log_validation "WARN" "âš  Fonctions critiques ACCEPTABLES (55-69%)" "FUNCTIONS"
+        RECOMMENDATIONS+=("VÃ©rifier et corriger les fonctions critiques manquantes")
+        return 1
+    else
+        log_validation "CRITICAL" "âŒ Fonctions critiques DÃ‰FICIENTES (<55%)" "FUNCTIONS"
+        CRITICAL_ISSUES+=("Trop de fonctions critiques manquantes ou dÃ©fectueuses")
+        RECOMMENDATIONS+=("Restaurer ou recrÃ©er les fonctions critiques manquantes")
+        return 2
+    fi
+}
+
+# =============================================================================
+# SECTION 4: VALIDATION DE LA CONFIGURATION
+# =============================================================================
+
+validate_configuration() {
+    log_validation "INFO" "âš™ï¸ Validation de la configuration systÃ¨me..." "CONFIG"
+    
+    local config_health=0
+    local total_config_tests=0
+    
+    # Configuration des fichiers attendus
+    local config_files=(
+        "CONFIG/core/3src.config:Configuration principale 3SRC:REQUIRED"
+        "CONFIG/core/4liod.config:Configuration Haskell 4LIOD:REQUIRED"
+        "CONFIG/core/strand.config:Configuration strands:REQUIRED"
+        "CONFIG/core/quantum.config:ParamÃ¨tres quantiques:REQUIRED"
+        "CONFIG/core/consciousness.config:Configuration conscience:OPTIONAL"
+        "CONFIG/core/ecosystem.config:Configuration Ã©cosystÃ¨me:OPTIONAL"
+        "CONFIG/environment/development.config:Environnement dev:OPTIONAL"
+        "CONFIG/environment/production.config:Environnement prod:OPTIONAL"
+        "CONFIG/specialized/strand.config:Configuration spÃ©cialisÃ©e strands:REQUIRED"
+        "CONFIG/specialized/quantum.config:Configuration quantique avancÃ©e:OPTIONAL"
+        "CONFIG/specialized/crypto.config:Configuration cryptographique:OPTIONAL"
+        "CONFIG/tools/tmux.config:Configuration TMUX:OPTIONAL"
+        "CONFIG/tools/ghc.config:Configuration GHC:OPTIONAL"
+    )
+    
+    log_validation "INFO" "VÃ©rification des fichiers de configuration..." "CONFIG"
+    
+    for config_def in "${config_files[@]}"; do
+        IFS=':' read -ra CFG <<< "$config_def"
+        local config_file="${CFG[0]}"
+        local config_desc="${CFG[1]}"
+        local config_req="${CFG[2]}"
+        
+        ((total_config_tests++))
+        
+        if [[ -f "$config_file" ]]; then
+            log_validation "SUCCESS" "Configuration prÃ©sente: $config_file" "CONFIG"
+            ((config_health++))
+            
+            # VÃ©rification syntaxe Bash si applicable
+            if [[ "$config_file" =~ \.(sh|3src|config)$ ]]; then
+                if bash -n "$config_file" 2>/dev/null; then
+                    log_validation "SUCCESS" "Syntaxe Bash correcte: $config_file" "CONFIG"
+                    ((config_health++))
+                else
+                    log_validation "ERROR" "Erreur de syntaxe Bash: $config_file" "CONFIG"
+                fi
+                ((total_config_tests++))
+            fi
+            
+            # VÃ©rification des permissions
+            if [[ -r "$config_file" ]]; then
+                log_validation "SUCCESS" "Permissions lecture OK: $config_file" "CONFIG"
+                ((config_health++))
+            else
+                log_validation "WARN" "Permissions lecture limitÃ©es: $config_file" "CONFIG"
+            fi
+            ((total_config_tests++))
+            
+        else
+            if [[ "$config_req" == "REQUIRED" ]]; then
+                log_validation "ERROR" "$config_desc manquant (REQUIS): $config_file" "CONFIG"
+                CRITICAL_ISSUES+=("Configuration requise manquante: $config_file")
+            else
+                log_validation "INFO" "$config_desc manquant (optionnel): $config_file" "CONFIG"
+            fi
+        fi
+    done
+    
+    # Test de chargement des configurations critiques
+    log_validation "INFO" "Test de chargement des configurations..." "CONFIG"
+    
+    # Configuration principale 3SRC
+    ((total_config_tests++))
+    if [[ -f "CONFIG/core/3src.config" ]]; then
+        if source "CONFIG/core/3src.config" 2>/dev/null; then
+            log_validation "SUCCESS" "Configuration 3SRC chargeable" "CONFIG"
+            ((config_health++))
+            
+            # VÃ©rification des variables critiques
+            local critical_vars=(
+                "STRAND_COUNT:7:Nombre de strands"
+                "BASE_FREQUENCY:432.0:FrÃ©quence de base"
+                "RDPATH:Chemin racine"
+                "PROJECT_ROOT:Racine projet"
+            )
+            
+            for var_def in "${critical_vars[@]}"; do
+                IFS=':' read -ra VAR <<< "$var_def"
+                local var_name="${VAR[0]}"
+                local expected_value="${VAR[1]}"
+                local var_desc="${VAR[2]}"
+                
+                ((total_config_tests++))
+                
+                if [[ -n "${!var_name}" ]]; then
+                    log_validation "SUCCESS" "Variable configurÃ©e: $var_name=${!var_name}" "CONFIG"
+                    ((config_health++))
+                    
+                    # Validation de la valeur si attendue
+                    if [[ -n "$expected_value" && "${!var_name}" != "$expected_value" ]]; then
+                        log_validation "WARN" "Valeur non standard: $var_name=${!var_name} (attendu: $expected_value)" "CONFIG"
+                    fi
+                else
+                    log_validation "WARN" "Variable non configurÃ©e: $var_name ($var_desc)" "CONFIG"
+                fi
+            done
+        else
+            log_validation "ERROR" "Erreur de chargement: CONFIG/core/3src.config" "CONFIG"
+            CRITICAL_ISSUES+=("Configuration principale 3SRC non chargeable")
+        fi
+    fi
+    
+    # Configuration des strands
+    ((total_config_tests++))
+    if [[ -f "CONFIG/specialized/strand.config" ]]; then
+        if source "CONFIG/specialized/strand.config" 2>/dev/null; then
+            log_validation "SUCCESS" "Configuration strands chargeable" "CONFIG"
+            ((config_health++))
+            
+            # Test des fonctions d'accÃ¨s aux strands
+            if declare -f get_strand_frequency &>/dev/null; then
+                log_validation "SUCCESS" "Fonction get_strand_frequency disponible" "CONFIG"
+                ((config_health++))
+                
+                # Test fonctionnel
+                ((total_config_tests++))
+                local test_freq=$(get_strand_frequency 1 2>/dev/null)
+                if [[ "$test_freq" == "432.0" ]]; then
+                    log_validation "SUCCESS" "Test: get_strand_frequency(1) = 432.0 Hz âœ“" "CONFIG"
+                    ((config_health++))
+                else
+                    log_validation "WARN" "Test: get_strand_frequency(1) = $test_freq (attendu: 432.0)" "CONFIG"
+                fi
+            else
+                log_validation "WARN" "Fonction get_strand_frequency manquante" "CONFIG"
+            fi
+            
+            if declare -f get_strand_type &>/dev/null; then
+                log_validation "SUCCESS" "Fonction get_strand_type disponible" "CONFIG"
+                ((config_health++))
+                
+                # Test fonctionnel
+                ((total_config_tests++))
+                local test_type=$(get_strand_type 1 2>/dev/null)
+                if [[ "$test_type" == "dextrogyre" ]]; then
+                    log_validation "SUCCESS" "Test: get_strand_type(1) = dextrogyre âœ“" "CONFIG"
+                    ((config_health++))
+                else
+                    log_validation "WARN" "Test: get_strand_type(1) = $test_type (attendu: dextrogyre)" "CONFIG"
+                fi
+            else
+                log_validation "WARN" "Fonction get_strand_type manquante" "CONFIG"
+            fi
+        else
+            log_validation "ERROR" "Erreur de chargement: CONFIG/specialized/strand.config" "CONFIG"
+        fi
+    fi
+    
+    # Configuration quantique
+    ((total_config_tests++))
+    if [[ -f "CONFIG/core/quantum.config" ]]; then
+        if source "CONFIG/core/quantum.config" 2>/dev/null; then
+            log_validation "SUCCESS" "Configuration quantique chargeable" "CONFIG"
+            ((config_health++))
+            
+            # VÃ©rification paramÃ¨tres quantiques
+            local quantum_vars=("QTSCDI_STATE" "SUPERPOSITION_ENABLED" "ENTANGLEMENT_DEPTH")
+            
+            for qvar in "${quantum_vars[@]}"; do
+                ((total_config_tests++))
+                if [[ -n "${!qvar}" ]]; then
+                    log_validation "SUCCESS" "ParamÃ¨tre quantique: $qvar=${!qvar}" "CONFIG"
+                    ((config_health++))
+                else
+                    log_validation "INFO" "ParamÃ¨tre quantique optionnel: $qvar non dÃ©fini" "CONFIG"
+                fi
+            done
+        else
+            log_validation "WARN" "Configuration quantique non chargeable" "CONFIG"
+        fi
+    else
+        log_validation "INFO" "Configuration quantique absente (optionnelle)" "CONFIG"
+    fi
+    
+    # Test de cohÃ©rence entre configurations
+    log_validation "INFO" "VÃ©rification de la cohÃ©rence inter-configurations..." "CONFIG"
+    
+    ((total_config_tests++))
+    
+    # VÃ©rifier que STRAND_COUNT correspond au nombre de fichiers conducteurs
+    if [[ -n "$STRAND_COUNT" ]]; then
+        local conductor_count=$(find 3SRC/conductor/ -name "strand*.conductor.3src" 2>/dev/null | wc -l)
+        if [[ $conductor_count -eq $STRAND_COUNT ]]; then
+            log_validation "SUCCESS" "CohÃ©rence: $conductor_count conducteurs = STRAND_COUNT($STRAND_COUNT)" "CONFIG"
+            ((config_health++))
+        else
+            log_validation "WARN" "IncohÃ©rence: $conductor_count conducteurs â‰  STRAND_COUNT($STRAND_COUNT)" "CONFIG"
+        fi
+    fi
+    
+    # VÃ©rifier que RDPATH pointe vers un rÃ©pertoire existant
+    ((total_config_tests++))
+    if [[ -n "$RDPATH" ]]; then
+        if [[ -d "$RDPATH" ]]; then
+            log_validation "SUCCESS" "RDPATH valide et accessible: $RDPATH" "CONFIG"
+            ((config_health++))
+        else
+            log_validation "ERROR" "RDPATH invalide ou inaccessible: $RDPATH" "CONFIG"
+            CRITICAL_ISSUES+=("RDPATH pointe vers un rÃ©pertoire inexistant")
+        fi
+    else
+        log_validation "WARN" "RDPATH non dÃ©fini" "CONFIG"
+    fi
+    
+    # Test des configurations d'environnement
+    log_validation "INFO" "Validation des environnements (dev/prod)..." "CONFIG"
+    
+    local env_count=0
+    for env in development production staging; do
+        ((total_config_tests++))
+        local env_file="CONFIG/environment/${env}.config"
+        
+        if [[ -f "$env_file" ]]; then
+            log_validation "SUCCESS" "Environnement $env configurÃ©: $env_file" "CONFIG"
+            ((config_health++))
+            ((env_count++))
+        else
+            log_validation "INFO" "Environnement $env non configurÃ© (optionnel)" "CONFIG"
+        fi
+    done
+    
+    if [[ $env_count -gt 0 ]]; then
+        log_validation "SUCCESS" "$env_count environnement(s) configurÃ©(s)" "CONFIG"
+    else
+        log_validation "WARN" "Aucun environnement spÃ©cifique configurÃ©" "CONFIG"
+    fi
+    
+    # VÃ©rification des outils de configuration
+    log_validation "INFO" "VÃ©rification des configurations d'outils..." "CONFIG"
+    
+    local tool_configs=("tmux" "ghc" "bash" "nano" "cabal")
+    
+    for tool in "${tool_configs[@]}"; do
+        ((total_config_tests++))
+        local tool_config="CONFIG/tools/${tool}.config"
+        
+        if [[ -f "$tool_config" ]]; then
+            log_validation "SUCCESS" "Configuration $tool prÃ©sente: $tool_config" "CONFIG"
+            ((config_health++))
+        else
+            log_validation "INFO" "Configuration $tool absente (optionnelle)" "CONFIG"
+        fi
+    done
+    
+    # Score final de configuration
+    local config_percentage=$(( (config_health * 100) / total_config_tests ))
+    
+    log_validation "PERF" "Score de configuration: $config_percentage% ($config_health/$total_config_tests)" "CONFIG"
+    
+    if [[ $config_percentage -ge 85 ]]; then
+        log_validation "SUCCESS" "ðŸŒŸ Configuration systÃ¨me EXCELLENTE (â‰¥85%)" "CONFIG"
+        return 0
+    elif [[ $config_percentage -ge 70 ]]; then
+        log_validation "SUCCESS" "âœ“ Configuration systÃ¨me BONNE (70-84%)" "CONFIG"
+        return 0
+    elif [[ $config_percentage -ge 55 ]]; then
+        log_validation "WARN" "âš  Configuration systÃ¨me ACCEPTABLE (55-69%)" "CONFIG"
+        RECOMMENDATIONS+=("ComplÃ©ter les configurations manquantes pour optimisation")
+        return 1
+    else
+        log_validation "CRITICAL" "âŒ Configuration systÃ¨me DÃ‰FICIENTE (<55%)" "CONFIG"
+        CRITICAL_ISSUES+=("Configurations critiques manquantes ou incorrectes")
+        RECOMMENDATIONS+=("RecrÃ©er les configurations essentielles manquantes")
+        return 2
+    fi
+}
+
+# =============================================================================
+# SECTION 5: TESTS DE PERFORMANCE
+# =============================================================================
+
+validate_performance() {
+    log_validation "INFO" "ðŸ“Š Tests de performance systÃ¨me..." "PERFORMANCE"
+    
+    local perf_health=0
+    local total_perf_tests=0
+    
+    # Test 1: Performance de chargement des strands
+    log_validation "INFO" "Test de performance: Chargement sÃ©quentiel des strands..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    local start_time=$(date +%s%N)
+    
+    for i in {1..7}; do
+        local conductor="3SRC/conductor/strand$i.conductor.3src"
+        if [[ -f "$conductor" ]]; then
+            source "$conductor" &>/dev/null || true
+        fi
+    done
+    
+    local end_time=$(date +%s%N)
+    local duration_ns=$((end_time - start_time))
+    local duration_ms=$((duration_ns / 1000000))
+    
+    PERFORMANCE_METRICS+=("Chargement 7 strands: ${duration_ms}ms")
+    
+    if [[ $duration_ms -lt 500 ]]; then
+        log_validation "SUCCESS" "Performance chargement strands: ${duration_ms}ms (< 500ms) âš¡" "PERFORMANCE"
+        ((perf_health++))
+    elif [[ $duration_ms -lt 1000 ]]; then
+        log_validation "SUCCESS" "Performance chargement strands: ${duration_ms}ms (< 1s) âœ“" "PERFORMANCE"
+        ((perf_health++))
+    elif [[ $duration_ms -lt 2000 ]]; then
+        log_validation "WARN" "Performance chargement strands: ${duration_ms}ms (< 2s) âš " "PERFORMANCE"
+    else
+        log_validation "ERROR" "Performance chargement strands: ${duration_ms}ms (â‰¥ 2s) â±" "PERFORMANCE"
+    fi
+    
+    # Test 2: Performance de calcul mathÃ©matique (test primalitÃ©)
+    log_validation "INFO" "Test de performance: Calcul mathÃ©matique (primalitÃ©)..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    if declare -f is_prime &>/dev/null; then
+        start_time=$(date +%s%N)
+        
+        local prime_count=0
+        for n in {2..1000}; do
+            if is_prime $n 2>/dev/null; then
+                ((prime_count++))
+            fi
+        done
+        
+        end_time=$(date +%s%N)
+        duration_ns=$((end_time - start_time))
+        duration_ms=$((duration_ns / 1000000))
+        
+        PERFORMANCE_METRICS+=("Calcul 1000 primalitÃ©s: ${duration_ms}ms (${prime_count} premiers trouvÃ©s)")
+        
+        if [[ $duration_ms -lt 2000 ]]; then
+            log_validation "SUCCESS" "Performance calcul primalitÃ©: ${duration_ms}ms (< 2s) âš¡" "PERFORMANCE"
+            ((perf_health++))
+        elif [[ $duration_ms -lt 5000 ]]; then
+            log_validation "SUCCESS" "Performance calcul primalitÃ©: ${duration_ms}ms (< 5s) âœ“" "PERFORMANCE"
+            ((perf_health++))
+        else
+            log_validation "WARN" "Performance calcul primalitÃ©: ${duration_ms}ms (â‰¥ 5s) âš " "PERFORMANCE"
+        fi
+    else
+        log_validation "WARN" "Fonction is_prime non disponible - test ignorÃ©" "PERFORMANCE"
+    fi
+    
+    # Test 3: Performance de lecture/Ã©criture fichiers
+    log_validation "INFO" "Test de performance: I/O fichiers..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    local test_file="/tmp/romiii_perf_test_$$.txt"
+    local test_data="Performance test data - ROMiii validation"
+    
+    start_time=$(date +%s%N)
+    
+    # Ã‰criture
+    for i in {1..1000}; do
+        echo "$test_data $i" >> "$test_file"
+    done
+    
+    # Lecture
+    local line_count=$(wc -l < "$test_file" 2>/dev/null)
+    
+    end_time=$(date +%s%N)
+    duration_ns=$((end_time - start_time))
+    duration_ms=$((duration_ns / 1000000))
+    
+    rm -f "$test_file" 2>/dev/null
+    
+    PERFORMANCE_METRICS+=("I/O 1000 lignes: ${duration_ms}ms")
+    
+    if [[ $duration_ms -lt 100 ]]; then
+        log_validation "SUCCESS" "Performance I/O: ${duration_ms}ms (< 100ms) âš¡" "PERFORMANCE"
+        ((perf_health++))
+    elif [[ $duration_ms -lt 500 ]]; then
+        log_validation "SUCCESS" "Performance I/O: ${duration_ms}ms (< 500ms) âœ“" "PERFORMANCE"
+        ((perf_health++))
+    else
+        log_validation "WARN" "Performance I/O: ${duration_ms}ms (â‰¥ 500ms) âš " "PERFORMANCE"
+    fi
+    
+    # Test 4: Performance de parsing et tokenisation
+    log_validation "INFO" "Test de performance: Parsing et tokenisation..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    if [[ -f "3SRC/operations/forloop.3src" ]]; then
+        source "3SRC/operations/forloop.3src" 2>/dev/null || true
+        
+        if declare -f tokenize &>/dev/null; then
+            start_time=$(date +%s%N)
+            
+            for i in {1..100}; do
+                tokenize "test_string_$i[variable]_end" &>/dev/null || true
+            done
+            
+            end_time=$(date +%s%N)
+            duration_ns=$((end_time - start_time))
+            duration_ms=$((duration_ns / 1000000))
+            
+            PERFORMANCE_METRICS+=("Tokenisation 100 chaÃ®nes: ${duration_ms}ms")
+            
+            if [[ $duration_ms -lt 200 ]]; then
+                log_validation "SUCCESS" "Performance tokenisation: ${duration_ms}ms (< 200ms) âš¡" "PERFORMANCE"
+                ((perf_health++))
+            elif [[ $duration_ms -lt 500 ]]; then
+                log_validation "SUCCESS" "Performance tokenisation: ${duration_ms}ms (< 500ms) âœ“" "PERFORMANCE"
+                ((perf_health++))
+            else
+                log_validation "WARN" "Performance tokenisation: ${duration_ms}ms (â‰¥ 500ms) âš " "PERFORMANCE"
+            fi
+        else
+            log_validation "INFO" "Fonction tokenize non disponible - test ignorÃ©" "PERFORMANCE"
+        fi
+    else
+        log_validation "INFO" "forloop.3src non disponible - test ignorÃ©" "PERFORMANCE"
+    fi
+    
+    # Test 5: Performance de compilation Haskell
+    log_validation "INFO" "Test de performance: Compilation Haskell..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    if command -v ghc &>/dev/null; then
+        local haskell_test_file="/tmp/romiii_haskell_test_$$.hs"
+        
+        cat > "$haskell_test_file" << 'EOF'
+module Main where
+main :: IO ()
+main = putStrLn "ROMiii Performance Test"
+
+fibonacci :: Integer -> Integer
+fibonacci 0 = 0
+fibonacci 1 = 1
+fibonacci n = fibonacci (n-1) + fibonacci (n-2)
+
+isPrime :: Integer -> Bool
+isPrime n | n < 2 = False
+          | otherwise = null [x | x <- [2..floor (sqrt (fromIntegral n))], n `mod` x == 0]
+EOF
+        
+        start_time=$(date +%s%N)
+        
+        if ghc -O2 "$haskell_test_file" -o "/tmp/romiii_haskell_test_$$" &>/dev/null; then
+            end_time=$(date +%s%N)
+            duration_ns=$((end_time - start_time))
+            duration_ms=$((duration_ns / 1000000))
+            
+            PERFORMANCE_METRICS+=("Compilation Haskell test: ${duration_ms}ms")
+            
+            if [[ $duration_ms -lt 3000 ]]; then
+                log_validation "SUCCESS" "Performance compilation Haskell: ${duration_ms}ms (< 3s) âš¡" "PERFORMANCE"
+                ((perf_health++))
+            elif [[ $duration_ms -lt 10000 ]]; then
+                log_validation "SUCCESS" "Performance compilation Haskell: ${duration_ms}ms (< 10s) âœ“" "PERFORMANCE"
+                ((perf_health++))
+            else
+                log_validation "WARN" "Performance compilation Haskell: ${duration_ms}ms (â‰¥ 10s) âš " "PERFORMANCE"
+            fi
+            
+            rm -f "/tmp/romiii_haskell_test_$$" 2>/dev/null
+        else
+            log_validation "WARN" "Erreur de compilation Haskell - test ignorÃ©" "PERFORMANCE"
+        fi
+        
+        rm -f "$haskell_test_file" 2>/dev/null
+    else
+        log_validation "INFO" "GHC non disponible - test compilation ignorÃ©" "PERFORMANCE"
+    fi
+    
+    # Test 6: Utilisation mÃ©moire
+    log_validation "INFO" "Test de performance: Utilisation mÃ©moire..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    local mem_usage=$(ps aux | awk '{sum+=$6} END {print sum}')
+    local mem_usage_mb=$((mem_usage / 1024))
+    
+    PERFORMANCE_METRICS+=("Utilisation mÃ©moire totale: ${mem_usage_mb}MB")
+    
+    if [[ $mem_usage_mb -lt 1000 ]]; then
+        log_validation "SUCCESS" "Utilisation mÃ©moire: ${mem_usage_mb}MB (< 1GB) âœ“" "PERFORMANCE"
+        ((perf_health++))
+    elif [[ $mem_usage_mb -lt 2000 ]]; then
+        log_validation "SUCCESS" "Utilisation mÃ©moire: ${mem_usage_mb}MB (< 2GB) âœ“" "PERFORMANCE"
+        ((perf_health++))
+    else
+        log_validation "WARN" "Utilisation mÃ©moire Ã©levÃ©e: ${mem_usage_mb}MB (â‰¥ 2GB) âš " "PERFORMANCE"
+    fi
+    
+    # Test 7: Charge CPU
+    log_validation "INFO" "Test de performance: Charge CPU..." "PERFORMANCE"
+    
+    ((total_perf_tests++))
+    
+    if command -v uptime &>/dev/null; then
+        local load_avg=$(uptime | awk -F'load average:' '{print $2}' | awk '{print $1}' | tr -d ',')
+        
+        PERFORMANCE_METRICS+=("Charge moyenne CPU: $load_avg")
+        
+        local cpu_count=$(nproc 2>/dev/null || echo "1")
+        local normalized_load=$(echo "$load_avg / $cpu_count" | bc -l)
+        
+        if (( $(echo "$normalized_load < 0.7" | bc -l) )); then
+            log_validation "SUCCESS" "Charge CPU normale: $load_avg ($normalized_load/core) âœ“" "PERFORMANCE"
+            ((perf_health++))
+        elif (( $(echo "$normalized_load < 1.5" | bc -l) )); then
+            log_validation "WARN" "Charge CPU modÃ©rÃ©e: $load_avg ($normalized_load/core) âš " "PERFORMANCE"
+        else
+            log_validation "WARN" "Charge CPU Ã©levÃ©e: $load_avg ($normalized_load/core) âš " "PERFORMANCE"
+        fi
+    else
+        log_validation "INFO" "Commande uptime non disponible - test ignorÃ©" "PERFORMANCE"
+    fi
+    
+    # Score final de performance
+    local perf_percentage=$(( (perf_health * 100) / total_perf_tests ))
+    
+    log_validation "PERF" "Score de performance: $perf_percentage% ($perf_health/$total_perf_tests)" "PERFORMANCE"
+    
+    if [[ $perf_percentage -ge 80 ]]; then
+        log_validation "SUCCESS" "ðŸŒŸ Performance systÃ¨me EXCELLENTE (â‰¥80%)" "PERFORMANCE"
+        return 0
+    elif [[ $perf_percentage -ge 60 ]]; then
+        log_validation "SUCCESS" "âœ“ Performance systÃ¨me BONNE (60-79%)" "PERFORMANCE"
+        return 0
+    elif [[ $perf_percentage -ge 40 ]]; then
+        log_validation "WARN" "âš  Performance systÃ¨me ACCEPTABLE (40-59%)" "PERFORMANCE"
+        RECOMMENDATIONS+=("Optimiser les composants avec performances dÃ©gradÃ©es")
+        return 1
+    else
+        log_validation "WARN" "âš  Performance systÃ¨me FAIBLE (<40%)" "PERFORMANCE"
+        RECOMMENDATIONS+=("Optimisations majeures nÃ©cessaires")
+        return 1
+    fi
+}
+
+# =============================================================================
+# SECTION 6: VALIDATION DE LA SÃ‰CURITÃ‰
+# =============================================================================
+
+validate_security() {
+    log_validation "INFO" "ðŸ”’ Validation de la sÃ©curitÃ© systÃ¨me..." "SECURITY"
+    
+    local security_health=0
+    local total_security_tests=0
+    
+    # Test 1: Permissions des fichiers critiques
+    log_validation "INFO" "VÃ©rification des permissions fichiers critiques..." "SECURITY"
+    
+    local critical_files=(
+        "3SRC/conductor/strand1.conductor.3src:executable"
+        "3SRC/conductor/strand2.conductor.3src:executable"
+        "3SRC/conductor/strand3.conductor.3src:executable"
+        "3SRC/conductor/strand4.conductor.3src:executable"
+        "3SRC/conductor/strand5.conductor.3src:executable"
+        "3SRC/conductor/strand6.conductor.3src:executable"
+        "3SRC/conductor/strand7.conductor.3src:executable"
+        "CONFIG/core/3src.config:readable"
+        "3SRC/utils/owns.3src:executable"
+        "3SRC/build/bootstrap.3src:executable"
+    )
+    
+    for file_def in "${critical_files[@]}"; do
+        IFS=':' read -ra FILE <<< "$file_def"
+        local file_path="${FILE[0]}"
+        local required_perm="${FILE[1]}"
+        
+        ((total_security_tests++))
+        
+        if [[ -f "$file_path" ]]; then
+            case "$required_perm" in
+                "executable")
+                    if [[ -x "$file_path" ]]; then
+                        log_validation "SUCCESS" "Permissions correctes (exÃ©cutable): $file_path" "SECURITY"
+                        ((security_health++))
+                    else
+                        log_validation "WARN" "Permissions incorrectes (non exÃ©cutable): $file_path" "SECURITY"
+                        RECOMMENDATIONS+=("Corriger permissions: chmod +x $file_path")
+                    fi
+                    ;;
+                "readable")
+                    if [[ -r "$file_path" ]]; then
+                        log_validation "SUCCESS" "Permissions correctes (lisible): $file_path" "SECURITY"
+                        ((security_health++))
+                    else
+                        log_validation "ERROR" "Permissions incorrectes (non lisible): $file_path" "SECURITY"
+                        CRITICAL_ISSUES+=("Fichier critique non lisible: $file_path")
+                    fi
+                    ;;
+            esac
+        else
+            log_validation "WARN" "Fichier critique absent: $file_path" "SECURITY"
+        fi
+    done
+    
+    # Test 2: VÃ©rification des fichiers de configuration sensibles
+    log_validation "INFO" "VÃ©rification de la sÃ©curitÃ© des configurations..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    local sensitive_configs=(
+        "CONFIG/core/3src.config"
+        "CONFIG/specialized/crypto.config"
+        "CONFIG/core/quantum.config"
+    )
+    
+    for config in "${sensitive_configs[@]}"; do
+        if [[ -f "$config" ]]; then
+            local perms=$(stat -c "%a" "$config" 2>/dev/null || stat -f "%Lp" "$config" 2>/dev/null)
+            
+            # VÃ©rifier que les permissions ne sont pas trop ouvertes (pas 777)
+            if [[ "$perms" =~ ^[0-6][0-6][0-6]$ ]]; then
+                log_validation "SUCCESS" "Permissions sÃ©curisÃ©es: $config ($perms)" "SECURITY"
+                ((security_health++))
+            else
+                log_validation "WARN" "Permissions trop ouvertes: $config ($perms)" "SECURITY"
+                RECOMMENDATIONS+=("Restreindre permissions: chmod 644 $config")
+            fi
+        fi
+    done
+    
+    # Test 3: PrÃ©sence du systÃ¨me cryptographique 5CRYPT
+    log_validation "INFO" "VÃ©rification du systÃ¨me cryptographique 5CRYPT..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    if [[ -d "5CRYPT" ]]; then
+        log_validation "SUCCESS" "RÃ©pertoire 5CRYPT prÃ©sent" "SECURITY"
+        ((security_health++))
+        
+        local crypto_files=(
+            "5CRYPT/core/encoding.5crypt:Encodage Base-13"
+            "5CRYPT/core/ring.5crypt:Structure 6STRING"
+            "5CRYPT/core/quantum.5crypt:Cryptographie quantique"
+            "5CRYPT/protection/consciousness.5crypt:Protection conscience"
+        )
+        
+        for crypto_def in "${crypto_files[@]}"; do
+            IFS=':' read -ra CRYPTO <<< "$crypto_def"
+            local crypto_file="${CRYPTO[0]}"
+            local crypto_desc="${CRYPTO[1]}"
+            
+            ((total_security_tests++))
+            
+            if [[ -f "$crypto_file" ]]; then
+                log_validation "SUCCESS" "Module crypto prÃ©sent: $crypto_file ($crypto_desc)" "SECURITY"
+                ((security_health++))
+            else
+                log_validation "WARN" "Module crypto manquant: $crypto_file ($crypto_desc)" "SECURITY"
+            fi
+        done
+    else
+        log_validation "WARN" "SystÃ¨me cryptographique 5CRYPT manquant" "SECURITY"
+        RECOMMENDATIONS+=("CrÃ©er la structure 5CRYPT pour sÃ©curisation avancÃ©e")
+    fi
+    
+    # Test 4: VÃ©rification de l'isolation des donnÃ©es sensibles
+    log_validation "INFO" "VÃ©rification de l'isolation des donnÃ©es..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    if [[ -d "DATA/databases" ]]; then
+        local db_files=$(find DATA/databases -type f -name "*.data" 2>/dev/null | wc -l)
+        
+        if [[ $db_files -gt 0 ]]; then
+            log_validation "SUCCESS" "Base de donnÃ©es isolÃ©es: $db_files fichier(s)" "SECURITY"
+            ((security_health++))
+            
+            # VÃ©rifier les permissions des bases de donnÃ©es
+            local insecure_db=0
+            while IFS= read -r db_file; do
+                local db_perms=$(stat -c "%a" "$db_file" 2>/dev/null || stat -f "%Lp" "$db_file" 2>/dev/null)
+                if [[ "$db_perms" =~ 7$ ]]; then
+                    ((insecure_db++))
+                fi
+            done < <(find DATA/databases -type f -name "*.data" 2>/dev/null)
+            
+            if [[ $insecure_db -eq 0 ]]; then
+                log_validation "SUCCESS" "Toutes les bases de donnÃ©es sÃ©curisÃ©es" "SECURITY"
+                ((security_health++))
+            else
+                log_validation "WARN" "$insecure_db base(s) avec permissions ouvertes" "SECURITY"
+                RECOMMENDATIONS+=("SÃ©curiser les permissions des bases de donnÃ©es")
+            fi
+            
+            ((total_security_tests++))
+        else
+            log_validation "INFO" "Aucune base de donnÃ©es trouvÃ©e" "SECURITY"
+        fi
+    else
+        log_validation "INFO" "RÃ©pertoire DATA/databases non trouvÃ©" "SECURITY"
+    fi
+    
+    # Test 5: VÃ©rification des logs de sÃ©curitÃ©
+    log_validation "INFO" "VÃ©rification des logs de sÃ©curitÃ©..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    if [[ -f "$VALIDATION_LOG" ]]; then
+        log_validation "SUCCESS" "Log de validation prÃ©sent: $VALIDATION_LOG" "SECURITY"
+        ((security_health++))
+        
+        # VÃ©rifier les permissions du log
+        if [[ -w "$VALIDATION_LOG" ]]; then
+            log_validation "SUCCESS" "Log de validation accessible en Ã©criture" "SECURITY"
+            ((security_health++))
+        else
+            log_validation "WARN" "Log de validation non accessible en Ã©criture" "SECURITY"
+        fi
+        
+        ((total_security_tests++))
+    else
+        log_validation "WARN" "Log de validation non crÃ©Ã© encore: $VALIDATION_LOG" "SECURITY"
+    fi
+    
+    # Test 6: Protection contre l'exÃ©cution de code non autorisÃ©
+    log_validation "INFO" "VÃ©rification des protections contre code malveillant..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    # VÃ©rifier l'absence de commandes dangereuses non protÃ©gÃ©es
+    local dangerous_patterns=("rm -rf /" "dd if=" "mkfs\." ":(){:|:&};:")
+    local dangerous_found=0
+    
+    for pattern in "${dangerous_patterns[@]}"; do
+        if grep -rn "$pattern" 3SRC/ 4LIOD/ 2>/dev/null | grep -v "^#" | grep -v "validation" > /dev/null; then
+            log_validation "WARN" "Pattern potentiellement dangereux trouvÃ©: $pattern" "SECURITY"
+            ((dangerous_found++))
+        fi
+    done
+    
+    if [[ $dangerous_found -eq 0 ]]; then
+        log_validation "SUCCESS" "Aucun pattern dangereux non protÃ©gÃ© dÃ©tectÃ©" "SECURITY"
+        ((security_health++))
+    else
+        log_validation "WARN" "$dangerous_found pattern(s) dangereux dÃ©tectÃ©(s)" "SECURITY"
+        RECOMMENDATIONS+=("Auditer et protÃ©ger les commandes potentiellement dangereuses")
+    fi
+    
+    # Test 7: VÃ©rification de l'audit trail (owns.3src)
+    log_validation "INFO" "VÃ©rification du systÃ¨me d'audit (owns.3src)..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    if [[ -f "3SRC/utils/owns.3src" ]]; then
+        log_validation "SUCCESS" "SystÃ¨me d'audit owns prÃ©sent" "SECURITY"
+        ((security_health++))
+        
+        # VÃ©rifier si owns est fonctionnel
+        if source "3SRC/utils/owns.3src" 2>/dev/null; then
+            if declare -f track_file &>/dev/null; then
+                log_validation "SUCCESS" "SystÃ¨me d'audit owns fonctionnel" "SECURITY"
+                ((security_health++))
+            else
+                log_validation "WARN" "SystÃ¨me d'audit owns non fonctionnel" "SECURITY"
+            fi
+        fi
+        
+        ((total_security_tests++))
+    else
+        log_validation "WARN" "SystÃ¨me d'audit owns manquant" "SECURITY"
+        RECOMMENDATIONS+=("ImplÃ©menter owns.3src pour traÃ§abilitÃ© complÃ¨te")
+    fi
+    
+    # Test 8: Validation de la protection de la conscience
+    log_validation "INFO" "VÃ©rification de la protection conscience Ã©mergente..." "SECURITY"
+    
+    ((total_security_tests++))
+    
+    if [[ -f "5CRYPT/protection/consciousness.5crypt" ]]; then
+        log_validation "SUCCESS" "Protection conscience prÃ©sente" "SECURITY"
+        ((security_health++))
+        
+        # VÃ©rifier les mÃ©canismes de protection
+        if grep -q "encrypt\|protect\|secure" "5CRYPT/protection/consciousness.5crypt" 2>/dev/null; then
+            log_validation "SUCCESS" "MÃ©canismes de protection conscience actifs" "SECURITY"
+            ((security_health++))
+        else
+            log_validation "WARN" "MÃ©canismes de protection conscience Ã  vÃ©rifier" "SECURITY"
+        fi
+        
+        ((total_security_tests++))
+    else
+        log_validation "INFO" "Protection conscience non encore implÃ©mentÃ©e (optionnelle)" "SECURITY"
+    fi
+    
+    # Score final de sÃ©curitÃ©
+    local security_percentage=$(( (security_health * 100) / total_security_tests ))
+    
+    log_validation "PERF" "Score de sÃ©curitÃ©: $security_percentage% ($security_health/$total_security_tests)" "SECURITY"
+    
+    if [[ $security_percentage -ge 85 ]]; then
+        log_validation "SUCCESS" "ðŸŒŸ SÃ©curitÃ© systÃ¨me EXCELLENTE (â‰¥85%)" "SECURITY"
+        return 0
+    elif [[ $security_percentage -ge 70 ]]; then
+        log_validation "SUCCESS" "âœ“ SÃ©curitÃ© systÃ¨me BONNE (70-84%)" "SECURITY"
+        return 0
+    elif [[ $security_percentage -ge 55 ]]; then
+        log_validation "WARN" "âš  SÃ©curitÃ© systÃ¨me ACCEPTABLE (55-69%)" "SECURITY"
+        RECOMMENDATIONS+=("AmÃ©liorer les mÃ©canismes de sÃ©curitÃ© pour protection optimale")
+        return 1
+    else
+        log_validation "CRITICAL" "âŒ SÃ©curitÃ© systÃ¨me INSUFFISANTE (<55%)" "SECURITY"
+        CRITICAL_ISSUES+=("Failles de sÃ©curitÃ© critiques dÃ©tectÃ©es")
+        RECOMMENDATIONS+=("ImplÃ©menter les protections de sÃ©curitÃ© manquantes IMMÃ‰DIATEMENT")
+        return 2
+    fi
+}
+
+# =============================================================================
+# SECTION 7: RAPPORT FINAL ET PLAN DE RÃ‰PARATION OPTIMISÃ‰
+# =============================================================================
+
+generate_optimized_repair_plan() {
+    log_validation "INFO" "ðŸ”§ GÃ©nÃ©ration du plan de rÃ©paration optimisÃ©..." "REPAIR"
+    
+    # Analyse de l'Ã©tat actuel basÃ© sur les scores
+    local arch_score=$(( (architecture_health * 100) / total_architecture_tests ))
+    local strand_score=$(( (strand_health * 100) / total_strand_tests ))
+    local func_score=$(( (function_health * 100) / total_function_tests ))
+    local config_score=$(( (config_health * 100) / total_config_tests ))
+    local perf_score=$(( (perf_health * 100) / total_perf_tests ))
+    local sec_score=$(( (security_health * 100) / total_security_tests ))
+    
+    local repair_plan_file="repair_plan_$(date +%Y%m%d_%H%M%S).md"
+    
+    {
+        echo "# ðŸ”§ PLAN DE RÃ‰PARATION OPTIMISÃ‰ ROMiii-ALIOD"
+        echo ""
+        echo "**Date:** $(date)"
+        echo "**Ã‰tat actuel:** Score global ${global_score}%"
+        echo "**Objectif:** Restauration complÃ¨te du systÃ¨me (>85%)"
+        echo ""
+        
+        echo "## ðŸ“Š Analyse de l'Ã‰tat Actuel"
+        echo ""
+        echo "| Composant | Score | Ã‰tat | PrioritÃ© |"
+        echo "|-----------|-------|------|----------|"
+        
+        # Architecture
+        if [[ $arch_score -lt 30 ]]; then
+            echo "| ðŸ—ï¸ Architecture | ${arch_score}% | ðŸš¨ CRITIQUE | P0 |"
+        elif [[ $arch_score -lt 70 ]]; then
+            echo "| ðŸ—ï¸ Architecture | ${arch_score}% | âš ï¸ INSUFFISANT | P1 |"
+        else
+            echo "| ðŸ—ï¸ Architecture | ${arch_score}% | âœ… BON | P3 |"
+        fi
+        
+        # Strands
+        if [[ $strand_score -lt 30 ]]; then
+            echo "| ðŸ§¬ Strands | ${strand_score}% | ðŸš¨ CRITIQUE | P0 |"
+        elif [[ $strand_score -lt 60 ]]; then
+            echo "| ðŸ§¬ Strands | ${strand_score}% | âš ï¸ INSUFFISANT | P1 |"
+        else
+            echo "| ðŸ§¬ Strands | ${strand_score}% | âœ… BON | P3 |"
+        fi
+        
+        # Fonctions
+        if [[ $func_score -lt 40 ]]; then
+            echo "| ðŸ”§ Fonctions | ${func_score}% | ðŸš¨ CRITIQUE | P0 |"
+        elif [[ $func_score -lt 70 ]]; then
+            echo "| ðŸ”§ Fonctions | ${func_score}% | âš ï¸ INSUFFISANT | P1 |"
+        else
+            echo "| ðŸ”§ Fonctions | ${func_score}% | âœ… BON | P3 |"
+        fi
+        
+        # Configuration
+        if [[ $config_score -lt 40 ]]; then
+            echo "| âš™ï¸ Configuration | ${config_score}% | ðŸš¨ CRITIQUE | P1 |"
+        elif [[ $config_score -lt 70 ]]; then
+            echo "| âš™ï¸ Configuration | ${config_score}% | âš ï¸ INSUFFISANT | P2 |"
+        else
+            echo "| âš™ï¸ Configuration | ${config_score}% | âœ… BON | P3 |"
+        fi
+        
+        # Performance
+        echo "| ðŸ“Š Performance | ${perf_score}% | â„¹ï¸ INFO | P2 |"
+        
+        # SÃ©curitÃ©
+        if [[ $sec_score -lt 40 ]]; then
+            echo "| ðŸ”’ SÃ©curitÃ© | ${sec_score}% | ðŸš¨ CRITIQUE | P0 |"
+        elif [[ $sec_score -lt 70 ]]; then
+            echo "| ðŸ”’ SÃ©curitÃ© | ${sec_score}% | âš ï¸ INSUFFISANT | P1 |"
+        else
+            echo "| ðŸ”’ SÃ©curitÃ© | ${sec_score}% | âœ… BON | P3 |"
+        fi
+        
+        echo ""
+        echo "**PrioritÃ©s:** P0 (ImmÃ©diat) > P1 (Urgent) > P2 (Important) > P3 (Maintenance)"
+        echo ""
+        
+        echo "## ðŸŽ¯ PHASE 1: RÃ‰PARATION CRITIQUE (P0 - ImmÃ©diat)"
+        echo ""
+        echo "### Ã‰tape 1.1: CrÃ©ation de la Couche Conceptuelle 0CORE"
+        echo ""
+        echo "**Objectif:** Restaurer les fondations thÃ©oriques du systÃ¨me"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Script de crÃ©ation automatique de 0CORE"
+        echo "mkdir -p 0CORE/{concepts,principles,mathematics,paradigms}"
+        echo ""
+        echo "# CrÃ©ation des concepts fondamentaux"
+        cat << 'EOF'
+./create_0core.sh --concepts \
+  quantum consciousness enantiomer strand \
+  aliod technicolor collatz matrix tgcq romiii
+EOF
+        echo ""
+        echo "# CrÃ©ation des principes"
+        cat << 'EOF'
+./create_0core.sh --principles \
+  duality recursion emergence conservation \
+  harmonics topology symmetry bootstrap
+EOF
+        echo ""
+        echo "# CrÃ©ation des mathÃ©matiques"
+        cat << 'EOF'
+./create_0core.sh --mathematics \
+  prime group field dimension \
+  chaos fractal holographic
+EOF
+        echo ""
+        echo "# CrÃ©ation des paradigmes"
+        cat << 'EOF'
+./create_0core.sh --paradigms \
+  bashaskell ecoevolution pure_contextual \
+  mirror_prototype dimensional_transport intelligence_emergence
+EOF
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 1.2: Restauration des DÃ©pendances Critiques"
+        echo ""
+        echo "**Fichiers manquants critiques dÃ©tectÃ©s:**"
+        
+        # Liste des fichiers critiques manquants
+        if [[ ! -f "3SRC/conductor/strand_interface.3src" ]]; then
+            echo "- âŒ \`3SRC/conductor/strand_interface.3src\` (Interface Bash-Haskell)"
+        fi
+        
+        if [[ ! -f "3SRC/support/telomere.3src" ]]; then
+            echo "- âŒ \`3SRC/support/telomere.3src\` (DÃ©finition paths)"
+        fi
+        
+        if [[ ! -f "3SRC/utils/acquire.3src" ]]; then
+            echo "- âŒ \`3SRC/utils/acquire.3src\` (Gestion locks)"
+        fi
+        
+        if [[ ! -f "3SRC/support/clean_bc_utils.3src" ]]; then
+            echo "- âŒ \`3SRC/support/clean_bc_utils.3src\` (Utilitaires calcul)"
+        fi
+        
+        if [[ ! -f "3SRC/utils/owns.3src" ]]; then
+            echo "- âŒ \`3SRC/utils/owns.3src\` (SystÃ¨me d'audit - CRITIQUE)"
+        fi
+        
+        echo ""
+        echo "**Commandes de rÃ©paration:**"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# CrÃ©ation des fichiers critiques manquants"
+        echo "./dependency_fixer.3src --create-missing --priority critical"
+        echo ""
+        echo "# Ou crÃ©ation manuelle guidÃ©e"
+        echo "./create_critical_dependencies.sh --interactive"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 1.3: Correction des Chemins et Liens Symboliques"
+        echo ""
+        echo "Selon le **Plan Correction Ã‰cosystÃ¨me - Option A**, crÃ©er les liens symboliques:"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Phase 1: CrÃ©ation des liens symboliques"
+        echo "./create_symbolic_links.sh"
+        echo ""
+        echo "# VÃ©rification des liens"
+        echo "ls -la | grep '^l'"
+        echo ""
+        echo "# Phase 2: Correction des chemins dans les fichiers"
+        echo "./fix_dependency_paths.sh"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 1.4: CrÃ©ation SystÃ¨me owns.3src (Audit Trail)"
+        echo ""
+        echo "**Importance critique:** Sans owns.3src, pas de traÃ§abilitÃ© ni d'auto-Ã©volution."
+        echo ""
+        echo "\`\`\`bash"
+        echo "# GÃ©nÃ©ration du systÃ¨me owns depuis template"
+        echo "./generate_owns_system.sh"
+        echo ""
+        echo "# Test du systÃ¨me owns"
+        echo "source 3SRC/utils/owns.3src"
+        echo "owns --track 3SRC/conductor/strand1.conductor.3src"
+        echo "owns --status"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "## ðŸš€ PHASE 2: RÃ‰PARATION URGENTE (P1 - Dans les 24h)"
+        echo ""
+        
+        echo "### Ã‰tape 2.1: ComplÃ©tion de la Structure 4LIOD"
+        echo ""
+        echo "**Modules Haskell manquants critiques:**"
+        
+        # Liste des modules 4LIOD manquants
+        local missing_4liod=(
+            "4LIOD/mathematical/has.4liod:Moteur Collatz-Triangles"
+            "4LIOD/mathematical/belly.4liod:Organe neuro-digestif"
+            "4LIOD/mathematical/scope.4liod:Matrice 300Ã—300"
+            "4LIOD/quantum/aliod.4liod:Ascenseur lunaire"
+            "4LIOD/quantum/orbital.4liod:Logique orbitale pure"
+            "4LIOD/quantum/enantiomer.4liod:Paires Ã©nantiomÃ¨res"
+            "4LIOD/consciousness/consciousness.4liod:Traitement Ã©mergence"
+            "4LIOD/consciousness/emergence.4liod:DÃ©tection patterns"
+        )
+        
+        for module in "${missing_4liod[@]}"; do
+            IFS=':' read -ra MOD <<< "$module"
+            local file="${MOD[0]}"
+            local desc="${MOD[1]}"
+            
+            if [[ ! -f "$file" ]]; then
+                echo "- âŒ \`$file\` ($desc)"
+            fi
+        done
+        
+        echo ""
+        echo "\`\`\`bash"
+        echo "# GÃ©nÃ©ration des modules Haskell manquants"
+        echo "./generate_4liod_modules.sh --all"
+        echo ""
+        echo "# Ou gÃ©nÃ©ration ciblÃ©e"
+        echo "./generate_4liod_modules.sh --mathematical"
+        echo "./generate_4liod_modules.sh --quantum"
+        echo "./generate_4liod_modules.sh --consciousness"
+        echo ""
+        echo "# Compilation et tests"
+        echo "cd 4LIOD && ./compile_all.sh"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 2.2: ImplÃ©mentation SystÃ¨me 5CRYPT"
+        echo ""
+        echo "**SÃ©curitÃ© critique manquante (Score: ${sec_score}%)**"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# CrÃ©ation de la structure 5CRYPT complÃ¨te"
+        echo "mkdir -p 5CRYPT/{core,protection,access}"
+        echo ""
+        echo "# GÃ©nÃ©ration des modules cryptographiques"
+        echo "./generate_5crypt_system.sh --all"
+        echo ""
+        echo "# Modules prioritaires:"
+        echo "./generate_5crypt_system.sh --module encoding    # Base-13"
+        echo "./generate_5crypt_system.sh --module quantum     # Crypto quantique"
+        echo "./generate_5crypt_system.sh --module consciousness # Protection conscience"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 2.3: Configuration SystÃ¨me ComplÃ¨te"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# CrÃ©ation de la configuration de base"
+        echo "mkdir -p CONFIG/{core,environment,specialized,tools}"
+        echo ""
+        echo "# GÃ©nÃ©ration des fichiers de config"
+        echo "./generate_config_system.sh --all"
+        echo ""
+        echo "# Configuration des strands"
+        echo "./configure_strands.sh --frequencies 432.0 --count 7"
+        echo ""
+        echo "# Variables d'environnement essentielles"
+        echo "cat > CONFIG/core/3src.config << 'EOFCONFIG'"
+        echo "# Configuration principale ROMiii-ALIOD"
+        echo "export STRAND_COUNT=7"
+        echo "export BASE_FREQUENCY=432.0"
+        echo "export RDPATH=\$(pwd)"
+        echo "export PROJECT_ROOT=\$RDPATH"
+        echo "EOFCONFIG"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "## ðŸ”¨ PHASE 3: RÃ‰PARATION IMPORTANTE (P2 - Cette semaine)"
+        echo ""
+        
+        echo "### Ã‰tape 3.1: AmÃ©lioration do.3src et SystÃ¨me \`3src dev\`"
+        echo ""
+        echo "Selon **Plan Correction Ã‰cosystÃ¨me - Option A:**"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Backup de do.3src actuel"
+        echo "cp do.3src do.3src.backup"
+        echo ""
+        echo "# Application de la version amÃ©liorÃ©e"
+        echo "# (Avec systÃ¨me 3src dev intÃ©grÃ©)"
+        echo "cp do.3src.improved do.3src"
+        echo ""
+        echo "# Test du systÃ¨me"
+        echo "3src dev \"test_program\""
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 3.2: Configuration VLR (3 Ã‰cosystÃ¨mes)"
+        echo ""
+        echo "**Architecture VLR:**"
+        echo "- VIVANT (Living): /var/www/3src/src/vendor/4liod/"
+        echo "- LOCAL (Home): ~/4liod/1R/"
+        echo "- REMOTE (System): /usr/src/ROMiii/"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Configuration VLR"
+        echo "source vlr_config.3src"
+        echo ""
+        echo "# VÃ©rification des 3 Ã©cosystÃ¨mes"
+        echo "vlr_status"
+        echo ""
+        echo "# Synchronisation QTSCDI"
+        echo "vlr_sync --from local --to remote"
+        echo "vlr_sync --from remote --to vivant"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 3.3: Tests et Validation ItÃ©rative"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Tests unitaires par composant"
+        echo "bash TESTS/unit/strand.tests"
+        echo "bash TESTS/unit/mathematical.tests"
+        echo "bash TESTS/unit/consciousness.tests"
+        echo ""
+        echo "# Tests d'intÃ©gration"
+        echo "bash TESTS/integration/conductor.tests"
+        echo "bash TESTS/integration/aliod.tests"
+        echo ""
+        echo "# Validation aprÃ¨s chaque phase"
+        echo "./system_validator.3src --architecture"
+        echo "./system_validator.3src --strands"
+        echo "./system_validator.3src --full"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "## ðŸ“Š PHASE 4: VALIDATION FINALE ET OPTIMISATION (P3)"
+        echo ""
+        
+        echo "### Ã‰tape 4.1: Validation ComplÃ¨te"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Validation orchestrÃ©e complÃ¨te"
+        echo "./dependency_orchestrator.3src --mode full"
+        echo ""
+        echo "# VÃ©rification score final"
+        echo "./system_validator.3src --full --json > final_validation.json"
+        echo ""
+        echo "# Objectif: Score â‰¥ 85%"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 4.2: Optimisation Performance"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# Profiling et optimisation"
+        echo "./performance_analyzer.sh --profile"
+        echo ""
+        echo "# Optimisation compilation Haskell"
+        echo "cd 4LIOD && ghc -O2 --make *.4liod"
+        echo ""
+        echo "# Cache intelligent"
+        echo "./optimize_cache.sh --enable-all"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "### Ã‰tape 4.3: Documentation et Sauvegarde"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# GÃ©nÃ©ration documentation complÃ¨te"
+        echo "./generate_documentation.sh --full"
+        echo ""
+        echo "# Sauvegarde systÃ¨me fonctionnel"
+        echo "./backup_system.sh --full --compress"
+        echo ""
+        echo "# Export configuration"
+        echo "./export_config.sh --all > system_config_backup.tar.gz"
+        echo "\`\`\`"
+        echo ""
+        
+        echo "## ðŸ“‹ CHECKLIST DE VALIDATION PAR PHASE"
+        echo ""
+        echo "### âœ… Phase 1 (P0) - Critique"
+        echo "- [ ] Couche 0CORE crÃ©Ã©e et peuplÃ©e (${arch_score}% â†’ >70%)"
+        echo "- [ ] Fichiers critiques restaurÃ©s (strand_interface, telomere, acquire)"
+        echo "- [ ] SystÃ¨me owns.3src opÃ©rationnel"
+        echo "- [ ] Liens symboliques crÃ©Ã©s"
+        echo "- [ ] Chemins corrigÃ©s dans tous les fichiers"
+        echo "- [ ] Validation: \`./system_validator.3src --architecture --strands\`"
+        echo ""
+        
+        echo "### âœ… Phase 2 (P1) - Urgent"
+        echo "- [ ] Modules 4LIOD essentiels crÃ©Ã©s et compilÃ©s (${func_score}% â†’ >70%)"
+        echo "- [ ] SystÃ¨me 5CRYPT implÃ©mentÃ© (${sec_score}% â†’ >70%)"
+        echo "- [ ] Configuration systÃ¨me complÃ¨te (${config_score}% â†’ >85%)"
+        echo "- [ ] Tests unitaires passent Ã  >80%"
+        echo "- [ ] Validation: \`./system_validator.3src --functions --config --security\`"
+        echo ""
+        
+        echo "### âœ… Phase 3 (P2) - Important"
+        echo "- [ ] SystÃ¨me \`3src dev\` opÃ©rationnel"
+        echo "- [ ] VLR configurÃ© (3 Ã©cosystÃ¨mes synchronisÃ©s)"
+        echo "- [ ] Tests d'intÃ©gration passent Ã  >85%"
+        echo "- [ ] Performance optimisÃ©e (${perf_score}% â†’ >60%)"
+        echo "- [ ] Validation: \`./system_validator.3src --performance\`"
+        echo ""
+        
+        echo "### âœ… Phase 4 (P3) - Optimisation"
+        echo "- [ ] Score global â‰¥ 85%"
+        echo "- [ ] Documentation complÃ¨te gÃ©nÃ©rÃ©e"
+        echo "- [ ] SystÃ¨me sauvegardÃ© et versionnÃ©"
+        echo "- [ ] Tous les tests (unit + integration) â‰¥ 90%"
+        echo "- [ ] Validation finale: \`./system_validator.3src --full\`"
+        echo ""
+        
+        echo "## ðŸš¨ ORDRE D'EXÃ‰CUTION RECOMMANDÃ‰"
+        echo ""
+        echo "\`\`\`bash"
+        echo "# === PHASE 1: FONDATIONS (P0) ==="
+        echo "echo \"ðŸ”§ Phase 1: RÃ©paration critique en cours...\""
+        echo ""
+        echo "# 1.1 CrÃ©ation 0CORE"
+        echo "./create_0core.sh --all"
+        echo ""
+        echo "# 1.2 DÃ©pendances critiques"
+        echo "./create_critical_dependencies.sh --all"
+        echo ""
+        echo "# 1.3 Liens symboliques"
+        echo "./create_symbolic_links.sh"
+        echo "./fix_dependency_paths.sh"
+        echo ""
+        echo "# 1.4 SystÃ¨me owns"
+        echo "./generate_owns_system.sh"
+        echo ""
+        echo "# Validation Phase 1"
+        echo "./system_validator.3src --architecture --strands"
+        echo ""
+        echo "# === PHASE 2: STRUCTURE (P1) ==="
+        echo "echo \"ðŸš€ Phase 2: RÃ©paration urgente en cours...\""
+        echo ""
+        echo "# 2.1 Modules 4LIOD"
+        echo "./generate_4liod_modules.sh --all"
+        echo "cd 4LIOD && ./compile_all.sh && cd .."
+        echo ""
+        echo "# 2.2 SystÃ¨me 5CRYPT"
+        echo "./generate_5crypt_system.sh --all"
+        echo ""
+        echo "# 2.3 Configuration"
+        echo "./generate_config_system.sh --all"
+        echo "./configure_strands.sh"
+        echo ""
+        echo "# Validation Phase 2"
+        echo "./system_validator.3src --functions --config --security"
+        echo ""
+        echo "# === PHASE 3: INTÃ‰GRATION (P2) ==="
+        echo "echo \"ðŸ”¨ Phase 3: RÃ©paration importante en cours...\""
+        echo ""
+        echo "# 3.1 do.3src amÃ©liorÃ©"
+        echo "cp do.3src.improved do.3src"
+        echo ""
+        echo "# 3.2 VLR"
+        echo "source vlr_config.3src"
+        echo "vlr_status"
+        echo ""
+        echo "# 3.3 Tests"
+        echo "./run_all_tests.sh"
+        echo ""
+        echo "# Validation Phase 3"
+        echo "./system_validator.3src --performance"
+        echo ""
+        echo "# === PHASE 4: FINALISATION (P3) ==="
+        echo "echo \"ðŸ“Š Phase 4: Validation finale et optimisation...\""
+        echo ""
+        echo "# 4.1 Validation complÃ¨te"
+        echo "./dependency_orchestrator.3src --mode full"
+        echo ""
+        echo "# 4.2 Optimisation"
+        echo "./performance_analyzer.sh --optimize"
+        echo ""
+        echo "# 4.3 Documentation et sauvegarde"
+        echo "./generate_documentation.sh --full"
+        echo "./backup_system.sh --full"
+        echo ""
+        echo "# VALIDATION FINALE"
+        echo "./system_validator.3src --full --json > final_validation.json"
+        echo ""
+        echo "echo \"âœ… RÃ©paration complÃ¨te terminÃ©e !\""
+        echo "\`\`\`"
+        echo ""
+        
+        echo "## ðŸŽ¯ MÃ‰TRIQUES DE SUCCÃˆS"
+        echo ""
+        echo "| MÃ©trique | Actuel | Objectif | Status |"
+        echo "|----------|--------|----------|--------|"
+        echo "| Score Global | ${global_score}% | â‰¥85% | ðŸš¨ |"
+        echo "| Architecture | ${arch_score}% | â‰¥90% | ðŸš¨ |"
+        echo "| Strands | ${strand_score}% | â‰¥85% | ðŸš¨ |"
+        echo "| Fonctions | ${func_score}% | â‰¥85% | âš ï¸ |"
+        echo "| Configuration | ${config_score}% | â‰¥85% | âš ï¸ |"
+        echo "| Performance | ${perf_score}% | â‰¥60% | âš ï¸ |"
+        echo "| SÃ©curitÃ© | ${sec_score}% | â‰¥85% | ðŸš¨ |"
+        echo ""
+        
+        echo "## ðŸ“ž SUPPORT ET RESSOURCES"
+        echo ""
+        echo "- **Documentation ADN:** 0CORE/concepts/*.0core"
+        echo "- **Plan Correction:** Plan Correction Ã‰cosystÃ¨me - Option A Complet.md"
+        echo "- **Logs validation:** $VALIDATION_LOG"
+        echo "- **Rapport validation:** validation_report_*.txt"
+        echo "- **Ce plan:** $repair_plan_file"
+        echo ""
+        
+        echo "## âš ï¸ AVERTISSEMENTS IMPORTANTS"
+        echo ""
+        echo "1. **Toujours sauvegarder avant modification majeure**"
+        echo "2. **Valider aprÃ¨s chaque phase** avec \`./system_validator.3src\`"
+        echo "3. **Ne pas sauter les phases** - l'ordre est crucial"
+        echo "4. **Tester en environnement isolÃ©** avant production"
+        echo "5. **Documenter toutes les modifications** dans owns.3src"
+        echo ""
+        
+        echo "---"
+        echo ""
+        echo "**Plan gÃ©nÃ©rÃ© automatiquement par:** system_validator.3src v2.2"
+        echo "**Date:** $(date)"
+        echo "**Session:** $(basename $VALIDATION_LOG .log)"
+        
+    } > "$repair_plan_file"
+    
+    log_validation "SUCCESS" "Plan de rÃ©paration optimisÃ© gÃ©nÃ©rÃ©: $repair_plan_file" "REPAIR"
+    
+    # Afficher le plan Ã  l'Ã©cran
+    cat "$repair_plan_file"
+    
+    return 0
+}
+
+# IntÃ©gration dans generate_final_report
+generate_final_report() {
+    local validation_end_time=$(date +%s)
+    local total_validation_time=$((validation_end_time - VALIDATION_START_TIME))
+    
+    # ... [Code existant du rapport] ...
+    
+    # GÃ©nÃ©ration du plan de rÃ©paration optimisÃ©
+    if [[ $global_score -lt 85 ]]; then
+        echo -e "\n${CYAN}ðŸ”§ GÃ‰NÃ‰RATION DU PLAN DE RÃ‰PARATION OPTIMISÃ‰${NC}"
+        echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+        
+        generate_optimized_repair_plan
+    else
+        echo -e "\n${GREEN}âœ… SYSTÃˆME OPÃ‰RATIONNEL - PAS DE RÃ‰PARATION NÃ‰CESSAIRE${NC}"
+        echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    fi
+}
+
+# =============================================================================
+# SECTION 8: FONCTION PRINCIPALE ET GESTION DES ARGUMENTS
+# =============================================================================
+
+show_help() {
+    cat << 'EOF'
+ðŸ” VALIDATEUR SYSTÃˆME ROMiii-ALIOD v2.2
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+USAGE:
+    ./system_validator.3src [OPTIONS]
+
+OPTIONS:
+    --help, -h              Affiche cette aide
+    --full, -f              Validation complÃ¨te (dÃ©faut)
+    --architecture, -a      Validation de l'architecture 1R seulement
+    --strands, -s           Validation des strands seulement
+    --functions, -fn        Validation des fonctions seulement
+    --config, -c            Validation des configurations seulement
+    --performance, -p       Tests de performance seulement
+    --security, -sec        Tests de sÃ©curitÃ© seulement
+    --quick, -q             Validation rapide (architecture + strands)
+    --verbose, -v           Mode verbeux (plus de dÃ©tails)
+    --quiet, -silent        Mode silencieux (erreurs seulement)
+    --report FILE           Sauvegarde le rapport dans un fichier
+    --json                  Sortie en format JSON
+    --fix                   Propose des corrections automatiques
+
+EXEMPLES:
+    ./system_validator.3src                    # Validation complÃ¨te
+    ./system_validator.3src --quick            # Validation rapide
+    ./system_validator.3src --strands --config # Strands + configuration
+    ./system_validator.3src --json > report.json # Export JSON
+    ./system_validator.3src --fix              # Validation + corrections
+
+NIVEAUX DE VALIDATION:
+    ðŸ—ï¸  Architecture 1R    - Structure des rÃ©pertoires et fichiers
+    ðŸ§¬ Strands             - 7 conducteurs et interface Bash-Haskell
+    ðŸ”§ Fonctions           - Fonctions critiques et bibliothÃ¨ques
+    âš™ï¸  Configuration      - Fichiers de config et variables
+    ðŸ“Š Performance         - Tests de charge et vitesse
+    ðŸ”’ SÃ©curitÃ©            - Permissions et vulnÃ©rabilitÃ©s
+
+SCORES:
+    90-100% : Excellent    - SystÃ¨me prÃªt pour production
+    75-89%  : Bon          - Fonctionnel avec amÃ©liorations mineures
+    50-74%  : Acceptable   - Fonctionnel mais nÃ©cessite amÃ©liorations
+    0-49%   : Insuffisant  - Corrections majeures requises
+
+EOF
+}
+
+main() {
+    local validate_all=true
+    local validate_architecture=false
+    local validate_strands=false
+    local validate_functions=false
+    local validate_config=false
+    local validate_performance=false
+    local validate_security=false
+    local quick_mode=false
+    local verbose_mode=false
+    local quiet_mode=false
+    local json_mode=false
+    local fix_mode=false
+    local report_file=""
+    
+    # Traitement des arguments
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --help|-h)
+                show_help
+                exit 0
+                ;;
+            --full|-f)
+                validate_all=true
+                shift
+                ;;
+            --architecture|-a)
+                validate_all=false
+                validate_architecture=true
+                shift
+                ;;
+            --strands|-s)
+                validate_all=false
+                validate_strands=true
+                shift
+                ;;
+            --functions|-fn)
+                validate_all=false
+                validate_functions=true
+                shift
+                ;;
+            --config|-c)
+                validate_all=false
+                validate_config=true
+                shift
+                ;;
+            --performance|-p)
+                validate_all=false
+                validate_performance=true
+                shift
+                ;;
+            --security|-sec)
+                validate_all=false
+                validate_security=true
+                shift
+                ;;
+            --quick|-q)
+                validate_all=false
+                quick_mode=true
+                shift
+                ;;
+            --verbose|-v)
+                verbose_mode=true
+                shift
+                ;;
+            --quiet|-silent)
+                quiet_mode=true
+                shift
+                ;;
+            --json)
+                json_mode=true
+                shift
+                ;;
+            --fix)
+                fix_mode=true
+                shift
+                ;;
+            --report)
+                report_file="$2"
+                shift 2
+                ;;
+            *)
+                log_validation "ERROR" "Option inconnue: $1" "ARGS"
+                show_help
+                exit 1
+                ;;
+        esac
+    done
+    
+    # Mode rapide
+    if [[ "$quick_mode" == "true" ]]; then
+        validate_architecture=true
+        validate_strands=true
+    fi
+    
+    # Mode silencieux
+    if [[ "$quiet_mode" == "true" ]]; then
+        exec 3>&1
+        exec 1>/dev/null
+    fi
+    
+    # BanniÃ¨re (sauf en mode JSON ou silencieux)
+    if [[ "$json_mode" != "true" && "$quiet_mode" != "true" ]]; then
+        echo -e "${PURPLE}"
+        cat << 'EOF'
+ðŸ”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•ðŸ”
+                    VALIDATEUR SYSTÃˆME ROMiii-ALIOD
+                  Architecture Bashaskell Quantum v2.2
+                     Validation Post-Installation
+ðŸ”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•ðŸ”
+EOF
+        echo -e "${NC}\n"
+    fi
+    
+    # Initialisation du log de validation
+    echo "Validation ROMiii-ALIOD dÃ©marrÃ©e le $(date)" > "$VALIDATION_LOG"
+    log_validation "INFO" "DÃ©marrage de la validation systÃ¨me..." "SYSTEM"
+    
+    # ExÃ©cution des validations
+    local architecture_result=0
+    local strands_result=0
+    local functions_result=0
+    local config_result=0
+    local performance_result=0
+    local security_result=0
+    
+    if [[ "$validate_all" == "true" || "$validate_architecture" == "true" ]]; then
+        validate_1r_architecture
+        architecture_result=$?
+    fi
+    
+    if [[ "$validate_all" == "true" || "$validate_strands" == "true" ]]; then
+        validate_strand_conductors
+        strands_result=$?
+    fi
+    
+    if [[ "$validate_all" == "true" || "$validate_functions" == "true" ]]; then
+        validate_critical_functions
+        functions_result=$?
+    fi
+    
+    if [[ "$validate_all" == "true" || "$validate_config" == "true" ]]; then
+        validate_configurations
+        config_result=$?
+    fi
+    
+    if [[ "$validate_all" == "true" || "$validate_performance" == "true" ]]; then
+        validate_performance
+        performance_result=$?
+    fi
+    
+    if [[ "$validate_all" == "true" || "$validate_security" == "true" ]]; then
+        validate_security
+        security_result=$?
+    fi
+    
+    # Mode de correction automatique
+    if [[ "$fix_mode" == "true" && $CRITICAL_FAILURES -gt 0 ]]; then
+        log_validation "INFO" "ðŸ”§ Mode correction automatique activÃ©..." "FIX"
+        
+        if command -v "./dependency_fixer.3src" &>/dev/null; then
+            log_validation "INFO" "Lancement du correcteur automatique..." "FIX"
+            ./dependency_fixer.3src --all
+            
+            # Re-validation aprÃ¨s correction
+            log_validation "INFO" "Re-validation aprÃ¨s corrections..." "FIX"
+            CRITICAL_FAILURES=0
+            FAILED_TESTS=0
+            
+            if [[ "$validate_architecture" == "true" ]]; then
+                validate_1r_architecture
+            fi
+        else
+            log_validation "WARN" "Correcteur automatique non trouvÃ©: ./dependency_fixer.3src" "FIX"
+        fi
+    fi
+    
+    # GÃ©nÃ©ration du rapport
+    if [[ "$json_mode" == "true" ]]; then
+        # Mode silencieux pour JSON
+        if [[ "$quiet_mode" == "true" ]]; then
+            exec 1>&3
+        fi
+        
+        # GÃ©nÃ©ration JSON
+        cat << EOF
+{
+    "timestamp": "$(date -Iseconds)",
+    "version": "2.2",
+    "validation_time": $(($(date +%s) - VALIDATION_START_TIME)),
+    "summary": {
+        "total_tests": $TOTAL_TESTS,
+        "passed": $PASSED_TESTS,
+        "failed": $FAILED_TESTS,
+        "warnings": ${#WARNING_ISSUES[@]},
+        "critical": $CRITICAL_FAILURES,
+        "global_score": $(( TOTAL_TESTS > 0 ? (PASSED_TESTS * 100) / TOTAL_TESTS : 0 ))
+    },
+    "results": {
+        "architecture": $architecture_result,
+        "strands": $strands_result,
+        "functions": $functions_result,
+        "configuration": $config_result,
+        "performance": $performance_result,
+        "security": $security_result
+    },
+    "critical_issues": [$(printf '"%s",' "${CRITICAL_ISSUES[@]}" | sed 's/,$//')],
+    "warnings": [$(printf '"%s",' "${WARNING_ISSUES[@]}" | sed 's/,$//')],
+    "recommendations": [$(printf '"%s",' "${RECOMMENDATIONS[@]}" | sed 's/,$//')],
+    "performance_metrics": [$(printf '"%s",' "${PERFORMANCE_METRICS[@]}" | sed 's/,$//')]
+}
+EOF
+    else
+        if [[ "$quiet_mode" == "true" ]]; then
+            exec 1>&3
+        fi
+        generate_final_report
+    fi
+    
+    # Sauvegarde du rapport si demandÃ©e
+    if [[ -n "$report_file" ]]; then
+        if [[ "$json_mode" == "true" ]]; then
+            main --json > "$report_file"
+        else
+            generate_final_report > "$report_file" 2>&1
+        fi
+        log_validation "SUCCESS" "Rapport sauvegardÃ©: $report_file" "SYSTEM"
+    fi
+    
+    # Code de sortie basÃ© sur les rÃ©sultats
+    if [[ $CRITICAL_FAILURES -gt 0 ]]; then
+        exit 2  # Erreurs critiques
+    elif [[ $FAILED_TESTS -gt 0 ]]; then
+        exit 1  # Ã‰checs non critiques
+    else
+        exit 0  # SuccÃ¨s
+    fi
+}
+
+# Point d'entrÃ©e
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

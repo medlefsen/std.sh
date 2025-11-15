@@ -1,0 +1,176 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+# acquire.3src - GÃ©nÃ©rÃ© par 2BH
+# GÃ¨re l'acquisition et la propagation dans l'Ã©cosystÃ¨me
+
+# Protection contre les redÃ©finitions
+[[ -n "$ACQUIRE_LOADED" ]] && return 0
+export ACQUIRE_LOADED=true
+
+# Source telomere dynamique
+if [[ -f "./telomere.3src" ]]; then
+    source ./telomere.3src
+    load_dynamic_technicolor
+fi
+#!/bin/bash
+# acquire.3src - SystÃ¨me de verrouillage strand avec protection rÃ©cursion
+
+# Guard contre multiples chargements
+if [[ -n "${ACQUIRE_LOADED}" ]]; then
+    return 0
+fi
+readonly ACQUIRE_LOADED=true
+
+# Timeout par dÃ©faut
+STRAND_LOCK_TIMEOUT="${STRAND_LOCK_TIMEOUT:-30}"
+STRAND_LOCK_DIR="${STRAND_LOCK_DIR:-/tmp}"
+
+# Acquisition lock avec protection contre deadlock
+acquire_strand_lock() {
+    local strand_id="${1:-${STRAND_LEVEL:-unknown}}"
+    local lockfile="$STRAND_LOCK_DIR/strand_${strand_id}.lock"
+    local timeout="${2:-$STRAND_LOCK_TIMEOUT}"
+    local elapsed=0
+    
+    # VÃ©rifier si on dÃ©tient dÃ©jÃ  le lock
+    if [[ -f "$lockfile" ]]; then
+        local lock_owner=$(cat "$lockfile" 2>/dev/null)
+        if [[ "$lock_owner" == "$$" ]]; then
+            # On dÃ©tient dÃ©jÃ  le lock, ne pas attendre
+            return 0
+        fi
+        
+        # Attendre libÃ©ration du lock
+        while [[ -f "$lockfile" && $elapsed -lt $timeout ]]; do
+            sleep 0.1
+            ((elapsed++))
+            
+            # VÃ©rifier si le processus dÃ©tenteur existe encore
+            if [[ -n "$lock_owner" ]]; then
+                if ! kill -0 "$lock_owner" 2>/dev/null; then
+                    # Processus mort, nettoyer lock orphelin
+                    rm -f "$lockfile"
+                    break
+                fi
+            fi
+        done
+        
+        # Timeout atteint
+        if [[ -f "$lockfile" ]]; then
+            echo "âš ï¸ Timeout acquisition lock strand_${strand_id} aprÃ¨s ${timeout}s" >&2
+            return 1
+        fi
+    fi
+    
+    # CrÃ©er le lock avec notre PID
+    echo "$$" > "$lockfile"
+    
+    # Trap pour libÃ©ration automatique
+    trap "rm -f '$lockfile'" EXIT INT TERM
+    
+    return 0
+}
+
+# LibÃ©ration explicite du lock
+release_strand_lock() {
+    local strand_id="${1:-${STRAND_LEVEL:-unknown}}"
+    local lockfile="$STRAND_LOCK_DIR/strand_${strand_id}.lock"
+    
+    # VÃ©rifier qu'on dÃ©tient le lock avant de le libÃ©rer
+    if [[ -f "$lockfile" ]]; then
+        local lock_owner=$(cat "$lockfile" 2>/dev/null)
+        if [[ "$lock_owner" == "$$" ]]; then
+            rm -f "$lockfile"
+        fi
+    fi
+}
+
+# VÃ©rifier l'Ã©tat du lock
+check_strand_lock() {
+    local strand_id="${1:-${STRAND_LEVEL:-unknown}}"
+    local lockfile="$STRAND_LOCK_DIR/strand_${strand_id}.lock"
+    
+    if [[ -f "$lockfile" ]]; then
+        local lock_owner=$(cat "$lockfile" 2>/dev/null)
+        echo "Locked by PID: $lock_owner"
+        return 1
+    else
+        echo "Unlocked"
+        return 0
+    fi
+}
+
+# Fonction manquante : load_dynamic_technicolor
+load_dynamic_technicolor() {
+    # Stub pour Ã©viter erreur - Ã  implÃ©menter complÃ¨tement
+    if [[ -f "./technicolor.3src" ]]; then
+        source "./technicolor.3src"
+    elif [[ -f "${CONDUCTOR_BASE}/technicolor.3src" ]]; then
+        source "${CONDUCTOR_BASE}/technicolor.3src"
+    else
+        # Mode dÃ©gradÃ© sans technicolor
+        return 0
+    fi
+}
+
+# Export des fonctions
+export -f acquire_strand_lock release_strand_lock check_strand_lock load_dynamic_technicolor
+
+# Configuration selon le contexte (local/distant)
+detect_acquisition_context() {
+    if [[ -n "$REMOTE_2BH" ]]; then
+        echo "ðŸŒ Mode distant dÃ©tectÃ© - orbitalisation active"
+        export ACQUIRE_MODE="remote"
+        export ACQUIRE_PROTOCOL="divert"
+    else
+        echo "ðŸ’» Mode local - acquisition directe"
+        export ACQUIRE_MODE="local"
+        export ACQUIRE_PROTOCOL="direct"
+    fi
+}
+
+# Transfert d'inode via divert.3src
+transfer_inode_zero() {
+    local source_inode="./inode/0"
+    local target_inode="./inode/PNPx_$(date +%s)"
+    
+    if [[ "$ACQUIRE_MODE" == "remote" ]]; then
+        echo "ðŸ“¡ Transfert distant: $source_inode â†’ $target_inode"
+        ./divert.3src transfer "$source_inode" "$target_inode"
+        
+        # Retour de l'inode/1
+        echo "ðŸ“¥ RÃ©ception inode/1 en retour"
+        ./divert.3src receive "./inode/1"
+    fi
+}
+
+# Ã‰tablissement de la tonalitÃ©
+establish_wmatrix_tone() {
+    local base_frequency="432"
+    local orbital_radius="${SCHWARZSCHILD_RADIUS:-1}"
+    
+    # Calcul de la frÃ©quence orbitale
+    local orbital_frequency=$(echo "scale=4; $base_frequency / $orbital_radius" | bc)
+    
+    echo "ðŸŽµ TonalitÃ© Ã©tablie: ${orbital_frequency}Hz"
+    
+    # Propagation dans wmatrix
+    for wm in wm*.3src; do
+        [[ -f "$wm" ]] && echo "TONE:$orbital_frequency" > "${wm%.3src}.tone"
+    done
+}
+
+# Fonction principale d'acquisition
+acquire_main() {
+    detect_acquisition_context
+    transfer_inode_zero
+    establish_wmatrix_tone
+    
+    # Activation de la propagation
+    if [[ -f "./propagate.3src" ]]; then
+        ./propagate.3src --mode="$ACQUIRE_MODE" --frequency="432"
+    fi
+}
+
+# Auto-exÃ©cution si appelÃ© directement
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && acquire_main "$@"

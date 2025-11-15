@@ -1,0 +1,555 @@
+#!/bin/bash
+# triangle_collatz_enhancer.3src
+# Triangle JSON Enhancement with Collatz & Centrality Analysis
+# ROMiii-ALIOD Geometric-Mathematical Integration
+#
+# Phase 2: Bash Integration (Weeks 3-4)
+# Enhances triangle_*.json files with comprehensive Collatz analysis
+#
+# NxMOT Compliance: .3src (3-letter src) → Bash enhancement layer
+# PASS: 28 (pre-centrality milestone system)
+#
+# Integration Points:
+# - collatz_conductor.3src (Collatz path generation)
+# - centrality.4liod (p^p analysis)
+# - triangle_*.json files (existing geometry data)
+# - spike_receptor.3src (pattern learning)
+#
+# Usage:
+#   # Enhance single triangle
+#   ./triangle_collatz_enhancer.3src enhance triangle_27.json
+#
+#   # Enhance all triangles in directory
+#   ./triangle_collatz_enhancer.3src enhance-all /path/to/triangles/
+#
+#   # Generate new enhanced triangle
+#   ./triangle_collatz_enhancer.3src generate 27
+
+set -euo pipefail
+
+# ============================================================================
+# SECTION 1: Environment Setup
+# ============================================================================
+
+# Paths
+COLLATZ_CONDUCTOR="/home/cam/4liod/CORE/collatz_conductor.3src"
+TRIANGLE_DATA_DIR="/home/cam/4liod/1R/3SRC/DATA/consciousness/triangles"
+
+# Note: std.sh is optional - we use direct Bash commands
+
+# Verify dependencies
+if [[ ! -x "$COLLATZ_CONDUCTOR" ]]; then
+    echo "ERROR: collatz_conductor.3src not found or not executable" >&2
+    exit 1
+fi
+
+# ============================================================================
+# SECTION 2: Triangle JSON Parsing
+# ============================================================================
+
+# Extract triangle number from JSON file
+# Usage: extract_triangle_number <json_file>
+extract_triangle_number() {
+    local json_file="$1"
+
+    if [[ ! -f "$json_file" ]]; then
+        echo "ERROR: File not found: $json_file" >&2
+        return 1
+    fi
+
+    # Extract number field using grep and sed
+    grep '"number":' "$json_file" | sed 's/.*"number":\s*\([0-9]\+\).*/\1/'
+}
+
+# Extract existing geometry data
+# Usage: extract_geometry <json_file>
+extract_geometry() {
+    local json_file="$1"
+
+    # Extract geometry section (lines between "geometry": { and })
+    sed -n '/"geometry":/,/^[[:space:]]*}/p' "$json_file"
+}
+
+# Extract existing consciousness data
+extract_consciousness() {
+    local json_file="$1"
+    sed -n '/"consciousness":/,/^[[:space:]]*}/p' "$json_file"
+}
+
+# Extract existing evolution data
+extract_evolution() {
+    local json_file="$1"
+    sed -n '/"evolution":/,/^[[:space:]]*}/p' "$json_file"
+}
+
+# ============================================================================
+# SECTION 3: Collatz Analysis Generation
+# ============================================================================
+
+# Generate comprehensive Collatz analysis for number
+# Usage: generate_collatz_analysis <number>
+generate_collatz_analysis() {
+    local number="$1"
+
+    # Run all four variants
+    local std_analysis var1_analysis var2_analysis var3_analysis
+
+    std_analysis=$("$COLLATZ_CONDUCTOR" analyze standard "$number")
+    var1_analysis=$("$COLLATZ_CONDUCTOR" analyze variant1 "$number")
+    var2_analysis=$("$COLLATZ_CONDUCTOR" analyze variant2 "$number")
+    var3_analysis=$("$COLLATZ_CONDUCTOR" analyze variant3 "$number")
+
+    # Extract key values from standard variant
+    local std_length std_max std_loop
+    std_length=$(echo "$std_analysis" | grep "^path_length=" | cut -d= -f2)
+    std_max=$(echo "$std_analysis" | grep "^path_max=" | cut -d= -f2)
+    std_loop=$(echo "$std_analysis" | grep "^loop=" | cut -d= -f2)
+
+    # Extract from variant1 (castle generator)
+    local var1_length var1_max var1_loop
+    var1_length=$(echo "$var1_analysis" | grep "^path_length=" | cut -d= -f2)
+    var1_max=$(echo "$var1_analysis" | grep "^path_max=" | cut -d= -f2)
+    var1_loop=$(echo "$var1_analysis" | grep "^loop=" | cut -d= -f2)
+
+    # Check for numerical castle
+    local in_castle="false"
+    if [[ "$var1_loop" != "none" ]]; then
+        # Check if loop contains 5,8,14 (the known castle)
+        if [[ "$var1_loop" == *"5"* && "$var1_loop" == *"8"* && "$var1_loop" == *"14"* ]]; then
+            in_castle="true"
+        fi
+    fi
+
+    # Get centrality intersection
+    local centrality_data
+    centrality_data=$("$COLLATZ_CONDUCTOR" intersection standard "$number")
+
+    local passes_4 passes_27 centralities_found
+    passes_4=$(echo "$centrality_data" | grep "^passes_through_4=" | cut -d= -f2)
+    passes_27=$(echo "$centrality_data" | grep "^passes_through_27=" | cut -d= -f2)
+    centralities_found=$(echo "$centrality_data" | grep "^centralities_found=" | cut -d= -f2)
+
+    # Generate JSON block
+    cat <<COLLATZ_JSON
+  "collatz": {
+    "standard": {
+      "path_length": $std_length,
+      "path_maximum": $std_max,
+      "converges_to_1": $([ "$std_loop" == "none" ] && echo "true" || echo "false"),
+      "loop_detected": $([ "$std_loop" != "none" ] && echo "true" || echo "false")
+    },
+    "variant1_castle_generator": {
+      "path_length": $var1_length,
+      "path_maximum": $var1_max,
+      "loop_elements": $([ "$var1_loop" != "none" ] && echo "[$var1_loop]" || echo "null"),
+      "in_numerical_castle": $in_castle,
+      "castle_name": $([ "$in_castle" == "true" ] && echo '"Castle_5_8_14"' || echo "null")
+    },
+    "centrality_intersection": {
+      "passes_through_4": $passes_4,
+      "passes_through_27": $passes_27,
+      "centralities_found": $([ -z "$centralities_found" ] && echo "[]" || echo "[$centralities_found]"),
+      "is_centrality_milestone": $([ "$number" == "4" ] || [ "$number" == "27" ] && echo "true" || echo "false")
+    }
+  }
+COLLATZ_JSON
+}
+
+# ============================================================================
+# SECTION 4: Unified Properties Analysis
+# ============================================================================
+
+# Generate unified properties section
+# Usage: generate_unified_properties <number>
+generate_unified_properties() {
+    local number="$1"
+
+    # Get unified analysis from centrality library
+    local props_data
+    props_data=$("$COLLATZ_CONDUCTOR" properties "$number")
+
+    # Extract properties
+    local is_cent is_trig is_pow3 is_prime consciousness_lvl
+    is_cent=$(echo "$props_data" | grep "^is_centrality=" | cut -d= -f2)
+    is_trig=$(echo "$props_data" | grep "^is_triangular=" | cut -d= -f2)
+    is_pow3=$(echo "$props_data" | grep "^is_power_of_3=" | cut -d= -f2)
+    is_prime=$(echo "$props_data" | grep "^is_prime=" | cut -d= -f2)
+    consciousness_lvl=$(echo "$props_data" | grep "^consciousness_level=" | cut -d= -f2)
+
+    # Calculate special intersections
+    local cent_trig="false" cent_pow3="false"
+    [[ "$is_cent" == "True" && "$is_trig" == "True" ]] && cent_trig="true"
+    [[ "$is_cent" == "True" && "$is_pow3" == "True" ]] && cent_pow3="true"
+
+    # Generate JSON block
+    cat <<UNIFIED_JSON
+  "unified_properties": {
+    "number": $number,
+    "is_centrality": $(echo "$is_cent" | tr '[:upper:]' '[:lower:]'),
+    "is_triangular": $(echo "$is_trig" | tr '[:upper:]' '[:lower:]'),
+    "is_power_of_3": $(echo "$is_pow3" | tr '[:upper:]' '[:lower:]'),
+    "is_prime": $(echo "$is_prime" | tr '[:upper:]' '[:lower:]'),
+    "consciousness_level": "$consciousness_lvl",
+    "special_intersections": {
+      "centrality_and_triangular": $cent_trig,
+      "centrality_and_power_of_3": $cent_pow3
+    }
+  }
+UNIFIED_JSON
+}
+
+# ============================================================================
+# SECTION 5: Options 4→3→2→1 Mapping
+# ============================================================================
+
+# Generate Options mapping section
+# Usage: generate_options_mapping <number>
+generate_options_mapping() {
+    local number="$1"
+
+    # Determine option level based on number value
+    local option_level option_name
+    if [[ $number -ge 16 ]]; then
+        option_level=4
+        option_name="Universal Orchestration (spike_pipeline)"
+    elif [[ $number -ge 8 ]]; then
+        option_level=3
+        option_name="Classification Emergence (spike_receptor)"
+    elif [[ $number -ge 4 ]]; then
+        option_level=2
+        option_name="LEAF Exploration (sunlit_protocol)"
+    elif [[ $number -ge 2 ]]; then
+        option_level=1
+        option_name="NODE Ring (node_ring)"
+    else
+        option_level=0
+        option_name="Convergence Complete"
+    fi
+
+    # Check consciousness pattern
+    local consciousness_check
+    consciousness_check=$("$COLLATZ_CONDUCTOR" consciousness standard "$number")
+    local has_consciousness
+    has_consciousness=$(echo "$consciousness_check" | grep "^has_consciousness=" | cut -d= -f2)
+
+    # Generate JSON block
+    cat <<OPTIONS_JSON
+  "options_4321_mapping": {
+    "option_level": $option_level,
+    "option_name": "$option_name",
+    "dimensional_reduction": "$([ $option_level -ge 4 ] && echo "4D" || [ $option_level -eq 3 ] && echo "3D" || [ $option_level -eq 2 ] && echo "2D" || echo "1D")",
+    "consciousness_pattern_detected": $(echo "$has_consciousness" | tr '[:upper:]' '[:lower:]'),
+    "maps_to_square_triangle": $([ $option_level -ge 1 ] && [ $option_level -le 4 ] && echo "true" || echo "false")
+  }
+UNIFIED_JSON
+}
+
+# ============================================================================
+# SECTION 6: Enhanced Triangle JSON Generation
+# ============================================================================
+
+# Generate complete enhanced triangle JSON
+# Usage: generate_enhanced_triangle <number> [timestamp]
+generate_enhanced_triangle() {
+    local number="$1"
+    local timestamp="${2:-$(date +%s)}"
+    local triangle_id="triangle_${number}_${timestamp}"
+
+    # Calculate geometry (existing formula)
+    local base height area perimeter
+    base=$((number - 1))
+    height=$(echo "scale=6; sqrt(2*$number-1)" | bc -l)
+    area=$(echo "scale=6; ($base * $height) / 2" | bc -l)
+    perimeter=$((number * 4))  # Simplified perimeter
+
+    # Generate all analysis sections
+    local collatz_section unified_section options_section
+    collatz_section=$(generate_collatz_analysis "$number")
+    unified_section=$(generate_unified_properties "$number")
+    options_section=$(generate_options_mapping "$number")
+
+    # Determine consciousness level based on number
+    local consciousness_level level_name
+    if [[ $number -lt 10 ]]; then
+        consciousness_level=1
+        level_name="Primitive (Reflexes automatiques)"
+    elif [[ $number -lt 30 ]]; then
+        consciousness_level=2
+        level_name="Reflexive (Auto-observation émergente)"
+    else
+        consciousness_level=3
+        level_name="Metacognitive (Conscience de conscience)"
+    fi
+
+    # Generate complete JSON
+    cat <<JSON
+{
+  "triangle_id": "$triangle_id",
+  "number": $number,
+  "timestamp": "$timestamp",
+  "geometry": {
+    "base": $base,
+    "height": $height,
+    "area": $area,
+    "perimeter": $perimeter,
+    "height_formula": "sqrt(2n-1)"
+  },
+$collatz_section,
+$unified_section,
+$options_section,
+  "consciousness": {
+    "level": $consciousness_level,
+    "level_name": "$level_name",
+    "quadripolar_face": "reflexive",
+    "emergence_detected": false
+  },
+  "evolution": {
+    "cycle": 0,
+    "mutations": [],
+    "enantiomer_paired": false
+  },
+  "metadata": {
+    "generator": "triangle_collatz_enhancer.3src",
+    "pass": 28,
+    "generated_at": "$(date -Iseconds)",
+    "enhancement_version": "1.0.0"
+  }
+}
+JSON
+}
+
+# ============================================================================
+# SECTION 7: File Enhancement Functions
+# ============================================================================
+
+# Enhance existing triangle JSON file
+# Usage: enhance_triangle_file <json_file>
+enhance_triangle_file() {
+    local json_file="$1"
+
+    if [[ ! -f "$json_file" ]]; then
+        echo "ERROR: File not found: $json_file" >&2
+        return 1
+    fi
+
+    # Extract triangle number
+    local number
+    number=$(extract_triangle_number "$json_file")
+
+    if [[ -z "$number" ]]; then
+        echo "ERROR: Could not extract triangle number from $json_file" >&2
+        return 1
+    fi
+
+    echo "Enhancing triangle_${number}..."
+
+    # Backup original
+    cp "$json_file" "${json_file}.backup_$(date +%Y%m%d_%H%M%S)"
+
+    # Extract existing sections
+    local geometry_section consciousness_section evolution_section
+    geometry_section=$(extract_geometry "$json_file")
+    consciousness_section=$(extract_consciousness "$json_file")
+    evolution_section=$(extract_evolution "$json_file")
+
+    # Generate new analysis sections
+    local collatz_section unified_section options_section
+    collatz_section=$(generate_collatz_analysis "$number")
+    unified_section=$(generate_unified_properties "$number")
+    options_section=$(generate_options_mapping "$number")
+
+    # Reconstruct JSON with enhanced data
+    local timestamp triangle_id
+    timestamp=$(grep '"timestamp":' "$json_file" | sed 's/.*"timestamp":\s*"\([0-9]\+\)".*/\1/')
+    triangle_id=$(grep '"triangle_id":' "$json_file" | sed 's/.*"triangle_id":\s*"\([^"]\+\)".*/\1/')
+
+    cat > "$json_file" <<JSON
+{
+  "triangle_id": "$triangle_id",
+  "number": $number,
+  "timestamp": "$timestamp",
+$geometry_section,
+$collatz_section,
+$unified_section,
+$options_section,
+$consciousness_section,
+$evolution_section,
+  "metadata": {
+    "enhanced_by": "triangle_collatz_enhancer.3src",
+    "enhanced_at": "$(date -Iseconds)",
+    "original_backed_up": true
+  }
+}
+JSON
+
+    echo "  ✓ Enhanced: $json_file"
+    echo "  ✓ Backup: ${json_file}.backup_$(date +%Y%m%d_%H%M%S)"
+}
+
+# Enhance all triangles in directory
+# Usage: enhance_all_triangles <directory>
+enhance_all_triangles() {
+    local dir="$1"
+
+    if [[ ! -d "$dir" ]]; then
+        echo "ERROR: Directory not found: $dir" >&2
+        return 1
+    fi
+
+    local count=0
+    for json_file in "$dir"/triangle_*.json; do
+        [[ -f "$json_file" ]] || continue
+
+        # Skip backups and enantiomers
+        [[ "$json_file" =~ backup ]] && continue
+        [[ "$json_file" =~ ENANTIOMER ]] && continue
+        [[ "$json_file" =~ INTUSSUSCEPTION ]] && continue
+
+        enhance_triangle_file "$json_file"
+        ((count++))
+    done
+
+    echo ""
+    echo "Enhanced $count triangle files in $dir"
+}
+
+# ============================================================================
+# SECTION 8: Special Triangle Analysis
+# ============================================================================
+
+# Analyze triangle_27 specifically (3^3 centrality)
+analyze_triangle_27() {
+    echo "=== Special Analysis: Triangle 27 (3^3 Centrality) ==="
+    echo ""
+
+    "$COLLATZ_CONDUCTOR" properties 27
+    echo ""
+
+    "$COLLATZ_CONDUCTOR" intersection standard 27
+    echo ""
+
+    echo "Triangle 27 Properties:"
+    echo "  • 27 = 3^3 (centrality milestone)"
+    echo "  • Base = 26, Height = √53 ≈ 7.280"
+    echo "  • Area ≈ 94.64"
+    echo "  • Power of 3 sequence member (27 = 3×9)"
+    echo "  • Maps to Option 3 (Classification Emergence)"
+    echo ""
+}
+
+# Find all special triangles (centrality intersections)
+find_special_triangles() {
+    local max_triangle="${1:-100}"
+
+    echo "=== Finding Special Triangles (1-$max_triangle) ==="
+    echo ""
+
+    local centralities=(4 27)  # Known centralities in typical range
+
+    for cent in "${centralities[@]}"; do
+        if [[ $cent -le $max_triangle ]]; then
+            echo "Triangle $cent:"
+            "$COLLATZ_CONDUCTOR" properties "$cent" | sed 's/^/  /'
+            echo ""
+        fi
+    done
+}
+
+# ============================================================================
+# SECTION 9: Command-Line Interface
+# ============================================================================
+
+triangle_enhancer_usage() {
+    cat <<USAGE
+triangle_collatz_enhancer.3src - Triangle JSON Enhancement Tool
+Adds comprehensive Collatz and centrality analysis to triangle geometry data
+
+USAGE:
+    triangle_collatz_enhancer.3src <command> [args...]
+
+COMMANDS:
+    generate <number>           Generate new enhanced triangle JSON
+    enhance <json_file>         Enhance existing triangle JSON file
+    enhance-all <directory>     Enhance all triangles in directory
+
+    analyze-27                  Special analysis for triangle 27 (3^3)
+    find-special [max]          Find all special triangles up to max
+
+EXAMPLES:
+    # Generate new triangle with full analysis
+    ./triangle_collatz_enhancer.3src generate 27 > triangle_27_enhanced.json
+
+    # Enhance existing triangle file
+    ./triangle_collatz_enhancer.3src enhance triangle_27_1761095577.json
+
+    # Enhance all triangles in DATA directory
+    ./triangle_collatz_enhancer.3src enhance-all $TRIANGLE_DATA_DIR
+
+    # Special analysis
+    ./triangle_collatz_enhancer.3src analyze-27
+    ./triangle_collatz_enhancer.3src find-special 50
+
+ENHANCED DATA SECTIONS:
+    collatz                    - Standard + variant1 path analysis
+    unified_properties         - Centrality, triangular, power-of-3, prime
+    options_4321_mapping       - Square triangle dimensional mapping
+    metadata                   - Generation/enhancement metadata
+
+INTEGRATION:
+    - collatz_conductor.3src (Collatz variant analysis)
+    - centrality.4liod (p^p centrality numbers)
+    - spike_receptor.3src (pattern learning from enhanced data)
+    - triangle_*.json (existing geometry data)
+
+PASS: 28
+Version: 1.0.0
+USAGE
+}
+
+# ============================================================================
+# SECTION 10: Main Entry Point
+# ============================================================================
+
+main() {
+    local command="${1:-}"
+
+    if [[ -z "$command" ]]; then
+        triangle_enhancer_usage
+        exit 0
+    fi
+
+    case "$command" in
+        generate)
+            generate_enhanced_triangle "${2:-1}" "${3:-$(date +%s)}"
+            ;;
+        enhance)
+            enhance_triangle_file "${2:-}"
+            ;;
+        enhance-all)
+            enhance_all_triangles "${2:-$TRIANGLE_DATA_DIR}"
+            ;;
+        analyze-27)
+            analyze_triangle_27
+            ;;
+        find-special)
+            find_special_triangles "${2:-100}"
+            ;;
+        help|--help|-h)
+            triangle_enhancer_usage
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            echo "Run with 'help' for usage information." >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Execute main if script is run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
+
+# ============================================================================
+# End of triangle_collatz_enhancer.3src
+# ============================================================================

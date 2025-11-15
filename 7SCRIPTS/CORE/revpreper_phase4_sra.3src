@@ -1,0 +1,246 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_phase4_sra.3src - REVPREPER Phase IV: SRA Protocol Application
+# Purpose: Map scripts to Roman steps (I-V) and archaeological domains
+# Version: 1.0.0
+# Date: 2025-11-02
+# SRA: Phase IV - SRA Protocol Application
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+
+# Input files
+readonly PIC_CLASSIFICATION="$EXCAVATION_DIR/pic_classification.json"
+
+# Output files
+readonly SRA_REGISTRY="$EXCAVATION_DIR/sra_registry.json"
+
+# Colors
+readonly Color_Off='\033[0m'
+readonly Green='\033[0;32m'
+readonly Cyan='\033[0;36m'
+readonly BGreen='\033[1;32m'
+readonly BBlue='\033[1;34m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SRA CLASSIFICATION LOGIC
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Determine SRA Roman step based on script functionality
+# I   = Bootstrapping/Initialization
+# II  = Core Operations
+# III = Transformation/Processing
+# IV  = Analysis/Monitoring
+# V   = Deployment/Output
+classify_sra_step() {
+    local script="$1"
+
+    # Step I: Bootstrapping/Initialization
+    if [[ "$script" =~ ^(boot|bootstrap|init|anchor|belly) ]] || \
+       [[ "$script" =~ (init|setup|config|install)\.3src$ ]]; then
+        echo "I|Bootstrapping"
+        return
+    fi
+
+    # Step II: Core Operations
+    if [[ "$script" =~ ^(do|go|has|owns|in|di|phase|kernel|machine|operations) ]] || \
+       [[ "$script" =~ (core|main|primary)\.3src$ ]]; then
+        echo "II|Core Operations"
+        return
+    fi
+
+    # Step III: Transformation/Processing
+    if [[ "$script" =~ (transform|process|convert|generate|synth|morph) ]] || \
+       [[ "$script" =~ ^(divert|empty|forloop|pipe) ]]; then
+        echo "III|Transformation"
+        return
+    fi
+
+    # Step IV: Analysis/Monitoring
+    if [[ "$script" =~ (monitor|validator|detector|analyzer|tracker|consciousness|wisdom) ]] || \
+       [[ "$script" =~ (check|verify|test|validate)\.3src$ ]]; then
+        echo "IV|Analysis"
+        return
+    fi
+
+    # Step V: Deployment/Output
+    if [[ "$script" =~ ^(deploy|output|export|publish|release) ]] || \
+       [[ "$script" =~ (deploy|prod|release)\.3src$ ]]; then
+        echo "V|Deployment"
+        return
+    fi
+
+    # Default: Step II (Core Operations)
+    echo "II|Core Operations"
+}
+
+# Determine archaeological domain
+# Classification = Periods/Eras (bootstrap, foundation)
+# Terrains = Spatial contexts (phase, stage, step operations)
+# Tools = Methodologies (consciousness, quantum, crypto)
+# AriadneThread = Continuity/Temporal (owns, tracking, evolution)
+classify_archaeological_domain() {
+    local script="$1"
+
+    # Classification domain (periods/eras - bootstrapping)
+    if [[ "$script" =~ (boot|init|anchor|epoch|dimension|cycle) ]]; then
+        echo "Classification"
+        return
+    fi
+
+    # Terrains domain (spatial contexts - phase/stage/step)
+    if [[ "$script" =~ (phase|stage|step|terrain|spatial|context) ]]; then
+        echo "Terrains"
+        return
+    fi
+
+    # Tools domain (methodologies - consciousness, quantum, crypto)
+    if [[ "$script" =~ (consciousness|quantum|crypt|wisdom|methodolog) ]] || \
+       [[ "$script" =~ (tool|technique|approach|plateau) ]]; then
+        echo "Tools"
+        return
+    fi
+
+    # Ariadne's Thread domain (continuity - owns, tracking)
+    if [[ "$script" =~ (owns|track|evolution|history|timeline|thread|denivelation) ]]; then
+        echo "AriadneThread"
+        return
+    fi
+
+    # Default: Terrains (most scripts are operational)
+    echo "Terrains"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PHASE IV - MAIN EXECUTION
+# ═══════════════════════════════════════════════════════════════════════════
+
+echo ""
+echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+echo -e "${BGreen}║  REVPREPER Phase IV - SRA Protocol Application                           ║${Color_Off}"
+echo -e "${BGreen}║  SRA Step: IV - Roman Steps & Archaeological Domains                     ║${Color_Off}"
+echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+echo ""
+
+# Check Phase III output exists
+if [[ ! -f "$PIC_CLASSIFICATION" ]]; then
+    echo "❌ Error: Phase III incomplete - PIC classification not found"
+    exit 1
+fi
+
+echo -e "${Cyan}📋 Classifying scripts with SRA protocol...${Color_Off}"
+
+# Process all scripts in one jq pass with bash helper functions
+temp_bash_map=$(mktemp)
+
+# Extract scripts and classify them
+jq -r '.classifications[] | .script' "$PIC_CLASSIFICATION" | while read -r script; do
+    [[ -z "$script" ]] && continue
+
+    # Get SRA step
+    sra_result=$(classify_sra_step "$script")
+    IFS='|' read -r roman semantic <<< "$sra_result"
+
+    # Get archaeological domain
+    domain=$(classify_archaeological_domain "$script")
+
+    # Output JSON entry
+    jq -n \
+        --arg script "$script" \
+        --arg roman "$roman" \
+        --arg semantic "$semantic" \
+        --arg domain "$domain" \
+        '{
+            script: $script,
+            sra_roman_step: $roman,
+            sra_semantic: $semantic,
+            archaeological_domain: $domain
+        }' >> "$temp_bash_map"
+done
+
+echo -e "${Cyan}📋 Assembling SRA registry...${Color_Off}"
+
+# Combine with PIC classification data
+classifications=$(jq -s '.' "$temp_bash_map")
+
+# Count by Roman step
+step_i=$(echo "$classifications" | jq '[.[] | select(.sra_roman_step == "I")] | length')
+step_ii=$(echo "$classifications" | jq '[.[] | select(.sra_roman_step == "II")] | length')
+step_iii=$(echo "$classifications" | jq '[.[] | select(.sra_roman_step == "III")] | length')
+step_iv=$(echo "$classifications" | jq '[.[] | select(.sra_roman_step == "IV")] | length')
+step_v=$(echo "$classifications" | jq '[.[] | select(.sra_roman_step == "V")] | length')
+
+# Count by domain
+domain_class=$(echo "$classifications" | jq '[.[] | select(.archaeological_domain == "Classification")] | length')
+domain_terr=$(echo "$classifications" | jq '[.[] | select(.archaeological_domain == "Terrains")] | length')
+domain_tools=$(echo "$classifications" | jq '[.[] | select(.archaeological_domain == "Tools")] | length')
+domain_thread=$(echo "$classifications" | jq '[.[] | select(.archaeological_domain == "AriadneThread")] | length')
+
+# Build final registry
+final=$(jq -n \
+    --argjson classifications "$classifications" \
+    --argjson step_i "$step_i" \
+    --argjson step_ii "$step_ii" \
+    --argjson step_iii "$step_iii" \
+    --argjson step_iv "$step_iv" \
+    --argjson step_v "$step_v" \
+    --argjson domain_class "$domain_class" \
+    --argjson domain_terr "$domain_terr" \
+    --argjson domain_tools "$domain_tools" \
+    --argjson domain_thread "$domain_thread" \
+    '{
+        generation_date: (now | todate),
+        sra_step: "IV - SRA Protocol Application",
+        total_scripts: ($classifications | length),
+        sra_statistics: {
+            step_I_bootstrapping: $step_i,
+            step_II_core_operations: $step_ii,
+            step_III_transformation: $step_iii,
+            step_IV_analysis: $step_iv,
+            step_V_deployment: $step_v
+        },
+        archaeological_statistics: {
+            classification_domain: $domain_class,
+            terrains_domain: $domain_terr,
+            tools_domain: $domain_tools,
+            ariadne_thread_domain: $domain_thread
+        },
+        sra_mappings: $classifications
+    }')
+
+echo "$final" > "$SRA_REGISTRY"
+rm -f "$temp_bash_map"
+
+# Display results
+total=$(jq '.total_scripts' "$SRA_REGISTRY")
+
+echo -e "${BGreen}✓ SRA classification complete${Color_Off}"
+echo ""
+echo "═══════════════════════════════════════════════════════════════"
+echo "  Roman Steps Distribution:"
+echo "    I   (Bootstrapping):     $step_i"
+echo "    II  (Core Operations):   $step_ii"
+echo "    III (Transformation):    $step_iii"
+echo "    IV  (Analysis):          $step_iv"
+echo "    V   (Deployment):        $step_v"
+echo ""
+echo "  Archaeological Domains:"
+echo "    Classification:          $domain_class"
+echo "    Terrains:                $domain_terr"
+echo "    Tools:                   $domain_tools"
+echo "    Ariadne's Thread:        $domain_thread"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+echo -e "${BGreen}╔═══════════════════════════════════════════════════════════════════════════╗${Color_Off}"
+echo -e "${BGreen}║  Phase IV Complete                                                        ║${Color_Off}"
+echo -e "${BGreen}╚═══════════════════════════════════════════════════════════════════════════╝${Color_Off}"
+echo ""
+echo "  Total scripts: $total"
+echo "  Output: $SRA_REGISTRY"
+echo ""

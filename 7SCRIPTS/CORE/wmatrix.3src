@@ -1,0 +1,1788 @@
+#!/bin/bash
+
+# wmatrix.3src - Matrix Rain Sourceable avec Mode Intelligent
+# Version sourceable qui lance automatiquement le script sourceur en parallÃ¨le
+
+# Variables globales du systÃ¨me Matrix
+declare -g WMATRIX_PID=""
+declare -g WMATRIX_RUNNING=false
+declare -g WMATRIX_SOURCEUR_PID=""
+declare -g WMATRIX_CODE=""
+declare -g WMATRIX_RATE=5
+declare -g WMATRIX_DELAY=2
+declare -g WMATRIX_ROWS=10
+declare -g WMATRIX_SPEED=0.05
+declare -g WMATRIX_QUEUE=()
+declare -g WMATRIX_QUEUE_ACTIVE=false
+declare -g WMATRIX_QUEUE_DIR="/tmp/wmatrix_queue"
+declare -g WMATRIX_CONSOLE_ID=""
+declare -g WMATRIX_IS_VIEWER=false
+
+# Initialise le systÃ¨me de file d'attente
+_wmatrix_init_queue() {
+    mkdir -p "$WMATRIX_QUEUE_DIR"
+    touch "$WMATRIX_QUEUE_DIR/queue.list"
+    touch "$WMATRIX_QUEUE_DIR/current.pid"
+    touch "$WMATRIX_QUEUE_DIR/next.signal"
+    touch "$WMATRIX_QUEUE_DIR/active_consoles"
+    touch "$WMATRIX_QUEUE_DIR/display_output"
+    
+    # GÃ©nÃ¨re un ID unique pour cette console
+    WMATRIX_CONSOLE_ID="console_$_$(date +%s%N)"
+}
+
+# Enregistre cette console comme active
+_wmatrix_register_console() {
+    local pwd_hash=$(pwd | md5sum | cut -d' ' -f1)
+    echo "$WMATRIX_CONSOLE_ID|$|$(tty)|$(pwd)|$pwd_hash|$(date +%s)" >> "$WMATRIX_QUEUE_DIR/active_consoles"
+    _wmatrix_cleanup_dead_consoles
+}
+
+# Nettoie les consoles mortes
+_wmatrix_cleanup_dead_consoles() {
+    if [[ ! -f "$WMATRIX_QUEUE_DIR/active_consoles" ]]; then
+        return
+    fi
+    
+    local temp_file=$(mktemp)
+    
+    while IFS='|' read -r console_id pid tty_path working_dir pwd_hash timestamp; do
+        # VÃ©rifie si le processus est encore vivant
+        if [[ -n "$pid" && -d "/proc/$pid" ]]; then
+            echo "$console_id|$pid|$tty_path|$working_dir|$pwd_hash|$timestamp" >> "$temp_file"
+        fi
+    done < "$WMATRIX_QUEUE_DIR/active_consoles"
+    
+    mv "$temp_file" "$WMATRIX_QUEUE_DIR/active_consoles"
+}
+
+# DÃ©tecte une console Matrix active dans le mÃªme rÃ©pertoire
+_wmatrix_detect_active_console() {
+    local current_pwd=$(pwd)
+    local current_pwd_hash=$(echo "$current_pwd" | md5sum | cut -d' ' -f1)
+    
+    _wmatrix_cleanup_dead_consoles
+    
+    if [[ ! -f "$WMATRIX_QUEUE_DIR/active_consoles" ]]; then
+        return 1
+    fi
+    
+    while IFS='|' read -r console_id pid tty_path working_dir pwd_hash timestamp; do
+        if [[ "$pwd_hash" == "$current_pwd_hash" && "$console_id" != "$WMATRIX_CONSOLE_ID" ]]; then
+            # Console active trouvÃ©e dans le mÃªme rÃ©pertoire
+            echo "$console_id|$pid|$tty_path|$working_dir"
+            return 0
+        fi
+    done < "$WMATRIX_QUEUE_DIR/active_consoles"
+    
+    return 1
+}
+
+# VÃ©rifie si une console Matrix est en cours d'affichage
+_wmatrix_check_active_display() {
+    if [[ ! -f "$WMATRIX_QUEUE_DIR/display_output" ]]; then
+        return 1
+    fi
+    
+    local display_info=$(cat "$WMATRIX_QUEUE_DIR/display_output")
+    if [[ -n "$display_info" ]]; then
+        local display_pid=$(echo "$display_info" | cut -d'|' -f1)
+        local display_tty=$(echo "$display_info" | cut -d'|' -f2)
+        
+        # VÃ©rifie si le processus d'affichage est encore actif
+        if [[ -d "/proc/$display_pid" ]]; then
+            echo "$display_info"
+            return 0
+        else
+            # Nettoie l'entrÃ©e morte
+            > "$WMATRIX_QUEUE_DIR/display_output"
+        fi
+    fi
+    
+    return 1
+}
+
+# Marque cette console comme afficheur actif
+_wmatrix_mark_as_display() {
+    echo "$|$(tty)|$WMATRIX_CONSOLE_ID|$(date +%s)" > "$WMATRIX_QUEUE_DIR/display_output"
+}
+
+# DÃ©marre le mode viewer pour suivre une console active
+_wmatrix_start_viewer_mode() {
+    local active_console_info="$1"
+    local active_console_id=$(echo "$active_console_info" | cut -d'|' -f1)
+    local active_pid=$(echo "$active_console_info" | cut -d'|' -f2)
+    local active_tty=$(echo "$active_console_info" | cut -d'|' -f3)
+    
+    WMATRIX_IS_VIEWER=true
+    
+    echo "â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—"
+    echo "â•‘                    CONSOLE MATRIX DÃ‰TECTÃ‰E                    â•‘"
+    echo "â• â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•£"
+    echo "â•‘ Une console Matrix est dÃ©jÃ  active dans ce rÃ©pertoire !       â•‘"
+    echo "â•‘                                                                â•‘"
+    echo "â•‘ Console active: ${active_console_id:0:12}...                               â•‘"
+    echo "â•‘ PID: $active_pid                                                    â•‘"
+    echo "â•‘ TTY: $active_tty                                    â•‘"
+    echo "â•‘                                                                â•‘"
+    echo "â•‘ Options disponibles:                                          â•‘"
+    echo "â•‘   1. Suivre l'affichage de la console active                  â•‘"
+    echo "â•‘   2. Ajouter Ã  la file et attendre votre tour                 â•‘"
+    echo "â•‘   3. Prendre le contrÃ´le (forcer une nouvelle session)       â•‘"
+    echo "â•‘   4. Quitter                                                   â•‘"
+    echo "â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo ""
+    
+    while true; do
+        read -p "Votre choix (1-4): " choice
+        
+        case "$choice" in
+            1)
+                echo ""
+                echo ">>> Mode Viewer ActivÃ© <<<"
+                echo "Affichage des Matrix de la console active..."
+                echo "Appuyez sur Ctrl+C pour revenir au menu"
+                echo ""
+                _wmatrix_viewer_mode "$active_console_info"
+                break
+                ;;
+            2)
+                echo ""
+                echo ">>> Ajout Ã  la File d'Attente <<<"
+                echo "Vos Matrix seront ajoutÃ©s aprÃ¨s ceux de la console active"
+                WMATRIX_IS_VIEWER=false
+                return 0
+                ;;
+            3)
+                echo ""
+                echo ">>> Prise de ContrÃ´le <<<"
+                echo "ArrÃªt de la console active et dÃ©marrage d'une nouvelle session..."
+                _wmatrix_force_takeover "$active_console_info"
+                WMATRIX_IS_VIEWER=false
+                return 0
+                ;;
+            4)
+                echo "Annulation."
+                return 1
+                ;;
+            *)
+                echo "Choix invalide. Veuillez entrer 1, 2, 3 ou 4."
+                ;;
+        esac
+    done
+}
+# Basculement automatique basÃ© sur les patterns dÃ©tectÃ©s
+_wmatrix_furrow_intelligent_toggle() {
+    local current_pattern=$(_wmatrix_detect_current_pattern)
+    
+    case "$current_pattern" in
+        "repetitive")
+            # Pattern rÃ©pÃ©titif dÃ©tectÃ© - activer permutations
+            wmatrix_furrow_weave "permute"
+            ;;
+            
+        "complex")
+            # ComplexitÃ© Ã©levÃ©e - mode diagnostic
+            wmatrix_furrow_weave "diagnostic"
+            ;;
+            
+        "aligned")
+            # Alignement dÃ©tectÃ© - transformation
+            _wmatrix_apply_tetrahedral_transformation
+            ;;
+            
+        *)
+            # Par dÃ©faut - activer zone 1
+            wmatrix_furrow_weave "activate" "zone1"
+            ;;
+    esac
+}
+
+# Application de la transformation tÃ©traÃ©drique complÃ¨te
+_wmatrix_apply_tetrahedral_transformation() {
+    echo "âš¡ Transformation TÃ©traÃ©drique ComplÃ¨te"
+    
+    # Rotation Ã  travers les 48 Ã©lÃ©ments de symÃ©trie
+    for symmetry in {1..48}; do
+        local transformed=$(_wmatrix_rotate_through_symmetry "$symmetry")
+        echo -n "."
+    done
+    
+    echo ""
+    echo "âœ… Transformation complÃ¨te - Ã‰tat cohÃ©rent atteint"
+}
+
+# Mode viewer pour suivre l'affichage d'une autre console
+_wmatrix_viewer_mode() {
+    local active_console_info="$1"
+    local active_pid=$(echo "$active_console_info" | cut -d'|' -f2)
+    
+    # Suit l'affichage via les fichiers de log
+    local log_file="$WMATRIX_QUEUE_DIR/current_display.log"
+    
+    echo "Suivi de l'affichage Matrix en cours..."
+    echo "Console suivie: PID $active_pid"
+    echo ""
+    
+    # Affiche la file d'attente partagÃ©e
+    echo "File d'attente partagÃ©e:"
+    wmatrix_queue
+    echo ""
+    
+    # Suit les changements dans la file
+    trap 'echo; echo "ArrÃªt du mode viewer."; return' INT
+    
+    while [[ -d "/proc/$active_pid" ]]; do
+        # Affiche les mises Ã  jour de statut
+        if [[ -f "$WMATRIX_QUEUE_DIR/viewer_status" ]]; then
+            local status=$(cat "$WMATRIX_QUEUE_DIR/viewer_status" 2>/dev/null)
+            if [[ -n "$status" ]]; then
+                echo "Status: $status"
+                > "$WMATRIX_QUEUE_DIR/viewer_status"
+            fi
+        fi
+        
+        sleep 2
+    done
+    
+    echo ""
+    echo "La console active s'est arrÃªtÃ©e. Retour au mode normal."
+}
+
+# Force la prise de contrÃ´le
+_wmatrix_force_takeover() {
+    local active_console_info="$1"
+    local active_pid=$(echo "$active_console_info" | cut -d'|' -f2)
+    
+    echo "Envoi du signal d'arrÃªt Ã  la console active..."
+    
+    # Signale l'arrÃªt
+    echo "TAKEOVER|$WMATRIX_CONSOLE_ID" > "$WMATRIX_QUEUE_DIR/force_stop"
+    
+    # Attendre un peu pour l'arrÃªt gracieux
+    local count=0
+    while [[ -d "/proc/$active_pid" && $count -lt 10 ]]; do
+        sleep 1
+        ((count++))
+    done
+    
+    # Force l'arrÃªt si nÃ©cessaire
+    if [[ -d "/proc/$active_pid" ]]; then
+        echo "ArrÃªt forcÃ© du processus $active_pid..."
+        kill -TERM "$active_pid" 2>/dev/null
+        sleep 2
+        kill -KILL "$active_pid" 2>/dev/null
+    fi
+    
+    # Nettoie les rÃ©fÃ©rences
+    _wmatrix_cleanup_dead_consoles
+    > "$WMATRIX_QUEUE_DIR/display_output"
+    
+    echo "Prise de contrÃ´le terminÃ©e. Nouvelle session Matrix dÃ©marrÃ©e."
+}
+
+# Ajoute un Ã©lÃ©ment Ã  la file d'attente
+_wmatrix_queue_add() {
+    local code="$1"
+    local rate="$2"
+    local delay="$3"
+    local rows="$4"
+    local speed="$5"
+    local queue_id="wmatrix_$_$(date +%s%N)"
+    
+    echo "$queue_id|$code|$rate|$delay|$rows|$speed" >> "$WMATRIX_QUEUE_DIR/queue.list"
+    echo "$queue_id"
+}
+
+# RÃ©cupÃ¨re le prochain Ã©lÃ©ment de la file
+_wmatrix_queue_next() {
+    if [[ ! -s "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+        return 1
+    fi
+    
+    local next_item=$(head -n 1 "$WMATRIX_QUEUE_DIR/queue.list")
+    sed -i '1d' "$WMATRIX_QUEUE_DIR/queue.list"
+    echo "$next_item"
+}
+
+# VÃ©rifie si la file est vide
+_wmatrix_queue_empty() {
+    [[ ! -s "$WMATRIX_QUEUE_DIR/queue.list" ]]
+}
+
+# Compte les Ã©lÃ©ments dans la file
+_wmatrix_queue_count() {
+    if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+        wc -l < "$WMATRIX_QUEUE_DIR/queue.list"
+    else
+        echo "0"
+    fi
+}
+
+# Signale au processus suivant de commencer
+_wmatrix_signal_next() {
+    echo "next" > "$WMATRIX_QUEUE_DIR/next.signal"
+}
+
+# Attend le signal pour commencer
+_wmatrix_wait_for_signal() {
+    local queue_id="$1"
+    local current_pid=$(cat "$WMATRIX_QUEUE_DIR/current.pid" 2>/dev/null)
+    
+    # Si c'est le premier ou si aucun processus actuel
+    if [[ -z "$current_pid" || ! -d "/proc/$current_pid" ]]; then
+        echo "$" > "$WMATRIX_QUEUE_DIR/current.pid"
+        return 0
+    fi
+    
+    # Attend son tour
+    while true; do
+        local signal_content=$(cat "$WMATRIX_QUEUE_DIR/next.signal" 2>/dev/null)
+        if [[ "$signal_content" == "next" ]]; then
+            echo "$" > "$WMATRIX_QUEUE_DIR/current.pid"
+            echo "" > "$WMATRIX_QUEUE_DIR/next.signal"
+            break
+        fi
+        sleep 0.1
+    done
+}
+# Fonction pour dÃ©marrer la console Matrix en mode intelligent
+wmatrix_start() {
+    local code="$1"
+    local rate="${2:-$WMATRIX_RATE}"
+    local delay="${3:-$WMATRIX_DELAY}"
+    local rows="${4:-$WMATRIX_ROWS}"
+    local speed="${5:-$WMATRIX_SPEED}"
+    
+    if [[ -z "$code" ]]; then
+        echo "ERREUR: Code requis pour le mode intelligent"
+        echo "Usage: wmatrix_start 'votre_code' [rate] [delay] [rows] [speed]"
+        return 1
+    fi
+    
+    # Initialise la file d'attente si nÃ©cessaire
+    _wmatrix_init_queue
+    
+    # DÃ©tecte une console active dans le mÃªme rÃ©pertoire
+    local active_console_info
+    if active_console_info=$(_wmatrix_detect_active_console); then
+        echo "Console Matrix active dÃ©tectÃ©e dans ce rÃ©pertoire !"
+        
+        if ! _wmatrix_start_viewer_mode "$active_console_info"; then
+            return 1
+        fi
+    fi
+    
+    # Enregistre cette console
+    _wmatrix_register_console
+    
+    # Ajoute Ã  la file d'attente
+    local queue_id=$(_wmatrix_queue_add "$code" "$rate" "$delay" "$rows" "$speed")
+    local queue_count=$(_wmatrix_queue_count)
+    
+    if [[ "$WMATRIX_IS_VIEWER" == true ]]; then
+        echo "Matrix ajoutÃ© Ã  la file partagÃ©e (ID: ${queue_id:0:8})"
+        echo "Position aprÃ¨s la console active: $queue_count"
+    else
+        echo "Matrix ajoutÃ© Ã  la file d'attente (ID: ${queue_id:0:8})"
+        echo "Position dans la file: $queue_count"
+    fi
+    
+    preview="${code:0:50}"
+    [ "${#code}" -gt 50 ] && preview="${preview}..."
+    echo "Code: '$preview'"
+    echo "ParamÃ¨tres: rate=$rate, delay=${delay}s, rows=$rows"
+    
+    # Lance le processeur de file d'attente si pas dÃ©jÃ  actif
+    if [[ "$WMATRIX_QUEUE_ACTIVE" != true ]]; then
+        WMATRIX_QUEUE_ACTIVE=true
+        
+        # VÃ©rifie s'il y a dÃ©jÃ  un affichage actif
+        local display_info
+        if display_info=$(_wmatrix_check_active_display); then
+            local display_console_id=$(echo "$display_info" | cut -d'|' -f3)
+            if [[ "$display_console_id" != "$WMATRIX_CONSOLE_ID" ]]; then
+                echo "Une autre console affiche dÃ©jÃ . Attente dans la file..."
+                _wmatrix_wait_for_display_slot &
+                WMATRIX_SOURCEUR_PID=$!
+            else
+                _wmatrix_process_queue &
+                WMATRIX_SOURCEUR_PID=$!
+            fi
+        else
+            _wmatrix_mark_as_display
+            _wmatrix_process_queue &
+            WMATRIX_SOURCEUR_PID=$!
+        fi
+        
+        echo "Processeur de file d'attente dÃ©marrÃ© (PID: $WMATRIX_SOURCEUR_PID)"
+    fi
+    
+    WMATRIX_RUNNING=true
+    return 0
+}
+
+# Attendre son tour pour l'affichage
+_wmatrix_wait_for_display_slot() {
+    while true; do
+        local display_info
+        if ! display_info=$(_wmatrix_check_active_display); then
+            # Slot libre, prendre le contrÃ´le
+            _wmatrix_mark_as_display
+            _wmatrix_process_queue
+            break
+        fi
+        
+        # VÃ©rifie les signaux de force stop
+        if [[ -f "$WMATRIX_QUEUE_DIR/force_stop" ]]; then
+            local stop_info=$(cat "$WMATRIX_QUEUE_DIR/force_stop")
+            if [[ "$stop_info" =~ ^TAKEOVER ]]; then
+                echo "Signal de prise de contrÃ´le reÃ§u. ArrÃªt..."
+                exit 0
+            fi
+        fi
+        
+        sleep 2
+    done
+}
+
+# Processeur de file d'attente
+_wmatrix_process_queue() {
+    trap '_wmatrix_cleanup_queue' EXIT TERM INT
+    
+    while true; do
+        if _wmatrix_queue_empty; then
+            sleep 1
+            continue
+        fi
+        
+        local next_item=$(_wmatrix_queue_next)
+        if [[ -z "$next_item" ]]; then
+            continue
+        fi
+        
+        # Parse l'Ã©lÃ©ment de la file
+        IFS='|' read -r queue_id code rate delay rows speed <<< "$next_item"
+        
+        echo ""
+        echo "=== Processeur de File: DÃ©marrage du Matrix suivant ==="
+        echo "ID: ${queue_id:0:8}"
+        preview="${code:0:50}"
+        [ "${#code}" -gt 50 ] && preview="${preview}..."
+        echo "Code: '$preview'"
+        echo "ParamÃ¨tres: rate=$rate, delay=${delay}s, rows=$rows, speed=$speed"
+        
+        local remaining_count=$(_wmatrix_queue_count)
+        if [[ $remaining_count -gt 0 ]]; then
+            echo "Ã‰lÃ©ments restants dans la file: $remaining_count"
+        fi
+        echo ""
+        
+        # Lance le Matrix avec completion automatique
+        _wmatrix_run_with_completion "$queue_id" "$code" "$rate" "$delay" "$rows" "$speed"
+        
+        # Attend l'input utilisateur avant de passer au suivant
+        if [[ ! _wmatrix_queue_empty ]]; then
+            echo ""
+            echo "Matrix '$preview' terminÃ©."
+            echo "Appuyez sur EntrÃ©e pour passer au Matrix suivant dans la file..."
+            read -r
+        fi
+    done
+}
+
+# Lance un Matrix avec completion automatique
+_wmatrix_run_with_completion() {
+    local queue_id="$1"
+    local code="$2"
+    local rate="$3"
+    local delay="$4"
+    local rows="$5"
+    local speed="$6"
+    
+    # CrÃ©e le script Matrix temporaire avec completion
+    local temp_script=$(mktemp /tmp/matrix_temp.XXXXXX.sh)
+    
+    cat > "$temp_script" << 'MATRIX_SCRIPT_EOF'
+#!/bin/bash
+
+# Script Matrix avec completion automatique et intercommunication
+
+# Variables reÃ§ues
+QUEUE_ID="$1"
+CODE="$2"
+RATE="$3"
+DELAY="$4"
+ROWS="$5"
+SPEED="$6"
+QUEUE_DIR="/tmp/wmatrix_queue"
+
+# CaractÃ¨res Matrix
+KATAKANA="ã‚¢ã‚«ã‚µã‚¿ãƒŠãƒãƒžãƒ¤ãƒ©ãƒ¯ã‚¬ã‚¶ãƒ€ãƒãƒ‘ã‚¤ã‚­ã‚·ãƒãƒ‹ãƒ’ãƒŸãƒªã‚®ã‚¸ãƒ‚ãƒ“ãƒ”ã‚¦ã‚¯ã‚¹ãƒ„ãƒŒãƒ•ãƒ ãƒ¦ãƒ«ã‚°ã‚ºãƒ–ãƒ—ã‚¨ã‚±ã‚»ãƒ†ãƒãƒ˜ãƒ¡ãƒ¬ã‚²ã‚¼ãƒ‡ãƒ™ãƒšã‚ªã‚³ã‚½ãƒˆãƒŽãƒ›ãƒ¢ãƒ¨ãƒ­ã‚´ã‚¾ãƒ‰ãƒœãƒ"
+LATIN="ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+NUMS="0123456789"
+SYMBOLS="!@#\$%^&*()_+-=[]{}|;:,.<>?"
+
+# Variables globales
+declare -a RAIN_DROPS
+declare -a ORIGINAL_CODE_CHARS
+declare -a CODE_POSITIONS
+declare -a INJECTED_POSITIONS
+declare -a REMAINING_POSITIONS
+COLUMNS_COUNT=0
+FRAME_COUNT=0
+ALPHABET=""
+INJECTION_START_FRAME=0
+INJECTION_ACTIVE=false
+COMPLETION_MODE=false
+COMPLETION_FRAME=0
+
+# Initialisation
+init_matrix() {
+    COLUMNS_COUNT=$(tput cols)
+    
+    local base_alphabet="${KATAKANA}${LATIN}${NUMS}${SYMBOLS}"
+    local code_length=${#CODE}
+    
+    if [[ $code_length -lt ${#base_alphabet} ]]; then
+        ALPHABET="${base_alphabet:0:$code_length}"
+    else
+        ALPHABET="$base_alphabet"
+    fi
+    
+    ORIGINAL_CODE_CHARS=()
+    CODE_POSITIONS=()
+    INJECTED_POSITIONS=()
+    REMAINING_POSITIONS=()
+    
+    for ((i=0; i<code_length && i<${#ALPHABET}; i++)); do
+        ORIGINAL_CODE_CHARS[i]="${CODE:$i:1}"
+        CODE_POSITIONS[i]=$i
+        REMAINING_POSITIONS[i]=$i
+    done
+    
+    INJECTION_START_FRAME=$((DELAY * 20))
+    
+    for ((i=0; i<COLUMNS_COUNT; i++)); do
+        RAIN_DROPS[i]=$((RANDOM % ROWS + 1))
+    done
+}
+
+# Gestion de l'injection avec completion automatique
+manage_injection() {
+    if [[ $FRAME_COUNT -lt $INJECTION_START_FRAME ]]; then
+        return
+    fi
+    
+    if [[ ! "$INJECTION_ACTIVE" == true ]]; then
+        INJECTION_ACTIVE=true
+        echo ">>> DÃ©but de l'injection (Frame: $FRAME_COUNT)"
+    fi
+    
+    local frames_since_injection=$((FRAME_COUNT - INJECTION_START_FRAME))
+    local injection_cycles=$((frames_since_injection / (20 / RATE)))
+    
+    local target_injected=$((injection_cycles))
+    if [[ $target_injected -gt ${#CODE_POSITIONS[@]} ]]; then
+        target_injected=${#CODE_POSITIONS[@]}
+        
+        # VÃ©rifie si injection complÃ¨te
+        if [[ ${#INJECTED_POSITIONS[@]} -eq ${#CODE_POSITIONS[@]} && ! "$COMPLETION_MODE" == true ]]; then
+            COMPLETION_MODE=true
+            COMPLETION_FRAME=$FRAME_COUNT
+            echo ">>> Injection complÃ¨te! Affichage du rÃ©sultat final..."
+        fi
+    fi
+    
+    # Mode completion : affiche le code final et attend
+    if [[ "$COMPLETION_MODE" == true ]]; then
+        local completion_time=$((FRAME_COUNT - COMPLETION_FRAME))
+        if [[ $completion_time -gt 60 ]]; then  # 3 secondes d'affichage
+            return 1  # Signal de fin
+        fi
+        return 0
+    fi
+    
+    # Injection normale avec alternance
+    while [[ ${#INJECTED_POSITIONS[@]} -lt $target_injected && ${#REMAINING_POSITIONS[@]} -gt 0 ]]; do
+        local remaining_count=${#REMAINING_POSITIONS[@]}
+        local pos_index
+        
+        if [[ $((${#INJECTED_POSITIONS[@]} % 2)) -eq 0 ]]; then
+            pos_index=0
+        else
+            pos_index=$((remaining_count - 1))
+        fi
+        
+        local alphabet_pos=${REMAINING_POSITIONS[pos_index]}
+        INJECTED_POSITIONS+=(${alphabet_pos})
+        
+        local new_remaining=()
+        for ((i=0; i<remaining_count; i++)); do
+            if [[ $i -ne $pos_index ]]; then
+                new_remaining+=(${REMAINING_POSITIONS[i]})
+            fi
+        done
+        REMAINING_POSITIONS=("${new_remaining[@]}")
+    done
+}
+
+# GÃ©nÃ¨re un caractÃ¨re (version avec completion)
+get_char() {
+    if ! manage_injection; then
+        return 1  # Signal de fin
+    fi
+    
+    if [[ "$COMPLETION_MODE" == true ]]; then
+        # Mode completion : affiche uniquement le code final
+        local char_index=$((RANDOM % ${#CODE}))
+        echo -n "${CODE:$char_index:1}"
+        return 0
+    fi
+    
+    if [[ ! "$INJECTION_ACTIVE" == true ]]; then
+        local len=${#ALPHABET}
+        local index=$((RANDOM % len))
+        echo -n "${ALPHABET:$index:1}"
+        return 0
+    fi
+    
+    # Construction de l'alphabet hybride
+    local hybrid_alphabet=""
+    
+    for ((i=0; i<${#ALPHABET}; i++)); do
+        local is_injected=false
+        
+        for injected_pos in "${INJECTED_POSITIONS[@]}"; do
+            if [[ $injected_pos -eq $i ]]; then
+                hybrid_alphabet+="${ORIGINAL_CODE_CHARS[i]}"
+                is_injected=true
+                break
+            fi
+        done
+        
+        if [[ ! "$is_injected" == true ]]; then
+            local matrix_chars="${KATAKANA}${LATIN}${NUMS}${SYMBOLS}"
+            local char_index=$((RANDOM % ${#matrix_chars}))
+            hybrid_alphabet+="${matrix_chars:$char_index:1}"
+        fi
+    done
+    
+    local len=${#hybrid_alphabet}
+    local index=$((RANDOM % len))
+    echo -n "${hybrid_alphabet:$index:1}"
+}
+
+# Dessine une frame
+draw_frame() {
+    tput cup 1 0
+    
+    for ((row=1; row<=ROWS; row++)); do
+        tput cup $row 0
+        tput el
+    done
+    
+    for ((col=0; col<COLUMNS_COUNT; col++)); do
+        local drop_pos=${RAIN_DROPS[col]}
+        
+        if [[ $drop_pos -gt 0 && $drop_pos -le $ROWS ]]; then
+            tput cup $drop_pos $((col + 1))
+            tput setaf 2
+            tput bold
+            if ! get_char; then
+                return 1  # Signal de fin
+            fi
+            tput sgr0
+            
+            if [[ $drop_pos -gt 1 ]]; then
+                tput cup $((drop_pos - 1)) $((col + 1))
+                tput setaf 2
+                get_char >/dev/null
+                tput sgr0
+            fi
+        fi
+    done
+    
+    tput cup $((ROWS + 2)) 0
+    
+    # Affiche le statut de progression
+    if [[ "$INJECTION_ACTIVE" == true ]]; then
+        local progress=$((${#INJECTED_POSITIONS[@]} * 100 / ${#CODE_POSITIONS[@]}))
+        echo "Progression: ${progress}% (${#INJECTED_POSITIONS[@]}/${#CODE_POSITIONS[@]} caractÃ¨res injectÃ©s)"
+    fi
+}
+
+# Met Ã  jour les positions
+update_drops() {
+    for ((i=0; i<COLUMNS_COUNT; i++)); do
+        ((RAIN_DROPS[i]++))
+        if [[ ${RAIN_DROPS[i]} -gt $ROWS ]]; then
+            if [[ $((RANDOM % 40)) -eq 0 ]]; then
+                RAIN_DROPS[i]=1
+            fi
+        fi
+    done
+    ((FRAME_COUNT++))
+}
+
+# Nettoyage
+cleanup() {
+    tput clear
+    tput cup 0 0
+    tput cnorm
+    exit 0
+}
+
+# Main avec completion automatique
+main() {
+    if ! command -v tput &> /dev/null; then
+        echo "ERREUR: tput requis"
+        exit 1
+    fi
+    
+    trap cleanup SIGINT SIGTERM EXIT
+    
+    init_matrix
+    tput civis
+    
+    echo "Matrix Intelligence Mode - ID: ${QUEUE_ID:0:8}"
+    preview="${CODE:0:30}"
+    [ "${#CODE}" -gt 30 ] && preview="${preview}..."
+    echo "Code: '$preview'"
+    echo "DÃ©lai: ${DELAY}s | Taux: $RATE | Lignes: $ROWS"
+    echo ""
+    
+    for ((i=0; i<ROWS; i++)); do
+        echo ""
+    done
+    
+    # Boucle principale avec dÃ©tection de completion
+    while true; do
+        if ! draw_frame; then
+            break  # Completion dÃ©tectÃ©e
+        fi
+        update_drops
+        sleep "$SPEED"
+    done
+    
+    # Affichage final du code
+    tput clear
+    tput cup $((ROWS / 2)) 0
+    echo ">>> CODE FINAL DÃ‰CODÃ‰ <<<"
+    echo ""
+    echo "$CODE"
+    echo ""
+    echo "Injection terminÃ©e - ID: ${QUEUE_ID:0:8}"
+}
+
+main "$@"
+MATRIX_SCRIPT_EOF
+    
+    chmod +x "$temp_script"
+    
+    # Lance le script et attend qu'il se termine
+    "$temp_script" "$queue_id" "$code" "$rate" "$delay" "$rows" "$speed"
+    local exit_code=$?
+    
+    # Nettoyage
+    rm -f "$temp_script"
+    
+    return $exit_code
+}
+
+# Nettoyage de la file d'attente
+_wmatrix_cleanup_queue() {
+    if [[ -n "$WMATRIX_PID" ]]; then
+        kill $WMATRIX_PID 2>/dev/null
+    fi
+    WMATRIX_RUNNING=false
+    WMATRIX_QUEUE_ACTIVE=false
+}
+
+# Fonction interne pour lancer le script sourceur
+_wmatrix_start_sourceur() {
+    # Protection du processus
+    trap '_wmatrix_cleanup_sourceur' EXIT TERM INT
+    
+    # CrÃ©e le script Matrix temporaire
+    local temp_script=$(mktemp /tmp/matrix_temp.XXXXXX.sh)
+    
+    # GÃ©nÃ¨re le script Matrix complet
+    cat > "$temp_script" << 'MATRIX_SCRIPT_EOF'
+#!/bin/bash
+
+# Script Matrix temporaire gÃ©nÃ©rÃ© automatiquement
+# Mode code intelligent uniquement
+
+# Variables reÃ§ues du script principal
+CODE="$1"
+RATE="$2"
+DELAY="$3"
+ROWS="$4"
+SPEED="$5"
+
+# CaractÃ¨res Matrix
+KATAKANA="ã‚¢ã‚«ã‚µã‚¿ãƒŠãƒãƒžãƒ¤ãƒ©ãƒ¯ã‚¬ã‚¶ãƒ€ãƒãƒ‘ã‚¤ã‚­ã‚·ãƒãƒ‹ãƒ’ãƒŸãƒªã‚®ã‚¸ãƒ‚ãƒ“ãƒ”ã‚¦ã‚¯ã‚¹ãƒ„ãƒŒãƒ•ãƒ ãƒ¦ãƒ«ã‚°ã‚ºãƒ–ãƒ—ã‚¨ã‚±ã‚»ãƒ†ãƒãƒ˜ãƒ¡ãƒ¬ã‚²ã‚¼ãƒ‡ãƒ™ãƒšã‚ªã‚³ã‚½ãƒˆãƒŽãƒ›ãƒ¢ãƒ¨ãƒ­ã‚´ã‚¾ãƒ‰ãƒœãƒ"
+LATIN="ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+NUMS="0123456789"
+SYMBOLS="!@#\$%^&*()_+-=[]{}|;:,.<>?"
+
+# Variables globales
+declare -a RAIN_DROPS
+declare -a ORIGINAL_CODE_CHARS
+declare -a CODE_POSITIONS
+declare -a INJECTED_POSITIONS
+declare -a REMAINING_POSITIONS
+COLUMNS_COUNT=0
+FRAME_COUNT=0
+ALPHABET=""
+INJECTION_START_FRAME=0
+INJECTION_ACTIVE=false
+
+# Initialisation
+init_matrix() {
+    COLUMNS_COUNT=$(tput cols)
+    
+    # Limite l'alphabet Ã  la longueur du code
+    local base_alphabet="${KATAKANA}${LATIN}${NUMS}${SYMBOLS}"
+    local code_length=${#CODE}
+    
+    if [[ $code_length -lt ${#base_alphabet} ]]; then
+        ALPHABET="${base_alphabet:0:$code_length}"
+    else
+        ALPHABET="$base_alphabet"
+    fi
+    
+    # PrÃ©pare les caractÃ¨res du code et les positions
+    ORIGINAL_CODE_CHARS=()
+    CODE_POSITIONS=()
+    INJECTED_POSITIONS=()
+    REMAINING_POSITIONS=()
+    
+    for ((i=0; i<code_length && i<${#ALPHABET}; i++)); do
+        ORIGINAL_CODE_CHARS[i]="${CODE:$i:1}"
+        CODE_POSITIONS[i]=$i
+        REMAINING_POSITIONS[i]=$i  # Au dÃ©but, toutes les positions sont disponibles
+    done
+    
+    # Calcule quand l'injection doit commencer
+    INJECTION_START_FRAME=$((DELAY * 20))
+    
+    # Initialise les gouttes
+    for ((i=0; i<COLUMNS_COUNT; i++)); do
+        RAIN_DROPS[i]=$((RANDOM % ROWS + 1))
+    done
+}
+
+# Fonction pour gÃ©rer l'injection progressive avec effet alternÃ©
+manage_injection() {
+    if [[ $FRAME_COUNT -lt $INJECTION_START_FRAME ]]; then
+        return  # Pas encore temps d'injecter
+    fi
+    
+    if [[ ! "$INJECTION_ACTIVE" == true ]]; then
+        INJECTION_ACTIVE=true
+    fi
+    
+    # Calcule combien de caractÃ¨res injecter ce cycle
+    local frames_since_injection=$((FRAME_COUNT - INJECTION_START_FRAME))
+    local injection_cycles=$((frames_since_injection / (20 / RATE)))  # BasÃ© sur le taux
+    
+    local target_injected=$((injection_cycles))
+    if [[ $target_injected -gt ${#CODE_POSITIONS[@]} ]]; then
+        target_injected=${#CODE_POSITIONS[@]}
+    fi
+    
+    # Injecte de nouveaux caractÃ¨res si nÃ©cessaire
+    while [[ ${#INJECTED_POSITIONS[@]} -lt $target_injected && ${#REMAINING_POSITIONS[@]} -gt 0 ]]; do
+        local remaining_count=${#REMAINING_POSITIONS[@]}
+        local pos_index
+        
+        # Alterne entre dÃ©but et fin pour un effet plus dramatique
+        if [[ $((${#INJECTED_POSITIONS[@]} % 2)) -eq 0 ]]; then
+            # Prend du dÃ©but
+            pos_index=0
+        else
+            # Prend de la fin
+            pos_index=$((remaining_count - 1))
+        fi
+        
+        local alphabet_pos=${REMAINING_POSITIONS[pos_index]}
+        INJECTED_POSITIONS+=(${alphabet_pos})
+        
+        # Retire cette position des positions restantes
+        local new_remaining=()
+        for ((i=0; i<remaining_count; i++)); do
+            if [[ $i -ne $pos_index ]]; then
+                new_remaining+=(${REMAINING_POSITIONS[i]})
+            fi
+        done
+        REMAINING_POSITIONS=("${new_remaining[@]}")
+    done
+}
+
+# GÃ©nÃ¨re un caractÃ¨re avec injection intelligente sans race condition
+get_char() {
+    manage_injection
+    
+    if [[ ! "$INJECTION_ACTIVE" == true ]]; then
+        # Phase pre-injection : utilise l'alphabet complet
+        local len=${#ALPHABET}
+        local index=$((RANDOM % len))
+        echo -n "${ALPHABET:$index:1}"
+        return
+    fi
+    
+    # Phase injection : construit l'alphabet hybride
+    local hybrid_alphabet=""
+    
+    # Ajoute les caractÃ¨res injectÃ©s aux bonnes positions
+    for ((i=0; i<${#ALPHABET}; i++)); do
+        local is_injected=false
+        
+        # VÃ©rifie si cette position a Ã©tÃ© injectÃ©e
+        for injected_pos in "${INJECTED_POSITIONS[@]}"; do
+            if [[ $injected_pos -eq $i ]]; then
+                # Position injectÃ©e : utilise le caractÃ¨re original du code
+                hybrid_alphabet+="${ORIGINAL_CODE_CHARS[i]}"
+                is_injected=true
+                break
+            fi
+        done
+        
+        # Si pas injectÃ©e, utilise un caractÃ¨re Matrix alÃ©atoire
+        if [[ ! "$is_injected" == true ]]; then
+            # Utilise un caractÃ¨re Matrix, mais Ã©vite ceux dÃ©jÃ  injectÃ©s
+            local matrix_chars="${KATAKANA}${LATIN}${NUMS}${SYMBOLS}"
+            local char_index=$((RANDOM % ${#matrix_chars}))
+            hybrid_alphabet+="${matrix_chars:$char_index:1}"
+        fi
+    done
+    
+    # Retourne un caractÃ¨re de l'alphabet hybride
+    local len=${#hybrid_alphabet}
+    local index=$((RANDOM % len))
+    echo -n "${hybrid_alphabet:$index:1}"
+}
+
+# Dessine une frame
+draw_frame() {
+    tput cup 1 0
+    
+    # Efface la zone d'animation
+    for ((row=1; row<=ROWS; row++)); do
+        tput cup $row 0
+        tput el
+    done
+    
+    # Dessine chaque colonne
+    for ((col=0; col<COLUMNS_COUNT; col++)); do
+        local drop_pos=${RAIN_DROPS[col]}
+        
+        if [[ $drop_pos -gt 0 && $drop_pos -le $ROWS ]]; then
+            # CaractÃ¨re principal
+            tput cup $drop_pos $((col + 1))
+            tput setaf 2
+            tput bold
+            get_char
+            tput sgr0
+            
+            # TraÃ®nÃ©e
+            if [[ $drop_pos -gt 1 ]]; then
+                tput cup $((drop_pos - 1)) $((col + 1))
+                tput setaf 2
+                get_char
+                tput sgr0
+            fi
+        fi
+    done
+    
+    tput cup $((ROWS + 2)) 0
+}
+
+# Met Ã  jour les positions
+update_drops() {
+    for ((i=0; i<COLUMNS_COUNT; i++)); do
+        ((RAIN_DROPS[i]++))
+        if [[ ${RAIN_DROPS[i]} -gt $ROWS ]]; then
+            if [[ $((RANDOM % 40)) -eq 0 ]]; then
+                RAIN_DROPS[i]=1
+            fi
+        fi
+    done
+    ((FRAME_COUNT++))
+}
+
+# Nettoyage
+cleanup() {
+    tput clear
+    tput cup 0 0
+    tput cnorm
+    exit 0
+}
+
+# Main
+main() {
+    if ! command -v tput &> /dev/null; then
+        echo "ERREUR: tput requis"
+        exit 1
+    fi
+    
+    trap cleanup SIGINT SIGTERM EXIT
+    
+    init_matrix
+    tput civis
+    
+    echo "Matrix Intelligence Mode"
+    preview="${CODE:0:30}"
+    [ "${#CODE}" -gt 30 ] && preview="${preview}..."
+    echo "Code: '$preview'"
+    echo "DÃ©lai: ${DELAY}s | Taux: $RATE | Lignes: $ROWS"
+    echo ""
+    
+    for ((i=0; i<ROWS; i++)); do
+        echo ""
+    done
+    
+    # Boucle principale
+    while true; do
+        draw_frame
+        update_drops
+        sleep "$SPEED"
+    done
+}
+
+main "$@"
+MATRIX_SCRIPT_EOF
+    
+    # Rend le script exÃ©cutable
+    chmod +x "$temp_script"
+    
+    # Lance le script Matrix avec les paramÃ¨tres
+    "$temp_script" "$WMATRIX_CODE" "$WMATRIX_RATE" "$WMATRIX_DELAY" "$WMATRIX_ROWS" "$WMATRIX_SPEED" &
+    WMATRIX_PID=$!
+    
+    # Attend que le Matrix se termine
+    wait $WMATRIX_PID
+    
+    # Nettoyage
+    rm -f "$temp_script"
+}
+
+# Fonction de nettoyage du sourceur
+_wmatrix_cleanup_sourceur() {
+    if [[ -n "$WMATRIX_PID" ]]; then
+        kill $WMATRIX_PID 2>/dev/null
+    fi
+    WMATRIX_RUNNING=false
+}
+
+# Fonction pour arrÃªter Matrix
+wmatrix_stop() {
+    if [[ "$WMATRIX_RUNNING" == false ]]; then
+        echo "Matrix n'est pas en cours d'exÃ©cution"
+        return 1
+    fi
+    
+    echo "ArrÃªt de Matrix et vidage de la file d'attente..."
+    
+    # Vide la file d'attente
+    if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+        > "$WMATRIX_QUEUE_DIR/queue.list"
+    fi
+    
+    if [[ -n "$WMATRIX_SOURCEUR_PID" ]]; then
+        kill $WMATRIX_SOURCEUR_PID 2>/dev/null
+    fi
+    
+    if [[ -n "$WMATRIX_PID" ]]; then
+        kill $WMATRIX_PID 2>/dev/null
+    fi
+    
+    WMATRIX_RUNNING=false
+    WMATRIX_QUEUE_ACTIVE=false
+    WMATRIX_PID=""
+    WMATRIX_SOURCEUR_PID=""
+    
+    echo "Matrix arrÃªtÃ©e et file d'attente vidÃ©e"
+    return 0
+}
+
+# Fonction pour vÃ©rifier le statut avec dÃ©tection inter-console
+wmatrix_status() {
+    echo "=== STATUT MATRIX MULTI-CONSOLE ==="
+    
+    _wmatrix_cleanup_dead_consoles
+    
+    # Informations sur cette console
+    echo ""
+    echo "Console actuelle:"
+    echo "  ID: $WMATRIX_CONSOLE_ID"
+    echo "  PID: $"
+    echo "  TTY: $(tty)"
+    echo "  RÃ©pertoire: $(pwd)"
+    echo "  Mode: $(if [[ "$WMATRIX_IS_VIEWER" == true ]]; then echo "Viewer"; else echo "Normal"; fi)"
+    
+    # DÃ©tection d'autres consoles
+    echo ""
+    echo "Consoles Matrix actives dans ce rÃ©pertoire:"
+    local current_pwd_hash=$(pwd | md5sum | cut -d' ' -f1)
+    local found_consoles=false
+    
+    if [[ -f "$WMATRIX_QUEUE_DIR/active_consoles" ]]; then
+        while IFS='|' read -r console_id pid tty_path working_dir pwd_hash timestamp; do
+            if [[ "$pwd_hash" == "$current_pwd_hash" ]]; then
+                found_consoles=true
+                local status_marker=""
+                if [[ "$console_id" == "$WMATRIX_CONSOLE_ID" ]]; then
+                    status_marker=" (CETTE CONSOLE)"
+                fi
+                
+                echo "  â€¢ ${console_id:0:12}... | PID: $pid | TTY: $tty_path$status_marker"
+            fi
+        done < "$WMATRIX_QUEUE_DIR/active_consoles"
+    fi
+    
+    if [[ "$found_consoles" != true ]]; then
+        echo "  (Aucune autre console dÃ©tectÃ©e)"
+    fi
+    
+    # Statut de l'affichage
+    echo ""
+    echo "Affichage Matrix:"
+    local display_info
+    if display_info=$(_wmatrix_check_active_display); then
+        local display_pid=$(echo "$display_info" | cut -d'|' -f1)
+        local display_tty=$(echo "$display_info" | cut -d'|' -f2)
+        local display_console_id=$(echo "$display_info" | cut -d'|' -f3)
+        
+        if [[ "$display_console_id" == "$WMATRIX_CONSOLE_ID" ]]; then
+            echo "  Status: AFFICHAGE ACTIF (cette console)"
+        else
+            echo "  Status: Affichage par ${display_console_id:0:12}... (PID: $display_pid, TTY: $display_tty)"
+        fi
+    else
+        echo "  Status: Aucun affichage actif"
+    fi
+    
+    # Statut Matrix local
+    echo ""
+    if [[ "$WMATRIX_RUNNING" == true ]]; then
+        echo "Matrix local: ACTIVE"
+        echo "  File d'attente: $(_wmatrix_queue_count) Ã©lÃ©ments"
+        echo "  PID Sourceur: $WMATRIX_SOURCEUR_PID"
+        echo "  PID Matrix: $WMATRIX_PID"
+        
+        if [[ -f "$WMATRIX_QUEUE_DIR/current.pid" ]]; then
+            local current_pid=$(cat "$WMATRIX_QUEUE_DIR/current.pid")
+            echo "  Processus Matrix actuel: $current_pid"
+        fi
+    else
+        echo "Matrix local: INACTIVE"
+    fi
+    
+    # File d'attente partagÃ©e
+    echo ""
+    echo "File d'attente partagÃ©e:"
+    if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" && -s "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+        local count=1
+        while IFS='|' read -r queue_id code rate delay rows speed; do
+            preview="${code:0:40}"
+            [ "${#code}" -gt 40 ] && preview="${preview}..."
+            echo "  $count. ${queue_id:0:8} - '$preview'"
+            ((count++))
+        done < "$WMATRIX_QUEUE_DIR/queue.list"
+    else
+        echo "  (vide)"
+    fi
+}
+
+# Nouvelle fonction pour lister toutes les consoles Matrix
+wmatrix_consoles() {
+    echo "=== CONSOLES MATRIX GLOBALES ==="
+    echo ""
+    
+    _wmatrix_cleanup_dead_consoles
+    
+    if [[ ! -f "$WMATRIX_QUEUE_DIR/active_consoles" || ! -s "$WMATRIX_QUEUE_DIR/active_consoles" ]]; then
+        echo "Aucune console Matrix active dÃ©tectÃ©e."
+        return 0
+    fi
+    
+    echo "Consoles Matrix actives (tous rÃ©pertoires):"
+    echo ""
+    
+    local current_pwd_hash=$(pwd | md5sum | cut -d' ' -f1)
+    
+    while IFS='|' read -r console_id pid tty_path working_dir pwd_hash timestamp; do
+        local markers=""
+        
+        if [[ "$console_id" == "$WMATRIX_CONSOLE_ID" ]]; then
+            markers="$markers [CETTE CONSOLE]"
+        fi
+        
+        if [[ "$pwd_hash" == "$current_pwd_hash" ]]; then
+            markers="$markers [MÃŠME RÃ‰PERTOIRE]"
+        fi
+        
+        local start_time=$(date -d "@$timestamp" "+%H:%M:%S")
+        
+        echo "Console: ${console_id:0:20}"
+        echo "  PID: $pid | TTY: $tty_path | DÃ©marrÃ©: $start_time"
+        echo "  RÃ©pertoire: $working_dir"
+        echo "  Marqueurs: $markers"
+        echo ""
+    done < "$WMATRIX_QUEUE_DIR/active_consoles"
+}
+
+# Fonction pour afficher la file d'attente
+wmatrix_queue() {
+    echo "=== FILE D'ATTENTE MATRIX ==="
+    
+    local count=$(_wmatrix_queue_count)
+    echo "Ã‰lÃ©ments dans la file: $count"
+    echo ""
+    
+    if [[ $count -eq 0 ]]; then
+        echo "File d'attente vide"
+        return 0
+    fi
+    
+    echo "Ã‰lÃ©ments en attente:"
+    local position=1
+    while IFS='|' read -r queue_id code rate delay rows speed; do
+        echo "Position $position:"
+        echo "  ID: ${queue_id:0:8}"
+        preview="${code:0:60}"
+        [ "${#code}" -gt 60 ] && preview="${preview}..."
+        echo "  Code: '$preview'"
+        echo "  ParamÃ¨tres: rate=$rate, delay=${delay}s, rows=$rows, speed=$speed"
+        echo ""
+        ((position++))
+    done < "$WMATRIX_QUEUE_DIR/queue.list"
+}
+
+# Fonction pour vider la file d'attente
+wmatrix_clear_queue() {
+    if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+        local count=$(_wmatrix_queue_count)
+        > "$WMATRIX_QUEUE_DIR/queue.list"
+        echo "File d'attente vidÃ©e ($count Ã©lÃ©ments supprimÃ©s)"
+    else
+        echo "File d'attente dÃ©jÃ  vide"
+    fi
+}
+
+# Fonction pour configurer Matrix
+wmatrix_config() {
+    echo "Configuration Matrix actuelle:"
+    echo "  Rate: $WMATRIX_RATE"
+    echo "  Delay: $WMATRIX_DELAY"
+    echo "  Rows: $WMATRIX_ROWS"
+    echo "  Speed: $WMATRIX_SPEED"
+    echo ""
+    echo "Utilisez les variables globales pour modifier:"
+    echo "  WMATRIX_RATE=8"
+    echo "  WMATRIX_DELAY=5"
+    echo "  WMATRIX_ROWS=15"
+    echo "  WMATRIX_SPEED=0.03"
+}
+
+# Fonction pour configurer Matrix
+wmatrix_config() {
+    echo "=== CONFIGURATION MATRIX ==="
+    echo ""
+    echo "Configuration actuelle:"
+    echo "  Rate: $WMATRIX_RATE"
+    echo "  Delay: $WMATRIX_DELAY"
+    echo "  Rows: $WMATRIX_ROWS"
+    echo "  Speed: $WMATRIX_SPEED"
+    echo ""
+    echo "Pour modifier, utilisez les variables globales:"
+    echo "  WMATRIX_RATE=8"
+    echo "  WMATRIX_DELAY=5"
+    echo "  WMATRIX_ROWS=15"
+    echo "  WMATRIX_SPEED=0.03"
+    echo ""
+    echo "Console actuelle:"
+    echo "  ID: $WMATRIX_CONSOLE_ID"
+    echo "  Mode: $(if [[ "$WMATRIX_IS_VIEWER" == true ]]; then echo "Viewer"; else echo "Normal"; fi)"
+    echo "  RÃ©pertoire: $(pwd)"
+}
+
+# Fonction d'aide
+wmatrix_help() {
+    echo "=== WMATRIX.3SRC - Matrix Intelligence Mode Multi-Console ==="
+    echo ""
+    echo "Fonctions disponibles:"
+    echo "  wmatrix_start 'code' [rate] [delay] [rows] [speed]  # Ajoute Ã  la file"
+    echo "  wmatrix_stop                                        # ArrÃªte tout"
+    echo "  wmatrix_status                                      # Ã‰tat multi-console"
+    echo "  wmatrix_consoles                                    # Liste toutes les consoles"
+    echo "  wmatrix_queue                                       # Affiche la file partagÃ©e"
+    echo "  wmatrix_clear_queue                                 # Vide la file"
+    echo "  wmatrix_config                                      # Configuration"
+    echo "  wmatrix_help                                        # Cette aide"
+    echo ""
+    echo "SystÃ¨me Multi-Console:"
+    echo "  â€¢ DÃ©tection automatique des consoles Matrix dans le mÃªme rÃ©pertoire"
+    echo "  â€¢ File d'attente partagÃ©e entre toutes les consoles"
+    echo "  â€¢ Mode Viewer pour suivre l'affichage d'une autre console"
+    echo "  â€¢ Prise de contrÃ´le possible en cas de besoin"
+    echo "  â€¢ Intercommunication via fichiers temporaires"
+    echo ""
+    echo "DÃ©tection Inter-Console:"
+    echo "  â€¢ BasÃ©e sur le rÃ©pertoire de travail (hash MD5)"
+    echo "  â€¢ VÃ©rification des PIDs vivants automatique"
+    echo "  â€¢ Nettoyage automatique des consoles mortes"
+    echo ""
+    echo "Options lors de la dÃ©tection d'une console active:"
+    echo "  1. Mode Viewer: Suivre l'affichage de la console active"
+    echo "  2. File partagÃ©e: Ajouter Ã  la file et attendre son tour"
+    echo "  3. Prise de contrÃ´le: Forcer l'arrÃªt et prendre le contrÃ´le"
+    echo "  4. Annulation: Quitter sans action"
+    echo ""
+    echo "Exemples multi-console:"
+    echo ""
+    echo "  # Console 1 (dans /home/user/project):"
+    echo "  source wmatrix.3src"
+    echo "  wmatrix_start 'function test1() { return true; }'"
+    echo ""
+    echo "  # Console 2 (mÃªme rÃ©pertoire /home/user/project):"
+    echo "  source wmatrix.3src  # DÃ©tection automatique de la console 1"
+    echo "  # â†’ Options: Viewer / File partagÃ©e / Prise de contrÃ´le"
+    echo ""
+    echo "  # Console 3 (autre rÃ©pertoire /home/user/other):"
+    echo "  source wmatrix.3src  # Aucune dÃ©tection, nouvelle session"
+    echo ""
+    echo "Commandes de gestion:"
+    echo "  wmatrix_status      # Voir toutes les consoles du rÃ©pertoire"
+    echo "  wmatrix_consoles    # Voir toutes les consoles globales"
+    echo "  wmatrix_queue       # File d'attente partagÃ©e"
+    echo ""
+    echo "FonctionnalitÃ©s avancÃ©es:"
+    echo "  â€¢ Completion automatique avec code final"
+    echo "  â€¢ Progress tracking en temps rÃ©el"
+    echo "  â€¢ Synchronisation inter-processus"
+    echo "  â€¢ RÃ©cupÃ©ration d'erreur automatique"
+    echo "  â€¢ Nettoyage des ressources partagÃ©es"
+    echo ""
+    echo "Variables globales configurables:"
+    echo "  WMATRIX_RATE=$WMATRIX_RATE     # Taux d'injection (1-20)"
+    echo "  WMATRIX_DELAY=$WMATRIX_DELAY    # DÃ©lai avant injection (secondes)"
+    echo "  WMATRIX_ROWS=$WMATRIX_ROWS     # Nombre de lignes"
+    echo "  WMATRIX_SPEED=$WMATRIX_SPEED  # Vitesse d'animation"
+    echo ""
+    echo "Le script sourceur gÃ¨re automatiquement:"
+    echo "  - Lancement en parallÃ¨le sÃ©curisÃ©"
+    echo "  - Nettoyage automatique Ã  l'arrÃªt"
+    echo "  - Mode code intelligent uniquement"
+    echo "  - Protection contre l'exÃ©cution directe"
+}
+
+# Nettoyage automatique Ã  la sortie du shell
+_wmatrix_exit_cleanup() {
+    if [[ "$WMATRIX_RUNNING" == true ]]; then
+        wmatrix_stop
+    fi
+    
+    # Nettoie cette console des consoles actives
+    if [[ -f "$WMATRIX_QUEUE_DIR/active_consoles" && -n "$WMATRIX_CONSOLE_ID" ]]; then
+        local temp_file=$(mktemp)
+        grep -v "^$WMATRIX_CONSOLE_ID|" "$WMATRIX_QUEUE_DIR/active_consoles" > "$temp_file" 2>/dev/null
+        mv "$temp_file" "$WMATRIX_QUEUE_DIR/active_consoles"
+    fi
+    
+    # Nettoie l'affichage si c'Ã©tait cette console
+    if [[ -f "$WMATRIX_QUEUE_DIR/display_output" ]]; then
+        local display_info=$(cat "$WMATRIX_QUEUE_DIR/display_output")
+        if [[ "$display_info" =~ $WMATRIX_CONSOLE_ID ]]; then
+            > "$WMATRIX_QUEUE_DIR/display_output"
+        fi
+    fi
+    
+    # Nettoie complÃ¨tement si plus de consoles actives
+    if [[ -f "$WMATRIX_QUEUE_DIR/active_consoles" && ! -s "$WMATRIX_QUEUE_DIR/active_consoles" ]]; then
+        rm -rf "$WMATRIX_QUEUE_DIR" 2>/dev/null
+    fi
+}
+
+# ============================================================================
+# INTÃ‰GRATION CONSOLES UTILISATEUR
+# AjoutÃ© automatiquement pour gÃ©rer les consoles wm<user>.3src
+# ============================================================================
+
+# DÃ©tecte toutes les consoles utilisateur
+_wmatrix_detect_user_consoles() {
+    echo "ðŸ” DÃ©tection des consoles utilisateur..."
+    
+    local user_consoles_found=false
+    
+    # Cherche les fichiers wm<user>.3src
+    for user_file in wm*.3src; do
+        if [[ -f "$user_file" && "$user_file" != "wmatrix.3src" ]]; then
+            local username=$(echo "$user_file" | sed 's/^wm//; s/\.3src$//')
+            echo "   âœ… Console utilisateur dÃ©tectÃ©e: $user_file (utilisateur: $username)"
+            user_consoles_found=true
+        fi
+    done
+    
+    # VÃ©rifie le rÃ©pertoire des consoles actives
+    if [[ -f "$WMATRIX_QUEUE_DIR/consoles/user_consoles" ]]; then
+        echo ""
+        echo "   Consoles utilisateur actives:"
+        while IFS='|' read -r console_id pid tty_path working_dir username permissions timestamp; do
+            if [[ -n "$username" ]]; then
+                local status="âŒ MORT"
+                if [[ -d "/proc/$pid" ]]; then
+                    status="âœ… ACTIF"
+                fi
+                echo "     â€¢ $username (PID: $pid) - $status"
+            fi
+        done < "$WMATRIX_QUEUE_DIR/consoles/user_consoles"
+    fi
+    
+    if [[ "$user_consoles_found" != true ]]; then
+        echo "   Aucune console utilisateur dÃ©tectÃ©e"
+    fi
+}
+
+# Lit toutes les files d'attente (master + utilisateurs)
+_wmatrix_read_all_queues() {
+    echo "ðŸ“‹ FILES D'ATTENTE CONSOLIDÃ‰ES"
+    echo ""
+    
+    local total_items=0
+    
+    # File principale
+    if [[ -f "$WMATRIX_QUEUE_DIR/queue.list" ]]; then
+        local main_count=$(wc -l < "$WMATRIX_QUEUE_DIR/queue.list")
+        if [[ $main_count -gt 0 ]]; then
+            echo "ðŸ”§ FILE PRINCIPALE (admin): $main_count Ã©lÃ©ments"
+            local pos=1
+            while IFS='|' read -r queue_id code rate delay rows speed; do
+                local preview="${code:0:40}"
+                [ "${#code}" -gt 40 ] && preview="${preview}..."
+                echo "   $pos. [ADMIN] ${queue_id:0:8} - '$preview'"
+                ((pos++))
+                ((total_items++))
+            done < "$WMATRIX_QUEUE_DIR/queue.list"
+            echo ""
+        fi
+    fi
+    
+    # File principale consolidÃ©e (avec utilisateurs)
+    if [[ -f "$WMATRIX_QUEUE_DIR/master_queue.list" ]]; then
+        local master_count=$(wc -l < "$WMATRIX_QUEUE_DIR/master_queue.list")
+        if [[ $master_count -gt 0 ]]; then
+            echo "ðŸ“Š FILE PRINCIPALE CONSOLIDÃ‰E: $master_count Ã©lÃ©ments"
+            echo ""
+            
+            # Groupe par utilisateur
+            declare -A user_groups
+            
+            while IFS='|' read -r queue_id code rate delay rows speed username permissions timestamp; do
+                if [[ -n "$username" ]]; then
+                    user_groups["$username"]+="$queue_id|$code|$rate|$delay|$rows|$speed|$timestamp"$'\n'
+                else
+                    user_groups["admin"]+="$queue_id|$code|$rate|$delay|$rows|$speed|$timestamp"$'\n'
+                fi
+                ((total_items++))
+            done < "$WMATRIX_QUEUE_DIR/master_queue.list"
+            
+            # Affiche par utilisateur
+            for user in "${!user_groups[@]}"; do
+                local user_items=$(echo -n "${user_groups[$user]}" | grep -c .)
+                echo "ðŸ‘¤ UTILISATEUR: $user ($user_items Ã©lÃ©ments)"
+                
+                local pos=1
+                while IFS='|' read -r queue_id code rate delay rows speed timestamp; do
+                    if [[ -n "$queue_id" ]]; then
+                        local preview="${code:0:35}"
+                        [ "${#code}" -gt 35 ] && preview="${preview}..."
+                        local time_str=$(date -d "@$timestamp" "+%H:%M:%S" 2>/dev/null || echo "??:??:??")
+                        echo "     $pos. ${queue_id:0:8} - '$preview' ($time_str)"
+                        ((pos++))
+                    fi
+                done <<< "${user_groups[$user]}"
+                echo ""
+            done
+        fi
+    fi
+    
+    # Files utilisateur individuelles
+    if [[ -d "$WMATRIX_QUEUE_DIR/users" ]]; then
+        for user_dir in "$WMATRIX_QUEUE_DIR/users"/*; do
+            if [[ -d "$user_dir" ]]; then
+                local username=$(basename "$user_dir")
+                local user_queue="$user_dir/queue.list"
+                
+                if [[ -f "$user_queue" ]]; then
+                    local user_count=$(wc -l < "$user_queue")
+                    if [[ $user_count -gt 0 ]]; then
+                        echo "ðŸ‘¤ FILE UTILISATEUR: $username ($user_count Ã©lÃ©ments)"
+                        local pos=1
+                        while IFS='|' read -r queue_id code rate delay rows speed usr perms timestamp; do
+                            local preview="${code:0:35}"
+                            [ "${#code}" -gt 35 ] && preview="${preview}..."
+                            echo "     $pos. ${queue_id:0:8} - '$preview'"
+                            ((pos++))
+                        done < "$user_queue"
+                        echo ""
+                    fi
+                fi
+            fi
+        done
+    fi
+    
+    echo "ðŸ“Š TOTAL CONSOLIDÃ‰: $total_items Ã©lÃ©ments dans toutes les files"
+}
+
+# Fonction principale de statut Ã©tendu
+wmatrix_master_status() {
+    echo "=== STATUT MASTER WMATRIX ==="
+    echo ""
+    
+    # Statut principal
+    wmatrix_status
+    
+    echo ""
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # DÃ©tection des consoles utilisateur
+    _wmatrix_detect_user_consoles
+    
+    echo ""
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # Files d'attente consolidÃ©es
+    _wmatrix_read_all_queues
+}
+
+# Fonction pour traiter la file consolidÃ©e
+wmatrix_process_master_queue() {
+    echo "ðŸ”„ TRAITEMENT FILE PRINCIPALE CONSOLIDÃ‰E"
+    echo ""
+    
+    if [[ ! -f "$WMATRIX_QUEUE_DIR/master_queue.list" ]]; then
+        echo "Aucune file consolidÃ©e trouvÃ©e"
+        return 0
+    fi
+    
+    local total_count=$(wc -l < "$WMATRIX_QUEUE_DIR/master_queue.list")
+    if [[ $total_count -eq 0 ]]; then
+        echo "File consolidÃ©e vide"
+        return 0
+    fi
+    
+    echo "Traitement de $total_count Ã©lÃ©ments dans l'ordre d'arrivÃ©e..."
+    echo ""
+    
+    local processed=0
+    
+    while [[ -s "$WMATRIX_QUEUE_DIR/master_queue.list" ]]; do
+        local next_item=$(head -n 1 "$WMATRIX_QUEUE_DIR/master_queue.list")
+        sed -i '1d' "$WMATRIX_QUEUE_DIR/master_queue.list"
+        
+        if [[ -z "$next_item" ]]; then
+            continue
+        fi
+        
+        # Parse l'Ã©lÃ©ment
+        IFS='|' read -r queue_id code rate delay rows speed username permissions timestamp <<< "$next_item"
+        
+        ((processed++))
+        
+        echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+        echo "ðŸ“Š Ã‰lÃ©ment $processed/$total_count"
+        echo "ðŸ‘¤ Utilisateur: ${username:-admin}"
+        echo "ðŸ”‘ Permissions: ${permissions:-ADMIN}"
+        echo "ðŸ†” ID: ${queue_id:0:12}"
+        
+        local preview="${code:0:60}"
+        [ "${#code}" -gt 60 ] && preview="${preview}..."
+        echo "ðŸ’» Code: '$preview'"
+        
+        local submit_time=$(date -d "@$timestamp" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "Heure inconnue")
+        echo "â° Soumis: $submit_time"
+        echo "âš™ï¸  ParamÃ¨tres: rate=$rate, delay=${delay}s, rows=$rows"
+        
+        echo ""
+        echo "ðŸŽ­ ExÃ©cution Matrix en cours..."
+        
+        # Simule l'exÃ©cution (ici vous pouvez appeler le vrai moteur Matrix)
+        local exec_time=$((delay + 2))
+        sleep $exec_time
+        
+        echo "âœ… Matrix terminÃ© pour: ${username:-admin}"
+        echo "ðŸ“„ Code final: $code"
+        
+        # Supprime de la file utilisateur correspondante si c'est un utilisateur
+        if [[ -n "$username" && "$username" != "admin" ]]; then
+            local user_queue="$WMATRIX_QUEUE_DIR/users/$username/queue.list"
+            if [[ -f "$user_queue" ]]; then
+                # Supprime le premier Ã©lÃ©ment correspondant
+                sed -i "1d" "$user_queue" 2>/dev/null
+            fi
+        fi
+        
+        # Pause entre les Ã©lÃ©ments
+        local remaining=$((total_count - processed))
+        if [[ $remaining -gt 0 ]]; then
+            echo ""
+            echo "â¸ï¸  Ã‰lÃ©ments restants: $remaining"
+            echo "Appuyez sur EntrÃ©e pour continuer vers le prochain Matrix..."
+            read -r
+            echo ""
+        fi
+    done
+    
+    echo ""
+    echo "ðŸŽ‰ TRAITEMENT DE LA FILE CONSOLIDÃ‰E TERMINÃ‰ !"
+    echo "   Total traitÃ©: $processed Ã©lÃ©ments"
+    echo "   Tous les utilisateurs ont Ã©tÃ© traitÃ©s dans l'ordre d'arrivÃ©e"
+}
+
+# Fonction pour nettoyer toutes les files utilisateur
+wmatrix_cleanup_all_users() {
+    echo "ðŸ§¹ NETTOYAGE DE TOUTES LES FILES UTILISATEUR"
+    echo ""
+    
+    local cleaned_count=0
+    
+    # Nettoie la file consolidÃ©e
+    if [[ -f "$WMATRIX_QUEUE_DIR/master_queue.list" ]]; then
+        local master_count=$(wc -l < "$WMATRIX_QUEUE_DIR/master_queue.list")
+        > "$WMATRIX_QUEUE_DIR/master_queue.list"
+        echo "âœ… File consolidÃ©e vidÃ©e ($master_count Ã©lÃ©ments)"
+        ((cleaned_count += master_count))
+    fi
+    
+    # Nettoie les files utilisateur individuelles
+    if [[ -d "$WMATRIX_QUEUE_DIR/users" ]]; then
+        for user_dir in "$WMATRIX_QUEUE_DIR/users"/*; do
+            if [[ -d "$user_dir" ]]; then
+                local username=$(basename "$user_dir")
+                local user_queue="$user_dir/queue.list"
+                
+                if [[ -f "$user_queue" ]]; then
+                    local user_count=$(wc -l < "$user_queue")
+                    if [[ $user_count -gt 0 ]]; then
+                        > "$user_queue"
+                        echo "âœ… File utilisateur $username vidÃ©e ($user_count Ã©lÃ©ments)"
+                        ((cleaned_count += user_count))
+                    fi
+                fi
+            fi
+        done
+    fi
+    
+    echo ""
+    echo "ðŸŽ¯ NETTOYAGE TERMINÃ‰: $cleaned_count Ã©lÃ©ments supprimÃ©s au total"
+}
+
+# Fonction pour voir les permissions et utilisateurs
+wmatrix_show_users() {
+    echo "=== UTILISATEURS ET PERMISSIONS MATRIX ==="
+    echo ""
+    
+    # Admin (cette console)
+    echo "ðŸ”§ ADMINISTRATEUR:"
+    echo "   Console: wmatrix.3src"
+    echo "   Permissions: ADMIN (complÃ¨tes)"
+    echo "   Peut: Voir toutes les files, traiter dans l'ordre, gÃ©rer les utilisateurs"
+    echo ""
+    
+    # Utilisateurs dÃ©tectÃ©s
+    echo "ðŸ‘¥ UTILISATEURS:"
+    
+    local users_found=false
+    
+    # Depuis les fichiers de console
+    for user_file in wm*.3src; do
+        if [[ -f "$user_file" && "$user_file" != "wmatrix.3src" ]]; then
+            local username=$(echo "$user_file" | sed 's/^wm//; s/\.3src$//')
+            echo "   ðŸ‘¤ $username"
+            echo "      Console: $user_file"
+            echo "      Permissions: USER (limitÃ©es)"
+            echo "      Peut: Ajouter Ã  sa file, voir seulement sa file"
+            
+            # VÃ©rifie si actif
+            if [[ -f "$WMATRIX_QUEUE_DIR/consoles/user_consoles" ]]; then
+                local is_active=$(grep "|$username|USER|" "$WMATRIX_QUEUE_DIR/consoles/user_consoles" | head -1)
+                if [[ -n "$is_active" ]]; then
+                    local pid=$(echo "$is_active" | cut -d'|' -f2)
+                    if [[ -d "/proc/$pid" ]]; then
+                        echo "      Status: âœ… ACTIF (PID: $pid)"
+                    else
+                        echo "      Status: âŒ INACTIF"
+                    fi
+                else
+                    echo "      Status: âšª NON CONNECTÃ‰"
+                fi
+            fi
+            
+            # VÃ©rifie la file utilisateur
+            local user_queue="$WMATRIX_QUEUE_DIR/users/$username/queue.list"
+            if [[ -f "$user_queue" ]]; then
+                local queue_count=$(wc -l < "$user_queue")
+                echo "      File personnelle: $queue_count Ã©lÃ©ments"
+            else
+                echo "      File personnelle: 0 Ã©lÃ©ments"
+            fi
+            
+            echo ""
+            users_found=true
+        fi
+    done
+    
+    if [[ "$users_found" != true ]]; then
+        echo "   Aucun utilisateur configurÃ©"
+        echo ""
+        echo "   Pour crÃ©er un utilisateur:"
+        echo "   ./wmuser.3src  # (ancien deep_fix.sh renommÃ©)"
+    fi
+    
+    echo ""
+    echo "ðŸ“Š HIÃ‰RARCHIE DES PERMISSIONS:"
+    echo "   ADMIN > USER"
+    echo "   â€¢ ADMIN voit et traite toutes les files"
+    echo "   â€¢ USER ne voit que sa propre file"
+    echo "   â€¢ Direction unidirectionnelle: USER â†’ ADMIN"
+}
+
+# Enregistre le nettoyage automatique
+trap _wmatrix_exit_cleanup EXIT
+
+# Initialise le systÃ¨me de file d'attente au chargement
+_wmatrix_init_queue
+
+# Message de bienvenue avec dÃ©tection
+echo "WMATRIX.3SRC chargÃ© - Matrix Intelligence Mode Multi-Console"
+
+# DÃ©tecte immÃ©diatement les consoles actives
+active_console_info=""
+if active_console_info=$(_wmatrix_detect_active_console); then
+    echo ""
+    echo "âš ï¸  CONSOLE MATRIX ACTIVE DÃ‰TECTÃ‰E dans ce rÃ©pertoire !"
+    active_console_id=$(echo "$active_console_info" | cut -d'|' -f1)
+    active_pid=$(echo "$active_console_info" | cut -d'|' -f2)
+    echo "   Console: ${active_console_id:0:12}... (PID: $active_pid)"
+    echo ""
+    echo "Lors du prochain wmatrix_start, vous pourrez choisir:"
+    echo "  â€¢ Mode Viewer pour suivre l'affichage"
+    echo "  â€¢ Ajout Ã  la file d'attente partagÃ©e"
+    echo "  â€¢ Prise de contrÃ´le forcÃ©e"
+else
+    echo "Aucune console Matrix active dÃ©tectÃ©e dans ce rÃ©pertoire."
+fi
+
+echo ""
+echo "Nouvelles fonctionnalitÃ©s multi-console:"
+echo "  â€¢ DÃ©tection automatique des consoles Matrix dans le mÃªme rÃ©pertoire"
+echo "  â€¢ File d'attente partagÃ©e entre toutes les consoles"
+echo "  â€¢ Mode Viewer pour suivre l'affichage d'une autre console"
+echo "  â€¢ Gestion coordonnÃ©e des affichages multiples"
+echo ""
+echo "Tapez 'wmatrix_help' pour l'aide complÃ¨te"
+echo "Tapez 'wmatrix_consoles' pour voir toutes les consoles actives"

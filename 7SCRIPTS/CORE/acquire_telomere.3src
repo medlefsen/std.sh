@@ -1,0 +1,39 @@
+#!/bin/bash
+# acquire_telomere.3src - Fonctions de verrouillage manquantes
+
+acquire_strand_lock() {
+    local strand_id="$1"
+    local lockfile="${CONDUCTOR_BASE}/locks/strand${strand_id}.lock"
+    
+    mkdir -p "${CONDUCTOR_BASE}/locks"
+    
+    # Utiliser flock pour un verrouillage atomique
+    exec 200>"$lockfile"
+    flock -n 200 || {
+        echo "⚠️ Strand$strand_id déjà verrouillé"
+        return 1
+    }
+    
+    echo $$ > "$lockfile"
+    echo "🔒 Lock acquis pour Strand$strand_id"
+}
+
+load_dynamic_technicolor() {
+    # Charger les couleurs dynamiquement selon l'état quantique
+    local quantum_state="${QUANTUM_FIELD_ACTIVE:-false}"
+    
+    if [[ "$quantum_state" == "true" ]]; then
+        export COLOR_QUANTUM="\033[0;35m"  # Magenta pour quantique
+        export COLOR_CLASSICAL="\033[0;34m"  # Bleu pour classique
+    fi
+    
+    export COLOR_RESET="\033[0m"
+}
+
+release_strand_lock() {
+    local strand_id="$1"
+    local lockfile="${CONDUCTOR_BASE}/locks/strand${strand_id}.lock"
+    
+    rm -f "$lockfile"
+    echo "🔓 Lock libéré pour Strand$strand_id"
+}

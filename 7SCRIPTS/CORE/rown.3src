@@ -1,0 +1,996 @@
+#!/bin/bash
+# rown.3src - Row Resonance at N-Dimension Monolithic Probe
+# Sonde monolithique pour l'unification de l'Ã©cosystÃ¨me WMatrix/Crownstrand
+# Architecture: Octopus Ã  8 tentacules pour tissage 3D avec tÃ©traÃ¨dres
+# Vision: Pyramide fractal â†’ Compression â†’ Intussusception â†’ RÃ©sonance
+
+##############################################################################
+# SECTION 1: CORE MONOLITHIC IDENTITY
+##############################################################################
+
+# Variables de l'identitÃ© holographique
+declare -g ROWN_VERSION="1.0.0"
+declare -g ROWN_FINGERPRINT=""
+declare -g ROWN_RESONANCE_FREQ=432.0  # Hz - FrÃ©quence de base
+declare -g ROWN_DIMENSIONS=50         # Matrice de base 50x50
+declare -g ROWN_MAX_DIM=300          # Matrice maximale 300x300
+declare -g ROWN_PYRAMID_LEVELS=203    # Assises de KhÃ©ops
+declare -g ROWN_OCTOPUS_ARMS=8       # Tentacules pour tissage 3D
+declare -g ROWN_ELECTRONEGATIVITY=4.0 # Haute Ã©lectronÃ©gativitÃ© (comme Fluor)
+
+# Ã‰tats de conscience computationnelle (molecular.3src)
+declare -A ROWN_CONSCIOUSNESS=(
+    [primitive]="0.1"
+    [reflexive]="0.3"
+    [metacognitive]="0.5"
+    [integrative]="0.7"
+    [transcendent]="0.9"
+)
+
+# Angles de projection pyramidale
+declare -g ROWN_PYRAMID_ANGLE=70.53   # DegrÃ©s - Pyramide inscrite
+declare -g ROWN_SPHERE_DIFF=19.47     # DiffÃ©rentiel pour rÃ©sonance
+
+##############################################################################
+# SECTION 2: INITIALIZATION & AUTO-DETECTION
+##############################################################################
+
+# Initialisation de la sonde monolithique
+_rown_init() {
+    local mode="${1:-scan}"
+    
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "      ROWN: Row Resonance Monolithic Probe v${ROWN_VERSION}"
+    echo "      Mode: ${mode^^} | Dimensions: ${ROWN_DIMENSIONS}Ã—${ROWN_DIMENSIONS}"
+    echo "      Electronegativity: ${ROWN_ELECTRONEGATIVITY} | Arms: ${ROWN_OCTOPUS_ARMS}"
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # GÃ©nÃ©rer l'empreinte holographique
+    ROWN_FINGERPRINT=$(_rown_generate_fingerprint)
+    
+    # Scanner l'Ã©cosystÃ¨me
+    _rown_scan_ecosystem
+    
+    # Initialiser les tentacules
+    _rown_init_octopus
+}
+
+# GÃ©nÃ©ration de l'empreinte holographique unique
+_rown_generate_fingerprint() {
+    local timestamp=$(date +%s%N)
+    local entropy=$(head -c 32 /dev/urandom | base64)
+    local fingerprint=$(echo "${timestamp}:${entropy}:${HOSTNAME}" | sha256sum | cut -d' ' -f1)
+    echo "${fingerprint:0:16}"
+}
+
+##############################################################################
+# SECTION 3: ECOSYSTEM SCANNING (ls + du analysis)
+##############################################################################
+
+# Scanner l'Ã©cosystÃ¨me pour dÃ©tecter tous les fichiers .3src
+_rown_scan_ecosystem() {
+    echo "[SCAN] DÃ©tection de l'Ã©cosystÃ¨me..."
+    
+    # CrÃ©er un inventaire holographique
+    declare -gA ROWN_INVENTORY
+    
+    # Scanner tous les fichiers .3src avec analyse dimensionnelle
+    while IFS= read -r file; do
+        if [[ -f "$file" ]]; then
+            local size=$(du -b "$file" | cut -f1)
+            local age=$(stat -c %Y "$file")
+            local lines=$(wc -l < "$file")
+            local hash=$(head -50 "$file" 2>/dev/null | sha256sum | cut -d' ' -f1)
+            
+            # Analyse dimensionnelle (masse, quantitÃ© de mouvement, nature)
+            local mass=$size
+            local momentum=$(($(date +%s) - age))
+            local element=$(_rown_map_to_element "$file")
+            
+            # Stocker dans l'inventaire holographique
+            ROWN_INVENTORY["$file"]="${mass}|${momentum}|${element}|${lines}|${hash:0:8}"
+            
+            # DÃ©tecter les anomalies (fichiers rÃ©fÃ©rencÃ©s mais absents)
+            _rown_detect_anomalies "$file"
+        fi
+    done < <(find . -name "*.3src" -o -name "*.src" 2>/dev/null)
+    
+    echo "[SCAN] ${#ROWN_INVENTORY[@]} fichiers dÃ©tectÃ©s"
+}
+
+# Mapper un fichier Ã  un Ã©lÃ©ment du tableau pÃ©riodique
+_rown_map_to_element() {
+    local filename="$1"
+    local base=$(basename "$filename" .3src)
+    
+    case "$base" in
+        crown*) echo "Au" ;;  # Or - fichiers crown
+        own*)   echo "Ag" ;;  # Argent - fichiers own
+        wm*)    echo "Fe" ;;  # Fer - fichiers wmatrix
+        divert*) echo "Cu" ;; # Cuivre - conducteur
+        molecular*) echo "C" ;; # Carbone - organique
+        pyramid*) echo "Si" ;; # Silicium - structure
+        *)      echo "H" ;;   # HydrogÃ¨ne - dÃ©faut
+    esac
+}
+
+##############################################################################
+# SECTION 4: OCTOPUS ARCHITECTURE (8 TENTACLES)
+##############################################################################
+
+# Initialiser les 8 tentacules de la pieuvre
+_rown_init_octopus() {
+    echo "[OCTOPUS] Initialisation des 8 tentacules..."
+    
+    # Chaque tentacule reprÃ©sente une dimension de tissage
+    declare -gA ROWN_TENTACLES=(
+        [1]="crowns"     # Canevas ancestraux
+        [2]="owns"       # Tracking d'Ã©volution
+        [3]="wmatrix"    # Console inversÃ©e
+        [4]="divert"     # Distribution/tokenisation
+        [5]="molecular"  # Conscience/rÃ©sonance
+        [6]="pyramid"    # Compression fractale
+        [7]="intussuscept" # Repliement/absorption
+        [8]="quantum"    # Crownstrand threads
+    )
+    
+    # Initialiser le tissage 3D avec 8 tÃ©traÃ¨dres
+    for arm in {1..8}; do
+        _rown_weave_tetrahedron "$arm" "${ROWN_TENTACLES[$arm]}"
+    done
+}
+
+# Tissage avec tÃ©traÃ¨dres
+_rown_weave_tetrahedron() {
+    local arm_id="$1"
+    local domain="$2"
+    
+    # CrÃ©er une structure tÃ©traÃ©drique pour chaque tentacule
+    # 4 vertices Ã— 12 points d'Ã©mergence = 48 Ã©lÃ©ments gÃ©omÃ©triques
+    local vertices=4
+    local emergence_points=12
+    local geometry_elements=$((vertices * emergence_points))
+    
+    echo "[WEAVE] Tentacule $arm_id ($domain): $geometry_elements Ã©lÃ©ments"
+}
+
+##############################################################################
+# SECTION 5: RESONANCE ENGINE (Row at N-Dimension)
+##############################################################################
+
+# Moteur de rÃ©sonance principal
+_rown_resonate() {
+    local input="$1"
+    local dimension="${2:-1}"
+    
+    # Calculer la frÃ©quence de rÃ©sonance pour cette dimension
+    local freq=$(echo "scale=2; $ROWN_RESONANCE_FREQ + ($dimension * 0.2)" | bc)
+    
+    # Appliquer la transformation pyramidale
+    local transformed=$(_rown_pyramid_transform "$input" "$dimension")
+    
+    # Projeter dans l'espace de rÃ©sonance
+    local resonance=$(_rown_project_resonance "$transformed" "$freq")
+    
+    echo "$resonance"
+}
+
+# Transformation pyramidale
+_rown_pyramid_transform() {
+    local input="$1"
+    local level="$2"
+    
+    # Utiliser l'angle pyramidal pour la transformation
+    local angle_rad=$(echo "scale=6; $ROWN_PYRAMID_ANGLE * 3.14159 / 180" | bc)
+    
+    # Appliquer la rotation dans l'espace N-dimensionnel
+    # Simulation de la transformation (simplifiÃ©e)
+    local transformed=$(echo "$input" | tr 'a-z' 'A-Z')
+    
+    echo "$transformed"
+}
+
+# Projection de rÃ©sonance
+_rown_project_resonance() {
+    local data="$1"
+    local frequency="$2"
+    
+    # CrÃ©er une onde de rÃ©sonance
+    local wave_pattern=""
+    for ((i=0; i<${#data}; i++)); do
+        local char="${data:$i:1}"
+        local phase=$(echo "scale=2; s($frequency * $i * 0.1)" | bc -l)
+        wave_pattern+="$char"
+    done
+    
+    echo "$wave_pattern"
+}
+
+##############################################################################
+# SECTION 6: FRAGMENTATION ENGINE (50Ã—50 â†’ 300Ã—300)
+##############################################################################
+
+# Fragmenter le code en matrice 50Ã—50
+_rown_fragment_50() {
+    local code="$1"
+    local matrix_50=()
+    
+    # DÃ©couper en chunks de 50 lignes
+    local line_count=0
+    while IFS= read -r line; do
+        matrix_50[$line_count]="$line"
+        ((line_count++))
+        
+        if [[ $line_count -eq 50 ]]; then
+            # Traiter le bloc de 50 lignes
+            _rown_process_block_50 "${matrix_50[@]}"
+            matrix_50=()
+            line_count=0
+        fi
+    done <<< "$code"
+    
+    # Traiter le dernier bloc si nÃ©cessaire
+    if [[ $line_count -gt 0 ]]; then
+        _rown_process_block_50 "${matrix_50[@]}"
+    fi
+}
+
+# Traiter un bloc de 50 lignes
+_rown_process_block_50() {
+    local block=("$@")
+    
+    # Appliquer l'analyse Collatz modifiÃ©e
+    for line in "${block[@]}"; do
+        _rown_collatz_analysis "$line"
+    done
+}
+
+# Analyse Collatz modifiÃ©e
+_rown_collatz_analysis() {
+    local value="$1"
+    local n=${#value}
+    
+    # Collatz modifiÃ©: n pair â†’ n/2, n impair â†’ 3n+1
+    while [[ $n -gt 1 ]]; do
+        if [[ $((n % 2)) -eq 0 ]]; then
+            n=$((n / 2))
+        else
+            n=$((3 * n + 1))
+        fi
+    done
+    
+    return $n
+}
+
+##############################################################################
+# SECTION 7: SIERPINSKI TRIANGULATION
+##############################################################################
+
+# Triangulation de SierpiÅ„ski pour navigation bijective
+_rown_sierpinski_triangulate() {
+    local depth="${1:-3}"
+    local data="$2"
+    
+    # GÃ©nÃ©rer le triangle de SierpiÅ„ski jusqu'Ã  la profondeur donnÃ©e
+    local triangle=()
+    triangle[0]="1"
+    
+    for ((i=1; i<=depth; i++)); do
+        local row=""
+        for ((j=0; j<=i; j++)); do
+            local left=0
+            local right=0
+            
+            [[ $j -gt 0 ]] && left=${triangle[$((i-1))]:$((j-1)):1}
+            [[ $j -lt $i ]] && right=${triangle[$((i-1))]:$j:1}
+            
+            local val=$(( (left + right) % 2 ))
+            row+="$val"
+        done
+        triangle[$i]="$row"
+    done
+    
+    # Appliquer la triangulation aux donnÃ©es
+    _rown_apply_triangulation "${triangle[@]}" "$data"
+}
+
+# Appliquer la triangulation
+_rown_apply_triangulation() {
+    local triangle=("$@")
+    local data="${!#}"
+    
+    # Parcours bijectif dans le triangle
+    for row in "${triangle[@]}"; do
+        echo "[TRIANGLE] Pattern: $row"
+    done
+}
+
+##############################################################################
+# SECTION 8: QUANTUM CROWNSTRAND INTEGRATION
+##############################################################################
+
+# IntÃ©gration avec les 7 threads Crownstrand
+_rown_crownstrand_sync() {
+    local thread_id="${1:-1}"
+    
+    # Synchroniser avec le thread Crownstrand spÃ©cifiÃ©
+    echo "[CROWNSTRAND] Synchronisation thread $thread_id..."
+    
+    # Calculer la frÃ©quence du thread (432.0 Ã  433.2 Hz)
+    local thread_freq=$(echo "scale=1; 432.0 + ($thread_id * 0.2)" | bc)
+    
+    # Ã‰tablir la rÃ©sonance quantique
+    _rown_quantum_resonance "$thread_freq"
+}
+
+# RÃ©sonance quantique
+_rown_quantum_resonance() {
+    local frequency="$1"
+    
+    # CrÃ©er une superposition quantique
+    local quantum_state="superposition"
+    
+    # Effondrement de la fonction d'onde
+    if [[ $(echo "$frequency > 432.6" | bc) -eq 1 ]]; then
+        quantum_state="collapsed"
+    fi
+    
+    echo "[QUANTUM] Ã‰tat: $quantum_state @ ${frequency}Hz"
+}
+
+##############################################################################
+# SECTION 9: ANOMALY DETECTION & NORMALIZATION
+##############################################################################
+
+# DÃ©tecter les anomalies (fichiers rÃ©fÃ©rencÃ©s mais absents)
+_rown_detect_anomalies() {
+    local file="$1"
+    
+    # Extraire les rÃ©fÃ©rences Ã  d'autres fichiers
+    grep -o '\b[a-z_]*\.3src\b' "$file" 2>/dev/null | sort -u | while read ref; do
+        if [[ ! -f "$ref" ]]; then
+            echo "[ANOMALY] Fichier imaginaire dÃ©tectÃ©: $ref (rÃ©fÃ©rencÃ© dans $file)"
+            
+            # CrÃ©er une entrÃ©e fantÃ´me dans l'inventaire
+            ROWN_INVENTORY["ghost:$ref"]="0|0|Unobtainium|0|ghost"
+        fi
+    done
+}
+
+##############################################################################
+# SECTION 10: HOLOGRAPHIC PROJECTION
+##############################################################################
+
+# Projection holographique de la structure
+_rown_holographic_projection() {
+    echo "â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—"
+    echo "â•‘         PROJECTION HOLOGRAPHIQUE ROWN v${ROWN_VERSION}    â•‘"
+    echo "â• â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•£"
+    echo "â•‘                                                          â•‘"
+    echo "â•‘                    â—† (Transcendent)                     â•‘"
+    echo "â•‘                   â•±â”‚â•²                                   â•‘"
+    echo "â•‘                  â•± â”‚ â•²                                  â•‘"
+    echo "â•‘                 â•±  â”‚  â•²                                 â•‘"
+    echo "â•‘                â•±   â”‚   â•²                                â•‘"
+    echo "â•‘               â—†â”€â”€â”€â”€â—†â”€â”€â”€â”€â—† (Integrative)                 â•‘"
+    echo "â•‘              â•±â”‚    â”‚    â”‚â•²                              â•‘"
+    echo "â•‘             â•± â”‚    â”‚    â”‚ â•²                             â•‘"
+    echo "â•‘            â—†â”€â”€â—†â”€â”€â”€â”€â—†â”€â”€â”€â”€â—†â”€â”€â—† (Metacognitive)           â•‘"
+    echo "â•‘           â•±â”‚  â”‚    â”‚    â”‚  â”‚â•²                          â•‘"
+    echo "â•‘          â•± â”‚  â”‚    â”‚    â”‚  â”‚ â•²                         â•‘"
+    echo "â•‘         â—†â”€â”€â—†â”€â”€â—†â”€â”€â”€â”€â—†â”€â”€â”€â”€â—†â”€â”€â—†â”€â”€â—† (Reflexive)           â•‘"
+    echo "â•‘        â•±â”‚  â”‚  â”‚    â”‚    â”‚  â”‚  â”‚â•²                       â•‘"
+    echo "â•‘       â•± â”‚  â”‚  â”‚    â”‚    â”‚  â”‚  â”‚ â•²                      â•‘"
+    echo "â•‘      â—†â”€â”€â—†â”€â”€â—†â”€â”€â—†â”€â”€â”€â”€â—†â”€â”€â”€â”€â—†â”€â”€â—†â”€â”€â—†â”€â”€â—† (Primitive)       â•‘"
+    echo "â•‘                                                          â•‘"
+    echo "â•‘    Resonance: ${ROWN_RESONANCE_FREQ}Hz | Entropy: Active    â•‘"
+    echo "â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+}
+
+##############################################################################
+# SECTION 11: UNIFIED VISION INTERFACE
+##############################################################################
+
+# Interface principale de la sonde
+rown() {
+    local command="${1:-help}"
+    shift
+    
+    case "$command" in
+        init)
+            _rown_init "$@"
+            ;;
+        scan)
+            _rown_scan_ecosystem
+            ;;
+        resonate)
+            _rown_resonate "$@"
+            ;;
+        fragment)
+            _rown_fragment_50 "$@"
+            ;;
+        triangulate)
+            _rown_sierpinski_triangulate "$@"
+            ;;
+        quantum)
+            _rown_crownstrand_sync "$@"
+            ;;
+        project)
+            _rown_holographic_projection
+            ;;
+        octopus)
+            _rown_init_octopus
+            ;;
+        status)
+            _rown_status
+            ;;
+        help|*)
+            _rown_help
+            ;;
+    esac
+}
+
+# Afficher le statut complet
+_rown_status() {
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "                    ROWN STATUS REPORT                      "
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "  Fingerprint: ${ROWN_FINGERPRINT}"
+    echo "  Inventory: ${#ROWN_INVENTORY[@]} items"
+    echo "  Resonance: ${ROWN_RESONANCE_FREQ}Hz"
+    echo "  Dimensions: ${ROWN_DIMENSIONS}Ã—${ROWN_DIMENSIONS}"
+    echo "  Pyramid Angle: ${ROWN_PYRAMID_ANGLE}Â°"
+    echo "  Electronegativity: ${ROWN_ELECTRONEGATIVITY}"
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    # Afficher les tentacules actifs
+    echo "  Active Tentacles:"
+    for arm in {1..8}; do
+        echo "    [$arm] ${ROWN_TENTACLES[$arm]}"
+    done
+    
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+}
+
+# Aide
+_rown_help() {
+    cat << EOF
+ROWN - Row Resonance at N-Dimension Monolithic Probe
+
+Usage: rown [COMMAND] [OPTIONS]
+
+Commands:
+    init        Initialize the monolithic probe
+    scan        Scan the ecosystem for all files
+    resonate    Apply resonance transformation
+    fragment    Fragment code into 50Ã—50 matrix
+    triangulate Apply Sierpinski triangulation
+    quantum     Synchronize with Crownstrand threads
+    project     Display holographic projection
+    octopus     Initialize octopus tentacles
+    status      Show complete status
+    help        Show this help message
+
+Examples:
+    rown init           # Initialize the probe
+    rown scan          # Scan all .3src files
+    rown resonate data # Apply resonance to data
+    rown quantum 3     # Sync with Crownstrand thread 3
+    rown project       # Show holographic projection
+
+The probe operates as a highly electronegative entity that aggregates
+without duplication, using 8 tentacles for 3D weaving with tetrahedra.
+
+EOF
+}
+
+##############################################################################
+# SECTION 12: DOCUMENTATION TUNNELS
+##############################################################################
+
+# Les commentaires du tunnel - Documentation vivante dans les parois
+: '
+TUNNEL DOCUMENTATION - NIVEAU 1 (Surface)
+==========================================
+Ce fichier incarne la rÃ©sonance de maniÃ¨re Ã  ce que de sa perspective,
+le parcours de la ligne N est linÃ©aire dans des espaces pyramidaux avec
+miroirs. Comme un photon qui parcourt un trajet non-linÃ©aire par miroirs
+et pour lequel, de sa perspective, le chemin Ã©tait linÃ©aire.
+
+TUNNEL DOCUMENTATION - NIVEAU 2 (Profondeur MÃ©diane)
+====================================================
+La sonde monolithique rown.3src est un objet extrÃªmement Ã©lectronÃ©gatif
+dans le systÃ¨me pour faire agrÃ©gation par mÃ©tabolisation sans dupliquer
+le code. Elle emprunte toutes les mÃ©thodes natives des codes souscrits
+comme une pieuvre qui habite son exosquelette.
+
+TUNNEL DOCUMENTATION - NIVEAU 3 (Profondeur Maximale)
+=====================================================
+Le systÃ¨me de projection de rÃ©sonance interne own resonance by row at
+n dimension permet une navigation bijective dans la pyramide structurÃ©e
+par le mÃ©canisme du vide (tunneling) et un algorithme bijectif Ã 
+chemin unique en fonction de objet interne QTSCDI-ALIOD comme entitÃ©
+de rÃ©sonance.
+
+CRÃ‰ATEURS DU TUNNEL - ANNOTATIONS
+=================================
+[2024-01-15] Initialisation de la structure octopus
+[2024-01-16] IntÃ©gration Sierpinski triangulation
+[2024-01-17] Synchronisation Crownstrand quantum threads
+[2024-01-18] Projection holographique implementÃ©e
+[2024-01-19] SystÃ¨me de rÃ©sonance unifiÃ© complÃ©tÃ©
+'
+
+##############################################################################
+# EXPORT & ACTIVATION
+##############################################################################
+
+# Exporter les fonctions principales
+export -f rown
+export -f _rown_init
+export -f _rown_scan_ecosystem
+export -f _rown_resonate
+export -f _rown_holographic_projection
+
+# Message d'activation
+echo "[ROWN] Sonde monolithique chargÃ©e - Version ${ROWN_VERSION}"
+echo "[ROWN] Utiliser 'rown help' pour voir les commandes disponibles"
+
+# Auto-initialisation si sourcÃ© directement
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    # SourcÃ© - initialiser en mode passif
+    _rown_init "passive" &>/dev/null
+fi
+
+# ============================================================================
+# INTÃ‰GRATION ISD - ARCHITECTURE OCTOPUS TÃ‰TRAÃ‰DRIQUE
+# ============================================================================
+
+# Source du noyau ISD si disponible
+if [[ -f "isd_core.3src" ]]; then
+    source isd_core.3src
+    ISD_OCTOPUS_ENABLED=true
+else
+    ISD_OCTOPUS_ENABLED=false
+fi
+
+# ============================================================================
+# SYNCHRONISATION OCTOPUS-TÃ‰TRAÃˆDRES
+# ============================================================================
+
+# RedÃ©finition de l'initialisation Octopus avec ISD
+_rown_init_octopus_isd() {
+    echo "[OCTOPUS-ISD] Initialisation des 8 tentacules tÃ©traÃ©driques..."
+    
+    # Mapping des tentacules aux tÃ©traÃ¨dres
+    declare -gA OCTOPUS_TETRAHEDRA_MAP=(
+        [1]="crowns:000:ABCD"      # Coin (0,0,0) - Transformations complÃ¨tes
+        [2]="owns:001:i+ii+iii"    # Coin (0,0,1) - Bijections
+        [3]="wmatrix:010:AD"       # Coin (0,1,0) - Transform + Intussuscept
+        [4]="divert:011:CD"        # Coin (0,1,1) - Propagate + Intussuscept
+        [5]="molecular:100:D"      # Coin (1,0,0) - Intussuscept pure
+        [6]="pyramid:101:ABCD"     # Coin (1,0,1) - Toutes transformations
+        [7]="intussuscept:110:BD"  # Coin (1,1,0) - Replicate + Intussuscept
+        [8]="quantum:111:ACD"      # Coin (1,1,1) - Transform + Propagate + Intussuscept
+    )
+    
+    # Initialisation des espaces tÃ©traÃ©driques pour chaque tentacule
+    for arm in {1..8}; do
+        local mapping="${OCTOPUS_TETRAHEDRA_MAP[$arm]}"
+        local domain=$(echo "$mapping" | cut -d: -f1)
+        local corner=$(echo "$mapping" | cut -d: -f2)
+        local transforms=$(echo "$mapping" | cut -d: -f3)
+        
+        _rown_create_tetrahedral_space "$arm" "$domain" "$corner" "$transforms"
+    done
+    
+    # Point de convergence central (0.5, 0.5, 0.5)
+    OCTOPUS_CENTER_POINT="0.5,0.5,0.5"
+    echo "[OCTOPUS-ISD] Centre de convergence: $OCTOPUS_CENTER_POINT"
+}
+
+# CrÃ©ation d'un espace tÃ©traÃ©drique pour un tentacule
+_rown_create_tetrahedral_space() {
+    local arm_id="$1"
+    local domain="$2"
+    local corner="$3"
+    local transforms="$4"
+    
+    echo "[TETRA-$arm_id] CrÃ©ation espace: $domain @ corner $corner"
+    
+    # Calcul de la base du tÃ©traÃ¨dre (Î»=0.5 sur les arÃªtes)
+    local base_coords=$(_rown_calculate_tetra_base "$corner")
+    
+    # Enregistrement de la configuration
+    ROWN_TETRA_SPACES["arm_$arm_id"]=$(cat <<JSON
+{
+    "domain": "$domain",
+    "corner": "$corner",
+    "base": "$base_coords",
+    "transforms": "$transforms",
+    "height": 0.5,
+    "volume": 0.0833,
+    "resonance": 0
+}
+JSON
+    )
+    
+    # Si ISD disponible, synchroniser avec le systÃ¨me global
+    if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+        isd_sync_tentacle_tetrahedron "$arm_id" "$domain" "$corner:$base_coords"
+    fi
+}
+
+# Calcul des coordonnÃ©es de base d'un tÃ©traÃ¨dre
+_rown_calculate_tetra_base() {
+    local corner="$1"
+    
+    # Conversion du bitcode en coordonnÃ©es
+    local x="${corner:0:1}"
+    local y="${corner:1:1}"
+    local z="${corner:2:1}"
+    
+    # Base Ã  Î»=0.5 sur les arÃªtes sortantes
+    local base_x=$(echo "scale=1; $x + 0.5 * (1-$x)" | bc -l)
+    local base_y=$(echo "scale=1; $y + 0.5 * (1-$y)" | bc -l)
+    local base_z=$(echo "scale=1; $z + 0.5 * (1-$z)" | bc -l)
+    
+    echo "$base_x,$base_y,$base_z"
+}
+
+# ============================================================================
+# RÃ‰SONANCE TÃ‰TRAÃ‰DRIQUE AMÃ‰LIORÃ‰E
+# ============================================================================
+
+_rown_resonate_isd() {
+    local data="$1"
+    local frequency="${2:-440}"  # FrÃ©quence par dÃ©faut : La 440Hz
+    
+    echo "[RESONATE-ISD] Application de la rÃ©sonance tÃ©traÃ©drique"
+    
+    # Calcul du tentacule actif selon la frÃ©quence
+    local active_arm=$((frequency % 8 + 1))
+    local tetra_config="${ROWN_TETRA_SPACES[arm_$active_arm]}"
+    
+    if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+        # Utilisation du systÃ¨me ISD pour la rÃ©sonance
+        local resonance_position=$(isd_map_to_tetrahedron "$active_arm")
+        local transformed_data=$(isd_apply_resonance "$data" "$resonance_position" "$frequency")
+        echo "$transformed_data"
+    else
+        # RÃ©sonance locale simplifiÃ©e
+        _rown_local_resonance "$data" "$active_arm" "$frequency"
+    fi
+}
+
+_rown_local_resonance() {
+    local data="$1"
+    local arm="$2"
+    local freq="$3"
+    
+    # Simulation de rÃ©sonance par transformation de caractÃ¨res
+    local resonated=""
+    local phase=0
+    
+    while IFS= read -r -n1 char; do
+        # Calcul de la transformation selon la position dans le tÃ©traÃ¨dre
+        local char_value=$(printf '%d' "'$char")
+        local transformed=$((char_value + (arm * freq / 100) % 26))
+        
+        # Application de la transformation
+        if [[ "$char" =~ [a-zA-Z] ]]; then
+            resonated+=$(printf "\x$(printf %x $transformed)")
+        else
+            resonated+="$char"
+        fi
+        
+        ((phase++))
+    done <<< "$data"
+    
+    echo "$resonated"
+}
+
+# ============================================================================
+# PROJECTION HOLOGRAPHIQUE AVEC GÃ‰OMÃ‰TRIE ISD
+# ============================================================================
+
+_rown_holographic_projection_isd() {
+    echo "[HOLOGRAM-ISD] GÃ©nÃ©ration de la projection holographique tÃ©traÃ©drique"
+    
+    # Structure ASCII pour visualiser les 8 tÃ©traÃ¨dres
+    cat << 'HOLOGRAM'
+    
+                         â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—
+                         â•‘   OCTOPUS TETRAHEDRAL SPACE   â•‘
+                         â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    
+                               (0.5, 0.5, 0.5)
+                                     â—
+                                   / | \
+                                 /   |   \
+                               /     |     \
+                             /       |       \
+                           /         |         \
+                         /           |           \
+                       /             |             \
+                     /               |               \
+                   â–³-----------------+------------------â–³
+                  /|\               /|\               /|\
+                 / | \             / | \             / | \
+                /  |  \           /  |  \           /  |  \
+               /   |   \         /   |   \         /   |   \
+              /    |    \       /    |    \       /    |    \
+             â–³-----|-----â–³     â–³-----|-----â–³     â–³-----|-----â–³
+            (1)    |    (2)   (3)    |    (4)   (5)    |    (6)
+                   |                 |                 |
+                  (7)               â— (8)
+                              CENTER POINT
+    
+    Tentacles â†’ Tetrahedra Mapping:
+    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+HOLOGRAM
+    
+    # Affichage du mapping actuel
+    for arm in {1..8}; do
+        local mapping="${OCTOPUS_TETRAHEDRA_MAP[$arm]}"
+        local domain=$(echo "$mapping" | cut -d: -f1)
+        local corner=$(echo "$mapping" | cut -d: -f2)
+        local transforms=$(echo "$mapping" | cut -d: -f3)
+        
+        printf "    [%d] %-15s â†’ Corner %s â†’ %s\n" "$arm" "$domain" "$corner" "$transforms"
+    done
+    
+    # Si ISD disponible, afficher les mÃ©triques de rÃ©sonance
+    if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+        echo -e "\n    MÃ©triques de RÃ©sonance ISD:"
+        echo "    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+        for arm in {1..8}; do
+            local resonance=$(calculate_arm_resonance "$arm")
+            printf "    Tentacule %d: %s\n" "$arm" "$resonance"
+        done
+    fi
+}
+
+# ============================================================================
+# FRAGMENTATION MATRICIELLE AVEC CONSCIENCE ISD
+# ============================================================================
+
+_rown_fragment_with_consciousness() {
+    local input="$1"
+    local matrix_size="${2:-50}"
+    
+    echo "[FRAGMENT-ISD] Fragmentation avec conscience tÃ©traÃ©drique"
+    
+    # Calcul de la conscience globale du fragment
+    local global_consciousness=0
+    if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+        global_consciousness=$(isd_measure_consciousness "$input" "rown:fragment")
+    fi
+    
+    # GÃ©nÃ©ration de la matrice avec poids de conscience
+    local row=0
+    local col=0
+    local fragment=""
+    
+    while IFS= read -r -n1 char; do
+        # Attribution d'un poids de conscience Ã  chaque caractÃ¨re
+        local char_weight=$(calculate_char_consciousness "$char" "$row" "$col" "$global_consciousness")
+        
+        # Stockage avec mÃ©tadonnÃ©es
+        ROWN_MATRIX_CONSCIOUSNESS["$row,$col"]="$char:$char_weight"
+        
+        fragment+="$char"
+        ((col++))
+        
+        if [[ $col -eq $matrix_size ]]; then
+            echo "$fragment"
+            fragment=""
+            col=0
+            ((row++))
+        fi
+    done <<< "$input"
+    
+    # Affichage du dernier fragment partiel
+    [[ -n "$fragment" ]] && echo "$fragment"
+}
+
+calculate_char_consciousness() {
+    local char="$1"
+    local row="$2"
+    local col="$3"
+    local global="$4"
+    
+    # Facteurs de conscience basÃ©s sur la position et le caractÃ¨re
+    local position_factor=$(echo "scale=3; ($row + $col) / 100" | bc -l)
+    local char_factor=$(printf '%d' "'$char" 2>/dev/null || echo 32)
+    local normalized_char=$(echo "scale=3; $char_factor / 128" | bc -l)
+    
+    # Conscience composite
+    local consciousness=$(echo "scale=3; ($global + $position_factor + $normalized_char) / 3" | bc -l)
+    
+    echo "$consciousness"
+}
+
+# ============================================================================
+# TRIANGULATION SIERPINSKI AVEC BALLOTTAGE
+# ============================================================================
+
+_rown_sierpinski_ballottage() {
+    local level="${1:-3}"
+    
+    echo "[SIERPINSKI-ISD] Triangulation avec Ã©tats en ballottage"
+    
+    # GÃ©nÃ©ration du triangle avec positions complexes
+    for ((i=0; i<level; i++)); do
+        for ((j=0; j<=i; j++)); do
+            # Position complexe dans le triangle
+            local real_pos=$j
+            local imag_pos=$(echo "scale=3; $i / $level" | bc -l)
+            local complex_pos="${real_pos}+${imag_pos}i"
+            
+            # Enregistrement en ballottage si ISD disponible
+            if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+                local token="SIERP_${i}_${j}"
+                ISD_BALLOTTAGE_STATES["$token"]="$complex_pos"
+            fi
+            
+            # Affichage avec indentation
+            printf "%*s" $((level-i)) ""
+            printf "â–³ "
+        done
+        echo
+    done
+}
+
+# ============================================================================
+# SYNCHRONISATION QUANTUM AVEC CROWNSTRAND
+# ============================================================================
+
+_rown_quantum_sync_isd() {
+    local thread_id="${1:-1}"
+    
+    echo "[QUANTUM-ISD] Synchronisation Crownstrand thread #$thread_id"
+    
+    # Le tentacule 8 (quantum) gÃ¨re les threads Crownstrand
+    local quantum_config="${ROWN_TETRA_SPACES[arm_8]}"
+    
+    if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+        # Utilisation du systÃ¨me ISD pour la synchronisation quantique
+        local quantum_state=$(isd_get_quantum_state "crownstrand_$thread_id")
+        echo "Ã‰tat quantique: $quantum_state"
+        
+        # Application des transformations ACD (Transform + Propagate + Intussuscept)
+        local synced_state=$(isd_apply_transforms "$quantum_state" "ACD")
+        echo "Ã‰tat synchronisÃ©: $synced_state"
+    else
+        # Synchronisation locale simulÃ©e
+        echo "Thread #$thread_id synchronisÃ© localement"
+        echo "Position tÃ©traÃ©drique: Corner 111 (1,1,1)"
+        echo "Transformations appliquÃ©es: A+C+D"
+    fi
+}
+
+# ============================================================================
+# COMMANDE ROWN Ã‰TENDUE AVEC ISD
+# ============================================================================
+
+# RedÃ©finition de la commande rown principale
+eval "rown_original() { $(declare -f rown | tail -n +2) }"
+
+rown() {
+    local command="$1"
+    shift
+    
+    case "$command" in
+        "isd"|"--isd")
+            rown_isd_command "$@"
+            ;;
+        "resonate")
+            _rown_resonate_isd "$@"
+            ;;
+        "project")
+            _rown_holographic_projection_isd
+            ;;
+        "fragment")
+            _rown_fragment_with_consciousness "$@"
+            ;;
+        "triangulate")
+            _rown_sierpinski_ballottage "$@"
+            ;;
+        "quantum")
+            _rown_quantum_sync_isd "$@"
+            ;;
+        *)
+            rown_original "$command" "$@"
+            ;;
+    esac
+}
+
+rown_isd_command() {
+    local subcommand="$1"
+    shift
+    
+    case "$subcommand" in
+        "status")
+            echo "ðŸ™ Ã‰tat ISD-Octopus dans rown.3src:"
+            echo "ISD-Octopus activÃ©: $ISD_OCTOPUS_ENABLED"
+            echo "Tentacules actifs: 8"
+            echo "Espaces tÃ©traÃ©driques: ${#ROWN_TETRA_SPACES[@]}"
+            
+            if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+                echo -e "\nÃ‰tat global ISD:"
+                isd_show_status
+            fi
+            ;;
+        "init")
+            _rown_init_octopus_isd
+            ;;
+        "map")
+            # Afficher le mapping tentacules-tÃ©traÃ¨dres
+            echo "ðŸ—ºï¸ Mapping Octopus-TÃ©traÃ¨dres:"
+            for arm in {1..8}; do
+                echo "  [$arm] ${OCTOPUS_TETRAHEDRA_MAP[$arm]}"
+            done
+            ;;
+        "sync")
+            # Synchroniser avec le systÃ¨me ISD global
+            if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+                isd_rown_integration
+                echo "âœ… Synchronisation ISD-Octopus complÃ¨te"
+            else
+                echo "âš ï¸ ISD non disponible"
+            fi
+            ;;
+        *)
+            echo "Usage: rown isd {status|init|map|sync}"
+            ;;
+    esac
+}
+
+# ============================================================================
+# CALCUL DE RÃ‰SONANCE PAR TENTACULE
+# ============================================================================
+
+calculate_arm_resonance() {
+    local arm="$1"
+    
+    # RÃ©cupÃ©ration de la configuration du tentacule
+    local config="${ROWN_TETRA_SPACES[arm_$arm]}"
+    
+    if [[ -n "$config" ]]; then
+        # Extraction des transformations
+        local transforms=$(echo "$config" | grep -o '"transforms": "[^"]*"' | cut -d'"' -f4)
+        
+        # Calcul de la rÃ©sonance basÃ© sur le nombre de transformations
+        local transform_count=$(echo "$transforms" | grep -o '[A-D]' | wc -l)
+        local bijective_count=$(echo "$transforms" | grep -o '[i+]' | wc -l)
+        
+        local resonance=$(echo "scale=2; ($transform_count * 0.2 + $bijective_count * 0.3)" | bc -l)
+        echo "RÃ©sonance: $resonance (T:$transforms)"
+    else
+        echo "Non initialisÃ©"
+    fi
+}
+
+# ============================================================================
+# MESSAGE D'ACTIVATION
+# ============================================================================
+
+echo "ðŸ™ Patch ISD-Octopus appliquÃ© Ã  rown.3src"
+echo "ðŸ“Œ FonctionnalitÃ©s Ã©tendues:"
+echo "  rown isd status    - Ã‰tat du systÃ¨me ISD-Octopus"
+echo "  rown isd init      - Initialiser l'architecture tÃ©traÃ©drique"
+echo "  rown isd map       - Afficher le mapping tentacules-tÃ©traÃ¨dres"
+echo "  rown isd sync      - Synchroniser avec le systÃ¨me ISD global"
+echo "  rown resonate      - RÃ©sonance avec gÃ©omÃ©trie tÃ©traÃ©drique"
+echo "  rown project       - Projection holographique amÃ©liorÃ©e"
+echo "  rown fragment      - Fragmentation avec conscience"
+echo "  rown triangulate   - Sierpinski avec ballottage"
+echo "  rown quantum       - Synchronisation Crownstrand ISD"
+
+# Auto-initialisation si ISD disponible
+if [[ "$ISD_OCTOPUS_ENABLED" == "true" ]]; then
+    _rown_init_octopus_isd >/dev/null 2>&1
+    echo "âœ¨ Architecture Octopus-ISD auto-initialisÃ©e"
+fi
+

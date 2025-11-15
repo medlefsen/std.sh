@@ -1,0 +1,149 @@
+#!/bin/bash
+#3SRC pass=0
+# revpreper_simple_cascade.3src - REVPREPER Phase II (Simplified for Speed)
+# Purpose: Build cascading order focusing on ROMiii foundation
+# Version: 1.0.0 (simplified)
+# Date: 2025-11-02
+
+set -euo pipefail
+
+readonly BASE_DIR="/home/cam/4liod"
+readonly EXCAVATION_DIR="$BASE_DIR/REVPREPER_EXCAVATION"
+readonly ROMIII_EXCAVATION="$EXCAVATION_DIR/romiii_excavation.json"
+readonly CASCADING_ORDER="$EXCAVATION_DIR/cascading_order_simple.json"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "🏛️  REVPREPER Phase II (Simplified) - Cascading Order"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+# Check Phase I output exists
+if [[ ! -f "$ROMIII_EXCAVATION" ]]; then
+    echo "❌ Error: ROMiii excavation not found"
+    exit 1
+fi
+
+# Build simple cascading order
+echo "📋 Building cascading order..."
+
+order='[]'
+idx=1
+
+# Add ROMiii Part 1
+order=$(jq --argjson idx $idx '. += [{
+  "order": $idx,
+  "type": "documentation",
+  "item": "ROMiii_Part1",
+  "depth": 0
+}]' <<< "$order")
+((idx++))
+
+# Add scripts from Part 1
+while read -r script; do
+    [[ -z "$script" || "$script" == "null" ]] && continue
+    order=$(jq --argjson idx $idx --arg script "$script" '. += [{
+      "order": $idx,
+      "type": "script",
+      "item": $script,
+      "depth": 1,
+      "referenced_by": "ROMiii_Part1"
+    }]' <<< "$order")
+    ((idx++))
+done < <(jq -r '.parts[0].script_references[]' "$ROMIII_EXCAVATION")
+
+echo "✓ Added ROMiii Part 1 + $(jq '.parts[0].script_references | length' "$ROMIII_EXCAVATION") scripts"
+
+# Add ROMiii Part 2
+echo "📋 Processing ROMiii Part 2..."
+order=$(jq --argjson idx $idx '. += [{
+  "order": $idx,
+  "type": "documentation",
+  "item": "ROMiii_Part2",
+  "depth": 0
+}]' <<< "$order")
+((idx++))
+
+# Add scripts from Part 2 (skip duplicates) - use faster method
+part2_scripts=$(jq -r '.parts[1].script_references[]' "$ROMIII_EXCAVATION")
+part2_count=$(echo "$part2_scripts" | wc -l)
+echo "  Found $part2_count script references in Part 2"
+
+part2_new=0
+while read -r script; do
+    [[ -z "$script" || "$script" == "null" ]] && continue
+    # Check if already in order
+    exists=$(jq --arg script "$script" '[.[] | select(.item == $script)] | length' <<< "$order" 2>/dev/null || echo "0")
+    if [[ "$exists" == "0" ]]; then
+        order=$(jq --argjson idx $idx --arg script "$script" '. += [{
+          "order": $idx,
+          "type": "script",
+          "item": $script,
+          "depth": 1,
+          "referenced_by": "ROMiii_Part2"
+        }]' <<< "$order")
+        ((idx++))
+        ((part2_new++))
+    fi
+done <<< "$part2_scripts"
+
+echo "✓ Added ROMiii Part 2 + $part2_new new scripts"
+
+# Add ROMiii Part 3
+echo "📋 Processing ROMiii Part 3..."
+order=$(jq --argjson idx $idx '. += [{
+  "order": $idx,
+  "type": "documentation",
+  "item": "ROMiii_Part3",
+  "depth": 0
+}]' <<< "$order")
+((idx++))
+
+# Add scripts from Part 3 (skip duplicates) - use faster method
+part3_scripts=$(jq -r '.parts[2].script_references[]' "$ROMIII_EXCAVATION")
+part3_count=$(echo "$part3_scripts" | wc -l)
+echo "  Found $part3_count script references in Part 3"
+
+part3_new=0
+while read -r script; do
+    [[ -z "$script" || "$script" == "null" ]] && continue
+    exists=$(jq --arg script "$script" '[.[] | select(.item == $script)] | length' <<< "$order" 2>/dev/null || echo "0")
+    if [[ "$exists" == "0" ]]; then
+        order=$(jq --argjson idx $idx --arg script "$script" '. += [{
+          "order": $idx,
+          "type": "script",
+          "item": $script,
+          "depth": 1,
+          "referenced_by": "ROMiii_Part3"
+        }]' <<< "$order")
+        ((idx++))
+        ((part3_new++))
+    fi
+done <<< "$part3_scripts"
+
+echo "✓ Added ROMiii Part 3 + $part3_new new scripts"
+echo ""
+
+# Save result
+final=$(cat <<EOF
+{
+  "generation_date": "$(date -u +"%Y-%m-%d %H:%M:%S")",
+  "sra_step": "II - Cascading Order (Simplified)",
+  "algorithm": "romiii_foundation_cascade",
+  "total_items": $((idx - 1)),
+  "statistics": {
+    "documentation_items": 3,
+    "script_items": $((idx - 4)),
+    "unique_scripts": $((idx - 4))
+  },
+  "order": $order
+}
+EOF
+)
+
+echo "$final" > "$CASCADING_ORDER"
+
+echo "═══════════════════════════════════════════════════════════════"
+echo "✓ Phase II Complete (Simplified)"
+echo "  Total items: $((idx - 1))"
+echo "  Output: $CASCADING_ORDER"
+echo "═══════════════════════════════════════════════════════════════"

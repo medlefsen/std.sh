@@ -1,0 +1,724 @@
+#!/bin/bash
+[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf
+
+show_help() {
+    cat <<EOF
+NAME
+       trox - concatenate functions and print on the standard output
+
+SYNOPSIS
+       trox [OPTION]... [FILE]...
+
+DESCRIPTION
+       Concatenate FUNCTION(s) to standard output.
+       With no FILE, or when FILE is -, read standard input.
+
+       -A, --show-all
+              equivalent to -vET
+
+       -b, --name-nonblankline
+              name nonemptyline output function, overrides -n
+
+       -d, --dimension LEVEL
+              dimensional analysis (1=call order, 2=function.line)
+
+       -e     equivalent to -vE
+
+       -E, --show-ends
+              display }; at end of each function
+
+       -n, --number
+              number all output functions
+
+       -s, --squeeze-blank
+              suppress repeated empty output lines
+
+       -t     equivalent to -vT
+
+       -T, --show-tabs
+              display TAB characters as ^I
+
+       -u     (ignored)
+
+       -v, --show-nonprinting
+              use ^ and M- notation, except for LFD and TAB
+
+       --export-json
+              export functions as JSON for flow consumption
+
+       --help display this help and exit
+
+       --version
+              output version information and exit
+
+EXAMPLES
+       trox f - g
+              Output function's contents, then standard input, then g's
+              contents.
+
+AUTHOR
+       Written by Camille Roy.
+
+REPORTING BUGS
+       Linux.Locker help:
+       <https://linux.locker/software/coreutils/>
+
+COPYRIGHT
+       Copyright © 2025 3SRC Camille Roy info@linux.locker
+
+SEE ALSO
+       tac(1) cat(1)
+       Full documentation <https:/linux.locker/software/trox>
+       or available remotely via: info 'trox invocation'
+EOF
+}
+
+show_version() {
+    echo "trox 1.0"
+    echo "Copyright © 2025 3SRC Camille Roy"
+    echo "License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>."
+    echo "This is free software: you are free to change and redistribute it."
+    echo "There is NO WARRANTY, to the extent permitted by law."
+}
+
+# ============================================================================
+# DIMENSION 1: Call order analysis (GAP-1 implementation)
+# ============================================================================
+
+# Parse all functions and store metadata
+# Returns: Populates global arrays: FUNC_NAMES, FUNC_BODIES, FUNC_START_LINE
+parse_all_functions() {
+    local file="$1"
+    local in_function=0
+    local brace_count=0
+    local function_name=""
+    local function_body=""
+    local line_num=0
+    local func_start_line=0
+
+    declare -ga FUNC_NAMES=()
+    declare -gA FUNC_BODIES=()
+    declare -gA FUNC_START_LINE=()
+    declare -ga MODULE_LINES=()
+
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        ((line_num++))
+
+        # Detect function declarations
+        if [[ $in_function -eq 0 ]]; then
+            if [[ $line =~ ^[[:space:]]*(function[[:space:]]+)?([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\(\)[[:space:]]*\{?[[:space:]]*$ ]]; then
+                in_function=1
+                function_name="${BASH_REMATCH[2]}"
+                func_start_line=$line_num
+                function_body=""
+
+                if [[ $line =~ \{ ]]; then
+                    brace_count=1
+                else
+                    brace_count=0
+                fi
+                continue
+            else
+                # Module-level code (not in function)
+                MODULE_LINES+=("$line")
+            fi
+        else
+            # Inside function
+            if [[ $brace_count -eq 0 && $line =~ ^[[:space:]]*\{[[:space:]]*$ ]]; then
+                brace_count=1
+                continue
+            fi
+
+            # Count braces
+            local open_braces=$(echo "$line" | grep -o "{" | wc -l)
+            local close_braces=$(echo "$line" | grep -o "}" | wc -l)
+            ((brace_count += open_braces - close_braces))
+
+            # Function body (before closing)
+            if [[ $brace_count -gt 0 ]]; then
+                function_body+="$line"$'\n'
+            fi
+
+            # Function ended
+            if [[ $brace_count -eq 0 ]]; then
+                FUNC_NAMES+=("$function_name")
+                FUNC_BODIES["$function_name"]="$function_body"
+                FUNC_START_LINE["$function_name"]=$func_start_line
+                in_function=0
+                function_body=""
+            fi
+        fi
+    done < "$file"
+}
+
+# Parse function calls within a function body
+# Args: $1 = function body text
+# Returns: Space-separated list of called function names
+parse_function_calls() {
+    local body="$1"
+    local calls=""
+
+    # Pattern: function_name followed by optional whitespace and (
+    # OR: function_name at start of line or after whitespace (bare function call)
+    # Excludes: built-ins, commands in $(...), backticks, etc.
+    # This is a simplified parser - can be enhanced
+
+    while IFS= read -r line; do
+        # Skip comments
+        [[ $line =~ ^[[:space:]]*# ]] && continue
+
+        # Skip empty lines
+        [[ -z "${line// /}" ]] && continue
+
+        # Remove strings (simple approach: remove content between quotes)
+        line=$(echo "$line" | sed 's/"[^"]*"//g' | sed "s/'[^']*'//g")
+        [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "  DEBUG: Processing line after sed: [$line]" >&2
+
+        # Pattern 1: function_name() with parentheses
+        if [[ $line =~ ([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\( ]]; then
+            local potential_call="${BASH_REMATCH[1]}"
+
+            # Filter out common built-ins and keywords
+            case "$potential_call" in
+                if|then|else|elif|fi|for|while|do|done|case|esac|select|until|function|local|declare|export|readonly|echo|printf|read|test|source|\[|\[\[|cat|grep|sed|awk|tr|cut|sort|uniq|wc|head|tail)
+                    continue
+                    ;;
+                *)
+                    # Check if this function exists in our parsed functions
+                    # Add to calls list (avoid duplicates)
+                    if [[ ! " $calls " =~ " $potential_call " ]]; then
+                        calls+="$potential_call "
+                    fi
+                    ;;
+            esac
+        fi
+
+        # Pattern 2: bare function call (word at beginning of statement)
+        # Match: whitespace* word [whitespace or end of line ; or | or &]
+        # But NOT: variable=, export, local, declare, etc.
+        if [[ $line =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)([[:space:]]*$|[[:space:]]+|[[:space:]]*;|[[:space:]]*\||[[:space:]]*\&) ]]; then
+            # Save BASH_REMATCH[1] BEFORE doing the second test (which would overwrite it)
+            local potential_call="${BASH_REMATCH[1]}"
+
+            # Skip lines with variable assignments
+            [[ $line =~ = ]] && continue
+
+            [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "  DEBUG: Bare call candidate: [$potential_call] from line: [$line]" >&2
+
+            # Filter out common built-ins and keywords
+            case "$potential_call" in
+                if|then|else|elif|fi|for|while|do|done|case|esac|select|until|function|local|declare|export|readonly|echo|printf|read|test|source|\[|\[\[|cat|grep|sed|awk|tr|cut|sort|uniq|wc|head|tail|cd|ls|rm|mv|cp|mkdir|return|exit|break|continue|shift|set|unset)
+                    [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "    -> Filtered (builtin)" >&2
+                    continue
+                    ;;
+                *)
+                    # Add to calls list (avoid duplicates)
+                    if [[ ! " $calls " =~ " $potential_call " ]]; then
+                        [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "    -> Added to calls" >&2
+                        calls+="$potential_call "
+                    fi
+                    ;;
+            esac
+        fi
+    done <<< "$body"
+
+    echo "$calls"
+}
+
+# Build call graph from parsed functions
+# Returns: Populates global array CALL_GRAPH
+build_call_graph() {
+    declare -gA CALL_GRAPH=()
+
+    for func_name in "${FUNC_NAMES[@]}"; do
+        local body="${FUNC_BODIES[$func_name]}"
+        local calls=$(parse_function_calls "$body")
+        CALL_GRAPH["$func_name"]="$calls"
+    done
+
+    # Parse module-level code to find entry points
+    # Join with newlines, not spaces
+    local module_code
+    local IFS=$'\n'
+    module_code="${MODULE_LINES[*]}"
+    [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "=== DEBUG: Module lines (${#MODULE_LINES[@]} lines) ===" >&2
+    [[ "${TROX_DEBUG:-0}" == "1" ]] && printf "  [%s]\n" "${MODULE_LINES[@]}" >&2
+    [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "=== DEBUG: Module code: ===" >&2
+    [[ "${TROX_DEBUG:-0}" == "1" ]] && echo "$module_code" >&2
+    MODULE_CALLS=$(parse_function_calls "$module_code")
+}
+
+# Find entry points (functions called at module level = ROOT)
+# Returns: Space-separated list of ROOT function names
+find_entry_points() {
+    echo "$MODULE_CALLS"
+}
+
+# Topological sort of functions based on call graph
+# Returns: Ordered list of function names (execution order)
+topological_sort() {
+    local -a sorted=()
+    local -A visited=()
+    local -A in_progress=()
+
+    # Entry points (called at module level)
+    local entry_points=$(find_entry_points)
+
+    # DFS function for topological sort
+    visit_function() {
+        local func="$1"
+
+        # Check if function exists
+        [[ -z "${FUNC_BODIES[$func]}" ]] && return
+
+        # Already visited
+        [[ -n "${visited[$func]}" ]] && return
+
+        # Cycle detection (recursion)
+        if [[ -n "${in_progress[$func]}" ]]; then
+            # Recursive function detected - mark and continue
+            return
+        fi
+
+        in_progress["$func"]=1
+
+        # Visit callees first (depth-first)
+        local calls="${CALL_GRAPH[$func]}"
+        for callee in $calls; do
+            visit_function "$callee"
+        done
+
+        unset in_progress["$func"]
+        visited["$func"]=1
+        sorted+=("$func")
+    }
+
+    # Start from entry points
+    for entry in $entry_points; do
+        visit_function "$entry"
+    done
+
+    # Add remaining functions not reached from entry points
+    for func in "${FUNC_NAMES[@]}"; do
+        if [[ -z "${visited[$func]}" ]]; then
+            visit_function "$func"
+        fi
+    done
+
+    # Return sorted list in REVERSE order (call order, not dependency order)
+    # We want: entry points first, then their callees
+    local -a reversed=()
+    for ((i=${#sorted[@]}-1; i>=0; i--)); do
+        reversed+=("${sorted[$i]}")
+    done
+    printf "%s\n" "${reversed[@]}"
+}
+
+# Extract functions in call order (dimension 1)
+extract_functions_d1() {
+    local file="$1"
+    local line_count=0
+
+    # Parse all functions first
+    parse_all_functions "$file"
+
+    # Build call graph
+    build_call_graph
+
+    # Debug: Show call graph
+    if [[ "${TROX_DEBUG:-0}" == "1" ]]; then
+        echo "=== DEBUG: Call Graph ===" >&2
+        for func in "${FUNC_NAMES[@]}"; do
+            echo "  $func -> ${CALL_GRAPH[$func]}" >&2
+        done
+        echo "=== DEBUG: Module calls: $MODULE_CALLS ===" >&2
+    fi
+
+    # Get topologically sorted order
+    local -a ordered_funcs
+    mapfile -t ordered_funcs < <(topological_sort)
+
+    # Debug: Show sorted order
+    if [[ "${TROX_DEBUG:-0}" == "1" ]]; then
+        echo "=== DEBUG: Topological order ===" >&2
+        printf "  %s\n" "${ordered_funcs[@]}" >&2
+    fi
+
+    # Now extract and display in call order
+    for func_name in "${ordered_funcs[@]}"; do
+        local body="${FUNC_BODIES[$func_name]}"
+
+        # Print function body with same formatting as extract_functions()
+        while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+
+            # Apply transformations
+            local processed_line="$line"
+
+            if [[ $show_tabs -eq 1 ]]; then
+                processed_line="${processed_line//	/^I}"
+            fi
+
+            if [[ $show_nonprinting -eq 1 ]]; then
+                processed_line=$(echo "$processed_line" | tr -c '[:print:]\n\t' '?')
+            fi
+
+            # Output
+            if [[ $number_functions -eq 1 ]]; then
+                printf "%6d  %s\n" $((++line_count)) "$processed_line"
+            else
+                echo "$processed_line"
+            fi
+        done <<< "$body"
+
+        # Show function end marker
+        if [[ $show_ends -eq 1 ]]; then
+            if [[ $number_functions -eq 1 ]]; then
+                printf "%6d  %s\n" $((++line_count)) "};"
+            else
+                echo "};"
+            fi
+        fi
+    done
+}
+
+# ============================================================================
+# JSON EXPORT (Phase 1.3 - GAP-5 implementation)
+# ============================================================================
+
+# Export functions as JSON for flow consumption
+export_functions_json() {
+    local file="$1"
+
+    # Check if jq is available
+    if ! command -v jq &> /dev/null; then
+        echo "trox: --export-json requires 'jq' to be installed" >&2
+        return 1
+    fi
+
+    # Parse all functions
+    parse_all_functions "$file"
+
+    # Build call graph if dimension mode is enabled
+    if [[ "$dimension_mode" == "1" ]]; then
+        build_call_graph
+    fi
+
+    # Prepare JSON structure
+    local json_funcs="[]"
+
+    # Build functions array
+    for func_name in "${FUNC_NAMES[@]}"; do
+        local body="${FUNC_BODIES[$func_name]}"
+        local start_line="${FUNC_START_LINE[$func_name]}"
+        local calls="${CALL_GRAPH[$func_name]:-}"
+
+        # Convert calls string to JSON array
+        local calls_json="[]"
+        if [[ -n "$calls" ]]; then
+            calls_json=$(printf '%s\n' $calls | jq -R . | jq -s .)
+        fi
+
+        # Build function object
+        local func_obj=$(jq -n \
+            --arg name "$func_name" \
+            --arg body "$body" \
+            --argjson start "$start_line" \
+            --argjson calls "$calls_json" \
+            '{
+                name: $name,
+                body: $body,
+                start_line: $start,
+                calls: $calls,
+                recursive: false
+            }')
+
+        # Add to functions array
+        json_funcs=$(echo "$json_funcs" | jq --argjson func "$func_obj" '. += [$func]')
+    done
+
+    # Build metadata
+    local entry_points="${MODULE_CALLS:-}"
+    local entry_points_json="[]"
+    if [[ -n "$entry_points" ]]; then
+        entry_points_json=$(printf '%s\n' $entry_points | jq -R . | jq -s .)
+    fi
+
+    local metadata=$(jq -n \
+        --argjson total "${#FUNC_NAMES[@]}" \
+        --argjson entries "$entry_points_json" \
+        --arg module_calls "$entry_points" \
+        '{
+            total_functions: $total,
+            entry_points: $entries,
+            module_calls: $module_calls
+        }')
+
+    # Build complete message
+    local dimension_arg="null"
+    [[ -n "$dimension_mode" && "$dimension_mode" != "0" ]] && dimension_arg="$dimension_mode"
+
+    local pretty_flag=""
+    [[ "${TROX_JSON_PRETTY:-0}" == "1" ]] && pretty_flag="--indent 2"
+
+    jq -n $pretty_flag \
+        --arg version "1.0.0" \
+        --arg mode "original" \
+        --argjson iter 1 \
+        --argjson dim "$dimension_arg" \
+        --arg source "$file" \
+        --argjson funcs "$json_funcs" \
+        --argjson meta "$metadata" \
+        '{
+            protocol_version: $version,
+            mode: $mode,
+            iteration: $iter,
+            dimension: $dim,
+            source_file: $source,
+            functions: $funcs,
+            metadata: $meta
+        }'
+}
+
+extract_functions() {
+    local file="$1"
+    local in_function=0
+    local brace_count=0
+    local function_name=""
+    local line_count=0
+    local last_was_blank=0
+
+    # Read file line by line
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        # Detect function declarations in various formats
+        if [[ $in_function -eq 0 ]]; then
+            if [[ $line =~ ^[[:space:]]*(function[[:space:]]+)([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*(\(\))?[[:space:]]*\{?[[:space:]]*$ ]]; then
+                # Format: function name() { or function name {
+                in_function=1
+                function_name="${BASH_REMATCH[2]}"
+                if [[ $line =~ \{ ]]; then
+                    brace_count=1
+                else
+                    brace_count=0
+                fi
+                continue
+            elif [[ $line =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\(\)[[:space:]]*\{?[[:space:]]*$ ]]; then
+                # Format: name() { or name()
+                in_function=1
+                function_name="${BASH_REMATCH[1]}"
+                if [[ $line =~ \{ ]]; then
+                    brace_count=1
+                else
+                    brace_count=0
+                fi
+                continue
+            fi
+        else
+            # Handle opening brace on the line after the function declaration
+            if [[ $brace_count -eq 0 && $line =~ ^[[:space:]]*\{[[:space:]]*$ ]]; then
+                brace_count=1
+                continue
+            fi
+            
+            # Count braces to track nesting level
+            local open_braces=$(echo "$line" | grep -o "{" | wc -l)
+            local close_braces=$(echo "$line" | grep -o "}" | wc -l)
+            
+            # Update brace count
+            ((brace_count += open_braces - close_braces))
+            
+            # Check if this is the last line (function's closing brace)
+            if [[ $brace_count -eq 0 && $line =~ \}[[:space:]]*$ ]]; then
+                # Don't print the closing brace line unless show_ends is enabled
+                if [[ $show_ends -eq 1 ]]; then
+                    if [[ $number_functions -eq 1 ]]; then
+                        ((line_count++))
+                        printf "%6d  %s\n" $line_count "};"
+                    else
+                        echo "};"
+                    fi
+                fi
+                in_function=0
+                last_was_blank=0
+                continue
+            fi
+            
+            # Process line for output
+            local processed_line="$line"
+            
+            # Apply option transformations
+            if [[ $show_tabs -eq 1 ]]; then
+                processed_line="${processed_line//	/^I}"
+            fi
+            
+            if [[ $show_nonprinting -eq 1 ]]; then
+                processed_line=$(echo "$processed_line" | tr -c '[:print:]\n\t' '?')
+            fi
+            
+            # Determine if this is a comment or blank line
+            local is_comment=0
+            local is_blank=0
+            
+            if [[ $processed_line =~ ^[[:space:]]*# ]]; then
+                is_comment=1
+            fi
+            
+            if [[ -z "${processed_line// /}" ]]; then
+                is_blank=1
+            fi
+            
+            # Handle blank line squeezing
+            if [[ $squeeze_blank -eq 1 && $is_blank -eq 1 ]]; then
+                if [[ $last_was_blank -eq 1 ]]; then
+                    continue
+                fi
+                last_was_blank=1
+            else
+                last_was_blank=0
+            fi
+            
+            # Replace opening and closing braces with indentation for nested blocks
+            if [[ $processed_line =~ ^[[:space:]]*\{[[:space:]]*$ ]]; then
+                # Skip standalone opening braces
+                continue
+            elif [[ $processed_line =~ ^[[:space:]]*\}[[:space:]]*$ ]]; then
+                # Skip standalone closing braces
+                continue
+            else
+                # For lines with regular content, handle numbering and output
+                # Always include the line counter for all types of lines when numbering is enabled
+                if [[ $number_functions -eq 1 ]]; then
+                    ((line_count++))
+                    printf "%6d  %s\n" $line_count "$processed_line"
+                else
+                    echo "$processed_line"
+                fi
+            fi
+        fi
+    done < "$file"
+}
+
+# Initialize options
+show_ends=0
+show_tabs=0
+show_nonprinting=0
+number_functions=0
+squeeze_blank=0
+dimension_mode=0
+line_count=0
+export_json=0
+
+# Parse command line options
+while getopts "Ad:bEenstvT-:" opt; do
+    case $opt in
+        A)
+            show_ends=1
+            show_tabs=1
+            show_nonprinting=1
+            ;;
+        d)
+            dimension_mode="$OPTARG"
+            ;;
+        b)
+            number_functions=1
+            ;;
+        e)
+            show_ends=1
+            show_nonprinting=1
+            ;;
+        E)
+            show_ends=1
+            ;;
+        n)
+            number_functions=1
+            ;;
+        s)
+            squeeze_blank=1
+            ;;
+        t)
+            show_tabs=1
+            show_nonprinting=1
+            ;;
+        T)
+            show_tabs=1
+            ;;
+        v)
+            show_nonprinting=1
+            ;;
+        -)
+            case "${OPTARG}" in
+                help)
+                    show_help
+                    exit 0
+                    ;;
+                version)
+                    show_version
+                    exit 0
+                    ;;
+                show-all)
+                    show_ends=1
+                    show_tabs=1
+                    show_nonprinting=1
+                    ;;
+                show-ends)
+                    show_ends=1
+                    ;;
+                show-tabs)
+                    show_tabs=1
+                    ;;
+                show-nonprinting)
+                    show_nonprinting=1
+                    ;;
+                number)
+                    number_functions=1
+                    ;;
+                squeeze-blank)
+                    squeeze_blank=1
+                    ;;
+                export-json)
+                    export_json=1
+                    ;;
+                *)
+                    echo "trox: unrecognized option '--${OPTARG}'" >&2
+                    echo "Try 'trox --help' for more information." >&2
+                    exit 1
+                    ;;
+            esac
+            ;;
+        \?)
+            echo "Try 'trox --help' for more information." >&2
+            exit 1
+            ;;
+    esac
+done
+
+shift $((OPTIND-1))
+
+# Select extraction mode based on dimension and export format
+extraction_func="extract_functions"
+if [[ "$export_json" == "1" ]]; then
+    extraction_func="export_functions_json"
+elif [[ "$dimension_mode" == "1" ]]; then
+    extraction_func="extract_functions_d1"
+fi
+
+# If no arguments provided, read from stdin
+if [[ $# -eq 0 ]]; then
+    $extraction_func /dev/stdin
+    exit 0
+fi
+
+# Process each file argument in sequence
+for file in "$@"; do
+    if [[ "$file" == "-" ]]; then
+        $extraction_func /dev/stdin
+    elif [[ -f "$file" ]]; then
+        $extraction_func "$file"
+    elif [[ -d "$file" ]]; then
+        echo "trox: $file: Is a directory" >&2
+    else
+        echo "trox: $file: No such file or directory" >&2
+    fi
+done
+
+exit 0

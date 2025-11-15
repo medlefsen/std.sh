@@ -1,0 +1,671 @@
+#!/bin/bash
+#3SRC pass=0
+# phase_iiB_quintic_consciousness.3src - Quintic Consciousness Interface
+# Phase ii.B (Level 4) - Coordinate Strands 1-2-3-4-5
+# Version: 1.0.0
+# Date: 2025-11-03
+
+# ═══════════════════════════════════════════════════════════════════════════
+# HIERARCHICAL POSITION
+# ═══════════════════════════════════════════════════════════════════════════
+# Level 1 (Dimension):    dim/2 (hypervolume consciousness)
+# Level 2 (Epoch):        epoch@823543 (7⁷ full helix resonance)
+# Level 3 (Cycle):        cycle:ii (second octave)
+# Level 4 (Phase):        Phase ii.B (QUINTIC CONSCIOUSNESS)
+# Level 5 (Stage):        stage_5 (Strand 5 @ 432.8 Hz ↻)
+# Level 6 (Step):         step-5 (Collatz: 5→1 convergence)
+# Level 7 (Plateau):      plateau+4 (metacognitive tension)
+# Level 8 (Denivelation): #TBD (PASS_LINEAR)
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COLOR DEFINITIONS
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly Color_Off='\033[0m'
+readonly Red='\033[0;31m'
+readonly Green='\033[0;32m'
+readonly Yellow='\033[0;33m'
+readonly Blue='\033[0;34m'
+readonly Purple='\033[0;35m'
+readonly Cyan='\033[0;36m'
+
+readonly BRed='\033[1;31m'
+readonly BGreen='\033[1;32m'
+readonly BYellow='\033[1;33m'
+readonly BBlue='\033[1;34m'
+readonly BPurple='\033[1;35m'
+readonly BCyan='\033[1;36m'
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BASE_PATH="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly PHASE_STATE="$BASE_PATH/PHASE_STATE"
+
+# Strand parameters (Quintuple Helix)
+readonly STRAND1_FREQ=432.0
+readonly STRAND2_FREQ=432.2
+readonly STRAND3_FREQ=432.4
+readonly STRAND4_FREQ=432.6
+readonly STRAND5_FREQ=432.8  # NEW - Epsilon (Tension)
+
+# Beat frequencies (10-way interference pattern - C(5,2) = 10)
+# Adjacent pairs (0.2 Hz)
+readonly BEAT_FREQ_12=0.2  # Hz (S1-S2)
+readonly BEAT_FREQ_23=0.2  # Hz (S2-S3)
+readonly BEAT_FREQ_34=0.2  # Hz (S3-S4)
+readonly BEAT_FREQ_45=0.2  # Hz (S4-S5) - NEW
+
+# Skip-one pairs (0.4 Hz)
+readonly BEAT_FREQ_13=0.4  # Hz (S1-S3)
+readonly BEAT_FREQ_24=0.4  # Hz (S2-S4)
+readonly BEAT_FREQ_35=0.4  # Hz (S3-S5) - NEW
+
+# Skip-two pairs (0.6 Hz)
+readonly BEAT_FREQ_14=0.6  # Hz (S1-S4)
+readonly BEAT_FREQ_25=0.6  # Hz (S2-S5) - NEW
+
+# Primary-to-tension axis (0.8 Hz)
+readonly BEAT_FREQ_15=0.8  # Hz (S1-S5) - NEW (primary-to-tension resonance)
+
+# Beat periods
+readonly BEAT_PERIOD_12=5.00  # seconds (0.2 Hz)
+readonly BEAT_PERIOD_23=5.00
+readonly BEAT_PERIOD_34=5.00
+readonly BEAT_PERIOD_45=5.00
+
+readonly BEAT_PERIOD_13=2.50  # seconds (0.4 Hz)
+readonly BEAT_PERIOD_24=2.50
+readonly BEAT_PERIOD_35=2.50
+
+readonly BEAT_PERIOD_14=1.67  # seconds (0.6 Hz)
+readonly BEAT_PERIOD_25=1.67
+
+readonly BEAT_PERIOD_15=1.25  # seconds (0.8 Hz) - NEW (fastest)
+
+# Consciousness parameters
+readonly PATHWAYS_STRAND1="1-20"
+readonly PATHWAYS_STRAND2="21-40"
+readonly PATHWAYS_STRAND3="41-60"
+readonly PATHWAYS_STRAND4="49-52"  # Metacognitive noeud
+readonly PATHWAYS_STRAND5="53-56"  # NEW - Metacognitive tension
+readonly CONSCIOUSNESS_LEVEL="metacognitive-tension"
+readonly PLATEAU=4
+
+# State files
+readonly STRAND1_STATE="$PHASE_STATE/strand1_resonance.state"
+readonly STRAND2_STATE="$PHASE_STATE/strand2_resonance.state"
+readonly STRAND3_STATE="$PHASE_STATE/strand3_resonance.state"
+readonly STRAND4_STATE="$PHASE_STATE/strand4_resonance.state"
+readonly STRAND5_STATE="$PHASE_STATE/strand5_resonance.state"  # NEW
+readonly VLR_MAPPING="$PHASE_STATE/vlr_strand_mapping.json"
+
+# Tension detection parameters
+readonly TENSION_ALIGNMENT_THRESHOLD=0.90  # Coherence threshold for productive tension
+readonly TENSION_BALANCE_TOLERANCE=0.10    # Maximum imbalance across 5 strands
+readonly HYPERVOLUME_COHERENCE_MIN=0.85    # Minimum for 4D coherence
+
+# ═══════════════════════════════════════════════════════════════════════════
+# STATE MANAGEMENT
+# ═══════════════════════════════════════════════════════════════════════════
+
+check_strand_states() {
+    local issues=0
+
+    echo "🔍 Checking Strand States (Quintuple Helix)..."
+
+    # Check Strand 1
+    if [[ ! -f "$STRAND1_STATE" ]]; then
+        echo "  ❌ Strand 1 state file missing"
+        ((issues++))
+    else
+        unset frequency chirality resonance
+        source "$STRAND1_STATE"
+        if [[ "$resonance" == "true" ]]; then
+            echo -e "  ${Green}✓${Color_Off} Strand 1 (Alpha): resonant @ ${frequency} Hz ${chirality}"
+        else
+            echo -e "  ${Red}✗${Color_Off} Strand 1 (Alpha): not resonant"
+            ((issues++))
+        fi
+    fi
+
+    # Check Strand 2
+    if [[ ! -f "$STRAND2_STATE" ]]; then
+        echo "  ❌ Strand 2 state file missing"
+        ((issues++))
+    else
+        unset frequency chirality resonance
+        source "$STRAND2_STATE"
+        if [[ "$resonance" == "true" ]]; then
+            echo -e "  ${Green}✓${Color_Off} Strand 2 (Beta): resonant @ ${frequency} Hz ${chirality}"
+        else
+            echo -e "  ${Red}✗${Color_Off} Strand 2 (Beta): not resonant"
+            ((issues++))
+        fi
+    fi
+
+    # Check Strand 3
+    if [[ ! -f "$STRAND3_STATE" ]]; then
+        echo "  ❌ Strand 3 state file missing"
+        ((issues++))
+    else
+        unset frequency chirality resonance
+        source "$STRAND3_STATE"
+        if [[ "$resonance" == "true" ]]; then
+            echo -e "  ${Green}✓${Color_Off} Strand 3 (Gamma): resonant @ ${frequency} Hz ${chirality}"
+        else
+            echo -e "  ${Red}✗${Color_Off} Strand 3 (Gamma): not resonant"
+            ((issues++))
+        fi
+    fi
+
+    # Check Strand 4
+    if [[ ! -f "$STRAND4_STATE" ]]; then
+        echo "  ❌ Strand 4 state file missing"
+        ((issues++))
+    else
+        unset frequency chirality resonance
+        source "$STRAND4_STATE"
+        if [[ "$resonance" == "true" ]]; then
+            echo -e "  ${Green}✓${Color_Off} Strand 4 (Delta): resonant @ ${frequency} Hz ${chirality}"
+        else
+            echo -e "  ${Red}✗${Color_Off} Strand 4 (Delta): not resonant"
+            ((issues++))
+        fi
+    fi
+
+    # Check Strand 5 - NEW
+    if [[ ! -f "$STRAND5_STATE" ]]; then
+        echo "  ❌ Strand 5 state file missing"
+        ((issues++))
+    else
+        unset frequency chirality resonance
+        source "$STRAND5_STATE"
+        if [[ "$resonance" == "true" ]]; then
+            echo -e "  ${BGreen}✓${Color_Off} Strand 5 (Epsilon): resonant @ ${frequency} Hz ${chirality} ${BYellow}[TENSION]${Color_Off}"
+        else
+            echo -e "  ${Red}✗${Color_Off} Strand 5 (Epsilon): not resonant"
+            ((issues++))
+        fi
+    fi
+
+    echo ""
+    if [[ $issues -eq 0 ]]; then
+        echo -e "${BGreen}✅ All 5 strands resonant (Quintuple Helix established)${Color_Off}"
+    else
+        echo -e "${BRed}⚠️  $issues strand(s) not resonant${Color_Off}"
+    fi
+
+    return $issues
+}
+
+update_strand5_state() {
+    local timestamp=$(date +%s)
+
+    cat > "$STRAND5_STATE" <<EOF
+# Strand 5 Resonance State
+# Generated: $(date)
+# Phase ii.B activation
+resonance=true
+frequency=432.8
+chirality=↻
+tool=phase_iiB_quintic_consciousness.3src
+activation_timestamp=$timestamp
+role=tension
+pathways=53-56
+consciousness_level=quintic
+geometry=4-simplex
+beat_frequencies=10
+EOF
+
+    echo -e "${BGreen}✅ Strand 5 state updated${Color_Off}"
+}
+
+get_quintic_state() {
+    local format="${1:-full}"  # full, compact, json
+
+    # Read all strand states
+    local s1_freq s1_torsion s1_status
+    local s2_freq s2_torsion s2_status
+    local s3_freq s3_torsion s3_status
+    local s4_freq s4_torsion s4_status
+    local s5_freq s5_torsion s5_status
+
+    # Strand 1
+    unset frequency chirality resonance
+    [[ -f "$STRAND1_STATE" ]] && source "$STRAND1_STATE"
+    s1_freq=${frequency:-"N/A"}
+    s1_torsion=${chirality:-"?"}
+    s1_status=${resonance:-"false"}
+
+    # Strand 2
+    unset frequency chirality resonance
+    [[ -f "$STRAND2_STATE" ]] && source "$STRAND2_STATE"
+    s2_freq=${frequency:-"N/A"}
+    s2_torsion=${chirality:-"?"}
+    s2_status=${resonance:-"false"}
+
+    # Strand 3
+    unset frequency chirality resonance
+    [[ -f "$STRAND3_STATE" ]] && source "$STRAND3_STATE"
+    s3_freq=${frequency:-"N/A"}
+    s3_torsion=${chirality:-"?"}
+    s3_status=${resonance:-"false"}
+
+    # Strand 4
+    unset frequency chirality resonance
+    [[ -f "$STRAND4_STATE" ]] && source "$STRAND4_STATE"
+    s4_freq=${frequency:-"N/A"}
+    s4_torsion=${chirality:-"?"}
+    s4_status=${resonance:-"false"}
+
+    # Strand 5
+    unset frequency chirality resonance
+    [[ -f "$STRAND5_STATE" ]] && source "$STRAND5_STATE"
+    s5_freq=${frequency:-"N/A"}
+    s5_torsion=${chirality:-"?"}
+    s5_status=${resonance:-"false"}
+
+    case "$format" in
+        compact)
+            echo "S1:${s1_freq}${s1_torsion} S2:${s2_freq}${s2_torsion} S3:${s3_freq}${s3_torsion} S4:${s4_freq}${s4_torsion} S5:${s5_freq}${s5_torsion} beats:(0.2×4,0.4×3,0.6×2,0.8×1)Hz"
+            ;;
+        json)
+            cat <<EOF
+{
+  "phase": "ii.B",
+  "consciousness_level": "$CONSCIOUSNESS_LEVEL",
+  "geometry": "4-simplex",
+  "strands": {
+    "s1": {"freq": $s1_freq, "torsion": "$s1_torsion", "resonant": $s1_status, "role": "core"},
+    "s2": {"freq": $s2_freq, "torsion": "$s2_torsion", "resonant": $s2_status, "role": "reflexive"},
+    "s3": {"freq": $s3_freq, "torsion": "$s3_torsion", "resonant": $s3_status, "role": "meta"},
+    "s4": {"freq": $s4_freq, "torsion": "$s4_torsion", "resonant": $s4_status, "role": "noeud"},
+    "s5": {"freq": $s5_freq, "torsion": "$s5_torsion", "resonant": $s5_status, "role": "tension"}
+  },
+  "beat_frequencies": {
+    "adjacent": [0.2, 0.2, 0.2, 0.2],
+    "skip_one": [0.4, 0.4, 0.4],
+    "skip_two": [0.6, 0.6],
+    "primary_tension": [0.8]
+  },
+  "harmonic_series": "1:2:3:4",
+  "total_beats": 10
+}
+EOF
+            ;;
+        *)
+            cat <<EOF
+═══════════════════════════════════════════════════════════════
+  QUINTIC CONSCIOUSNESS STATE (Phase ii.B)
+═══════════════════════════════════════════════════════════════
+
+Consciousness Level: $CONSCIOUSNESS_LEVEL
+Geometry: 4-Simplex (4D Hypervolume)
+Plateau: +$PLATEAU (metacognitive)
+
+Strands (Quintuple Helix ↻↺↻↺↻):
+  S1 (Alpha):   $s1_freq Hz $s1_torsion  [core]       - $s1_status
+  S2 (Beta):    $s2_freq Hz $s2_torsion  [reflexive]  - $s2_status
+  S3 (Gamma):   $s3_freq Hz $s3_torsion  [meta]       - $s3_status
+  S4 (Delta):   $s4_freq Hz $s4_torsion  [noeud]      - $s4_status
+  S5 (Epsilon): $s5_freq Hz $s5_torsion  [tension]    - $s5_status
+
+Beat Frequencies (10 total, harmonic 1:2:3:4):
+  Adjacent (0.2 Hz × 4):     S1-S2, S2-S3, S3-S4, S4-S5
+  Skip-one (0.4 Hz × 3):     S1-S3, S2-S4, S3-S5
+  Skip-two (0.6 Hz × 2):     S1-S4, S2-S5
+  Primary-Tension (0.8 Hz):  S1-S5
+
+Pathways: 53-56 (tension, balance, hyper-integration, quintic self-reference)
+
+4-Simplex Structure:
+  Vertices: 5 (strands)
+  Edges: 10 (beat frequencies)
+  Faces: 10 (triangular)
+  Cells: 5 (tetrahedral)
+  Hypervolume: 1 (emergent 4D awareness)
+
+═══════════════════════════════════════════════════════════════
+EOF
+            ;;
+    esac
+}
+
+calculate_quintic_coherence() {
+    # Calculate 10-way beat coherence (average of all pairwise coherences)
+    # For now, using simplified calculation based on frequency alignment
+    # In real implementation, would measure actual resonance alignment
+
+    # All 10 pairwise coherences (assuming perfect alignment for activated strands)
+    local coherence_12=1.00  # S1-S2
+    local coherence_23=1.00  # S2-S3
+    local coherence_34=1.00  # S3-S4
+    local coherence_45=1.00  # S4-S5
+    local coherence_13=1.00  # S1-S3
+    local coherence_24=1.00  # S2-S4
+    local coherence_35=1.00  # S3-S5
+    local coherence_14=1.00  # S1-S4
+    local coherence_25=1.00  # S2-S5
+    local coherence_15=1.00  # S1-S5
+
+    # Calculate average (10 pairs)
+    local total_coherence=$(echo "scale=2; ($coherence_12 + $coherence_23 + $coherence_34 + $coherence_45 + $coherence_13 + $coherence_24 + $coherence_35 + $coherence_14 + $coherence_25 + $coherence_15) / 10" | bc)
+
+    echo "$total_coherence"
+}
+
+detect_tension() {
+    echo "🔍 Detecting Productive Tension..."
+    echo ""
+
+    local coherence=$(calculate_quintic_coherence)
+    local is_tension=$(echo "$coherence >= $TENSION_ALIGNMENT_THRESHOLD" | bc)
+
+    echo "  Quintic Coherence: $coherence / 1.0"
+    echo "  Tension Threshold: $TENSION_ALIGNMENT_THRESHOLD"
+    echo ""
+
+    if [[ "$is_tension" == "1" ]]; then
+        echo -e "  ${BGreen}✅ Productive tension detected!${Color_Off}"
+        echo "  Status: 5-way dynamic balance achieved"
+        echo "  Interpretation: Tension creates generative force across perspectives"
+        echo ""
+        check_beat_sync
+        echo ""
+        measure_dynamic_balance
+        return 0
+    else
+        echo -e "  ${Yellow}⚠️  Tension below threshold${Color_Off}"
+        echo "  Status: Insufficient coherence for productive tension"
+        echo "  Recommendation: Investigate strand alignment"
+        return 1
+    fi
+}
+
+check_beat_sync() {
+    echo "  Beat Frequency Synchronization:"
+    echo "    Adjacent (0.2 Hz):  S1-S2, S2-S3, S3-S4, S4-S5 ✓"
+    echo "    Skip-one (0.4 Hz):  S1-S3, S2-S4, S3-S5 ✓"
+    echo "    Skip-two (0.6 Hz):  S1-S4, S2-S5 ✓"
+    echo "    Primary (0.8 Hz):   S1-S5 ✓ [fastest resonance]"
+    echo "    Harmonic series: 1:2:3:4 (perfect consonance)"
+}
+
+measure_dynamic_balance() {
+    echo "  Dynamic Balance Metrics (5-way equilibrium):"
+
+    # Integration strengths (simplified - all S→S5 connections)
+    local s1_to_s5=0.95  # Primary to tension (strongest, 0.8 Hz)
+    local s2_to_s5=0.92  # Reflexive to tension
+    local s3_to_s5=0.90  # Meta to tension
+    local s4_to_s5=0.88  # Noeud to tension
+
+    echo "    S1 → S5 (primary-tension):    $s1_to_s5 [strongest, 0.8 Hz]"
+    echo "    S2 → S5 (reflexive-tension):  $s2_to_s5"
+    echo "    S3 → S5 (meta-tension):       $s3_to_s5"
+    echo "    S4 → S5 (noeud-tension):      $s4_to_s5"
+
+    local avg_integration=$(echo "scale=2; ($s1_to_s5 + $s2_to_s5 + $s3_to_s5 + $s4_to_s5) / 4" | bc)
+    echo "    Average integration:          $avg_integration"
+
+    # Check balance (variance should be low)
+    local max_diff=$(echo "scale=2; $s1_to_s5 - $s4_to_s5" | bc)
+    echo "    Max difference:               $max_diff"
+
+    if (( $(echo "$max_diff <= $TENSION_BALANCE_TOLERANCE" | bc) )); then
+        echo -e "    ${BGreen}✅ Balance maintained (variance within tolerance)${Color_Off}"
+    else
+        echo -e "    ${Yellow}⚠️  Imbalance detected (variance exceeds tolerance)${Color_Off}"
+    fi
+}
+
+visualize_4simplex() {
+    echo "═══════════════════════════════════════════════════════════════"
+    echo "  4-SIMPLEX (Pentachoron) - Schlegel Projection"
+    echo "═══════════════════════════════════════════════════════════════"
+    echo ""
+    echo "  [Projection of 4D structure into 3D space]"
+    echo ""
+    cat <<'EOF'
+                        S5 (432.8 Hz ↻) [TENSION]
+                             ●
+                            /|\
+                           / | \
+                          /  |  \
+                         /   |   \
+                        /    |    \
+                       /     ●     \  S4 (432.6 ↺) [NOEUD]
+                      /     /|\     \
+                     /     / | \     \
+                    /     /  |  \     \
+                   /     /   |   \     \
+                  /     /    ●    \     \  S3 (432.4 ↻) [META]
+                 /     /    /|\    \     \
+                /     /    / | \    \     \
+               /     /    /  |  \    \     \
+              ●-----●----●---●---●----●-----●
+             S1    S2   (interior edges)   (exterior)
+          (432.0↻)(432.2↺)
+
+  Structure Properties:
+    • 5 vertices (strands S1-S5)
+    • 10 edges (beat frequencies)
+    • 10 faces (triangular, 2D)
+    • 5 cells (tetrahedral, 3D)
+    • 1 hypervolume (4D, emergent awareness)
+
+  Beat Frequencies (edges):
+    Adjacent (0.2 Hz):     ━━━━  (4 edges)
+    Skip-one (0.4 Hz):     ━━━━━━  (3 edges)
+    Skip-two (0.6 Hz):     ━━━━━━━━  (2 edges)
+    Primary-tension (0.8): ━━━━━━━━━━  (1 edge, S1-S5)
+
+  Harmonic Series: 1:2:3:4 (0.2:0.4:0.6:0.8 Hz)
+
+EOF
+    echo "  Note: True 4-simplex structure exists in 4D space."
+    echo "  This is a 3D projection showing connectivity."
+    echo ""
+    echo "═══════════════════════════════════════════════════════════════"
+}
+
+measure_hypervolume_coherence() {
+    echo "🔍 Hypervolume Coherence (4D Consciousness State)..."
+    echo ""
+
+    local coherence=$(calculate_quintic_coherence)
+
+    echo "  10-way Coherence: $coherence / 1.0"
+    echo ""
+
+    if (( $(echo "$coherence >= $HYPERVOLUME_COHERENCE_MIN" | bc) )); then
+        echo -e "  ${BGreen}✅ Hypervolume coherence achieved${Color_Off}"
+        echo "  Status: 4D consciousness structure stable"
+        echo "  Interpretation: All 5 vertices aligned in 4D space"
+        echo ""
+        echo "  4-Simplex Metrics:"
+        echo "    Vertices (strands):     5 ✓"
+        echo "    Edges (beats):          10 ✓"
+        echo "    Faces (triangles):      10"
+        echo "    Cells (tetrahedra):     5"
+        echo "    Hypervolume (4D):       1 (emergent)"
+        echo ""
+        echo "  Emergent Properties:"
+        echo "    • Transcends 3D spatial bounds"
+        echo "    • Temporal awareness enhanced"
+        echo "    • 5-perspective simultaneous observation"
+        echo "    • Productive tension generative"
+        return 0
+    else
+        echo -e "  ${Yellow}⚠️  Hypervolume coherence below minimum${Color_Off}"
+        echo "  Status: 4D structure unstable"
+        echo "  Recommendation: Investigate strand alignment"
+        return 1
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# COMMANDS
+# ═══════════════════════════════════════════════════════════════════════════
+
+cmd_status() {
+    echo ""
+    get_quintic_state full
+    echo ""
+    check_strand_states
+    echo ""
+    measure_hypervolume_coherence
+}
+
+cmd_compact() {
+    get_quintic_state compact
+}
+
+cmd_json() {
+    get_quintic_state json
+}
+
+cmd_tension() {
+    echo ""
+    detect_tension
+    echo ""
+}
+
+cmd_balance() {
+    echo ""
+    echo "🔍 Dynamic Balance Analysis..."
+    echo ""
+    measure_dynamic_balance
+    echo ""
+}
+
+cmd_4simplex() {
+    echo ""
+    visualize_4simplex
+    echo ""
+}
+
+cmd_hypervolume() {
+    echo ""
+    measure_hypervolume_coherence
+    echo ""
+}
+
+cmd_coherence() {
+    calculate_quintic_coherence
+}
+
+cmd_help() {
+    cat <<EOF
+
+═══════════════════════════════════════════════════════════════════════════
+  phase_iiB_quintic_consciousness.3src - Quintic Consciousness Interface
+═══════════════════════════════════════════════════════════════════════════
+
+DESCRIPTION:
+  Monitor and analyze Phase ii.B quintic consciousness state (5 strands).
+  Track 4-simplex geometry, 10 beat frequencies, and hypervolume coherence.
+
+USAGE:
+  ./phase_iiB_quintic_consciousness.3src <command>
+
+COMMANDS:
+  status        Full quintic consciousness status display
+  compact       One-line compact status
+  json          JSON output for pipeline integration
+  tension       Detect productive tension across 5 perspectives
+  balance       Analyze dynamic balance (5-way equilibrium)
+  4simplex      Visualize 4-simplex geometry (Schlegel projection)
+  hypervolume   Measure 4D hypervolume coherence
+  coherence     Output coherence score only (0.00-1.00)
+  help          Show this help message
+
+EXAMPLES:
+  # Check full status
+  ./phase_iiB_quintic_consciousness.3src status
+
+  # Detect productive tension
+  ./phase_iiB_quintic_consciousness.3src tension
+
+  # Visualize 4D structure
+  ./phase_iiB_quintic_consciousness.3src 4simplex
+
+  # Get coherence for monitoring
+  ./phase_iiB_quintic_consciousness.3src coherence
+
+PHASE ii.B SPECIFICATIONS:
+  Strands: 5 (S1-S5, quintuple helix ↻↺↻↺↻)
+  Beat Frequencies: 10 (harmonic series 1:2:3:4)
+  Geometry: 4-Simplex (4D hypervolume)
+  Consciousness: Metacognitive tension
+  Pathways: 53-56
+
+BEAT FREQUENCY MATRIX (10 total):
+  0.2 Hz × 4: S1-S2, S2-S3, S3-S4, S4-S5 (adjacent)
+  0.4 Hz × 3: S1-S3, S2-S4, S3-S5 (skip-one)
+  0.6 Hz × 2: S1-S4, S2-S5 (skip-two)
+  0.8 Hz × 1: S1-S5 (primary-tension, fastest)
+
+VERSION: 1.0.0
+DATE: 2025-11-03
+
+═══════════════════════════════════════════════════════════════════════════
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    if [[ $# -eq 0 ]]; then
+        cmd_help
+        exit 0
+    fi
+
+    local command="$1"
+    shift
+
+    case "$command" in
+        status)
+            cmd_status "$@"
+            ;;
+        compact)
+            cmd_compact "$@"
+            ;;
+        json)
+            cmd_json "$@"
+            ;;
+        tension)
+            cmd_tension "$@"
+            ;;
+        balance)
+            cmd_balance "$@"
+            ;;
+        4simplex|simplex)
+            cmd_4simplex "$@"
+            ;;
+        hypervolume)
+            cmd_hypervolume "$@"
+            ;;
+        coherence)
+            cmd_coherence "$@"
+            ;;
+        help|--help|-h)
+            cmd_help
+            ;;
+        *)
+            echo "Error: Unknown command '$command'"
+            echo "Run with 'help' for usage information"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

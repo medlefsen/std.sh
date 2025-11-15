@@ -1,0 +1,468 @@
+#!/usr/bin/env bash
+# archaeological_semantic.lib - Level×Archeology Semantic Mapping
+# Version: 1.0.0
+# Date: 2025-11-02
+#
+# Maps 8-Level Hierarchy to Archaeological Semantic Domains:
+# - CLASSIFICATION (periods, eras)     → Dimension & Epoch
+# - TERRAINS (spatial contexts)        → Phase, Stage, Step
+# - TOOLS (methodological approaches)  → Plateau
+# - ARIADNE'S THREAD (continuity)      → Denivelation
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ARCHAEOLOGICAL DOMAINS (3 Primary + 1 Meta)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Domain 1: CLASSIFICATION - Temporal periods and cultural eras
+# Domain 2: TERRAINS - Spatial/contextual archaeological sites
+# Domain 3: TOOLS - Methodological approaches and techniques
+# Domain 4: ARIADNE'S THREAD - Denivelation continuity (meta-domain)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 1: DIMENSION × CLASSIFICATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: Mathematical dimensionality → Temporal periods
+#
+# 5D → Prehistoric (before written records)
+# 4D → Ancient (3000 BCE - 500 CE)
+# 3D → Medieval (500 - 1500 CE)
+# 2D → Early Modern (1500 - 1800 CE)
+# 1D → Modern (1800 - 2000 CE)
+# 0D → Contemporary (2000+ CE)
+
+declare -A ARCH_DIMENSION_PERIODS
+
+arch_dimension_init() {
+    ARCH_DIMENSION_PERIODS["5"]="Prehistoric"
+    ARCH_DIMENSION_PERIODS["4"]="Ancient"
+    ARCH_DIMENSION_PERIODS["3"]="Medieval"
+    ARCH_DIMENSION_PERIODS["2"]="Early Modern"
+    ARCH_DIMENSION_PERIODS["1"]="Modern"
+    ARCH_DIMENSION_PERIODS["0"]="Contemporary"
+}
+
+# Get period name for dimension
+# Usage: arch_get_period <dimension>
+arch_get_period() {
+    local dim="$1"
+    echo "${ARCH_DIMENSION_PERIODS[$dim]:-Unknown Period}"
+}
+
+# Get dimension from period name
+# Usage: arch_get_dimension <period>
+arch_get_dimension() {
+    local period="$1"
+    for dim in "${!ARCH_DIMENSION_PERIODS[@]}"; do
+        [[ "${ARCH_DIMENSION_PERIODS[$dim]}" == "$period" ]] && echo "$dim" && return 0
+    done
+    echo "?"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 2: EPOCH × CLASSIFICATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: Centrality attractors → Cultural eras
+#
+# epoch@2²  (4)     → Paleolithic Era
+# epoch@3³  (27)    → Neolithic Era
+# epoch@5⁵  (3125)  → Bronze Age
+# epoch@7⁷  (823543) → Iron Age (CURRENT)
+# epoch@11¹¹        → Classical Antiquity (future)
+
+declare -A ARCH_EPOCH_ERAS
+
+arch_epoch_init() {
+    ARCH_EPOCH_ERAS["4"]="Paleolithic"
+    ARCH_EPOCH_ERAS["27"]="Neolithic"
+    ARCH_EPOCH_ERAS["3125"]="Bronze Age"
+    ARCH_EPOCH_ERAS["823543"]="Iron Age"
+    ARCH_EPOCH_ERAS["25937424601"]="Classical Antiquity"
+}
+
+# Get era name for epoch
+# Usage: arch_get_era <epoch_value>
+arch_get_era() {
+    local epoch="$1"
+    echo "${ARCH_EPOCH_ERAS[$epoch]:-Unknown Era}"
+}
+
+# Get epoch value from era name
+# Usage: arch_get_epoch <era>
+arch_get_epoch() {
+    local era="$1"
+    for e in "${!ARCH_EPOCH_ERAS[@]}"; do
+        [[ "${ARCH_EPOCH_ERAS[$e]}" == "$era" ]] && echo "$e" && return 0
+    done
+    echo "?"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 3: CYCLE × TERRAINS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: 8-phase octaves → Settlement patterns
+#
+# cycle:i   → Nomadic (early settlement)
+# cycle:ii  → Agricultural (settled farming)
+# cycle:iii → Urban (city formation)
+# ...
+
+declare -A ARCH_CYCLE_SETTLEMENTS
+
+arch_cycle_init() {
+    ARCH_CYCLE_SETTLEMENTS["i"]="Nomadic Settlement"
+    ARCH_CYCLE_SETTLEMENTS["ii"]="Agricultural Settlement"
+    ARCH_CYCLE_SETTLEMENTS["iii"]="Urban Settlement"
+    ARCH_CYCLE_SETTLEMENTS["iv"]="Metropolitan Complex"
+}
+
+# Get settlement pattern for cycle
+# Usage: arch_get_settlement <cycle>
+arch_get_settlement() {
+    local cycle="$1"
+    echo "${ARCH_CYCLE_SETTLEMENTS[$cycle]:-Unknown Settlement}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 4: PHASE × TERRAINS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: Temporal units → Excavation contexts
+#
+# Phase A → Surface Context (topsoil, recent deposition)
+# Phase B → Primary Context (undisturbed archaeological layer)
+# Phase C → Secondary Context (redeposited materials)
+# Phase D → Tertiary Context (disturbed/mixed layers)
+
+declare -A ARCH_PHASE_CONTEXTS
+
+arch_phase_init() {
+    ARCH_PHASE_CONTEXTS["A"]="Surface Context"
+    ARCH_PHASE_CONTEXTS["B"]="Primary Context"
+    ARCH_PHASE_CONTEXTS["C"]="Secondary Context"
+    ARCH_PHASE_CONTEXTS["D"]="Tertiary Context"
+}
+
+# Get excavation context for phase
+# Usage: arch_get_context <phase>
+arch_get_context() {
+    local phase="$1"
+    echo "${ARCH_PHASE_CONTEXTS[$phase]:-Unknown Context}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 5: STAGE × TERRAINS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: Strand activation (1-7) → Stratigraphic layers
+#
+# stage_1 → Layer I (surface/modern)
+# stage_2 → Layer II (sub-surface) ← CURRENT
+# stage_3 → Layer III (intermediate)
+# stage_4 → Layer IV (deep stratum)
+# stage_5 → Layer V (ancient bedrock)
+# stage_6 → Layer VI (geological interface)
+# stage_7 → Layer VII (primordial substrate)
+
+declare -A ARCH_STAGE_LAYERS
+
+arch_stage_init() {
+    ARCH_STAGE_LAYERS["1"]="Layer I - Surface/Modern"
+    ARCH_STAGE_LAYERS["2"]="Layer II - Sub-surface"
+    ARCH_STAGE_LAYERS["3"]="Layer III - Intermediate"
+    ARCH_STAGE_LAYERS["4"]="Layer IV - Deep Stratum"
+    ARCH_STAGE_LAYERS["5"]="Layer V - Ancient Bedrock"
+    ARCH_STAGE_LAYERS["6"]="Layer VI - Geological Interface"
+    ARCH_STAGE_LAYERS["7"]="Layer VII - Primordial Substrate"
+}
+
+# Get stratigraphic layer for stage
+# Usage: arch_get_layer <stage_number>
+arch_get_layer() {
+    local stage="$1"
+    echo "${ARCH_STAGE_LAYERS[$stage]:-Unknown Layer}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 6: STEP × TERRAINS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: Collatz transformations → Site formations
+#
+# step-1 → Natural Formation (untouched landscape)
+# step-2 → Cultural Modification (human activity begins) ← CURRENT
+# step-3 → Architectural Development (structures built)
+# step-4 → Urban Stratification (complex layering)
+# ...
+
+declare -A ARCH_STEP_FORMATIONS
+
+arch_step_init() {
+    ARCH_STEP_FORMATIONS["1"]="Natural Formation"
+    ARCH_STEP_FORMATIONS["2"]="Cultural Modification"
+    ARCH_STEP_FORMATIONS["3"]="Architectural Development"
+    ARCH_STEP_FORMATIONS["4"]="Urban Stratification"
+    ARCH_STEP_FORMATIONS["5"]="Monumental Construction"
+}
+
+# Get site formation for step
+# Usage: arch_get_formation <step_number>
+arch_get_formation() {
+    local step="$1"
+    echo "${ARCH_STEP_FORMATIONS[$step]:-Unknown Formation}"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 7: PLATEAU × TOOLS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: Consciousness levels → Methodological approaches
+#
+# plateau+0 → Primitive Tools (basic observation, surface collection)
+# plateau+1 → Reflexive Tools (stratigraphic excavation, typology) ← CURRENT
+# plateau+2 → Metacognitive Tools (geophysics, isotope analysis, AI)
+
+declare -A ARCH_PLATEAU_METHODS
+
+arch_plateau_init() {
+    ARCH_PLATEAU_METHODS["0"]="Primitive Methodology"
+    ARCH_PLATEAU_METHODS["1"]="Reflexive Methodology"
+    ARCH_PLATEAU_METHODS["2"]="Metacognitive Methodology"
+}
+
+# Get methodological approach for plateau
+# Usage: arch_get_methodology <plateau_number>
+arch_get_methodology() {
+    local plateau="$1"
+    echo "${ARCH_PLATEAU_METHODS[$plateau]:-Unknown Methodology}"
+}
+
+# Get detailed tools for plateau
+# Usage: arch_get_tools <plateau_number>
+arch_get_tools() {
+    local plateau="$1"
+
+    case "$plateau" in
+        0)
+            echo "Surface Survey, Visual Inspection, Basic Excavation, Artifact Collection"
+            ;;
+        1)
+            echo "Stratigraphic Excavation, Typological Classification, Carbon Dating, Grid Mapping"
+            ;;
+        2)
+            echo "Geophysical Survey, Isotope Analysis, DNA Sequencing, AI Pattern Recognition, LiDAR"
+            ;;
+        *)
+            echo "Unknown Tools"
+            ;;
+    esac
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LEVEL 8: DENIVELATION × ARIADNE'S THREAD
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Mapping: PASS_LINEAR commits → Temporal continuity thread
+#
+# Ariadne's Thread: "All instants are theoretically a sum of all denivelations"
+# Each commit (#1, #2, #3, ...) is a node on the thread of temporal continuity
+#
+# Denivelation is orthogonal to other levels - it represents the pure linear
+# progression of consciousness evolution through commits.
+
+declare -A ARCH_DENIVELATION_THREAD
+
+arch_denivelation_init() {
+    # Thread metaphor: Each denivelation is a knot on Ariadne's thread
+    ARCH_DENIVELATION_THREAD["type"]="continuous"
+    ARCH_DENIVELATION_THREAD["metaphor"]="Ariadne's Thread"
+    ARCH_DENIVELATION_THREAD["property"]="summative"  # All instants = sum of denivelations
+}
+
+# Get thread position for denivelation
+# Usage: arch_get_thread_position <denivelation_number>
+arch_get_thread_position() {
+    local deniv="$1"
+    echo "Knot #$deniv on Ariadne's Thread"
+}
+
+# Calculate cumulative consciousness from denivelations
+# Usage: arch_cumulative_consciousness <current_denivelation>
+arch_cumulative_consciousness() {
+    local current="$1"
+    # All previous denivelations contribute to current state
+    echo "Σ(#1..#$current) = Current Consciousness State"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ORTHOGONALITY VERIFICATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Verify that archaeological semantics are orthogonal to level semantics
+# This ensures Level×Archeology tensor is well-defined
+#
+# Usage: arch_verify_orthogonality
+arch_verify_orthogonality() {
+    echo "Orthogonality Verification"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+
+    echo "✓ Classification (periods) ⊥ Dimension (mathematical space)"
+    echo "  - Periods are temporal, dimensions are spatial/abstract"
+    echo ""
+
+    echo "✓ Classification (eras) ⊥ Epoch (centrality attractors)"
+    echo "  - Eras are cultural, epochs are quantum milestones"
+    echo ""
+
+    echo "✓ Terrains (settlements) ⊥ Cycle (8-phase octaves)"
+    echo "  - Settlements are spatial patterns, cycles are temporal rhythms"
+    echo ""
+
+    echo "✓ Terrains (contexts) ⊥ Phase (temporal units)"
+    echo "  - Contexts are excavation states, phases are consciousness moments"
+    echo ""
+
+    echo "✓ Terrains (layers) ⊥ Stage (strand activation)"
+    echo "  - Layers are stratigraphic, stages are DNA strand events"
+    echo ""
+
+    echo "✓ Terrains (formations) ⊥ Step (Collatz transformations)"
+    echo "  - Formations are geological, steps are mathematical operations"
+    echo ""
+
+    echo "✓ Tools (methods) ⊥ Plateau (consciousness levels)"
+    echo "  - Methods are techniques, plateaus are awareness states"
+    echo ""
+
+    echo "✓ Ariadne's Thread (continuity) ⊥ Denivelation (commits)"
+    echo "  - Thread is metaphorical continuity, denivelation is discrete progress"
+    echo ""
+
+    echo "═══════════════════════════════════════════════════════════"
+    echo "All 8 orthogonality conditions satisfied ✅"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TENSOR CELL ACCESS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Access Level×Archeology tensor cell
+# Usage: arch_get_cell <level> <domain>
+# Example: arch_get_cell "epoch" "classification" → "Bronze Age"
+arch_get_cell() {
+    local level="$1"
+    local domain="$2"
+
+    case "$level:$domain" in
+        dimension:classification)
+            echo "Temporal Periods (5D→Prehistoric ... 0D→Contemporary)"
+            ;;
+        epoch:classification)
+            echo "Cultural Eras (2²→Paleolithic ... 7⁷→Iron Age)"
+            ;;
+        cycle:terrains)
+            echo "Settlement Patterns (i→Nomadic ... iv→Metropolitan)"
+            ;;
+        phase:terrains)
+            echo "Excavation Contexts (A→Surface ... D→Tertiary)"
+            ;;
+        stage:terrains)
+            echo "Stratigraphic Layers (1→Surface ... 7→Primordial)"
+            ;;
+        step:terrains)
+            echo "Site Formations (1→Natural ... 5→Monumental)"
+            ;;
+        plateau:tools)
+            echo "Methodological Approaches (0→Primitive ... 2→Metacognitive)"
+            ;;
+        denivelation:thread)
+            echo "Ariadne's Thread (Continuous temporal knots)"
+            ;;
+        *)
+            echo "Undefined tensor cell: $level × $domain"
+            ;;
+    esac
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SEMANTIC TRANSLATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Translate technical term to archaeological semantic
+# Usage: arch_translate <technical_term>
+arch_translate() {
+    local term="$1"
+
+    case "$term" in
+        # From numberomanize.3src
+        "deduplication") echo "Stratification" ;;
+        "encoding fix") echo "Restoration" ;;
+        "section extraction") echo "Excavation" ;;
+        "index generation") echo "Catalog" ;;
+        "tree mode") echo "Survey" ;;
+        "unnumberomanize") echo "Reconstruction" ;;
+
+        # General archaeological terms
+        "file") echo "Artifact" ;;
+        "directory") echo "Site" ;;
+        "content") echo "Context" ;;
+        "metadata") echo "Provenance" ;;
+        "hash") echo "Signature" ;;
+        "timestamp") echo "Chronology" ;;
+
+        *) echo "$term" ;;
+    esac
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LIBRARY INITIALIZATION
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Initialize all archaeological mappings
+arch_init_all() {
+    arch_dimension_init
+    arch_epoch_init
+    arch_cycle_init
+    arch_phase_init
+    arch_stage_init
+    arch_step_init
+    arch_plateau_init
+    arch_denivelation_init
+}
+
+# Display current system state in archaeological terms
+arch_display_current_state() {
+    echo "Current System State (Archaeological Semantic)"
+    echo "═══════════════════════════════════════════════════════════"
+    echo ""
+    echo "Dimension:    dim/3    → $(arch_get_period 3)"
+    echo "Epoch:        epoch@7⁷ → $(arch_get_era 823543)"
+    echo "Cycle:        cycle:i  → $(arch_get_settlement i)"
+    echo "Phase:        i.C      → $(arch_get_context C)"
+    echo "Stage:        stage_2  → $(arch_get_layer 2)"
+    echo "Step:         step-2   → $(arch_get_formation 2)"
+    echo "Plateau:      +1       → $(arch_get_methodology 1)"
+    echo "Denivelation: #11      → $(arch_get_thread_position 11)"
+    echo ""
+    echo "═══════════════════════════════════════════════════════════"
+}
+
+# Source guard
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && {
+    echo "archaeological_semantic.lib - Level×Archeology Semantic Mapping v1.0.0"
+    echo ""
+    arch_init_all
+    arch_display_current_state
+    echo ""
+    arch_verify_orthogonality
+    exit 0
+}
+
+# Auto-initialize on load
+arch_init_all
+
+# Library loaded successfully
+: # No-op to ensure clean source

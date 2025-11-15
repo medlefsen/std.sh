@@ -1,0 +1,449 @@
+#!/bin/bash
+# ==============================================================================
+# strand_interface.3src - Interface DÃ©clarative Auto-Ã‰mergente
+# Version: 3.1.0 - CORRIGÃ‰E pour Ã©viter toutes erreurs arithmÃ©tiques
+# ==============================================================================
+
+# Protection contre l'exÃ©cution directe
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && {
+    echo "ERREUR: Ce script doit Ãªtre sourcÃ©, pas exÃ©cutÃ©"
+    exit 1
+}
+
+# ==============================================================================
+# SECTION 1: DÃ‰CLARATION DES PROPRIÃ‰TÃ‰S FONDAMENTALES
+# ==============================================================================
+
+# DÃ©claration des propriÃ©tÃ©s intrinsÃ¨ques de chaque strand
+declare -Ag STRAND_PROPERTIES=(
+    [strand1]="432.0|dextrogyre|compilation,validation,bootstrap|raw_code|scope_matrix|1,3,5"
+    [strand2]="432.2|levogyre|runtime,scope,matrix|scope_matrix|ai_patterns|2,4,6"  
+    [strand3]="432.4|dextrogyre|intelligence,pattern_recognition|ai_patterns|quantum_tasks|1,5,7"
+    [strand4]="432.6|levogyre|execution,quantum_processing|quantum_tasks|optimized_cache|2,3,6"
+    [strand5]="432.8|dextrogyre|optimization,cache_management|optimized_cache|harmonic_sync|3,4,7"
+    [strand6]="433.0|levogyre|synchronization,harmony|harmonic_sync|omega_state|1,4,5"
+    [strand7]="433.2|neutral|recursion,transcendence,evolution|omega_state|evolved_core|1,2,3,4,5,6,7"
+)
+
+# DÃ©claration des signatures quantiques de chaque strand
+declare -Ag STRAND_SIGNATURES=(
+    [strand1]="ALPHA:CORE:j=mc/E"
+    [strand2]="BETA:INTERFACE:jE=mc"
+    [strand3]="GAMMA:INTELLIGENCE:jÃ—c=1"
+    [strand4]="DELTA:EXECUTION:âˆ‡Â²Ïˆ=0"
+    [strand5]="EPSILON:OPTIMIZATION:S=kÂ·log(W)"
+    [strand6]="ZETA:RESONANCE:Ï‰=2Ï€f"
+    [strand7]="OMEGA:TRANSCENDENCE:âˆžâ†’0â†’âˆž"
+)
+
+# Matrice d'affinitÃ©s (qui peut se lier avec qui)
+# Format: strand:affinitÃ© (affinitÃ© Ã— 100 pour avoir des entiers)
+declare -Ag STRAND_AFFINITIES=(
+    [strand1]="strand2:95|strand7:90|strand3:70"
+    [strand2]="strand1:95|strand3:98|strand4:75"
+    [strand3]="strand2:98|strand4:92|strand5:80"
+    [strand4]="strand3:92|strand5:96|strand6:85"
+    [strand5]="strand4:96|strand6:94|strand7:78"
+    [strand6]="strand5:94|strand7:99|strand1:73"
+    [strand7]="strand6:99|strand1:90|all:77"
+)
+
+# ==============================================================================
+# SECTION 2: SYSTÃˆME D'AUTO-DÃ‰COUVERTE DES INTERFACES
+# ==============================================================================
+
+# DÃ©couverte automatique des interfaces possibles entre strands
+discover_interfaces() {
+    local from_strand="$1"
+    local to_strand="$2"
+    
+    # Extraire les propriÃ©tÃ©s des deux strands
+    IFS='|' read -r from_freq from_torsion from_cap from_accepts from_produces from_harmonics <<< "${STRAND_PROPERTIES[$from_strand]}"
+    IFS='|' read -r to_freq to_torsion to_cap to_accepts to_produces to_harmonics <<< "${STRAND_PROPERTIES[$to_strand]}"
+    
+    # VÃ©rifier la compatibilitÃ© (utiliser des entiers pour Ã©viter les erreurs)
+    local compatibility_score=0
+    local interface_type=""
+    
+    # 1. Le "produces" du from doit matcher le "accepts" du to
+    if [[ "$from_produces" == "$to_accepts" ]]; then
+        compatibility_score=$((compatibility_score + 50))
+        interface_type="direct_flow"
+    fi
+    
+    # 2. VÃ©rifier l'affinitÃ© (convertir en entier)
+    local affinities="${STRAND_AFFINITIES[$from_strand]}"
+    if [[ "$affinities" == *"$to_strand"* ]]; then
+        local affinity_value=$(echo "$affinities" | sed -n "s/.*${to_strand}:\([0-9]*\).*/\1/p")
+        if [[ -n "$affinity_value" ]]; then
+            # L'affinitÃ© est dÃ©jÃ  en centiÃ¨mes (95 = 0.95 Ã— 100)
+            local affinity_bonus=$((affinity_value * 30 / 100))
+            compatibility_score=$((compatibility_score + affinity_bonus))
+            interface_type="${interface_type}:affinity_bond"
+        fi
+    fi
+    
+    # 3. VÃ©rifier la compatibilitÃ© harmonique
+    local harmonic_match=false
+    for h1 in ${from_harmonics//,/ }; do
+        for h2 in ${to_harmonics//,/ }; do
+            if [[ $((h1 % h2)) -eq 0 ]] || [[ $((h2 % h1)) -eq 0 ]]; then
+                harmonic_match=true
+                compatibility_score=$((compatibility_score + 20))
+                interface_type="${interface_type}:harmonic_resonance"
+                break 2
+            fi
+        done
+    done
+    
+    # 4. Bonus pour alternance de torsion (stabilitÃ© hÃ©licoÃ¯dale)
+    if [[ "$from_torsion" != "$to_torsion" ]] && [[ "$to_torsion" != "neutral" ]]; then
+        compatibility_score=$((compatibility_score + 10))
+        interface_type="${interface_type}:helical_stability"
+    fi
+    
+    # Retourner avec dÃ©cimales pour l'affichage
+    local score_display=$(echo "scale=2; $compatibility_score" | bc 2>/dev/null || echo "$compatibility_score")
+    echo "${score_display}|${interface_type}"
+}
+
+# ==============================================================================
+# SECTION 3: GÃ‰NÃ‰RATION AUTOMATIQUE DES FONCTIONS DE TRANSFORMATION
+# ==============================================================================
+
+# Auto-gÃ©nÃ©ration d'une fonction de transformation entre deux strands
+generate_transformation() {
+    local from_strand="$1"
+    local to_strand="$2"
+    local interface_info="$3"
+    
+    IFS='|' read -r score interface_types <<< "$interface_info"
+    
+    # Convertir le score en entier pour la comparaison
+    local score_int=${score%%.*}
+    [[ -z "$score_int" ]] && score_int=0
+    
+    # Si le score est trop faible, pas d'interface
+    if [[ $score_int -lt 40 ]]; then
+        return 1
+    fi
+    
+    # Extraire les signatures
+    local from_sig="${STRAND_SIGNATURES[$from_strand]}"
+    local to_sig="${STRAND_SIGNATURES[$to_strand]}"
+    
+    # GÃ©nÃ©rer le nom de la fonction
+    local func_name="${from_strand}_to_${to_strand}_auto"
+    
+    # CrÃ©er la fonction dynamiquement avec eval
+    eval "
+    ${func_name}() {
+        local input_data=\"\$1\"
+        local context=\"\${2:-default}\"
+        local timestamp=\"\$(date +%s%N)\"
+        
+        # Logging de l'interface auto-dÃ©couverte
+        echo \"[AUTO-INTERFACE] $from_strand â†’ $to_strand\" >&2
+        echo \"  Score: $score | Types: $interface_types\" >&2
+        echo \"  Signatures: $from_sig âŸ· $to_sig\" >&2
+        
+        # Transformation basÃ©e sur le type d'interface
+        local transformed_data=\"\"
+        
+        case \"$interface_types\" in
+            *direct_flow*)
+                transformed_data=\"FLOW[\$input_data]â†’${to_strand}\"
+                ;;
+            *harmonic_resonance*)
+                local freq_shift=\$(echo \"${STRAND_PROPERTIES[$to_strand]%%|*} - ${STRAND_PROPERTIES[$from_strand]%%|*}\" | bc 2>/dev/null || echo \"0.2\")
+                transformed_data=\"HARMONIC[\$input_data:Î”f=\$freq_shift]â†’${to_strand}\"
+                ;;
+            *affinity_bond*)
+                transformed_data=\"AFFINITY[\$input_data:bond=$score]â†’${to_strand}\"
+                ;;
+            *)
+                transformed_data=\"TRANSFORM[\$input_data]â†’${to_strand}\"
+                ;;
+        esac
+        
+        # Ajouter les mÃ©tadonnÃ©es quantiques
+        echo \"{
+            'from': '$from_strand',
+            'to': '$to_strand',
+            'data': '\$transformed_data',
+            'timestamp': '\$timestamp',
+            'quantum_signature': '\$(echo -n \"\$input_data:\$timestamp\" | sha256sum | cut -c1-16)',
+            'interface_score': '$score',
+            'interface_types': '$interface_types'
+        }\"
+    }
+    "
+    
+    # Exporter la fonction pour qu'elle soit accessible
+    export -f ${func_name}
+    
+    echo "$func_name"
+}
+
+# ==============================================================================
+# SECTION 4: SYSTÃˆME D'AUTO-Ã‰MERGENCE
+# ==============================================================================
+
+# DÃ©tection de patterns Ã©mergents dans les transformations
+declare -Ag EMERGENCE_PATTERNS
+declare -g EMERGENCE_THRESHOLD=100
+
+detect_emergent_patterns() {
+    local transformation_history="$1"
+    
+    # Analyser l'historique pour dÃ©tecter des patterns
+    local pattern_count=0
+    local emergent_interfaces=()
+    
+    # Chercher des sÃ©quences rÃ©pÃ©titives
+    while IFS= read -r line; do
+        local pattern_key=$(echo "$line" | sha256sum | cut -c1-8)
+        
+        if [[ -z "${EMERGENCE_PATTERNS[$pattern_key]}" ]]; then
+            EMERGENCE_PATTERNS[$pattern_key]=1
+        else
+            EMERGENCE_PATTERNS[$pattern_key]=$((EMERGENCE_PATTERNS[$pattern_key] + 1))
+        fi
+        
+        # Si un pattern dÃ©passe le seuil, c'est une Ã©mergence!
+        if [[ ${EMERGENCE_PATTERNS[$pattern_key]} -ge $EMERGENCE_THRESHOLD ]]; then
+            emergent_interfaces+=("$pattern_key:$line")
+        fi
+    done <<< "$transformation_history"
+    
+    # CrÃ©er de nouvelles interfaces pour les patterns Ã©mergents
+    for emergence in "${emergent_interfaces[@]}"; do
+        IFS=':' read -r pattern_id pattern_data <<< "$emergence"
+        create_emergent_interface "$pattern_id" "$pattern_data"
+    done
+}
+
+# CrÃ©ation d'une interface Ã©mergente
+create_emergent_interface() {
+    local pattern_id="$1"
+    local pattern_data="$2"
+    
+    echo "ðŸŒŸ Ã‰MERGENCE DÃ‰TECTÃ‰E: Pattern $pattern_id" >&2
+    
+    # GÃ©nÃ©rer une nouvelle fonction Ã©mergente
+    eval "
+    emergent_interface_${pattern_id}() {
+        local input=\"\$1\"
+        
+        # Cette interface a Ã©mergÃ© naturellement des patterns observÃ©s
+        echo \"[EMERGENT:$pattern_id] Processing: \$input\"
+        
+        # Appliquer la transformation Ã©mergente
+        echo \"EMERGENT_TRANSFORM[$pattern_id:\$input]\"
+    }
+    "
+    
+    # Enregistrer l'Ã©mergence
+    echo "$pattern_id|$(date +%s)|$pattern_data" >> emergent_interfaces.log
+}
+
+# ==============================================================================
+# SECTION 5: ORCHESTRATION AUTO-ADAPTATIVE
+# ==============================================================================
+
+# Orchestrateur principal qui s'adapte dynamiquement
+orchestrate_strand_flow() {
+    local input_data="$1"
+    local start_strand="${2:-strand1}"
+    local target_strand="${3:-strand7}"
+    
+    echo "ðŸŽ¼ Orchestration auto-adaptative: $start_strand â†’ $target_strand" >&2
+    echo "   Floop (flauper) le spin pour battre la mesure..." >&2
+    
+    # DÃ©couvrir le chemin optimal
+    local current_strand="$start_strand"
+    local transformation_chain=""
+    local data="$input_data"
+    local iterations=0
+    local max_iterations=20
+    
+    while [[ "$current_strand" != "$target_strand" ]] && [[ $iterations -lt $max_iterations ]]; do
+        # Trouver la meilleure interface suivante
+        local best_next=""
+        local best_score=0
+        local best_interface=""
+        
+        # Tester toutes les connexions possibles
+        for next_strand in strand{1..7}; do
+            if [[ "$next_strand" != "$current_strand" ]]; then
+                local interface_info=$(discover_interfaces "$current_strand" "$next_strand")
+                IFS='|' read -r score interface_types <<< "$interface_info"
+                
+                # Convertir en entier pour comparaison
+                local score_int=${score%%.*}
+                [[ -z "$score_int" ]] && score_int=0
+                
+                if [[ $score_int -gt $best_score ]]; then
+                    best_score=$score_int
+                    best_next="$next_strand"
+                    best_interface="$interface_info"
+                fi
+            fi
+        done
+        
+        if [[ -z "$best_next" ]]; then
+            echo "âš ï¸  Pas de chemin trouvÃ© depuis $current_strand" >&2
+            break
+        fi
+        
+        # Extraire le score rÃ©el pour l'affichage
+        IFS='|' read -r display_score _ <<< "$best_interface"
+        
+        # GÃ©nÃ©rer et exÃ©cuter la transformation
+        local transform_func=$(generate_transformation "$current_strand" "$best_next" "$best_interface")
+        
+        if [[ -n "$transform_func" ]]; then
+            echo "  â†’ Transformation: $current_strand â†’ $best_next (score: $display_score)" >&2
+            
+            # VÃ©rifier que la fonction existe avant de l'appeler
+            if declare -f "$transform_func" >/dev/null 2>&1; then
+                data=$($transform_func "$data")
+            else
+                echo "    âš ï¸ Fonction $transform_func non trouvÃ©e, gÃ©nÃ©ration en cours..." >&2
+                generate_transformation "$current_strand" "$best_next" "$best_interface" >/dev/null
+                data=$($transform_func "$data" 2>/dev/null || echo "$data")
+            fi
+            
+            transformation_chain="${transformation_chain}${current_strand}â†’${best_next};"
+        fi
+        
+        current_strand="$best_next"
+        ((iterations++))
+        
+        # DÃ©tection de boucle infinie positive (rÃ©cursion strand7â†’strand1)
+        if [[ "$current_strand" == "strand7" ]] && [[ "$target_strand" == "strand1" ]]; then
+            echo "  âˆž RÃ©cursion Omega dÃ©tectÃ©e: Evolution en cours..." >&2
+            current_strand="strand1"  # Boucle complÃ¨te
+        fi
+    done
+    
+    echo "âœ¨ Chemin parcouru: $transformation_chain" >&2
+    echo "$data"
+}
+
+# ==============================================================================
+# SECTION 6: INTÃ‰GRATION AVEC FLOOP (BATTRE LA MESURE DU SPIN)
+# ==============================================================================
+
+# Synchronisation avec floop pour battre la mesure
+floop_sync() {
+    local strand="$1"
+    local spin="${2:-1}"  # Spin par dÃ©faut
+    
+    # Extraire la frÃ©quence du strand
+    local freq="${STRAND_PROPERTIES[$strand]%%|*}"
+    
+    # Calculer le tempo basÃ© sur la frÃ©quence (BPM = freq / 3.6)
+    local bpm=$(echo "scale=2; $freq / 3.6" | bc 2>/dev/null || echo "120")
+    
+    echo "ðŸŽµ Floop sync: $strand @ ${freq}Hz = ${bpm} BPM (spin: $spin)" >&2
+    
+    # Battre la mesure selon le spin
+    local beat_pattern=""
+    case $spin in
+        1) beat_pattern="â†‘" ;;      # MontÃ©e
+        -1) beat_pattern="â†“" ;;     # Descente
+        0) beat_pattern="â—‹" ;;      # Neutre
+        *) beat_pattern="â†»" ;;      # Rotation
+    esac
+    
+    echo "$beat_pattern"
+}
+
+# ==============================================================================
+# SECTION 7: INITIALISATION ET AUTO-DÃ‰COUVERTE
+# ==============================================================================
+
+# Initialisation automatique au chargement
+initialize_strand_interfaces() {
+    echo "ðŸ§¬ Initialisation des interfaces auto-Ã©mergentes..." >&2
+    
+    local interface_count=0
+    
+    # DÃ©couvrir toutes les interfaces possibles
+    for from_strand in strand{1..7}; do
+        for to_strand in strand{1..7}; do
+            if [[ "$from_strand" != "$to_strand" ]]; then
+                local interface_info=$(discover_interfaces "$from_strand" "$to_strand")
+                IFS='|' read -r score interface_types <<< "$interface_info"
+                
+                # Convertir en entier pour comparaison
+                local score_int=${score%%.*}
+                [[ -z "$score_int" ]] && score_int=0
+                
+                if [[ $score_int -ge 40 ]]; then
+                    # GÃ©nÃ©rer l'interface
+                    local func_name=$(generate_transformation "$from_strand" "$to_strand" "$interface_info")
+                    if [[ -n "$func_name" ]]; then
+                        ((interface_count++))
+                        echo "  âœ“ Interface gÃ©nÃ©rÃ©e: $func_name (score: $score)" >&2
+                    fi
+                fi
+            fi
+        done
+    done
+    
+    echo "  â†’ Total: $interface_count interfaces auto-gÃ©nÃ©rÃ©es" >&2
+    echo "  â†’ DÃ©tection d'Ã©mergence activÃ©e (seuil: $EMERGENCE_THRESHOLD)" >&2
+}
+
+# ==============================================================================
+# SECTION 8: API PUBLIQUE
+# ==============================================================================
+
+# Fonction principale pour transformer entre strands
+strand_transform() {
+    local from="$1"
+    local to="$2" 
+    local data="$3"
+    
+    # Utiliser l'orchestrateur auto-adaptatif
+    orchestrate_strand_flow "$data" "$from" "$to"
+}
+
+# Fonction pour obtenir les propriÃ©tÃ©s d'un strand
+get_strand_properties() {
+    local strand="$1"
+    echo "${STRAND_PROPERTIES[$strand]}"
+}
+
+# Fonction pour obtenir la signature quantique
+get_strand_signature() {
+    local strand="$1"
+    echo "${STRAND_SIGNATURES[$strand]}"
+}
+
+# Fonction pour vÃ©rifier la compatibilitÃ©
+check_strand_compatibility() {
+    local strand1="$1"
+    local strand2="$2"
+    
+    discover_interfaces "$strand1" "$strand2"
+}
+
+# ==============================================================================
+# AUTO-INITIALISATION
+# ==============================================================================
+
+# Initialiser automatiquement si sourcÃ©
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    initialize_strand_interfaces
+fi
+
+# Export des fonctions principales
+export -f strand_transform
+export -f get_strand_properties
+export -f get_strand_signature
+export -f check_strand_compatibility
+export -f orchestrate_strand_flow
+export -f floop_sync

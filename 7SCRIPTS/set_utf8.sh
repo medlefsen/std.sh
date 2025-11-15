@@ -1,0 +1,1 @@
+/home/cam/4liod/1R/3SRC/set_utf8.sh

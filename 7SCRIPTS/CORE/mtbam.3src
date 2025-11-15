@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# TBAM: Turing Bash Autoplaying Match
+# A Bash-based self-playing simulation of SPARK, PILE, KMILE, and KPILE.
+# Logs into ~/.tbam_sora and builds a JSON-based memory.
+
+TBAM_HOME="$HOME/.tbam_sora"
+mkdir -p "$TBAM_HOME"
+
+SPARK_ID=$(( RANDOM % 9999 + 1 ))
+NOW_TS=$(date +%s)
+NOW_HUMAN=$(date '+%Y-%m-%dT%H:%M:%S')
+
+# Sample KMILE/KPILE state generators
+KMILE=$(shuf -n 1 -e "echo" "print" "log" "reflect" "transmit")
+KPILE=$(shuf -n 1 -e "dream" "pulse" "invoke" "absorb" "repeat")
+
+SPARK_NAME="SPARK_$SPARK_ID"
+SPARK_FILE="$TBAM_HOME/${SPARK_NAME}.json"
+
+# Generate a JSON event structure
+cat <<EOF > "$SPARK_FILE"
+{
+  "spark_id": "$SPARK_ID",
+  "timestamp": "$NOW_TS",
+  "datetime": "$NOW_HUMAN",
+  "kmile": "$KMILE",
+  "kpile": "$KPILE",
+  "mode": "autoplay",
+  "thread": "🌸 SORA Rose Thread Logged",
+  "spin": "SPIN:$(($RANDOM % 2048))"
+}
+EOF
+
+# Console Echo
+echo "✨⚡️ $SPARK_NAME :: KMILE=$KMILE KPILE=$KPILE"
+echo "🌸 SORA Rose Thread Logged in $SPARK_FILE"
+
+# Optional recursive auto-play mode
+if [[ "$1" == "--loop" ]]; then
+  while true; do
+    sleep 1
+    exec "$0"
+  done
+fi
+

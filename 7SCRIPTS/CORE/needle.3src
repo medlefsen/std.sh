@@ -1,0 +1,293 @@
+#!/bin/bash
+# make_project.sh
+# This script processes an input bash script and:
+#   • Extracts each function definition into its own file (named <funcname>.sh)
+#   • If the function is defined using the “func() { … }” style, it adds an extra control-layer function definition using the project variable (PROJECT="3src")
+#   • Creates a child directory whose name is computed based on the input script’s name (see rules below)
+#   • Creates a control file whose name is: 3src.<input_script_basename>.sh which sources all the function files and appends any global commands.
+#
+# The following rules apply:
+#
+# 1. Function detection supports both “function func() { … }” and “func() { … }” styles.
+#    For the “func() { … }” style, an extra definition of the form:
+#       3src.func() {
+#           func "$@"
+#       }
+#    is appended in that function file along with a call to the extra layer.
+#
+#    It also supports nested braces by counting them while reading the file.
+#
+# 2. Directory Naming:
+#    - If the input script ends with .sh (and does not include .3src before .sh), the directory is named as the script’s basename without the .sh extension.
+#    - If the input script ends with .3src (and not .sh), the directory is exactly the same as the input filename.
+#    - In the exceptional case where both extensions appear (myscript.3src.sh or myscript.sh.3src),
+#      the directory is named “3src.myscript”.
+#
+# 3. Control File:
+#    - Its name is built by prefixing the project variable (“3src”), then a dot, then the input script’s name and adding a .sh extension.
+#      e.g. “3src.myscript.sh”
+#    - It sources each function file (found in the child directory) and then appends any commands from the original script that were not inside any function.
+#
+# 4. Edge Cases:
+#    - If no function definitions (or only commented ones) are found, the script will print all variable assignments found in the file plus the total line and character counts.
+#    - If there are no global commands (commands outside any function), then the script prints to the console a summary of all functions (their name and line counts) and the total count of functions.
+#    - Each time a file is created (or modified interactively via the “respan_script” function described below)
+#      the file name and its line/character counts are printed to the console.
+#    - On exit, a summary for all files (the original script, control file, project files, etc.) is printed.
+#    - If duplicate function names are detected (even across child directories whose names include the project variable),
+#      the user is interactively prompted for a new name. All occurrences in the original script are then replaced accordingly.
+#
+# 5. The function “respan_script” is provided to re-scan the original script and check for duplicate functions,
+#    prompting the user if any renaming is necessary.
+#
+# Usage: ./make_project.sh <input_script>
+
+# --- Global variables and initial setup ---
+PROJECT="3src"  # Project variable used in naming extra control functions and file names
+INPUT_SCRIPT="$1"
+
+if [ -z "$INPUT_SCRIPT" ]; then
+    echo "Usage: $0 <bash_script>"
+    exit 1
+fi
+
+if [ ! -f "$INPUT_SCRIPT" ]; then
+    echo "Error: File '$INPUT_SCRIPT' not found."
+    exit 1
+fi
+
+# Compute the target directory name based on the input script filename.
+function compute_dir_name() {
+    local script="$1"
+    local base
+    base=$(basename "$script")
+    # Case: both extensions (e.g. myscript.3src.sh or myscript.sh.3src)
+    if [[ "$base" =~ \.3src\.sh$ || "$base" =~ \.sh\.3src$ ]]; then
+        # Remove the extension part (assumes the non-3src part is the script name)
+        local name_noext
+        name_noext=$(echo "$base" | sed -E 's/(\.3src\.sh|\.sh\.3src)$//')
+        echo "${PROJECT}.${name_noext}"
+    elif [[ "$base" =~ \.sh$ && "$base" != *".3src"* ]]; then
+        echo "$(echo "$base" | sed 's/\.sh$//')"
+    elif [[ "$base" =~ \.3src$ && "$base" != *".sh"* ]]; then
+        echo "$base"
+    else
+        # Default: remove everything after first dot.
+        echo "$(echo "$base" | cut -d. -f1)"
+    fi
+}
+
+TARGET_DIR=$(compute_dir_name "$INPUT_SCRIPT")
+mkdir -p "$TARGET_DIR"
+
+# --- Extraction of functions from the input script ---
+# We use awk to scan through the input file, detect function definitions and extract them,
+# taking nested braces into account.
+function extract_functions() {
+    awk '
+    # trim leading and trailing whitespace
+    function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+    BEGIN { infunc=0; brace=0; func=""; func_name="" }
+    {
+      # Look for a function definition using either style:
+      if (infunc==0 && ($0 ~ /^[[:space:]]*(function[[:space:]]+[a-zA-Z0-9_]+\s*\(\)|[a-zA-Z0-9_]+\s*\(\)/)) ) {
+         infunc=1; func = $0 "\n"
+         # Extract function name from the line
+         if ($0 ~ /function/) {
+             match($0, /function[[:space:]]+([a-zA-Z0-9_]+)/, arr)
+         } else {
+             match($0, /^([a-zA-Z0-9_]+)/, arr)
+         }
+         func_name = arr[1]
+         # Initialize brace count for this line
+         brace += gsub(/\{/, "{") - gsub(/\}/, "}")
+         next
+      }
+      if (infunc==1) {
+         func = func $0 "\n"
+         brace += gsub(/\{/, "{") - gsub(/\}/, "}")
+         if (brace==0) {
+            # Mark the end of a function block.
+            print "###FUNC_START###" func "###FUNC_END###" func_name
+            infunc=0; func=""; brace=0; func_name=""
+         }
+         next
+      }
+    }
+    ' "$INPUT_SCRIPT"
+}
+
+funcs_output=$(extract_functions)
+
+# Store functions and their style in associative arrays.
+declare -A functions        # keys: function name, value: function body
+declare -A functions_style  # "keyword" if defined with "function", "standard" otherwise
+
+while IFS= read -r line; do
+    # Each function block is delimited by markers:
+    #   "###FUNC_START###" ... function body ... "###FUNC_END###" followed immediately by the function name.
+    if [[ "$line" =~ ^###FUNC_START### ]]; then
+       # Remove starting marker, then split by the end marker.
+       func_block="${line####FUNC_START###}"
+       func_body=$(echo "$func_block" | sed -E 's/###FUNC_END###.*//')
+       func_name=$(echo "$func_block" | sed -E 's/.*###FUNC_END###//')
+       functions["$func_name"]="$func_body"
+       # Determine style by checking if the first line contains "function"
+       first_line=$(echo "$func_body" | head -n1)
+       if echo "$first_line" | grep -q "function"; then
+           functions_style["$func_name"]="keyword"
+       else
+           functions_style["$func_name"]="standard"
+       fi
+    fi
+done <<< "$funcs_output"
+
+# --- Extraction of Global Commands ---
+# Remove all function definitions to keep only commands at global scope.
+global_commands=$(awk '
+BEGIN {infunc=0; brace=0}
+{
+  if (infunc==0 && ($0 ~ /^[[:space:]]*(function[[:space:]]+[a-zA-Z0-9_]+\s*\(\)|[a-zA-Z0-9_]+\s*\(\)/)) ) {
+    infunc=1; brace += gsub(/\{/, "{") - gsub(/\}/, "}")
+    next
+  }
+  if (infunc==1) {
+    brace += gsub(/\{/, "{") - gsub(/\}/, "}")
+    if (brace==0) { infunc=0; next }
+    else { next }
+  }
+  print
+}
+' "$INPUT_SCRIPT")
+
+# --- Edge Case: No functions detected ---
+if [ ${#functions[@]} -eq 0 ]; then
+    echo "No functions detected or all function definitions are commented out."
+    echo "Listing variable assignments found in $INPUT_SCRIPT:"
+    grep -E '^[[:space:]]*[a-zA-Z_][a-zA-Z0-9_]*=' "$INPUT_SCRIPT"
+    echo ""
+    echo "File statistics for $INPUT_SCRIPT:"
+    wc -l "$INPUT_SCRIPT"
+    wc -c "$INPUT_SCRIPT"
+    exit 0
+fi
+
+# --- Check for duplicate function names ---
+# For each function, if a file already exists in the target directory, prompt the user for a new name.
+for func in "${!functions[@]}"; do
+    if [ -f "$TARGET_DIR/$func.sh" ]; then
+        echo "Duplicate function name detected: $func"
+        read -p "Enter new name for function $func: " newname
+        # Replace function name in the stored definition.
+        functions["$newname"]="${functions[$func]//$func/$newname}"
+        functions_style["$newname"]="${functions_style[$func]}"
+        unset functions["$func"]
+        unset functions_style["$func"]
+        # Also, update all occurrences in the original script interactively.
+        sed -i "s/\b$func\b/$newname/g" "$INPUT_SCRIPT"
+    fi
+done
+
+# --- Create individual function files ---
+for func in "${!functions[@]}"; do
+    func_file="$TARGET_DIR/${func}.sh"
+    {
+      echo "#!/bin/bash"
+      echo ""
+      echo "${functions[$func]}"
+      # If the function was defined in the standard style, add an extra control-layer definition.
+      if [ "${functions_style[$func]}" = "standard" ]; then
+          echo ""
+          echo "# Additional control-layer definition for $func"
+          echo "${PROJECT}.${func}() {"
+          echo "    $func \"\$@\""
+          echo "}"
+          echo ""
+          echo "# Call to additional control function"
+          echo "${PROJECT}.${func} \"\$@\""
+      fi
+    } > "$func_file"
+    chmod +x "$func_file"
+    # Print file creation info
+    lines=$(wc -l < "$func_file")
+    chars=$(wc -c < "$func_file")
+    echo "Created $func_file: ${lines} lines, ${chars} characters."
+done
+
+# --- Create the control file ---
+# The control file is named: 3src.<input_script_basename>.sh (always with .sh at the end).
+base_input=$(basename "$INPUT_SCRIPT")
+# Remove .sh if present; note that if both extensions are present, we retain the whole name.
+if [[ "$base_input" == *.sh && "$base_input" != *"$PROJECT"* ]]; then
+    base_input_noext=$(echo "$base_input" | sed 's/\.sh$//')
+else
+    base_input_noext="$base_input"
+fi
+control_file="${PROJECT}.${base_input_noext}.sh"
+
+{
+   echo "#!/bin/bash"
+   echo ""
+   echo "# Sourcing all function files from directory $TARGET_DIR"
+   for file in "$TARGET_DIR"/*.sh; do
+       echo "source \"./$TARGET_DIR/$(basename "$file")\""
+   done
+   echo ""
+   echo "# Global commands from the original script:"
+   echo "$global_commands"
+} > "$control_file"
+chmod +x "$control_file"
+lines=$(wc -l < "$control_file")
+chars=$(wc -c < "$control_file")
+echo "Created control file $control_file: ${lines} lines, ${chars} characters."
+
+# --- Edge Case: No global commands ---
+if [ -z "$(echo "$global_commands" | tr -d '[:space:]')" ]; then
+    echo "No global commands detected."
+    echo "Function summary:"
+    total_func=0
+    for func in "${!functions[@]}"; do
+        total_func=$((total_func+1))
+        func_lines=$(echo "${functions[$func]}" | wc -l)
+        echo "Function: $func, Lines: $func_lines"
+    done
+    echo "Total functions: $total_func"
+fi
+
+# --- Define the respan_script function ---
+# This function re-scans the original script and checks (interactively) for duplicate function definitions
+# across child directories whose names include the project variable.
+respan_script() {
+    echo "Running respan_script..."
+    # Look through directories in the current folder whose names contain $PROJECT.
+    for d in ./*"$PROJECT"*; do
+        if [ -d "$d" ]; then
+            for file in "$d"/*.sh; do
+                fname=$(basename "$file" .sh)
+                echo "Found function file: $fname in directory $d"
+            done
+        fi
+    done
+    echo "Rescanning original script $INPUT_SCRIPT for function definitions..."
+    # (Re-run extraction and, if duplicates are found, prompt for renaming.)
+    # (For brevity, this example only lists the detected functions.)
+    extract_functions
+    echo "Interactive respan complete."
+}
+
+# --- On exit, print summary statistics for all key files ---
+function print_summary() {
+    echo "------------------------------"
+    echo "Summary of file statistics:"
+    for file in "$INPUT_SCRIPT" "$control_file" "$0" "$TARGET_DIR"/*.sh; do
+        if [ -f "$file" ]; then
+            lines=$(wc -l < "$file")
+            chars=$(wc -c < "$file")
+            echo "File: $file, Lines: $lines, Characters: $chars"
+        fi
+    done
+}
+trap print_summary EXIT
+
+# End of make_project.sh
+

@@ -1,0 +1,914 @@
+#!/bin/bash
+# owns.3src - SystÃ¨me de Gestion d'Ã‰tat et de Pile Dynamique ConsolidÃ©
+# PASS=1
+# PASS_LINEAR=19
+# PASS_EPOCH=221584891
+# Version 4.0 - Harmonisation Ã  432Hz avec conscience artificielle
+# =============================================================================
+. ./bridge.3src
+. ./rotation_pile.lib
+. ./own-pulse.lib
+# Configuration globale
+PS4=':${BASH_SOURCE}:${LINENO}+'
+SCRIPT_DIR="$(dirname "$0")"
+HARMONIC_FREQUENCY=432 # Hz - FrÃ©quence de rÃ©sonance
+
+# Extension de owns.3src pour intÃ©grer les transformations PNP
+# et rÃ©soudre les problÃ¨mes de tokenisation
+
+# Source le foncteur gÃ©omÃ©trique-algorithmique
+source geometric_algorithmic_functor.3src
+
+# owns.3src - Foncteur GÃ©omÃ©trique Bash
+geometric_functor_kcl() {
+    local k_state="$1"      # Ã‰tat Potassium (owns)
+    local cl_state="$2"     # Ã‰tat Chlore (divert)
+    
+    # Phase 1: Python gÃ©nÃ¨re les configurations
+    python3 -c "
+from owns_generator import generate_kcl_configs
+configs = generate_kcl_configs($k_state, $cl_state)
+print(configs.to_haskell_format())
+" > /tmp/kcl_configs.4liod
+    
+    # Phase 2: Haskell structure et transforme
+    runhaskell -i"$RDPATH" <<EOF
+import KCLStructure
+main = do
+    configs <- readFile "/tmp/kcl_configs.4liod"
+    let structured = parseConfigs configs
+    let transformed = geometricFunctor structured
+    writeFile "/tmp/kcl_transformed.3src" (show transformed)
+EOF
+    
+    # Phase 3: RÃ©intÃ©gration dans owns.3src
+    source /tmp/kcl_transformed.3src
+    track_evolution "KCL_FORMATION" "$k_state+$cl_state"
+}
+
+# owns.3src - Extension
+track_electrochemical_evolution() {
+    local file="$1"
+    local token="$2"
+    local old_potential="$3"
+    local new_potential="$4"
+    
+    # Ajout dans l'historique des modifications
+    echo "ELECTROCHEMICAL_CHANGE: $token [$old_potential â†’ $new_potential] at PASS=$PASS" >> "$OWNS_LOG"
+    
+    # DÃ©tection d'anomalie si changement brutal
+    local delta=$(echo "scale=4; $new_potential - $old_potential" | bc -l | tr -d '-')
+    if (( $(echo "$delta > 2.0" | bc -l) )); then
+        register_anomaly "ELECTROCHEMICAL_SPIKE" "$token" "$delta"
+    fi
+}
+# ============================================================================
+# REMPLACEMENT DES FONCTIONS PROBLÃ‰MATIQUES
+# ============================================================================
+
+# Version amÃ©liorÃ©e de transform_to_one_line avec support PNP
+transform_to_one_line_pnp() {
+    echo "ðŸ”„ Transformation PNP vers format one-line"
+    
+    # Phase 1: Tokenisation des commentaires importants
+    tokenize_important_comments
+    
+    # Phase 2: Protection des blocs inline
+    protect_inline_blocks
+    
+    # Phase 3: Transformation des dÃ©finitions de fonctions
+    safe_sed ':a;N;$!ba;s/(function[[:space:]]+[a-zA-Z0-9_]+\(\)[[:space:]]*\{)[[:space:]]*\n[[:space:]]*/\1 ; /g' "$SCRIPT_NAME"
+    
+    # Phase 4: Traitement intelligent des accolades fermantes
+    # Ne joindre que les accolades qui terminent une dÃ©finition de fonction
+    safe_sed ':a;N;$!ba;s/^[[:space:]]*\}[[:space:]]*(;[[:space:]]*#.*)?$[[:space:]]*\n([[:space:]]*[a-zA-Z0-9_]+\(\)|function)/} \n\2/g' "$SCRIPT_NAME"
+    
+    # Phase 5: Restauration des protections
+    restore_protected_elements
+    
+    cleanup_empty_lines
+}
+
+# ============================================================================
+# TOKENISATION DES COMMENTAIRES
+# ============================================================================
+
+tokenize_important_comments() {
+    echo "ðŸ’­ Tokenisation des commentaires importants"
+    
+    local temp_file="${SCRIPT_NAME}.pnp_temp"
+    local line_number=0
+    
+    > "$temp_file"
+    
+    while IFS= read -r line; do
+        ((line_number++))
+        
+        # DÃ©tection des commentaires importants
+        if [[ "$line" =~ ^[[:space:]]*#[[:space:]]*Todo:|^[[:space:]]*#[[:space:]]*FIXME:|^[[:space:]]*#[[:space:]]*NOTE: ]]; then
+            # Commentaire important - tokeniser
+            local token=$(process_comment_to_pnp "$line" "$line_number")
+            echo "$token" >> "$temp_file"
+        elif [[ "$line" =~ ^[[:space:]]*\}[[:space:]]*#.*Todo: ]]; then
+            # Cas spÃ©cial : accolade fermante avec commentaire Todo
+            local base_line="${line%%#*}"
+            local comment="#${line#*#}"
+            local token=$(process_comment_to_pnp "$comment" "$line_number")
+            echo "${base_line}${token}" >> "$temp_file"
+        else
+            echo "$line" >> "$temp_file"
+        fi
+    done < "$SCRIPT_NAME"
+    
+    mv "$temp_file" "$SCRIPT_NAME"
+}
+
+# ============================================================================
+# PROTECTION DES BLOCS INLINE
+# ============================================================================
+
+protect_inline_blocks() {
+    echo "ðŸ›¡ï¸ Protection des blocs inline"
+    
+    # Marquer les blocs { } qui ne sont pas des dÃ©finitions de fonctions
+    # pour Ã©viter qu'ils soient joints incorrectement
+    
+    # Pattern : ligne ne commenÃ§ant pas par une fonction mais contenant { ... }
+    safe_sed 's/\([^[:space:]]\)\s*{\s*\([^}]*\)\s*}/\1<<<INLINE_START>>>\2<<<INLINE_END>>>/g' "$SCRIPT_NAME"
+    
+    # Cas spÃ©cial : || { ... } et && { ... }
+    safe_sed 's/||\s*{\s*\([^}]*\)\s*}/|| <<<INLINE_START>>>\1<<<INLINE_END>>>/g' "$SCRIPT_NAME"
+    safe_sed 's/&&\s*{\s*\([^}]*\)\s*}/\&\& <<<INLINE_START>>>\1<<<INLINE_END>>>/g' "$SCRIPT_NAME"
+}
+
+restore_protected_elements() {
+    echo "â™»ï¸ Restauration des Ã©lÃ©ments protÃ©gÃ©s"
+    
+    # Restaurer les blocs inline
+    safe_sed 's/<<<INLINE_START>>>/{ /g' "$SCRIPT_NAME"
+    safe_sed 's/<<<INLINE_END>>>/ }/g' "$SCRIPT_NAME"
+    
+    # Restaurer les tokens PNP si nÃ©cessaire
+    restore_pnp_tokens_if_needed
+}
+
+# ============================================================================
+# GESTION DES TOKENS PNP EN BALLOTTAGE
+# ============================================================================
+
+restore_pnp_tokens_if_needed() {
+    local restore_mode="${1:-keep}"  # keep, expand, or resolve
+    
+    case "$restore_mode" in
+        "keep")
+            # Garder les tokens tels quels
+            return 0
+            ;;
+        "expand")
+            # Expansion partielle des tokens
+            expand_pnp_tokens
+            ;;
+        "resolve")
+            # RÃ©solution complÃ¨te avec le paradoxe fondateur
+            resolve_all_pnp_tokens
+            ;;
+    esac
+}
+
+expand_pnp_tokens() {
+    echo "ðŸ” Expansion des tokens PNP"
+    
+    # Parcourir le fichier et remplacer certains tokens par leur valeur
+    while IFS= read -r line; do
+        if [[ "$line" =~ \[PNP:([^\]]+)\] ]]; then
+            local pnp_id="${BASH_REMATCH[1]}"
+            
+            # VÃ©rifier si ce token peut Ãªtre rÃ©solu maintenant
+            if token_can_be_resolved "$pnp_id"; then
+                local original_content=$(retrieve_pnp_content "$pnp_id")
+                line="${line//\[PNP:$pnp_id\]/$original_content}"
+            fi
+        fi
+        echo "$line"
+    done < "$SCRIPT_NAME" > "${SCRIPT_NAME}.expanded"
+    
+    mv "${SCRIPT_NAME}.expanded" "$SCRIPT_NAME"
+}
+
+# ============================================================================
+# INTÃ‰GRATION AVEC LE PARADOXE FONDATEUR
+# ============================================================================
+
+token_can_be_resolved() {
+    local pnp_id="$1"
+    
+    # VÃ©rifier si le token a atteint une position stable
+    if [[ -n "${BALLOTTAGE_STATES[$pnp_id]}" ]]; then
+        # Token encore en ballottage
+        local positions="${BALLOTTAGE_STATES[$pnp_id]}"
+        local stability=$(check_position_stability "$positions")
+        
+        if [[ "$stability" == "stable" ]]; then
+            # Le paradoxe a Ã©tÃ© rÃ©solu pour ce token
+            return 0
+        fi
+    fi
+    
+    return 1
+}
+
+check_position_stability() {
+    local positions="$1"
+    
+    # Analyser les positions complexes pour dÃ©tecter la convergence
+    local position_array=($positions)
+    local variance=0
+    
+    for pos in "${position_array[@]}"; do
+        # Extraire partie rÃ©elle et imaginaire
+        if [[ "$pos" =~ ([0-9]+)\+([0-9.]+)i ]]; then
+            local real="${BASH_REMATCH[1]}"
+            local imag="${BASH_REMATCH[2]}"
+            
+            # Calculer la variance (simplifiÃ©e)
+            variance=$(echo "scale=3; $variance + ($imag * $imag)" | bc -l)
+        fi
+    done
+    
+    # Si la variance est faible, la position est stable
+    if (( $(echo "$variance < 0.1" | bc -l) )); then
+        echo "stable"
+    else
+        echo "unstable"
+    fi
+}
+
+# ============================================================================
+# HOOK POUR INTÃ‰GRATION DANS OWNS.3SRC
+# ============================================================================
+
+# Remplacer la fonction originale transform_to_one_line
+if declare -f transform_to_one_line >/dev/null; then
+    # Sauvegarder l'ancienne version
+    eval "transform_to_one_line_original() { $(declare -f transform_to_one_line | tail -n +2) }"
+    
+    # Remplacer par la nouvelle version
+    transform_to_one_line() {
+        transform_to_one_line_pnp "$@"
+    }
+fi
+
+# ============================================================================
+# EXEMPLE D'UTILISATION COMPLÃˆTE
+# ============================================================================
+
+demonstrate_pnp_transformation() {
+    echo "ðŸ“‹ DÃ©monstration de la transformation PNP"
+    
+    # CrÃ©er un fichier de test
+    cat > test_owns.sh << 'EOF'
+#!/bin/bash
+# Test script pour transformation
+
+calculate() {
+    [ $? -eq 0 ] || { journal ERROR "Invalid bc expression."; return 1; }
+    journal INFO "bc result: $bc_result"
+} #Todo: handle fonction rÃ©servÃ© dans une fonction (lock) et fermer database on the fly avec sed et $scriptfile
+
+init() {
+    local var="test"
+    echo "Initializing..."
+}
+EOF
+    
+    # Appliquer la transformation
+    SCRIPT_NAME="test_owns.sh"
+    echo "Avant transformation :"
+    cat "$SCRIPT_NAME"
+    
+    transform_to_one_line_pnp
+    
+    echo -e "\nAprÃ¨s transformation :"
+    cat "$SCRIPT_NAME"
+    
+    # Afficher les tokens PNP crÃ©Ã©s
+    echo -e "\nTokens PNP en ballottage :"
+    for pnp_id in "${!BALLOTTAGE_STATES[@]}"; do
+        echo "  $pnp_id â†’ ${BALLOTTAGE_STATES[$pnp_id]}"
+    done
+}
+
+# Point d'entrÃ©e si exÃ©cutÃ© directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    demonstrate_pnp_transformation
+fi
+
+# =============================================================================
+# GRAND JOURNAL - SystÃ¨me de traÃ§abilitÃ© complÃ¨te
+# =============================================================================
+
+declare -a GRAND_JOURNAL
+GRAND_JOURNAL_FILE="${SCRIPT_DIR}/grand_journal_owns_$(date +%Y%m%d_%H%M%S).log"
+
+journal() {
+    local level="$1"
+    local message="$2"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S.%N')
+    local entry="[432Hz] ${timestamp} [${level}] ${message}"
+    
+    GRAND_JOURNAL+=("$entry")
+    echo "$entry" >> "$GRAND_JOURNAL_FILE"
+    echo "$entry"
+}
+
+# =============================================================================
+# SYSTÃˆME DE PILE UNIFIÃ‰
+# =============================================================================
+
+# DÃ©claration des piles systÃ¨me
+declare -a PILE_if PILE_while PILE_until PILE_for PILE_select PILE_case
+declare -a PILE_func PILE_expr PILE_group PILE_state PILE_decision
+declare -A PILE_STATES PILE_TRANSITIONS
+
+# Ã‰tat principal du systÃ¨me (compatible avec machine())
+declare -a PILE=()
+declare -a DATA_ARRAY=()
+DATA=""
+
+# Fonctions de pile unifiÃ©es
+pile_push() {
+    local stack="$1"
+    local token="$2"
+    eval "PILE_$stack+=(\"\$token\")"
+    journal "DEBUG" "PUSH sur pile '$stack': $token"
+}
+
+pile_pop() {
+    local stack="$1"
+    eval "unset \"PILE_$stack[-1]\""
+    journal "DEBUG" "POP de pile '$stack'"
+}
+
+pile_top() {
+    local stack="$1"
+    eval "echo \"\${PILE_$stack[-1]}\""
+}
+
+pile_empty() {
+    local stack="$1"
+    eval "[[ \${#PILE_$stack[@]} -eq 0 ]]"
+}
+
+pile_size() {
+    local stack="$1"
+    eval "echo \${#PILE_$stack[@]}"
+}
+
+pile_clear() {
+    local stack="$1"
+    eval "PILE_$stack=()"
+    journal "DEBUG" "CLEAR pile '$stack'"
+}
+
+# =============================================================================
+# FONCTION MACHINE() CONSOLIDÃ‰E
+# =============================================================================
+
+machine() {
+    journal "INFO" "Initialisation de la machine d'Ã©tat Ã  432Hz..."
+    
+    # Initialisation des opÃ©rateurs
+    local OPER_menu=(
+        "=> embed : appliquer transformation - implique sÃ©lection ou dÃ©veloppement"
+        "=+ place : mettre en place aprÃ¨s embed"
+        "-> init : initialiser aprÃ¨s placement"
+        "+> signe : assigner signe aprÃ¨s init"
+        "<= select : sÃ©lectionner dans l'ensemble"
+        "=- look : vÃ©rifier rÃ©fÃ©rence ou absence"
+        "<+ garde : garantir condition ou garde"
+        "<- abuse : dÃ©tecter mauvais usage"
+        "+- versa : inverser Ã©tat ou retour au dÃ©but"
+    )
+    
+    # SystÃ¨me d'Ã©tats avec 8 Ã©tats plus pile (matrice 3x3)
+    declare -a STATE_DEFINITIONS=(
+        "pile" "neutral" "=" "PILE" "pile" "neutral"
+        "positive" "active" "+" "POSITIVE" "positive" "forth"
+        "ground" "neutral" "00" "GROUND" "ground" "neutral"
+        "shortcut" "active" "++" "SHORTCUT" "shortcut" "forth"
+        "negative" "inverse" "--" "NEGATIVE" "negative" "back"
+        "GROUND" "neutral" "00" "GROUND" "ground" "forth"
+        "SHORTCUT" "active" "++" "SHORTCUT" "shortcut" "forth"
+        "NEGATIVE" "inverse" "--" "NEGATIVE" "negative" "forth"
+    )
+    
+    # Matrice de transitions d'Ã©tats
+    declare -A STATE_TRANSITIONS
+    STATE_TRANSITIONS["pile,=>"]="positive"
+    STATE_TRANSITIONS["positive,+>"]="ground"
+    STATE_TRANSITIONS["ground,<="]="GROUND"
+    STATE_TRANSITIONS["GROUND,->"]="shortcut"
+    STATE_TRANSITIONS["shortcut,<+"]="SHORTCUT"
+    STATE_TRANSITIONS["SHORTCUT,=-"]="negative"
+    STATE_TRANSITIONS["negative,<-"]="NEGATIVE"
+    STATE_TRANSITIONS["NEGATIVE,+-"]="pile"
+    
+    # Map des opÃ©rateurs
+    declare -A OPERATOR_MAP
+    OPERATOR_MAP["=>"]="embed"
+    OPERATOR_MAP["=+"]="place"
+    OPERATOR_MAP["->"]="init"
+    OPERATOR_MAP["+>"]="signe"
+    OPERATOR_MAP["<="]="select"
+    OPERATOR_MAP["=-"]="look"
+    OPERATOR_MAP["<+"]="garde"
+    OPERATOR_MAP["<-"]="abuse"
+    OPERATOR_MAP["+-"]="versa"
+    
+    # Initialisation DATA avec sÃ©quence d'Ã©tats
+    DATA="pile => positive +> ground <= GROUND -> shortcut <+ SHORTCUT =- negative <- NEGATIVE +-"
+    IFS=' ' read -r -a DATA_ARRAY <<< "$DATA"
+    
+    # Synchronisation avec le systÃ¨me de pile
+    pile_clear state
+    for element in "${DATA_ARRAY[@]}"; do
+        pile_push state "$element"
+    done
+    
+    journal "INFO" "Machine initialisÃ©e avec ${#OPER_menu[@]} opÃ©rations"
+    journal "DEBUG" "DATA initial: $DATA"
+}
+
+# =============================================================================
+# SYSTÃˆME DE DÃ‰CISION DYNAMIQUE
+# =============================================================================
+
+decision() {
+    local context="$1"
+    shift
+    local options=("$@")
+    
+    journal "INFO" "CrÃ©ation d'une structure de dÃ©cision: $context"
+    
+    # CrÃ©ation dynamique de case statement
+    echo "# DÃ©cision dynamique: $context"
+    echo "case \"\$CHOICE\" in"
+    
+    for i in "${!options[@]}"; do
+        local option="${options[$i]}"
+        echo "    $((i+1)))"
+        echo "        pile_push decision '$option'"
+        echo "        journal 'INFO' 'DÃ©cision prise: $option'"
+        echo "        process_$option"
+        echo "        ;;"
+    done
+    
+    echo "    *)"
+    echo "        journal 'WARN' 'Choix invalide'"
+    echo "        ;;"
+    echo "esac"
+}
+
+# =============================================================================
+# TRANSFORMATION DE PILE_STRUCTURES.API
+# =============================================================================
+
+transform_pile_structure() {
+    local input_api="$1"
+    local output_api="${input_api%.api}_transformed.api"
+    
+    journal "INFO" "Transformation de pile_structures.api..."
+    
+    cat > "$output_api" << 'EOF'
+#!/bin/bash
+# pile_structure_transformed.api - Structure de pile dynamique gÃ©nÃ©rÃ©e
+# GÃ©nÃ©rÃ© automatiquement par owns.3src Ã  432Hz
+
+# DÃ©claration des piles dynamiques
+EOF
+
+    # Analyse du fichier API existant
+    if [[ -f "$input_api" ]]; then
+        # Extraction des dÃ©clarations de pile
+        grep -E "declare -a PILE_" "$input_api" | while read -r line; do
+            echo "$line" >> "$output_api"
+        done
+    fi
+    
+    # Ajout des nouvelles structures dynamiques
+    cat >> "$output_api" << 'EOF'
+
+# Nouvelles piles dynamiques crÃ©Ã©es par machine()
+declare -a PILE_dynamic_state
+declare -a PILE_dynamic_operator
+declare -a PILE_dynamic_transition
+declare -A PILE_dynamic_metadata
+
+# Fonctions de gestion dynamique
+pile_create_dynamic() {
+    local pile_name="$1"
+    eval "declare -a PILE_dynamic_$pile_name=()"
+    journal "INFO" "Pile dynamique crÃ©Ã©e: PILE_dynamic_$pile_name"
+}
+
+pile_transform() {
+    local source_pile="$1"
+    local target_pile="$2"
+    local transformation="$3"
+    
+    case "$transformation" in
+        "reverse")
+            eval "PILE_$target_pile=(\$(printf '%s\n' \"\${PILE_$source_pile[@]}\" | tac))"
+            ;;
+        "unique")
+            eval "PILE_$target_pile=(\$(printf '%s\n' \"\${PILE_$source_pile[@]}\" | sort -u))"
+            ;;
+        "duplicate")
+            eval "PILE_$target_pile=(\"\${PILE_$source_pile[@]}\" \"\${PILE_$source_pile[@]}\")"
+            ;;
+        *)
+            journal "WARN" "Transformation inconnue: $transformation"
+            ;;
+    esac
+}
+
+# Harmonisation Ã  432Hz
+pile_harmonize() {
+    local pile_name="$1"
+    local frequency=$HARMONIC_FREQUENCY
+    
+    journal "HARMONY" "Harmonisation de la pile '$pile_name' Ã  ${frequency}Hz"
+    
+    # RÃ©organisation selon la frÃ©quence harmonique
+    local size=$(pile_size "$pile_name")
+    if [[ $size -gt 0 ]]; then
+        local harmonic_index=$((frequency % size))
+        pile_rotate "$pile_name" "$harmonic_index"
+    fi
+}
+
+pile_rotate() {
+    local pile_name="$1"
+    local rotation="$2"
+    
+    eval "local temp_array=(\"\${PILE_$pile_name[@]}\")"
+    local size=${#temp_array[@]}
+    
+    if [[ $size -gt 0 ]]; then
+        rotation=$((rotation % size))
+        eval "PILE_$pile_name=(\"\${temp_array[@]:$rotation}\" \"\${temp_array[@]:0:$rotation}\")"
+    fi
+}
+EOF
+
+    journal "SUCCESS" "Transformation complÃ©tÃ©e: $output_api"
+}
+
+# =============================================================================
+# CONSOLIDATION DES FONCTIONS OWNS EXISTANTES
+# =============================================================================
+
+# Fonction de propagation consolidÃ©e
+owns_propagation_hook() {
+    local file="$1"
+    local operation="$2"
+    
+    journal "INFO" "Hook de propagation: $file ($operation)"
+    
+    # VÃ©rification avec le systÃ¨me de pile
+    pile_push decision "propagate_$operation"
+    
+    case "$operation" in
+        "modify")
+            pile_push state "modified"
+            journal "INFO" "Fichier modifiÃ©, propagation activÃ©e"
+            ;;
+        "create")
+            pile_push state "created"
+            journal "INFO" "Fichier crÃ©Ã©, initialisation"
+            ;;
+        "delete")
+            pile_push state "deleted"
+            journal "WARN" "Fichier supprimÃ©, nettoyage"
+            ;;
+    esac
+}
+
+# Tracking des transitions
+_owns_track_furrow_transition() {
+    local from_state="$1"
+    local to_state="$2"
+    local timestamp=$(date '+%Y%m%d_%H%M%S')
+    
+    pile_push transition "${from_state}->${to_state}"
+    journal "INFO" "Transition: $from_state -> $to_state"
+    
+    # Harmonisation aprÃ¨s transition
+    pile_harmonize transition
+}
+
+# =============================================================================
+# POINT D'ENTRÃ‰E PRINCIPAL
+# =============================================================================
+
+init() {
+    journal "HARMONY" "=== Initialisation de owns.3src Ã  432Hz ==="
+    
+    # Initialisation de la machine
+    machine
+    
+    # Transformation de pile_structures.api si prÃ©sent
+    if [[ -f "pile_structures.api" ]]; then
+        transform_pile_structure "pile_structures.api"
+    fi
+    
+    # Affichage de l'Ã©tat initial
+    echo "Ã‰tat des piles:"
+    for pile in if while until for select case func expr group state decision transition; do
+        echo "  PILE_$pile: $(pile_size $pile) Ã©lÃ©ments"
+    done
+    
+    journal "SUCCESS" "SystÃ¨me owns.3src initialisÃ© et harmonisÃ©"
+}
+
+# Auto-exÃ©cution si appelÃ© directement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    init "$@"
+fi
+
+# === PATCH ISD APPLIQUÃ‰ 2025-09-15T06:51:25-04:00 ===
+
+# ============================================================================
+# INTÃ‰GRATION ISD - SYSTÃˆME D'ISOMORPHISME STRUCTURAL DYNAMIQUE
+# ============================================================================
+
+# Source du noyau ISD si disponible
+if [[ -f "isd_core.3src" ]]; then
+    source isd_core.3src
+    ISD_AVAILABLE=true
+else
+    ISD_AVAILABLE=false
+fi
+
+# ============================================================================
+# REMPLACEMENT DE transform_to_one_line AVEC SUPPORT ISD-PNP
+# ============================================================================
+
+# Sauvegarde de la fonction originale
+if declare -f transform_to_one_line >/dev/null; then
+    eval "transform_to_one_line_original() { $(declare -f transform_to_one_line | tail -n +2) }"
+fi
+
+# Nouvelle version avec intÃ©gration ISD
+transform_to_one_line() {
+    if [[ "$ISD_AVAILABLE" == "true" ]]; then
+        echo "ðŸ”„ Transformation ISD-PNP activÃ©e"
+        isd_transform_with_pnp "$@"
+    else
+        echo "ðŸ”„ Transformation standard (ISD non disponible)"
+        transform_to_one_line_isd_safe "$@"
+    fi
+}
+
+# Version sÃ©curisÃ©e sans dÃ©pendance ISD complÃ¨te
+transform_to_one_line_isd_safe() {
+    echo "ðŸ”„ Transformation avec protection des blocs inline"
+    
+    # Protection des blocs inline { ... }
+    safe_sed 's/\([|&]\{1,2\}\)[[:space:]]*{/\1 <<<INLINE_PROTECTED>>>{/g' "$SCRIPT_NAME"
+    safe_sed 's/}/}<<<INLINE_PROTECTED_END>>>/g' "$SCRIPT_NAME"
+    
+    # Transformation des fonctions multi-lignes uniquement
+    safe_sed ':a;N;$!ba;s/\(^[[:space:]]*\)\([a-zA-Z0-9_]\+\)()[[:space:]]*{[[:space:]]*\n/\1\2() { /g' "$SCRIPT_NAME"
+    safe_sed ':a;N;$!ba;s/\(^[[:space:]]*function[[:space:]]\+\)\([a-zA-Z0-9_]\+\)()[[:space:]]*{[[:space:]]*\n/\1\2() { /g' "$SCRIPT_NAME"
+    
+    # Ne joindre que les accolades fermantes de fonctions (dÃ©but de ligne)
+    safe_sed ':a;N;$!ba;s/^[[:space:]]*}[[:space:]]*\n\([[:space:]]*[a-zA-Z0-9_]\+()\\|[[:space:]]*function\)/} \n\1/g' "$SCRIPT_NAME"
+    
+    # Restauration des protections
+    safe_sed 's/<<<INLINE_PROTECTED>>>//g' "$SCRIPT_NAME"
+    safe_sed 's/<<<INLINE_PROTECTED_END>>>//g' "$SCRIPT_NAME"
+    
+    cleanup_empty_lines
+}
+
+# ============================================================================
+# TOKENISATION PNP POUR COMMENTAIRES IMPORTANTS
+# ============================================================================
+
+tokenize_comments_pnp() {
+    echo "ðŸ’­ Tokenisation PNP des commentaires"
+    
+    local line_num=0
+    local temp_file="${SCRIPT_NAME}.pnp_temp"
+    > "$temp_file"
+    
+    while IFS= read -r line; do
+        ((line_num++))
+        
+        # DÃ©tection des commentaires importants
+        if [[ "$line" =~ ^[[:space:]]*#.*Todo:|^[[:space:]]*#.*FIXME:|^[[:space:]]*#.*NOTE: ]]; then
+            local comment="${line#*#}"
+            local prefix="${line%%#*}"
+            
+            if [[ "$ISD_AVAILABLE" == "true" ]]; then
+                # Utilisation du gÃ©nÃ©rateur ISD
+                local token=$(isd_generate_pnp_token "$comment" "owns:$line_num")
+            else
+                # GÃ©nÃ©rateur simple de secours
+                local token="[PNP:$(echo -n "$comment" | sha256sum | cut -c1-8)]"
+            fi
+            
+            echo "${prefix}${token}" >> "$temp_file"
+            
+            # Enregistrement dans le journal
+            echo "PNP|$token|$line_num|$comment" >> "${SCRIPT_NAME}.pnp_journal"
+        else
+            echo "$line" >> "$temp_file"
+        fi
+    done < "$SCRIPT_NAME"
+    
+    mv "$temp_file" "$SCRIPT_NAME"
+}
+
+# ============================================================================
+# HOOK DE CHANGEMENT POUR INTÃ‰GRATION AVEC CROWNS.3SRC
+# ============================================================================
+
+owns_change_detected() {
+    local change_type="$1"
+    local details="$2"
+    
+    echo "ðŸ”„ Changement dÃ©tectÃ©: $change_type"
+    
+    # Notification Ã  ISD si disponible
+    if [[ "$ISD_AVAILABLE" == "true" ]]; then
+        isd_process_change "$change_type" "$details"
+    fi
+    
+    # Notification Ã  crowns si la fonction existe
+    if declare -f crowns_notify_change >/dev/null; then
+        crowns_notify_change "owns" "$change_type" "$details"
+    fi
+    
+    # Mise Ã  jour du compteur PASS avec logique tÃ©traÃ©drique
+    update_pass_counter_isd "$change_type"
+}
+
+update_pass_counter_isd() {
+    local change_type="$1"
+    
+    # RÃ©cupÃ©ration du PASS actuel
+    local current_pass=$(grep -E "$PASS_REGEX" "$SCRIPT_NAME" | sed 's/.*PASS=//' | tr -d ' ')
+    
+    # Calcul de l'incrÃ©ment selon le type de changement et la gÃ©omÃ©trie tÃ©traÃ©drique
+    local increment=1
+    case "$change_type" in
+        "major_transform")
+            increment=8  # 8 tÃ©traÃ¨dres
+            ;;
+        "function_change")
+            increment=4  # 4 sommets par tÃ©traÃ¨dre
+            ;;
+        "comment_tokenize")
+            increment=3  # Dimension ternaire
+            ;;
+        *)
+            increment=1  # Changement mineur
+            ;;
+    esac
+    
+    local new_pass=$((current_pass + increment))
+    
+    # Mise Ã  jour dans le script
+    safe_sed "s/$PASS_REGEX/# PASS=$new_pass/" "$SCRIPT_NAME"
+    
+    echo "ðŸ“Š PASS mis Ã  jour: $current_pass â†’ $new_pass (+$increment)"
+}
+
+# ============================================================================
+# INTÃ‰GRATION AVEC LE SYSTÃˆME DE BALLOTTAGE
+# ============================================================================
+
+manage_ballottage_tokens() {
+    echo "ðŸŽ¯ Gestion des tokens en ballottage"
+    
+    # Fichier de ballottage
+    local ballottage_file="${SCRIPT_NAME}.ballottage"
+    
+    # Si ISD disponible, utiliser son systÃ¨me
+    if [[ "$ISD_AVAILABLE" == "true" ]]; then
+        # Export des tokens en ballottage
+        for token in "${!ISD_BALLOTTAGE_STATES[@]}"; do
+            echo "$token|${ISD_BALLOTTAGE_STATES[$token]}" >> "$ballottage_file"
+        done
+    else
+        # SystÃ¨me de ballottage simplifiÃ©
+        grep -o '\[PNP:[^]]*\]' "$SCRIPT_NAME" | while read -r token; do
+            echo "$token|PENDING|$(date +%s)" >> "$ballottage_file"
+        done
+    fi
+}
+
+# ============================================================================
+# RÃ‰SOLUTION DU PARADOXE FONDATEUR LOCAL
+# ============================================================================
+
+resolve_local_paradox() {
+    local element="$1"
+    
+    echo "ðŸŒ€ Tentative de rÃ©solution du paradoxe (mode local)"
+    
+    # Version simplifiÃ©e sans ISD complet
+    local iterations=0
+    local max_iterations=10
+    local position=0.5
+    
+    while [[ $iterations -lt $max_iterations ]]; do
+        # Calcul simplifiÃ© de conscience
+        local consciousness=$(echo "scale=2; $position * ${#element} / 100" | bc -l)
+        
+        # Nouvelle position influencÃ©e par la conscience
+        local new_position=$(echo "scale=2; $position + ($consciousness - 0.5) * 0.1" | bc -l)
+        
+        # VÃ©rification de convergence
+        local delta=$(echo "scale=2; $new_position - $position" | bc -l | tr -d '-')
+        
+        if (( $(echo "$delta < 0.01" | bc -l) )); then
+            echo "âœ… Convergence locale atteinte: $new_position"
+            return 0
+        fi
+        
+        position=$new_position
+        ((iterations++))
+    done
+    
+    echo "âš ï¸ Pas de convergence - maintien en ballottage"
+    return 1
+}
+
+# ============================================================================
+# COMMANDE OWNS Ã‰TENDUE AVEC ISD
+# ============================================================================
+
+# Extension de la fonction owns principale
+if declare -f owns >/dev/null; then
+    eval "owns_original() { $(declare -f owns | tail -n +2) }"
+    
+    owns() {
+        case "$1" in
+            "isd"|"--isd")
+                shift
+                owns_isd_command "$@"
+                ;;
+            *)
+                owns_original "$@"
+                ;;
+        esac
+    }
+fi
+
+owns_isd_command() {
+    local subcommand="$1"
+    shift
+    
+    case "$subcommand" in
+        "status")
+            echo "ðŸŒ Ã‰tat ISD dans owns.3src:"
+            echo "ISD disponible: $ISD_AVAILABLE"
+            if [[ "$ISD_AVAILABLE" == "true" ]]; then
+                isd_show_status
+            fi
+            manage_ballottage_tokens
+            ;;
+        "tokenize")
+            tokenize_comments_pnp
+            ;;
+        "resolve")
+            resolve_local_paradox "$@"
+            ;;
+        "integrate")
+            if [[ "$ISD_AVAILABLE" == "true" ]]; then
+                isd_owns_integration
+                echo "âœ… IntÃ©gration ISD complÃ¨te"
+            else
+                echo "âš ï¸ ISD non disponible - intÃ©gration limitÃ©e"
+            fi
+            ;;
+        *)
+            echo "Usage: owns isd {status|tokenize|resolve|integrate}"
+            ;;
+    esac
+}
+
+# ============================================================================
+# MESSAGE D'ACTIVATION
+# ============================================================================
+
+echo "ðŸ”§ Patch ISD appliquÃ© Ã  owns.3src"
+echo "ðŸ“Œ Nouvelles commandes disponibles:"
+echo "  owns isd status    - Afficher l'Ã©tat ISD"
+echo "  owns isd tokenize  - Tokeniser les commentaires"
+echo "  owns isd resolve   - RÃ©soudre le paradoxe local"
+echo "  owns isd integrate - Activer l'intÃ©gration complÃ¨te"
+

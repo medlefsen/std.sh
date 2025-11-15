@@ -1,0 +1,11 @@
+#!/bin/bash
+if [[ -z $1 ]];then
+FILE="output.stdout"
+else
+FILE=$1
+fi
+colortail -f $FILE &
+#multitail -cS zarafa $GRUN $FILE 
+pid=`pidof colortail`
+RUN=colortail bash watchdog.3src $FILE $pid &
+

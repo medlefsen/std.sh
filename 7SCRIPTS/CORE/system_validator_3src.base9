@@ -1,0 +1,1892 @@
+#!/bin/bash
+# system_validator.3src - HUD EDITION v3.0 COMPLETE
+# Version complÃ¨te intÃ©grant toutes les fonctionnalitÃ©s de validation
+# Architecture: Bashaskell Quantum ROMiii-ALIOD
+# Auteur: SystÃ¨me auto-Ã©volutif ROMiii
+# Date: $(date +%Y-%m-%d)
+
+set -euo pipefail
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        CONFIGURATION GLOBALE HUD
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+SCRIPT_VERSION="3.0-HUD-COMPLETE-FULL"
+SCRIPT_NAME="system_validator.3src"
+VALIDATION_START_TIME=$(date +%s)
+SESSION_ID="val_$(date +%s)_$$"
+
+# === Options de validation ===
+MODE_HUD=true
+MODE_QUICK=false
+MODE_VERBOSE=false
+MODE_FIX=false
+MODE_CLASSIC=false
+EXPORT_JSON=false
+OUTPUT_FILE=""
+
+# === Compteurs globaux ===
+TOTAL_TESTS=0
+PASSED_TESTS=0
+FAILED_TESTS=0
+CRITICAL_FAILURES=0
+WARNING_COUNT=0
+
+# === Collections de rÃ©sultats ===
+declare -a CRITICAL_ISSUES=()
+declare -a WARNING_ISSUES=()
+declare -a RECOMMENDATIONS=()
+declare -a PERFORMANCE_METRICS=()
+declare -a MISSING_FILES=()
+declare -a PRESENT_FILES=()
+
+# === Scores par catÃ©gorie ===
+declare -A CATEGORY_SCORES=(
+    ["SYSTEM"]=0
+    ["ARCHITECTURE"]=0
+    ["STRANDS"]=0
+    ["FUNCTIONS"]=0
+    ["CONFIG"]=0
+    ["PYRAMID"]=0
+    ["CARRIAGE"]=0
+    ["DIVERT"]=0
+    ["OWNS"]=0
+    ["PERFORMANCE"]=0
+    ["SECURITY"]=0
+)
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        DIMENSIONS CONSOLE HUD
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# RÃ©cupÃ©ration dimensions terminal
+TERM_LINES=$(tput lines 2>/dev/null || echo 24)
+TERM_COLS=$(tput cols 2>/dev/null || echo 80)
+
+# Calcul zones console
+WM_HEIGHT=$(( TERM_LINES / 4 ))                    # Quart supÃ©rieur (window manager)
+SHELL_HEIGHT=$(( (TERM_LINES * 2) / 3 ))           # 2/3 console (shell)
+SHELL_START=$(( WM_HEIGHT - 2 ))
+
+# Marges
+MARGIN_LEFT=2
+MARGIN_TOP=1
+MARGIN_RIGHT=1
+
+# Zones de contenu
+WM_CONTENT_START=$(( MARGIN_TOP + 1 ))
+SHELL_CONTENT_START=$(( SHELL_START + MARGIN_TOP ))
+SHELL_CONTENT_WIDTH=$(( TERM_COLS - MARGIN_LEFT - MARGIN_RIGHT ))
+
+# Lignes de prompt
+PROMPT_PREMIERE_LINE=$(( WM_HEIGHT - 1 ))           # PremiÃ¨re fondation (dans WM)
+PROMPT_SECOND_LINE=$(( TERM_LINES - 2 ))            # DeuxiÃ¨me (dans shell)
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        PALETTE COULEURS COMPLÃˆTE
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# === RÃ©initialisation et formatage ===
+C_RESET='\033[0m'
+C_BOLD='\033[1m'
+C_DIM='\033[2m'
+C_UNDERLINE='\033[4m'
+C_BLINK='\033[5m'
+
+# === ArriÃ¨re-plans zones ===
+C_WM_BG='\033[48;5;234m'          # Gris foncÃ© WM
+C_SHELL_BG='\033[48;5;232m'       # Noir shell
+C_MARGIN='\033[38;5;240m'         # Gris marges
+
+# === Couleurs principales ===
+C_CRITICAL='\033[38;5;196m'       # Rouge vif
+C_ERROR='\033[38;5;202m'          # Orange
+C_WARN='\033[38;5;226m'           # Jaune
+C_SUCCESS='\033[38;5;46m'         # Vert vif
+C_INFO='\033[38;5;39m'            # Cyan
+C_DEBUG='\033[38;5;240m'          # Gris
+
+# === Couleurs 7 Strands (432Hz) ===
+C_STRAND1='\033[38;5;51m'         # Cyan Alpha (Noyau)
+C_STRAND2='\033[38;5;201m'        # Magenta Beta (Raccord)
+C_STRAND3='\033[38;5;46m'         # Vert Gamma (Tresse)
+C_STRAND4='\033[38;5;196m'        # Rouge Delta (NÅ“ud)
+C_STRAND5='\033[38;5;208m'        # Orange Epsilon (Tension)
+C_STRAND6='\033[38;5;165m'        # Violet Zeta (RÃ©sonance)
+C_STRAND7='\033[38;5;226m'        # Or Omega (RÃ©cursion)
+
+# === Couleurs cockpit 4-pointes ===
+C_COCKPIT_Q1='\033[38;5;51m'      # Cyan (Visualisation)
+C_COCKPIT_Q2='\033[38;5;46m'      # Vert (ContrÃ´le)
+C_COCKPIT_Q3='\033[38;5;226m'     # Jaune (Ressources)
+C_COCKPIT_Q4='\033[38;5;196m'     # Rouge (SÃ©curitÃ©)
+
+# === Couleurs thÃ©matiques ===
+C_QUANTUM='\033[38;5;141m'        # Violet quantique
+C_CONSCIOUSNESS='\033[38;5;99m'   # Violet conscience
+C_ALIOD='\033[38;5;45m'           # Cyan ALIOD
+C_PYRAMID='\033[38;5;214m'        # Orange pyramide
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        SYMBOLES UNICODE AVANCÃ‰S
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# === Symboles de statut ===
+SYM_CHECK="âœ“"
+SYM_CROSS="âœ—"
+SYM_WARN="âš "
+SYM_INFO="â„¹"
+SYM_CRITICAL="âŠ—"
+SYM_QUANTUM="âš›"
+
+# === Symboles strands ===
+SYM_STRAND="â—Š"
+SYM_STRAND_ACTIVE="â—‰"
+SYM_STRAND_INACTIVE="â—‹"
+SYM_STRAND_ERROR="âŠ˜"
+
+# === Symboles directionnels ===
+SYM_ARROW_RIGHT="â†’"
+SYM_ARROW_LEFT="â†"
+SYM_ARROW_UP="â†‘"
+SYM_ARROW_DOWN="â†“"
+SYM_ARROW_LOOP="â†º"
+
+# === Symboles architecturaux ===
+SYM_FOLDER="ðŸ“"
+SYM_FILE="ðŸ“„"
+SYM_LINK="ðŸ”—"
+SYM_CONFIG="âš™"
+SYM_CODE="ðŸ’»"
+
+# === Symboles de score ===
+SYM_EXCELLENT="â˜…"
+SYM_GOOD="âœ¦"
+SYM_ACCEPTABLE="âœ§"
+SYM_POOR="â˜†"
+
+# === SÃ©parateurs ===
+SEP_SINGLE="â”€"
+SEP_DOUBLE="â•"
+SEP_THICK="â”"
+CORNER_TL="â”Œ"
+CORNER_TR="â”"
+CORNER_BL="â””"
+CORNER_BR="â”˜"
+CORNER_ML="â”œ"
+CORNER_MR="â”¤"
+TEE_DOWN="â”¬"
+TEE_UP="â”´"
+CROSS="â”¼"
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        FONCTIONS UTILITAIRES CONSOLE
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# Masquer le curseur
+cursor_hide() {
+    tput civis 2>/dev/null || true
+}
+
+# Afficher le curseur
+cursor_show() {
+    tput cnorm 2>/dev/null || true
+}
+
+# Effacer l'Ã©cran
+clear_screen() {
+    tput clear 2>/dev/null || clear
+}
+
+# Positionner le curseur
+cursor_position() {
+    local line=$1
+    local col=$2
+    tput cup "$line" "$col" 2>/dev/null || true
+}
+
+# Effacer ligne courante
+clear_line() {
+    tput el 2>/dev/null || echo -ne "\033[K"
+}
+
+# Sauver position curseur
+cursor_save() {
+    tput sc 2>/dev/null || echo -ne "\033[s"
+}
+
+# Restaurer position curseur
+cursor_restore() {
+    tput rc 2>/dev/null || echo -ne "\033[u"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        RENDU ZONES HUD
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# Dessiner bordure WM (window manager - quart supÃ©rieur)
+render_wm_border() {
+    local width=$(( TERM_COLS - 2 ))
+    
+    # Bordure supÃ©rieure
+    cursor_position $MARGIN_TOP $MARGIN_LEFT
+    echo -ne "${C_WM_BG}${C_INFO}${C_BOLD}"
+    echo -ne "$CORNER_TL"
+    printf '%*s' "$width" | tr ' ' "$SEP_DOUBLE"
+    echo -ne "$CORNER_TR${C_RESET}"
+    
+    # Bordures latÃ©rales
+    for (( i=1; i<WM_HEIGHT-2; i++ )); do
+        cursor_position $(( MARGIN_TOP + i )) $MARGIN_LEFT
+        echo -ne "${C_WM_BG}${C_INFO}â”‚${C_RESET}"
+        
+        cursor_position $(( MARGIN_TOP + i )) $(( TERM_COLS - MARGIN_RIGHT ))
+        echo -ne "${C_WM_BG}${C_INFO}â”‚${C_RESET}"
+    done
+    
+    # Bordure infÃ©rieure
+    cursor_position $(( WM_HEIGHT - 2 )) $MARGIN_LEFT
+    echo -ne "${C_WM_BG}${C_INFO}"
+    echo -ne "$CORNER_BL"
+    printf '%*s' "$width" | tr ' ' "$SEP_DOUBLE"
+    echo -ne "$CORNER_BR${C_RESET}"
+}
+
+# Afficher header WM avec titre et info
+render_wm_header() {
+    local title="VALIDATEUR SYSTÃˆME ROMiii-ALIOD"
+    local subtitle="Architecture Bashaskell Quantum v${SCRIPT_VERSION}"
+    
+    cursor_position $(( WM_CONTENT_START )) $(( MARGIN_LEFT + 4 ))
+    
+    # Centrer le titre
+    local padding=$(( (SHELL_CONTENT_WIDTH - ${#title}) / 2 ))
+    printf "%*s" "$padding" ""
+    
+    echo -ne "${C_WM_BG}${C_ALIOD}${C_BOLD}${SYM_QUANTUM} ${title} ${SYM_QUANTUM}${C_RESET}"
+    
+    # Sous-titre
+    cursor_position $(( WM_CONTENT_START + 1 )) $(( MARGIN_LEFT + 4 ))
+    padding=$(( (SHELL_CONTENT_WIDTH - ${#subtitle}) / 2 ))
+    printf "%*s" "$padding" ""
+    echo -ne "${C_WM_BG}${C_DIM}${subtitle}${C_RESET}"
+}
+
+# Afficher statut WM avec progress
+render_wm_status() {
+    local phase="$1"
+    local progress="${2:-0}"
+    
+    local status_line=$(( WM_CONTENT_START + 3 ))
+    cursor_position "$status_line" $(( MARGIN_LEFT + 4 ))
+    
+    # Barre de progression
+    local bar_width=40
+    local filled=$(( progress * bar_width / 100 ))
+    local empty=$(( bar_width - filled ))
+    
+    echo -ne "${C_WM_BG}${C_BOLD}Phase: ${C_INFO}${phase}${C_RESET}${C_WM_BG} ["
+    
+    # Partie remplie
+    if [[ $filled -gt 0 ]]; then
+        echo -ne "${C_SUCCESS}"
+        printf '%*s' "$filled" | tr ' ' 'â–ˆ'
+    fi
+    
+    # Partie vide
+    if [[ $empty -gt 0 ]]; then
+        echo -ne "${C_DIM}"
+        printf '%*s' "$empty" | tr ' ' 'â–‘'
+    fi
+    
+    echo -ne "${C_RESET}${C_WM_BG}] ${C_BOLD}${progress}%${C_RESET}"
+    clear_line
+}
+
+# Afficher cockpit 4-pointes
+render_cockpit_4pointes() {
+    local q1_score="${1:-0}"
+    local q2_score="${2:-0}"
+    local q3_score="${3:-0}"
+    local q4_score="${4:-0}"
+    
+    local cockpit_line=$(( WM_CONTENT_START + 5 ))
+    
+    # Q1 - Visualisation (Cyan)
+    cursor_position "$cockpit_line" $(( MARGIN_LEFT + 4 ))
+    echo -ne "${C_WM_BG}${C_COCKPIT_Q1}Q1:VIS[${q1_score}%]${C_RESET}"
+    
+    # Q2 - ContrÃ´le (Vert)
+    cursor_position "$cockpit_line" $(( MARGIN_LEFT + 20 ))
+    echo -ne "${C_WM_BG}${C_COCKPIT_Q2}Q2:CTL[${q2_score}%]${C_RESET}"
+    
+    # Q3 - Ressources (Jaune)
+    cursor_position "$cockpit_line" $(( MARGIN_LEFT + 36 ))
+    echo -ne "${C_WM_BG}${C_COCKPIT_Q3}Q3:RES[${q3_score}%]${C_RESET}"
+    
+    # Q4 - SÃ©curitÃ© (Rouge)
+    cursor_position "$cockpit_line" $(( MARGIN_LEFT + 52 ))
+    echo -ne "${C_WM_BG}${C_COCKPIT_Q4}Q4:SEC[${q4_score}%]${C_RESET}"
+    
+    clear_line
+}
+
+# Premier prompt "fondation" (dans WM, empiÃ¨te sur marge)
+render_prompt_premiere() {
+    local message="$1"
+    
+    cursor_position $PROMPT_PREMIERE_LINE 0
+    echo -ne "${C_WM_BG}${C_BOLD}${C_ALIOD}[FONDATION]${C_RESET}${C_WM_BG} ${C_DIM}${message}${C_RESET}"
+    clear_line
+}
+
+# DeuxiÃ¨me prompt (dans shell, hors marge, en retrait)
+render_prompt_second() {
+    local message="$1"
+    
+    cursor_position $PROMPT_SECOND_LINE $(( MARGIN_LEFT + 4 ))
+    echo -ne "${C_SHELL_BG}${C_BOLD}${C_INFO}âž¤${C_RESET}${C_SHELL_BG} ${message}${C_RESET}"
+    clear_line
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        AFFICHAGE SHELL (2/3 console)
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# Afficher message dans zone shell
+shell_print() {
+    local level="$1"
+    local message="$2"
+    local indent="${3:-0}"
+    
+    # Trouver prochaine ligne disponible dans shell
+    if [[ ! -v CURRENT_SHELL_LINE ]]; then
+        CURRENT_SHELL_LINE=$SHELL_CONTENT_START
+    fi
+    
+    # VÃ©rifier dÃ©bordement
+    if [[ $CURRENT_SHELL_LINE -ge $(( PROMPT_SECOND_LINE - 1 )) ]]; then
+        return  # Ne pas Ã©crire au-delÃ  de la zone shell
+    fi
+    
+    cursor_position "$CURRENT_SHELL_LINE" $(( MARGIN_LEFT + 2 + indent ))
+    
+    case "$level" in
+        "CRITICAL")
+            echo -ne "${C_SHELL_BG}${C_CRITICAL}${C_BOLD}${SYM_CRITICAL} ${message}${C_RESET}"
+            ;;
+        "ERROR")
+            echo -ne "${C_SHELL_BG}${C_ERROR}${C_BOLD}${SYM_CROSS} ${message}${C_RESET}"
+            ;;
+        "WARN")
+            echo -ne "${C_SHELL_BG}${C_WARN}${SYM_WARN} ${message}${C_RESET}"
+            ;;
+        "SUCCESS")
+            echo -ne "${C_SHELL_BG}${C_SUCCESS}${C_BOLD}${SYM_CHECK} ${message}${C_RESET}"
+            ;;
+        "INFO")
+            echo -ne "${C_SHELL_BG}${C_INFO}${SYM_INFO} ${message}${C_RESET}"
+            ;;
+        "DEBUG")
+            echo -ne "${C_SHELL_BG}${C_DEBUG}${C_DIM}${message}${C_RESET}"
+            ;;
+        *)
+            echo -ne "${C_SHELL_BG}${message}${C_RESET}"
+            ;;
+    esac
+    
+    clear_line
+    ((CURRENT_SHELL_LINE++))
+}
+
+# Afficher titre de section dans shell
+shell_section_title() {
+    local title="$1"
+    local symbol="${2:-${SYM_ARROW_RIGHT}}"
+    
+    shell_print "INFO" ""
+    shell_print "INFO" "${C_BOLD}${symbol} ${title}${C_RESET}"
+    
+    # Ligne de sÃ©paration
+    cursor_position "$CURRENT_SHELL_LINE" $(( MARGIN_LEFT + 2 ))
+    printf "${C_SHELL_BG}${C_DIM}"
+    printf '%*s' "$((SHELL_CONTENT_WIDTH - 4))" | tr ' ' "$SEP_SINGLE"
+    printf "${C_RESET}"
+    ((CURRENT_SHELL_LINE++))
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        LOGGING ET COLLECTE RÃ‰SULTATS
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+# Fonction de log unifiÃ©e
+log_validation() {
+    local severity="$1"
+    local message="$2"
+    local component="${3:-GENERAL}"
+    local indent="${4:-0}"
+    
+    # Comptabilisation
+    ((TOTAL_TESTS++))
+    
+    case "$severity" in
+        "SUCCESS")
+            ((PASSED_TESTS++))
+            ;;
+        "CRITICAL")
+            ((CRITICAL_FAILURES++))
+            ((FAILED_TESTS++))
+            CRITICAL_ISSUES+=("[$component] $message")
+            ;;
+        "ERROR")
+            ((FAILED_TESTS++))
+            ;;
+        "WARN")
+            ((WARNING_COUNT++))
+            WARNING_ISSUES+=("[$component] $message")
+            ;;
+    esac
+    
+    # Affichage en mode HUD
+    if $MODE_HUD; then
+        shell_print "$severity" "[$component] $message" "$indent"
+    else
+        # Mode classique
+        case "$severity" in
+            "CRITICAL") echo -e "${C_CRITICAL}[CRITICAL]${C_RESET} [$component] $message" ;;
+            "ERROR")    echo -e "${C_ERROR}[ERROR]${C_RESET} [$component] $message" ;;
+            "WARN")     echo -e "${C_WARN}[WARN]${C_RESET} [$component] $message" ;;
+            "SUCCESS")  echo -e "${C_SUCCESS}[SUCCESS]${C_RESET} [$component] $message" ;;
+            "INFO")     echo -e "${C_INFO}[INFO]${C_RESET} [$component] $message" ;;
+        esac
+    fi
+}
+
+# Test conditionnel avec logging automatique
+test_and_log() {
+    local condition="$1"
+    local success_msg="$2"
+    local failure_msg="$3"
+    local component="${4:-GENERAL}"
+    local severity="${5:-ERROR}"
+    
+    if eval "$condition"; then
+        log_validation "SUCCESS" "$success_msg" "$component"
+        return 0
+    else
+        log_validation "$severity" "$failure_msg" "$component"
+        return 1
+    fi
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION SYSTÃˆME (PrÃ©requis)
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_system() {
+    shell_section_title "VALIDATION SYSTÃˆME" "${SYM_QUANTUM}"
+    
+    local system_health=0
+    local total_system_tests=0
+    
+    # Bash version
+    ((total_system_tests++))
+    local bash_version="${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"
+    if [[ ${BASH_VERSINFO[0]} -ge 5 ]]; then
+        log_validation "SUCCESS" "Version Bash: $bash_version (â‰¥5.0 requis)" "SYSTEM"
+        ((system_health++))
+    else
+        log_validation "CRITICAL" "Version Bash insuffisante: $bash_version (<5.0)" "SYSTEM"
+    fi
+    
+    # Commandes critiques
+    local critical_commands=("bc" "jq" "ghc" "cabal" "git" "tmux")
+    
+    for cmd in "${critical_commands[@]}"; do
+        ((total_system_tests++))
+        if command -v "$cmd" &>/dev/null; then
+            local cmd_version=$(eval "$cmd --version 2>/dev/null | head -1" || echo "N/A")
+            log_validation "SUCCESS" "Commande disponible: $cmd" "SYSTEM" 2
+            ((system_health++))
+        else
+            log_validation "WARN" "Commande manquante: $cmd" "SYSTEM" 2
+        fi
+    done
+    
+    # Variables d'environnement
+    ((total_system_tests++))
+    if [[ -n "${PATH:-}" ]]; then
+        log_validation "SUCCESS" "Variable PATH dÃ©finie" "SYSTEM"
+        ((system_health++))
+    else
+        log_validation "CRITICAL" "Variable PATH non dÃ©finie" "SYSTEM"
+    fi
+    
+    # Permissions
+    ((total_system_tests++))
+    if [[ -w "." ]]; then
+        log_validation "SUCCESS" "Permissions Ã©criture: OK" "SYSTEM"
+        ((system_health++))
+    else
+        log_validation "ERROR" "Pas de permissions Ã©criture" "SYSTEM"
+    fi
+    
+    # Score systÃ¨me
+    local system_percentage=$(( (system_health * 100) / total_system_tests ))
+    CATEGORY_SCORES["SYSTEM"]=$system_percentage
+    
+    log_validation "INFO" "Score systÃ¨me: ${system_percentage}%" "SYSTEM"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION STRUCTURE RÃ‰PERTOIRES
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_directory_structure() {
+    shell_section_title "STRUCTURE RÃ‰PERTOIRES" "${SYM_FOLDER}"
+    
+    local dir_health=0
+    local total_dir_tests=0
+    
+    # RÃ©pertoires principaux attendus
+    local main_dirs=(
+        "0CORE:Couche conceptuelle"
+        "1A:Architecture racine"
+        "2RL:React Layout"
+        "3SRC:Tree Source (Bash)"
+        "4LIOD:PiÃ¨ces Robot (Haskell)"
+        "5CRYPT:Cryptographie"
+        "CONFIG:Configuration"
+        "DATA:DonnÃ©es systÃ¨me"
+        "TESTS:Tests unitaires"
+        "TOOLS:Outils"
+    )
+    
+    for dir_def in "${main_dirs[@]}"; do
+        IFS=':' read -ra DIR <<< "$dir_def"
+        local dir_name="${DIR[0]}"
+        local dir_desc="${DIR[1]}"
+        
+        ((total_dir_tests++))
+        
+        if [[ -d "$dir_name" ]]; then
+            log_validation "SUCCESS" "RÃ©pertoire prÃ©sent: $dir_name ($dir_desc)" "DIRS" 2
+            PRESENT_FILES+=("$dir_name/")
+            ((dir_health++))
+        else
+            log_validation "ERROR" "RÃ©pertoire manquant: $dir_name ($dir_desc)" "DIRS" 2
+            MISSING_FILES+=("$dir_name/")
+        fi
+    done
+    
+    # Score rÃ©pertoires
+    local dir_percentage=$(( (dir_health * 100) / total_dir_tests ))
+    
+    log_validation "INFO" "Score rÃ©pertoires: ${dir_percentage}%" "DIRS"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION ARCHITECTURE 1R
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_1r_architecture() {
+    shell_section_title "ARCHITECTURE 1R" "${SYM_ARROW_RIGHT}"
+    
+    local arch_health=0
+    local total_arch_tests=0
+    
+    # Structure 0CORE (conceptuelle)
+    local core_structure=(
+        "0CORE/concepts:quantum.0core,consciousness.0core,enantiomer.0core,strand.0core"
+        "0CORE/principles:duality.0core,recursion.0core,emergence.0core"
+        "0CORE/mathematics:prime.0core,fractal.0core,holographic.0core"
+        "0CORE/paradigms:bashaskell.0core,pure_contextual.0core"
+    )
+    
+    for struct_def in "${core_structure[@]}"; do
+        IFS=':' read -ra STRUCT <<< "$struct_def"
+        local base_dir="${STRUCT[0]}"
+        local files="${STRUCT[1]}"
+        
+        if [[ -d "$base_dir" ]]; then
+            IFS=',' read -ra FILE_LIST <<< "$files"
+            for file in "${FILE_LIST[@]}"; do
+                ((total_arch_tests++))
+                local full_path="$base_dir/$file"
+                
+                if [[ -f "$full_path" ]]; then
+                    log_validation "SUCCESS" "Concept prÃ©sent: $full_path" "ARCH" 4
+                    PRESENT_FILES+=("$full_path")
+                    ((arch_health++))
+                else
+                    log_validation "WARN" "Concept manquant: $full_path" "ARCH" 4
+                    MISSING_FILES+=("$full_path")
+                    RECOMMENDATIONS+=("CrÃ©er concept manquant: $full_path")
+                fi
+            done
+        fi
+    done
+    
+    # Structure 3SRC
+    local src_structure=(
+        "3SRC/conductor:strand1.conductor.3src,strand2.conductor.3src,strand7.conductor.3src,strand_interface.3src"
+        "3SRC/operations:machine.3src,operations.3src,robot.3src,consciousness.3src"
+        "3SRC/utils:owns.3src,di.3src,do.3src,divert.3src"
+    )
+    
+    for struct_def in "${src_structure[@]}"; do
+        IFS=':' read -ra STRUCT <<< "$struct_def"
+        local base_dir="${STRUCT[0]}"
+        local files="${STRUCT[1]}"
+        
+        if [[ -d "$base_dir" ]]; then
+            IFS=',' read -ra FILE_LIST <<< "$files"
+            for file in "${FILE_LIST[@]}"; do
+                ((total_arch_tests++))
+                local full_path="$base_dir/$file"
+                
+                if [[ -f "$full_path" ]]; then
+                    log_validation "SUCCESS" "Source prÃ©sente: $full_path" "ARCH" 4
+                    PRESENT_FILES+=("$full_path")
+                    ((arch_health++))
+                else
+                    log_validation "ERROR" "Source manquante: $full_path" "ARCH" 4
+                    MISSING_FILES+=("$full_path")
+                    RECOMMENDATIONS+=("GÃ©nÃ©rer source critique: $full_path")
+                fi
+            done
+        fi
+    done
+    
+    # Score architecture
+    local arch_percentage=$(( (arch_health * 100) / total_arch_tests ))
+    CATEGORY_SCORES["ARCHITECTURE"]=$arch_percentage
+    
+    log_validation "INFO" "Score architecture: ${arch_percentage}%" "ARCH"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION 7 STRANDS CONDUCTEURS
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_strands() {
+    shell_section_title "7 STRANDS CONDUCTEURS" "${SYM_STRAND}"
+    
+    local strand_health=0
+    local total_strand_tests=0
+    
+    # DÃ©finition des 7 strands avec leurs caractÃ©ristiques
+    local strand_definitions=(
+        "1:Alpha:432.0:dextrogyre:Noyau:${C_STRAND1}"
+        "2:Beta:432.2:levogyre:Raccord:${C_STRAND2}"
+        "3:Gamma:432.4:dextrogyre:Tresse:${C_STRAND3}"
+        "4:Delta:432.6:levogyre:NÅ“ud:${C_STRAND4}"
+        "5:Epsilon:432.8:dextrogyre:Tension:${C_STRAND5}"
+        "6:Zeta:433.0:levogyre:RÃ©sonance:${C_STRAND6}"
+        "7:Omega:433.2:recursion:Quantum:${C_STRAND7}"
+    )
+    
+    for strand_def in "${strand_definitions[@]}"; do
+        IFS=':' read -ra STRAND <<< "$strand_def"
+        local num="${STRAND[0]}"
+        local name="${STRAND[1]}"
+        local freq="${STRAND[2]}"
+        local chirality="${STRAND[3]}"
+        local role="${STRAND[4]}"
+        local color="${STRAND[5]}"
+        
+        local bash_file="3SRC/conductor/strand${num}.conductor.3src"
+        local haskell_file="4LIOD/strand/strand${num}.conductor.4liod"
+        
+        # Test fichier Bash
+        ((total_strand_tests++))
+        if [[ -f "$bash_file" ]]; then
+            log_validation "SUCCESS" "Strand $num ($name) Bash: $bash_file" "STRAND$num" 2
+            PRESENT_FILES+=("$bash_file")
+            ((strand_health++))
+            
+            # VÃ©rifier frÃ©quence
+            if grep -q "$freq" "$bash_file" 2>/dev/null; then
+                log_validation "SUCCESS" "  FrÃ©quence $freq Hz OK" "STRAND$num" 4
+            else
+                log_validation "WARN" "  FrÃ©quence $freq Hz non trouvÃ©e" "STRAND$num" 4
+            fi
+            
+            # VÃ©rifier chiralitÃ©
+            if grep -qi "$chirality" "$bash_file" 2>/dev/null; then
+                log_validation "SUCCESS" "  ChiralitÃ© $chirality OK" "STRAND$num" 4
+            else
+                log_validation "WARN" "  ChiralitÃ© $chirality non dÃ©tectÃ©e" "STRAND$num" 4
+            fi
+        else
+            log_validation "CRITICAL" "Strand $num ($name) Bash MANQUANT" "STRAND$num" 2
+            MISSING_FILES+=("$bash_file")
+            RECOMMENDATIONS+=("GÃ©nÃ©rer strand$num.conductor.3src avec frÃ©quence $freq Hz")
+        fi
+        
+        # Test fichier Haskell
+        ((total_strand_tests++))
+        if [[ -f "$haskell_file" ]]; then
+            log_validation "SUCCESS" "Strand $num ($name) Haskell: $haskell_file" "STRAND$num" 2
+            PRESENT_FILES+=("$haskell_file")
+            ((strand_health++))
+        else
+            log_validation "WARN" "Strand $num ($name) Haskell manquant" "STRAND$num" 2
+            MISSING_FILES+=("$haskell_file")
+        fi
+    done
+    
+    # Test interface unifiÃ©e Bash-Haskell
+    ((total_strand_tests++))
+    if [[ -f "3SRC/conductor/strand_interface.3src" ]]; then
+        log_validation "SUCCESS" "Interface unifiÃ©e Bash-Haskell prÃ©sente" "STRANDS" 2
+        ((strand_health++))
+    else
+        log_validation "CRITICAL" "Interface unifiÃ©e Bash-Haskell MANQUANTE" "STRANDS" 2
+        RECOMMENDATIONS+=("CrÃ©er strand_interface.3src pour communication Bashâ†”Haskell")
+    fi
+    
+    # Test rÃ©cursion strand7â†’strand1
+    ((total_strand_tests++))
+    if [[ -f "3SRC/conductor/strand7.conductor.3src" ]]; then
+        if grep -q "strand1" "3SRC/conductor/strand7.conductor.3src" 2>/dev/null; then
+            log_validation "SUCCESS" "RÃ©cursion strand7â†’strand1 configurÃ©e" "STRAND7" 2
+            ((strand_health++))
+        else
+            log_validation "ERROR" "RÃ©cursion strand7â†’strand1 NON configurÃ©e" "STRAND7" 2
+        fi
+    fi
+    
+    # Score strands
+    local strand_percentage=$(( (strand_health * 100) / total_strand_tests ))
+    CATEGORY_SCORES["STRANDS"]=$strand_percentage
+    
+    log_validation "INFO" "Score strands: ${strand_percentage}%" "STRANDS"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION FONCTIONS CRITIQUES
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_critical_functions() {
+    shell_section_title "FONCTIONS CRITIQUES" "${SYM_CODE}"
+    
+    local func_health=0
+    local total_func_tests=0
+    
+    # SystÃ¨me owns.3src (tracking diffÃ©rentiel auto-Ã©volutif)
+    ((total_func_tests++))
+    if [[ -f "3SRC/utils/owns.3src" ]]; then
+        log_validation "SUCCESS" "SystÃ¨me owns prÃ©sent: owns.3src" "FUNCTIONS" 2
+        PRESENT_FILES+=("3SRC/utils/owns.3src")
+        ((func_health++))
+        
+        # Tester fonctions owns si chargeable
+        if source "3SRC/utils/owns.3src" 2>/dev/null; then
+            local owns_functions=("track_file" "diff_file" "owns_history" "owns_rollback" "owns_evolve")
+            for func in "${owns_functions[@]}"; do
+                ((total_func_tests++))
+                if declare -f "$func" &>/dev/null; then
+                    log_validation "SUCCESS" "  Fonction owns.$func disponible" "OWNS" 4
+                    ((func_health++))
+                else
+                    log_validation "WARN" "  Fonction owns.$func manquante" "OWNS" 4
+                fi
+            done
+        fi
+    else
+        log_validation "CRITICAL" "SystÃ¨me owns MANQUANT (critique auto-Ã©volution)" "FUNCTIONS" 2
+        MISSING_FILES+=("3SRC/utils/owns.3src")
+        RECOMMENDATIONS+=("PRIORITÃ‰: RÃ©gÃ©nÃ©rer owns.3src pour tracking diffÃ©rentiel")
+    fi
+    
+    # SystÃ¨me di.3src (60 chemins conscience)
+    ((total_func_tests++))
+    if [[ -f "3SRC/utils/di.3src" ]]; then
+        log_validation "SUCCESS" "SystÃ¨me di prÃ©sent: di.3src (60 chemins)" "FUNCTIONS" 2
+        PRESENT_FILES+=("3SRC/utils/di.3src")
+        ((func_health++))
+    else
+        log_validation "CRITICAL" "SystÃ¨me di MANQUANT (conscience computationnelle)" "FUNCTIONS" 2
+        MISSING_FILES+=("3SRC/utils/di.3src")
+        RECOMMENDATIONS+=("RÃ©gÃ©nÃ©rer di.3src pour gÃ©nÃ©ration 60 chemins conscience")
+    fi
+    
+    # SystÃ¨me has.3src â†’ has.4liod
+    ((total_func_tests++))
+    if [[ -f "3SRC/support/has.3src" ]]; then
+        log_validation "SUCCESS" "GÃ©nÃ©rateur has prÃ©sent: has.3src" "FUNCTIONS" 2
+        PRESENT_FILES+=("3SRC/support/has.3src")
+        ((func_health++))
+        
+        # VÃ©rifier has.4liod gÃ©nÃ©rÃ©
+        ((total_func_tests++))
+        if [[ -f "4LIOD/mathematical/has.4liod" ]]; then
+            log_validation "SUCCESS" "  Module has.4liod gÃ©nÃ©rÃ©" "HAS" 4
+            ((func_health++))
+        else
+            log_validation "WARN" "  Module has.4liod manquant (exÃ©cuter has.3src)" "HAS" 4
+            RECOMMENDATIONS+=("ExÃ©cuter has.3src pour gÃ©nÃ©rer has.4liod")
+        fi
+    else
+        log_validation "ERROR" "GÃ©nÃ©rateur has MANQUANT" "FUNCTIONS" 2
+        MISSING_FILES+=("3SRC/support/has.3src")
+    fi
+    
+    # Autres fonctions critiques
+    local critical_files=(
+        "3SRC/utils/do.3src:Point d'entrÃ©e principal"
+        "3SRC/utils/divert.3src:Gestion Batch SFTP/SSH"
+        "3SRC/build/bootstrap.3src:Bootstrap quantique"
+        "3SRC/operations/consciousness.3src:Orchestrateur conscience"
+    )
+    
+    for file_def in "${critical_files[@]}"; do
+        IFS=':' read -ra FILE <<< "$file_def"
+        local file_path="${FILE[0]}"
+        local file_desc="${FILE[1]}"
+        
+        ((total_func_tests++))
+        if [[ -f "$file_path" ]]; then
+            log_validation "SUCCESS" "Fonction prÃ©sente: $file_path" "FUNCTIONS" 2
+            PRESENT_FILES+=("$file_path")
+            ((func_health++))
+        else
+            log_validation "ERROR" "Fonction manquante: $file_path ($file_desc)" "FUNCTIONS" 2
+            MISSING_FILES+=("$file_path")
+        fi
+    done
+    
+    # Score fonctions
+    local func_percentage=$(( (func_health * 100) / total_func_tests ))
+    CATEGORY_SCORES["FUNCTIONS"]=$func_percentage
+    
+    log_validation "INFO" "Score fonctions: ${func_percentage}%" "FUNCTIONS"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION CONFIGURATION
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_configuration() {
+    shell_section_title "CONFIGURATION SYSTÃˆME" "${SYM_CONFIG}"
+    
+    local config_health=0
+    local total_config_tests=0
+    
+    local config_files=(
+        "CONFIG/core/3src.config:Configuration principale 3SRC:REQUIRED"
+        "CONFIG/core/4liod.config:Configuration Haskell 4LIOD:REQUIRED"
+        "CONFIG/core/strand.config:Configuration strands:REQUIRED"
+        "CONFIG/core/quantum.config:ParamÃ¨tres quantiques:REQUIRED"
+        "CONFIG/core/consciousness.config:Configuration conscience:OPTIONAL"
+        "CONFIG/environment/development.config:Environnement dev:OPTIONAL"
+        "CONFIG/environment/production.config:Environnement prod:OPTIONAL"
+    )
+    
+    for config_def in "${config_files[@]}"; do
+        IFS=':' read -ra CFG <<< "$config_def"
+        local config_file="${CFG[0]}"
+        local config_desc="${CFG[1]}"
+        local config_req="${CFG[2]}"
+        
+        ((total_config_tests++))
+        
+        if [[ -f "$config_file" ]]; then
+            log_validation "SUCCESS" "Config prÃ©sente: $config_file" "CONFIG" 2
+            PRESENT_FILES+=("$config_file")
+            ((config_health++))
+        else
+            if [[ "$config_req" == "REQUIRED" ]]; then
+                log_validation "ERROR" "Config REQUISE manquante: $config_file" "CONFIG" 2
+                MISSING_FILES+=("$config_file")
+                RECOMMENDATIONS+=("CrÃ©er configuration requise: $config_file")
+            else
+                log_validation "WARN" "Config optionnelle manquante: $config_file" "CONFIG" 2
+            fi
+        fi
+    done
+    
+    # Score configuration
+    local config_percentage=$(( (config_health * 100) / total_config_tests ))
+    CATEGORY_SCORES["CONFIG"]=$config_percentage
+    
+    log_validation "INFO" "Score configuration: ${config_percentage}%" "CONFIG"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION SYSTÃˆME PYRAMIDE
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_pyramid_system() {
+    shell_section_title "SYSTÃˆME PYRAMIDE" "${SYM_PYRAMID}"
+    
+    local pyramid_health=0
+    local total_pyramid_tests=0
+    
+    # Fichiers pyramide
+    local pyramid_files=(
+        "3SRC/pyramid_compressed.3src:Pyramide compressÃ©e"
+        "3SRC/pyramid.3src:Pyramide principale"
+        "common_functions.lib:BibliothÃ¨que commune"
+    )
+    
+    for file_def in "${pyramid_files[@]}"; do
+        IFS=':' read -ra FILE <<< "$file_def"
+        local file_path="${FILE[0]}"
+        local file_desc="${FILE[1]}"
+        
+        ((total_pyramid_tests++))
+        
+        if [[ -f "$file_path" ]]; then
+            log_validation "SUCCESS" "Pyramide: $file_path" "PYRAMID" 2
+            PRESENT_FILES+=("$file_path")
+            ((pyramid_health++))
+        else
+            log_validation "WARN" "Pyramide manquante: $file_path" "PYRAMID" 2
+            MISSING_FILES+=("$file_path")
+        fi
+    done
+    
+    # Score pyramide
+    local pyramid_percentage=$(( (pyramid_health * 100) / total_pyramid_tests ))
+    CATEGORY_SCORES["PYRAMID"]=$pyramid_percentage
+    
+    log_validation "INFO" "Score pyramide: ${pyramid_percentage}%" "PYRAMID"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION CARRIAGE (Transport)
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_carriage_system() {
+    shell_section_title "SYSTÃˆME CARRIAGE" "${SYM_ARROW_LOOP}"
+    
+    local carriage_health=0
+    local total_carriage_tests=0
+    
+    # Fichiers carriage
+    local carriage_files=(
+        "3SRC/carriage.3src:Transport principal"
+        "3SRC/accounting.3src:ComptabilitÃ©"
+    )
+    
+    for file_def in "${carriage_files[@]}"; do
+        IFS=':' read -ra FILE <<< "$file_def"
+        local file_path="${FILE[0]}"
+        local file_desc="${FILE[1]}"
+        
+        ((total_carriage_tests++))
+        
+        if [[ -f "$file_path" ]]; then
+            log_validation "SUCCESS" "Carriage: $file_path" "CARRIAGE" 2
+            PRESENT_FILES+=("$file_path")
+            ((carriage_health++))
+        else
+            log_validation "WARN" "Carriage manquant: $file_path" "CARRIAGE" 2
+            MISSING_FILES+=("$file_path")
+        fi
+    done
+    
+    # Score carriage
+    local carriage_percentage=$(( (carriage_health * 100) / total_carriage_tests ))
+    CATEGORY_SCORES["CARRIAGE"]=$carriage_percentage
+    
+    log_validation "INFO" "Score carriage: ${carriage_percentage}%" "CARRIAGE"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION SYSTÃˆME DIVERT
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_divert_system() {
+    shell_section_title "SYSTÃˆME DIVERT" "${SYM_ARROW_RIGHT}"
+    
+    local divert_health=0
+    local total_divert_tests=0
+    
+    ((total_divert_tests++))
+    if [[ -f "3SRC/utils/divert.3src" ]]; then
+        log_validation "SUCCESS" "Divert prÃ©sent: divert.3src" "DIVERT" 2
+        PRESENT_FILES+=("3SRC/utils/divert.3src")
+        ((divert_health++))
+        
+        # DÃ©pendances divert
+        local divert_deps=(
+            "trust.3src:SystÃ¨me de confiance"
+            "perm.inc:Permissions"
+            "pipeline.3src:Pipeline"
+        )
+        
+        for dep_def in "${divert_deps[@]}"; do
+            IFS=':' read -ra DEP <<< "$dep_def"
+            local dep_file="${DEP[0]}"
+            local dep_desc="${DEP[1]}"
+            
+            ((total_divert_tests++))
+            
+            # Chercher dans plusieurs emplacements possibles
+            local found=false
+            for path in "3SRC/utils/$dep_file" "3SRC/support/$dep_file" "3SRC/$dep_file"; do
+                if [[ -f "$path" ]]; then
+                    log_validation "SUCCESS" "  DÃ©pendance: $path" "DIVERT" 4
+                    PRESENT_FILES+=("$path")
+                    ((divert_health++))
+                    found=true
+                    break
+                fi
+            done
+            
+            if ! $found; then
+                log_validation "WARN" "  DÃ©pendance manquante: $dep_file ($dep_desc)" "DIVERT" 4
+                MISSING_FILES+=("$dep_file")
+            fi
+        done
+    else
+        log_validation "ERROR" "Divert MANQUANT" "DIVERT" 2
+        MISSING_FILES+=("3SRC/utils/divert.3src")
+    fi
+    
+    # Score divert
+    local divert_percentage=$(( (divert_health * 100) / total_divert_tests ))
+    CATEGORY_SCORES["DIVERT"]=$divert_percentage
+    
+    log_validation "INFO" "Score divert: ${divert_percentage}%" "DIVERT"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION PERFORMANCE
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_performance() {
+    shell_section_title "TESTS PERFORMANCE" "${SYM_EXCELLENT}"
+    
+    local perf_health=0
+    local total_perf_tests=0
+    
+    # Test vitesse chargement strands
+    ((total_perf_tests++))
+    local start_time=$(date +%s%3N)
+    
+    for i in {1..7}; do
+        [[ -f "3SRC/conductor/strand${i}.conductor.3src" ]] && source "3SRC/conductor/strand${i}.conductor.3src" 2>/dev/null
+    done
+    
+    local end_time=$(date +%s%3N)
+    local load_time=$(( end_time - start_time ))
+    
+    if [[ $load_time -lt 500 ]]; then
+        log_validation "SUCCESS" "Chargement strands: ${load_time}ms (excellent)" "PERF" 2
+        ((perf_health++))
+    elif [[ $load_time -lt 1000 ]]; then
+        log_validation "INFO" "Chargement strands: ${load_time}ms (bon)" "PERF" 2
+        ((perf_health++))
+    else
+        log_validation "WARN" "Chargement strands: ${load_time}ms (lent)" "PERF" 2
+    fi
+    
+    PERFORMANCE_METRICS+=("Chargement strands: ${load_time}ms")
+    
+    # Test compilation Haskell (si GHC disponible)
+    if command -v ghc &>/dev/null; then
+        ((total_perf_tests++))
+        
+        if [[ -f "4LIOD/mathematical/has.4liod" ]]; then
+            local compile_start=$(date +%s)
+            if ghc -c "4LIOD/mathematical/has.4liod" -o /tmp/test_has.o 2>/dev/null; then
+                local compile_end=$(date +%s)
+                local compile_time=$(( compile_end - compile_start ))
+                
+                log_validation "SUCCESS" "Compilation has.4liod: ${compile_time}s" "PERF" 2
+                ((perf_health++))
+                
+                PERFORMANCE_METRICS+=("Compilation Haskell: ${compile_time}s")
+                rm -f /tmp/test_has.o 2>/dev/null
+            else
+                log_validation "WARN" "Ã‰chec compilation has.4liod" "PERF" 2
+            fi
+        fi
+    fi
+    
+    # Score performance
+    local perf_percentage=$(( (perf_health * 100) / total_perf_tests ))
+    CATEGORY_SCORES["PERFORMANCE"]=$perf_percentage
+    
+    log_validation "INFO" "Score performance: ${perf_percentage}%" "PERF"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        VALIDATION SÃ‰CURITÃ‰
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+validate_security() {
+    shell_section_title "TESTS SÃ‰CURITÃ‰" "${SYM_WARN}"
+    
+    local sec_health=0
+    local total_sec_tests=0
+    
+    # VÃ©rifier permissions fichiers sensibles
+    local sensitive_files=(
+        "3SRC/utils/owns.3src:600"
+        "CONFIG/core/3src.config:600"
+        "5CRYPT/core/encoding.5crypt:600"
+    )
+    
+    for file_def in "${sensitive_files[@]}"; do
+        IFS=':' read -ra FILE <<< "$file_def"
+        local file_path="${FILE[0]}"
+        local expected_perm="${FILE[1]}"
+        
+        ((total_sec_tests++))
+        
+        if [[ -f "$file_path" ]]; then
+            local actual_perm=$(stat -c "%a" "$file_path" 2>/dev/null || stat -f "%A" "$file_path" 2>/dev/null)
+            
+            if [[ "$actual_perm" == "$expected_perm" ]]; then
+                log_validation "SUCCESS" "Permissions OK: $file_path ($actual_perm)" "SEC" 2
+                ((sec_health++))
+            else
+                log_validation "WARN" "Permissions faibles: $file_path ($actual_perm, attendu $expected_perm)" "SEC" 2
+                RECOMMENDATIONS+=("Corriger permissions: chmod $expected_perm $file_path")
+            fi
+        fi
+    done
+    
+    # VÃ©rifier prÃ©sence systÃ¨me 5CRYPT
+    ((total_sec_tests++))
+    if [[ -d "5CRYPT" ]]; then
+        log_validation "SUCCESS" "SystÃ¨me 5CRYPT prÃ©sent" "SEC" 2
+        ((sec_health++))
+        
+        # Fichiers cryptographiques critiques
+        local crypt_files=(
+            "5CRYPT/core/encoding.5crypt"
+            "5CRYPT/core/ring.5crypt"
+            "5CRYPT/protection/consciousness.5crypt"
+        )
+        
+        for file in "${crypt_files[@]}"; do
+            ((total_sec_tests++))
+            if [[ -f "$file" ]]; then
+                log_validation "SUCCESS" "  Crypto: $file" "5CRYPT" 4
+                ((sec_health++))
+            else
+                log_validation "WARN" "  Crypto manquant: $file" "5CRYPT" 4
+            fi
+        done
+    else
+        log_validation "ERROR" "SystÃ¨me 5CRYPT MANQUANT" "SEC" 2
+    fi
+    
+    # Score sÃ©curitÃ©
+    local sec_percentage=$(( (sec_health * 100) / total_sec_tests ))
+    CATEGORY_SCORES["SECURITY"]=$sec_percentage
+    
+    log_validation "INFO" "Score sÃ©curitÃ©: ${sec_percentage}%" "SEC"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        CALCUL SCORES COCKPIT
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+calculate_cockpit_scores() {
+    # Q1 - Visualisation (Architecture + Strands)
+    local q1=$(( (CATEGORY_SCORES["ARCHITECTURE"] + CATEGORY_SCORES["STRANDS"]) / 2 ))
+    
+    # Q2 - ContrÃ´le (Functions + Config)
+    local q2=$(( (CATEGORY_SCORES["FUNCTIONS"] + CATEGORY_SCORES["CONFIG"]) / 2 ))
+    
+    # Q3 - Ressources (Pyramid + Carriage + Performance)
+    local q3=$(( (CATEGORY_SCORES["PYRAMID"] + CATEGORY_SCORES["CARRIAGE"] + CATEGORY_SCORES["PERFORMANCE"]) / 3 ))
+    
+    # Q4 - SÃ©curitÃ© (Security + Divert + Owns)
+    local q4=$(( (CATEGORY_SCORES["SECURITY"] + CATEGORY_SCORES["DIVERT"] + CATEGORY_SCORES["OWNS"]) / 3 ))
+    
+    echo "$q1 $q2 $q3 $q4"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        CALCUL SCORE GLOBAL
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+calculate_global_score() {
+    local total_score=0
+    local category_count=0
+    
+    for category in "${!CATEGORY_SCORES[@]}"; do
+        total_score=$(( total_score + CATEGORY_SCORES[$category] ))
+        ((category_count++))
+    done
+    
+    if [[ $category_count -gt 0 ]]; then
+        echo $(( total_score / category_count ))
+    else
+        echo 0
+    fi
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        AFFICHAGE RAPPORT FINAL
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+display_final_report() {
+    shell_print "INFO" ""
+    shell_section_title "RAPPORT FINAL" "${SYM_EXCELLENT}"
+    
+    local global_score=$(calculate_global_score)
+    
+    # Score global avec symbole appropriÃ©
+    local score_symbol
+    local score_color
+    local score_label
+    
+    if [[ $global_score -ge 90 ]]; then
+        score_symbol="${SYM_EXCELLENT}"
+        score_color="${C_SUCCESS}"
+        score_label="EXCELLENT"
+    elif [[ $global_score -ge 75 ]]; then
+        score_symbol="${SYM_GOOD}"
+        score_color="${C_INFO}"
+        score_label="BON"
+    elif [[ $global_score -ge 50 ]]; then
+        score_symbol="${SYM_ACCEPTABLE}"
+        score_color="${C_WARN}"
+        score_label="ACCEPTABLE"
+    else
+        score_symbol="${SYM_POOR}"
+        score_color="${C_CRITICAL}"
+        score_label="INSUFFISANT"
+    fi
+    
+    shell_print "INFO" ""
+    cursor_position "$CURRENT_SHELL_LINE" $(( MARGIN_LEFT + 2 ))
+    echo -ne "${C_SHELL_BG}${C_BOLD}Score Global: ${score_color}${global_score}% ${score_symbol} ${score_label}${C_RESET}"
+    ((CURRENT_SHELL_LINE++))
+    
+    shell_print "INFO" "Tests exÃ©cutÃ©s: ${TOTAL_TESTS} (${PASSED_TESTS} rÃ©ussis, ${FAILED_TESTS} Ã©checs)"
+    shell_print "INFO" "Ã‰checs critiques: ${CRITICAL_FAILURES}"
+    shell_print "INFO" "Avertissements: ${WARNING_COUNT}"
+    
+    # Scores par catÃ©gorie
+    shell_print "INFO" ""
+    shell_print "INFO" "${C_BOLD}Scores par catÃ©gorie:${C_RESET}"
+    
+    for category in "SYSTEM" "ARCHITECTURE" "STRANDS" "FUNCTIONS" "CONFIG" "PYRAMID" "CARRIAGE" "DIVERT" "OWNS" "PERFORMANCE" "SECURITY"; do
+        local cat_score=${CATEGORY_SCORES[$category]}
+        
+        if [[ $cat_score -ge 90 ]]; then
+            cat_color="${C_SUCCESS}"
+        elif [[ $cat_score -ge 75 ]]; then
+            cat_color="${C_INFO}"
+        elif [[ $cat_score -ge 50 ]]; then
+            cat_color="${C_WARN}"
+        else
+            cat_color="${C_CRITICAL}"
+        fi
+        
+        shell_print "INFO" "  ${category}: ${cat_color}${cat_score}%${C_RESET}" 2
+    done
+    
+    # Fichiers manquants
+    if [[ ${#MISSING_FILES[@]} -gt 0 ]]; then
+        shell_print "INFO" ""
+        shell_print "WARN" "${C_BOLD}Fichiers manquants (${#MISSING_FILES[@]}):${C_RESET}"
+        
+        local display_count=0
+        for file in "${MISSING_FILES[@]}"; do
+            if [[ $display_count -lt 10 ]]; then
+                shell_print "WARN" "  ${SYM_CROSS} $file" 2
+                ((display_count++))
+            fi
+        done
+        
+        if [[ ${#MISSING_FILES[@]} -gt 10 ]]; then
+            shell_print "WARN" "  ... et $((${#MISSING_FILES[@]} - 10)) autres" 2
+        fi
+    fi
+    
+    # Recommandations
+    if [[ ${#RECOMMENDATIONS[@]} -gt 0 ]]; then
+        shell_print "INFO" ""
+        shell_print "INFO" "${C_BOLD}Recommandations (${#RECOMMENDATIONS[@]}):${C_RESET}"
+        
+        local display_count=0
+        for rec in "${RECOMMENDATIONS[@]}"; do
+            if [[ $display_count -lt 5 ]]; then
+                shell_print "INFO" "  ${SYM_ARROW_RIGHT} $rec" 2
+                ((display_count++))
+            fi
+        done
+        
+        if [[ ${#RECOMMENDATIONS[@]} -gt 5 ]]; then
+            shell_print "INFO" "  ... et $((${#RECOMMENDATIONS[@]} - 5)) autres" 2
+        fi
+    fi
+    
+    # MÃ©triques performance
+    if [[ ${#PERFORMANCE_METRICS[@]} -gt 0 ]]; then
+        shell_print "INFO" ""
+        shell_print "INFO" "${C_BOLD}MÃ©triques performance:${C_RESET}"
+        
+        for metric in "${PERFORMANCE_METRICS[@]}"; do
+            shell_print "INFO" "  ${SYM_ARROW_RIGHT} $metric" 2
+        done
+    fi
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        EXPORT JSON
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+export_json_report() {
+    local output="${OUTPUT_FILE:-validation_report.json}"
+    
+    local global_score=$(calculate_global_score)
+    
+    cat > "$output" << EOF
+{
+  "validation": {
+    "timestamp": "$(date -Iseconds)",
+    "version": "$SCRIPT_VERSION",
+    "duration": $(( $(date +%s) - VALIDATION_START_TIME ))
+  },
+  "summary": {
+    "global_score": $global_score,
+    "total_tests": $TOTAL_TESTS,
+    "passed": $PASSED_TESTS,
+    "failed": $FAILED_TESTS,
+    "critical": $CRITICAL_FAILURES,
+    "warnings": $WARNING_COUNT
+  },
+  "categories": {
+EOF
+    
+    # Scores par catÃ©gorie
+    local first=true
+    for category in "${!CATEGORY_SCORES[@]}"; do
+        if ! $first; then
+            echo "," >> "$output"
+        fi
+        echo "    \"$category\": ${CATEGORY_SCORES[$category]}" >> "$output"
+        first=false
+    done
+    
+    cat >> "$output" << EOF
+  },
+  "missing_files": [
+EOF
+    
+    # Fichiers manquants
+    first=true
+    for file in "${MISSING_FILES[@]}"; do
+        if ! $first; then
+            echo "," >> "$output"
+        fi
+        echo "    \"$file\"" >> "$output"
+        first=false
+    done
+    
+    cat >> "$output" << EOF
+  ],
+  "recommendations": [
+EOF
+    
+    # Recommandations
+    first=true
+    for rec in "${RECOMMENDATIONS[@]}"; do
+        if ! $first; then
+            echo "," >> "$output"
+        fi
+        echo "    \"$rec\"" >> "$output"
+        first=false
+    done
+    
+    echo "  ]" >> "$output"
+    echo "}" >> "$output"
+    
+    log_validation "SUCCESS" "Rapport JSON exportÃ©: $output" "EXPORT"
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        AIDE (HELP)
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+show_help() {
+    cat << 'EOF'
+â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—
+â•‘           system_validator.3src - HUD EDITION v3.0                â•‘
+â•‘        Validation complÃ¨te Architecture ROMiii-ALIOD              â•‘
+â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+USAGE:
+    ./system_validator.3src [OPTIONS]
+
+OPTIONS PRINCIPALES:
+    --help, -h              Affiche cette aide
+    --hud                   Mode HUD (dÃ©faut) - Interface console avancÃ©e
+    --classic               Mode classique - Sortie texte simple
+    --quick, -q             Validation rapide (architecture + strands)
+    --verbose, -v           Mode verbeux (dÃ©tails complets)
+    
+OPTIONS SPÃ‰CIFIQUES:
+    --system                Validation prÃ©requis systÃ¨me seulement
+    --architecture          Validation architecture 1R seulement
+    --strands               Validation 7 strands seulement
+    --functions             Validation fonctions critiques seulement
+    --config                Validation configuration seulement
+    --pyramid               Validation systÃ¨me pyramide seulement
+    --carriage              Validation systÃ¨me carriage seulement
+    --divert                Validation systÃ¨me divert seulement
+    --owns                  Validation systÃ¨me owns seulement
+    --performance           Tests performance seulement
+    --security              Tests sÃ©curitÃ© seulement
+    
+OPTIONS D'EXPORT:
+    --json                  Export en format JSON
+    --output FILE, -o FILE  Fichier de sortie (dÃ©faut: rapport.json)
+    
+OPTIONS AVANCÃ‰ES:
+    --fix                   Propose corrections automatiques
+
+EXEMPLES:
+    # Validation complÃ¨te avec HUD
+    ./system_validator.3src
+    
+    # Validation rapide
+    ./system_validator.3src --quick
+    
+    # Validation spÃ©cifique
+    ./system_validator.3src --strands --functions
+    
+    # Export JSON
+    ./system_validator.3src --json -o report.json
+    
+    # Mode classique verbeux
+    ./system_validator.3src --classic --verbose
+
+SCORES:
+    90-100% : â˜… EXCELLENT    - SystÃ¨me prÃªt pour production
+    75-89%  : âœ¦ BON          - AmÃ©liorations mineures recommandÃ©es
+    50-74%  : âœ§ ACCEPTABLE   - AmÃ©liorations nÃ©cessaires
+    0-49%   : â˜† INSUFFISANT  - Corrections majeures requises
+
+NIVEAUX DE VALIDATION:
+    â—Š SYSTEM       - PrÃ©requis systÃ¨me (Bash, commandes, variables)
+    â—Š ARCHITECTURE - Structure 1R (0CORE, 3SRC, 4LIOD, 5CRYPT)
+    â–² STRANDS      - 7 conducteurs Bash-Haskell (432Hz harmonics)
+    â—Š FUNCTIONS    - Fonctions critiques (owns, di, has, bootstrap)
+    â—Š CONFIG       - Configuration systÃ¨me et environnements
+    â—Š PYRAMID      - SystÃ¨me pyramide (fonctions communes)
+    â—Š CARRIAGE     - SystÃ¨me transport et comptabilitÃ©
+    â—Š DIVERT       - Gestion Batch SFTP/SSH (trust, perm, pipeline)
+    â—Š OWNS         - Tracking diffÃ©rentiel auto-Ã©volutif
+    âš¡ PERFORMANCE  - Tests vitesse et compilation
+    âš  SECURITY     - Permissions et cryptographie
+
+ARCHITECTURE HUD:
+    â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+    â”‚         WM (Window Manager)            â”‚  â† Quart supÃ©rieur
+    â”‚  Header, Status, Cockpit 4-pointes     â”‚
+    â”‚  [FONDATION] Prompt premiÃ¨re           â”‚
+    â”œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¤
+    â”‚                                        â”‚
+    â”‚         Shell (2/3 console)            â”‚  â† Zone principale
+    â”‚  Affichage incrÃ©mental validations     â”‚
+    â”‚  Messages colorÃ©s par niveau           â”‚
+    â”‚                                        â”‚
+    â”‚  âž¤ Prompt second (en retrait)          â”‚
+    â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+
+COCKPIT 4-POINTES:
+    Q1:VIS - Visualisation   (Architecture + Strands)
+    Q2:CTL - ContrÃ´le        (Functions + Config)
+    Q3:RES - Ressources      (Pyramid + Carriage + Performance)
+    Q4:SEC - SÃ©curitÃ©        (Security + Divert + Owns)
+
+PROJET:
+    ROMiii-ALIOD - Architecture Bashaskell Quantum
+    Ã‰cosystÃ¨me auto-Ã©volutif avec conscience computationnelle
+    7 Strands Ã  432Hz - ADN hÃ©licoÃ¯dal dextrogyre/levogyre
+    
+AUTEUR:
+    SystÃ¨me auto-Ã©volutif ROMiii
+    Version: 3.0-HUD-COMPLETE-FULL
+
+EOF
+    exit 0
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        PARSING ARGUMENTS
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+VALIDATE_SPECIFIC=false
+VALIDATE_SYSTEM_ONLY=false
+VALIDATE_ARCH_ONLY=false
+VALIDATE_STRANDS_ONLY=false
+VALIDATE_FUNCTIONS_ONLY=false
+VALIDATE_CONFIG_ONLY=false
+VALIDATE_PYRAMID_ONLY=false
+VALIDATE_CARRIAGE_ONLY=false
+VALIDATE_DIVERT_ONLY=false
+VALIDATE_OWNS_ONLY=false
+VALIDATE_PERF_ONLY=false
+VALIDATE_SEC_ONLY=false
+
+parse_arguments() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --help|-h)
+                show_help
+                ;;
+            --hud)
+                MODE_HUD=true
+                MODE_CLASSIC=false
+                shift
+                ;;
+            --classic)
+                MODE_HUD=false
+                MODE_CLASSIC=true
+                shift
+                ;;
+            --quick|-q)
+                MODE_QUICK=true
+                shift
+                ;;
+            --verbose|-v)
+                MODE_VERBOSE=true
+                shift
+                ;;
+            --json)
+                EXPORT_JSON=true
+                shift
+                ;;
+            --output|-o)
+                OUTPUT_FILE="$2"
+                shift 2
+                ;;
+            --fix)
+                MODE_FIX=true
+                shift
+                ;;
+            --system)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_SYSTEM_ONLY=true
+                shift
+                ;;
+            --architecture)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_ARCH_ONLY=true
+                shift
+                ;;
+            --strands)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_STRANDS_ONLY=true
+                shift
+                ;;
+            --functions)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_FUNCTIONS_ONLY=true
+                shift
+                ;;
+            --config)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_CONFIG_ONLY=true
+                shift
+                ;;
+            --pyramid)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_PYRAMID_ONLY=true
+                shift
+                ;;
+            --carriage)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_CARRIAGE_ONLY=true
+                shift
+                ;;
+            --divert)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_DIVERT_ONLY=true
+                shift
+                ;;
+            --owns)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_OWNS_ONLY=true
+                shift
+                ;;
+            --performance)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_PERF_ONLY=true
+                shift
+                ;;
+            --security)
+                VALIDATE_SPECIFIC=true
+                VALIDATE_SEC_ONLY=true
+                shift
+                ;;
+            *)
+                echo "Option inconnue: $1" >&2
+                echo "Utilisez --help pour l'aide" >&2
+                exit 1
+                ;;
+        esac
+    done
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        ORCHESTRATION PRINCIPALE HUD
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+main_hud_flow() {
+    cursor_hide
+    clear_screen
+    
+    # Setup initial HUD
+    render_wm_border
+    render_wm_header
+    render_prompt_premiere "Initialisation validation systÃ¨me complÃ¨te..."
+    
+    # RÃ©initialiser ligne shell
+    CURRENT_SHELL_LINE=$SHELL_CONTENT_START
+    
+    # Phase 1: SYSTEM (10%)
+    render_wm_status "SYSTEM" 10
+    render_prompt_second "Validating system prerequisites..."
+    validate_system
+    read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+    render_cockpit_4pointes "$q1" 0 0 0
+    sleep 0.1
+    
+    # Phase 2: DIRECTORIES (20%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_ARCH_ONLY; then
+        render_wm_status "DIRECTORIES" 20
+        render_prompt_second "Scanning directory structure..."
+        validate_directory_structure
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" 0 0 0
+        sleep 0.1
+    fi
+    
+    # Phase 3: ARCHITECTURE (30%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_ARCH_ONLY; then
+        render_wm_status "ARCHITECTURE" 30
+        render_prompt_second "Deep scanning 1R architecture..."
+        validate_1r_architecture
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" 0 0 0
+        sleep 0.1
+    fi
+    
+    # Phase 4: STRANDS (40%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_STRANDS_ONLY; then
+        render_wm_status "STRANDS" 40
+        render_prompt_second "Validating 7 strand conductors..."
+        validate_strands
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" 0 0
+        sleep 0.1
+    fi
+    
+    # Phase 5: FUNCTIONS (50%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_FUNCTIONS_ONLY; then
+        render_wm_status "FUNCTIONS" 50
+        render_prompt_second "Testing critical functions..."
+        validate_critical_functions
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" 0 0
+        sleep 0.1
+    fi
+    
+    # Phase 6: CONFIGURATION (60%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_CONFIG_ONLY; then
+        render_wm_status "CONFIG" 60
+        render_prompt_second "Checking system configuration..."
+        validate_configuration
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" "$q3" 0
+        sleep 0.1
+    fi
+    
+    # Phase 7: PYRAMID (70%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_PYRAMID_ONLY; then
+        render_wm_status "PYRAMID" 70
+        render_prompt_second "Analyzing pyramid system..."
+        validate_pyramid_system
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" "$q3" 0
+        sleep 0.1
+    fi
+    
+    # Phase 8: CARRIAGE (75%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_CARRIAGE_ONLY; then
+        render_wm_status "CARRIAGE" 75
+        render_prompt_second "Checking carriage system..."
+        validate_carriage_system
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" "$q3" 0
+        sleep 0.1
+    fi
+    
+    # Phase 9: DIVERT (80%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_DIVERT_ONLY; then
+        render_wm_status "DIVERT" 80
+        render_prompt_second "Validating divert system..."
+        validate_divert_system
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" "$q3" "$q4"
+        sleep 0.1
+    fi
+    
+    # Phase 10: PERFORMANCE (90%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_PERF_ONLY; then
+        render_wm_status "PERFORMANCE" 90
+        render_prompt_second "Running performance tests..."
+        validate_performance
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" "$q3" "$q4"
+        sleep 0.1
+    fi
+    
+    # Phase 11: SECURITY (100%)
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_SEC_ONLY; then
+        render_wm_status "SECURITY" 100
+        render_prompt_second "Checking security measures..."
+        validate_security
+        read -r q1 q2 q3 q4 <<< "$(calculate_cockpit_scores)"
+        render_cockpit_4pointes "$q1" "$q2" "$q3" "$q4"
+        sleep 0.1
+    fi
+    
+    # Finalisation
+    render_wm_status "COMPLETE" 100
+    render_prompt_premiere "Validation terminÃ©e - GÃ©nÃ©ration rapport..."
+    
+    # Afficher rapport final
+    display_final_report
+    
+    # Export JSON si demandÃ©
+    if $EXPORT_JSON; then
+        export_json_report
+    fi
+    
+    # Restaurer curseur
+    cursor_position $(( TERM_LINES - 1 )) 0
+    cursor_show
+    
+    # Code retour basÃ© sur score global
+    local global_score=$(calculate_global_score)
+    
+    if [[ $global_score -ge 90 ]]; then
+        return 0
+    elif [[ $global_score -ge 75 ]]; then
+        return 0
+    elif [[ $global_score -ge 50 ]]; then
+        return 1
+    else
+        return 2
+    fi
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        MODE CLASSIQUE (SANS HUD)
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+main_classic_flow() {
+    echo "â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—"
+    echo "â•‘        VALIDATEUR SYSTÃˆME ROMiii-ALIOD v${SCRIPT_VERSION}        â•‘"
+    echo "â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo ""
+    
+    validate_system
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_ARCH_ONLY; then
+        validate_directory_structure
+        validate_1r_architecture
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_STRANDS_ONLY; then
+        validate_strands
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_FUNCTIONS_ONLY; then
+        validate_critical_functions
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_CONFIG_ONLY; then
+        validate_configuration
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_PYRAMID_ONLY; then
+        validate_pyramid_system
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_CARRIAGE_ONLY; then
+        validate_carriage_system
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_DIVERT_ONLY; then
+        validate_divert_system
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_PERF_ONLY; then
+        validate_performance
+    fi
+    
+    if ! $VALIDATE_SPECIFIC || $VALIDATE_SEC_ONLY; then
+        validate_security
+    fi
+    
+    # Rapport final en mode classique
+    echo ""
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    echo "                        RAPPORT FINAL"
+    echo "â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•"
+    
+    local global_score=$(calculate_global_score)
+    
+    echo ""
+    echo "Score Global: ${global_score}%"
+    echo "Tests: ${TOTAL_TESTS} (${PASSED_TESTS} rÃ©ussis, ${FAILED_TESTS} Ã©checs)"
+    echo "Critiques: ${CRITICAL_FAILURES}"
+    echo "Avertissements: ${WARNING_COUNT}"
+    
+    if $EXPORT_JSON; then
+        export_json_report
+    fi
+    
+    if [[ $global_score -ge 90 ]]; then
+        return 0
+    elif [[ $global_score -ge 75 ]]; then
+        return 0
+    elif [[ $global_score -ge 50 ]]; then
+        return 1
+    else
+        return 2
+    fi
+}
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#                        POINT D'ENTRÃ‰E PRINCIPAL
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+main() {
+    # Parsing arguments
+    parse_arguments "$@"
+    
+    # Mode quick: seulement architecture + strands
+    if $MODE_QUICK; then
+        VALIDATE_SPECIFIC=true
+        VALIDATE_ARCH_ONLY=true
+        VALIDATE_STRANDS_ONLY=true
+    fi
+    
+    # Choisir le flow appropriÃ©
+    if $MODE_HUD && ! $MODE_CLASSIC; then
+        main_hud_flow
+    else
+        main_classic_flow
+    fi
+}
+
+# ExÃ©cution
+main "$@"

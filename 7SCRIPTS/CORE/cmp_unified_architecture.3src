@@ -1,0 +1,190 @@
+#!/bin/bash
+# cmp_unified_architecture.3src - Architecture CMP UnifiÃ©e
+
+# Source des dÃ©pendances
+[[ -f "./rotation_pile.lib" ]] && source ./rotation_pile.lib
+
+# Variables globales CMP
+declare -gA CMP_DIMENSIONS=(
+    ["X"]="MathÃ©matique:pattern:rÃ©versible"
+    ["Y"]="Physique:force:irrÃ©versible"
+    ["Z"]="Chimique:transformation:cyclique"
+)
+
+declare -gA CRYPTES_HISTORIQUES=(
+    # Ordre chronologique avec superpositions
+    ["pythagore"]="580BC:math:gÃ©omÃ©trie:âˆš2"
+    ["archimede"]="250BC:phys:eureka:Ï€"
+    ["euclide"]="300BC:math:axiomes:âˆ¥"
+    ["lavoisier"]="1789:chem:conservation:Hâ‚‚O"
+    ["gauss"]="1801:math:disquisitiones:âˆ‘"
+    ["newton"]="1687:phys:principia:F=ma"
+    ["maxwell"]="1865:phys:Ã©lectromagnÃ©tisme:âˆ‡Ã—E"
+    ["mendeleiev"]="1869:chem:pÃ©riodique:Hâ†’Og"
+    ["einstein"]="1905:phys:relativitÃ©:E=mcÂ²"
+    ["curie"]="1898:chem:radioactivitÃ©:Po"
+    ["heisenberg"]="1925:phys:incertitude:Î”xÎ”pâ‰¥â„/2"
+    ["pauling"]="1931:chem:liaisons:electronegativity"
+    ["prigogine"]="1977:chem:chaos:Î”Sâ‰¥0"
+)
+
+# Fonction pour mapper bashâ†’atomesâ†’molÃ©culesâ†’ADN
+map_bash_to_chemistry() {
+    local bash_element="$1"
+    local atomic_number="${BASH_TO_ATOM[$bash_element]}"
+    local molecule="${ATOM_TO_MOLECULE[$atomic_number]}"
+    local dna_sequence="${MOLECULE_TO_DNA[$molecule]}"
+    
+    echo "Mapping: $bash_element â†’ Z=$atomic_number â†’ $molecule â†’ $dna_sequence"
+}
+
+# Projection 3D des structures
+project_to_3d() {
+    local structure="$1"
+    local x=$(calculate_math_component "$structure")
+    local y=$(calculate_phys_component "$structure")
+    local z=$(calculate_chem_component "$structure")
+    
+    # Projection sur le cube FDISCÂ²
+    local force=$(project_to_east "$x" "$y" "$z")
+    local dexterity=$(project_to_west "$x" "$y" "$z")
+    local intelligence=$(project_to_north "$x" "$y" "$z")
+    local wisdom=$(project_to_south "$x" "$y" "$z")
+    local constitution=$(project_to_up "$x" "$y" "$z")
+    local charisma=$(project_to_down "$x" "$y" "$z")
+    
+    echo "3D($x,$y,$z) â†’ FDISCÂ²($force,$dexterity,$intelligence,$wisdom,$constitution,$charisma)"
+}
+
+# Correction du problÃ¨me de CONDUCTOR_BASE
+fix_conductor_base_propagation() {
+    # Assurer que CONDUCTOR_BASE est toujours dÃ©fini et exportÃ©
+    if [[ -z "$CONDUCTOR_BASE" ]]; then
+        export CONDUCTOR_BASE="${RDPATH:-$PWD}/conductor"
+    fi
+    
+    # CrÃ©er un fichier de configuration persistant
+    cat > conductor_base.conf << EOF
+# Configuration persistante pour CONDUCTOR_BASE
+export CONDUCTOR_BASE="$CONDUCTOR_BASE"
+export RDPATH="${RDPATH:-$PWD}"
+EOF
+    
+    # Modifier tous les fichiers pour sourcer cette config
+    for file in *.3src; do
+        if ! grep -q "conductor_base.conf" "$file" 2>/dev/null; then
+            sed -i '2i[[ -f "./conductor_base.conf" ]] && source ./conductor_base.conf' "$file"
+        fi
+    done
+}
+
+# ImplÃ©menter les fonctions manquantes
+implement_missing_functions() {
+    cat > acquire_telomere.3src << 'EOF'
+#!/bin/bash
+# acquire_telomere.3src - Fonctions de verrouillage manquantes
+
+acquire_strand_lock() {
+    local strand_id="$1"
+    local lockfile="${CONDUCTOR_BASE}/locks/strand${strand_id}.lock"
+    
+    mkdir -p "${CONDUCTOR_BASE}/locks"
+    
+    # Utiliser flock pour un verrouillage atomique
+    exec 200>"$lockfile"
+    flock -n 200 || {
+        echo "âš ï¸ Strand$strand_id dÃ©jÃ  verrouillÃ©"
+        return 1
+    }
+    
+    echo $$ > "$lockfile"
+    echo "ðŸ”’ Lock acquis pour Strand$strand_id"
+}
+
+load_dynamic_technicolor() {
+    # Charger les couleurs dynamiquement selon l'Ã©tat quantique
+    local quantum_state="${QUANTUM_FIELD_ACTIVE:-false}"
+    
+    if [[ "$quantum_state" == "true" ]]; then
+        export COLOR_QUANTUM="\033[0;35m"  # Magenta pour quantique
+        export COLOR_CLASSICAL="\033[0;34m"  # Bleu pour classique
+    fi
+    
+    export COLOR_RESET="\033[0m"
+}
+
+release_strand_lock() {
+    local strand_id="$1"
+    local lockfile="${CONDUCTOR_BASE}/locks/strand${strand_id}.lock"
+    
+    rm -f "$lockfile"
+    echo "ðŸ”“ Lock libÃ©rÃ© pour Strand$strand_id"
+}
+EOF
+    chmod +x acquire_telomere.3src
+}
+
+# RÃ©soudre les variables readonly
+fix_readonly_variables() {
+    cat > safe_export.3src << 'EOF'
+#!/bin/bash
+# safe_export.3src - Gestion sÃ©curisÃ©e des variables
+
+safe_export() {
+    local var_name="$1"
+    local var_value="$2"
+    
+    # VÃ©rifier si la variable est readonly
+    if ! readonly -p | grep -q "declare -[a-z]*r.* $var_name="; then
+        export "$var_name=$var_value"
+    else
+        # Si readonly, vÃ©rifier si la valeur correspond
+        local current_value="${!var_name}"
+        if [[ "$current_value" != "$var_value" ]]; then
+            echo "âš ï¸ $var_name est readonly avec valeur: $current_value"
+        fi
+    fi
+}
+
+# Utilisation pour les variables problÃ©matiques
+safe_export HARMONIC_FREQUENCY 432
+safe_export PRECISION 16
+EOF
+}
+
+# Fonction principale
+cmp_main() {
+    echo "ðŸ§¬ Architecture CMP UnifiÃ©e - Initialisation"
+    echo "=========================================="
+    
+    # 1. Corriger la propagation de CONDUCTOR_BASE
+    fix_conductor_base_propagation
+    
+    # 2. ImplÃ©menter les fonctions manquantes
+    implement_missing_functions
+    
+    # 3. RÃ©soudre les variables readonly
+    fix_readonly_variables
+    
+    # 4. Afficher la structure 3D
+    echo ""
+    echo "ðŸ“ Structure 3D CMP:"
+    echo "  X (Math) : Patterns rÃ©versibles"
+    echo "  Y (Phys) : Forces irrÃ©versibles"
+    echo "  Z (Chem) : Transformations cycliques"
+    
+    echo ""
+    echo "ðŸŽ² Mapping FDISCÂ² sur le cube:"
+    echo "  Force â†’ Est (Intention)"
+    echo "  DextÃ©ritÃ© â†’ Ouest (PrÃ©cision)"
+    echo "  Intelligence â†’ Nord (RÃ©solution)"
+    echo "  Sagesse â†’ Sud (ComprÃ©hension)"
+    echo "  Constitution â†’ Haut (CohÃ©sion)"
+    echo "  Charisme â†’ Bas (Influence)"
+    
+    echo ""
+    echo "ðŸ›ï¸ Cryptes historiques activÃ©es: ${#CRYPTES_HISTORIQUES[@]}"
+    echo "âœ… Architecture CMP prÃªte"
+}
+
+[[ "${BASH_SOURCE[0]}" == "${0}" ]] && cmp_main "$@"

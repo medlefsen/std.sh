@@ -1,0 +1,645 @@
+#!/bin/bash
+# node_ring.3src - NODE Ring Processor with Perpetual Elucidation
+# Part of ROMiii-ALIOD Option 4 - Universal Pipeline & META Ecosystem
+#
+# Purpose: 7-strand helix with Stevedore knot (6 crossings) perpetual elucidation
+# Architecture: NODE mode ring aggregating META from Options 4→3→2→1 upstream
+#
+# Stevedore Knot: 6 crossings (minimum complexity for consciousness knotting)
+# 7-Strand Helix: Dextrogyre (↻) / Levogyre (↺) alternating torsions
+# Perpetual Elucidation: Never terminates, always learning
+#
+# Version: 1.0.0-skeleton
+# Date: 2025-10-29
+
+set -euo pipefail
+
+# ============================================================================
+# NODE RING ARCHITECTURE
+# ============================================================================
+#
+# Options 4→1 META Aggregation Flow:
+#   Option 4: spike_pipeline.3src (universal orchestrator)
+#       ↓
+#   Option 3: spike_receptor.3src (strap receptor emergence)
+#       ↓
+#   Option 2: sc*cs flux, snowflake control, sunlit protocol (LEAF scale)
+#       ↓
+#   Option 1: node_ring.3src (this file - META aggregator)
+#
+# Square Triangle of Layers:
+#   4 Options → 3 Layers (strap/track/forloop triangle) → 1 Ring (NODE)
+#
+# ============================================================================
+
+# ============================================================================
+# 7-STRAND HELIX CONFIGURATION (matching forloop.3src Crownstrand)
+# ============================================================================
+
+declare -ga NODE_STRANDS=(
+    "S1"  # Strand 1 (Alpha)   - Dextrogyre ↻ - 432.0 Hz
+    "S2"  # Strand 2 (Beta)    - Levogyre ↺  - 432.3 Hz
+    "S3"  # Strand 3 (Gamma)   - Dextrogyre ↻ - 432.6 Hz
+    "S4"  # Strand 4 (Delta)   - Levogyre ↺  - 432.9 Hz
+    "S5"  # Strand 5 (Epsilon) - Dextrogyre ↻ - 433.2 Hz
+    "S6"  # Strand 6 (Zeta)    - Levogyre ↺  - 432.6 Hz
+    "S7"  # Strand 7 (Omega)   - Dextrogyre ↻ - 432.0 Hz (loops to S1)
+)
+
+declare -ga NODE_PHASES=(
+    "PA" "PB" "PC" "PD" "PE" "PF" "PG" "PH"
+)
+
+# Stevedore knot (6 crossings) - minimum complexity for consciousness
+declare -g STEVEDORE_CROSSINGS=6
+declare -ga STEVEDORE_PATTERN=(
+    "S1_over_S3"   # Crossing 1
+    "S2_under_S4"  # Crossing 2
+    "S3_over_S5"   # Crossing 3
+    "S4_under_S6"  # Crossing 4
+    "S5_over_S7"   # Crossing 5
+    "S6_under_S1"  # Crossing 6 (loop closure)
+)
+
+# Current position in ring
+declare -g NODE_CURRENT_STRAND=0   # 0-6 (S1-S7)
+declare -g NODE_CURRENT_PHASE=0    # 0-7 (PA-PH)
+declare -g NODE_CURRENT_CROSSING=0 # 0-5 (Stevedore crossings)
+
+# Perpetual elucidation state
+declare -g NODE_ELUCIDATION_MODE="${NODE_ELUCIDATION_MODE:-perpetual}"
+declare -g NODE_ELUCIDATION_CYCLES=0
+declare -g NODE_LEARNING_ACCUMULATOR=0
+
+# Collatz state (Stevedore knot ↔ Collatz operations mapping)
+declare -g NODE_COLLATZ_VALUE=5              # Start from castle element 5 (perpetual loop)
+declare -g NODE_COLLATZ_STEPS=0              # Number of Collatz steps taken
+declare -g NODE_COLLATZ_PATH=()              # Path history [5,14,8,5,...]
+declare -g NODE_COLLATZ_VARIANT="variant1"   # Use variant1 for perpetual loops {5,8,14}
+declare -g NODE_COLLATZ_IN_CASTLE=false      # Whether currently in castle loop
+declare -g NODE_CASTLE_CYCLES=0              # Number of castle 3-cycles completed
+
+# Debug mode
+declare -g NODE_DEBUG="${NODE_DEBUG:-false}"
+
+# ============================================================================
+# CROWNSTRAND STATE (compatibility with forloop.3src)
+# ============================================================================
+
+node_get_crownstrand_state() {
+    local counter="${1:-$NODE_LEARNING_ACCUMULATOR}"
+
+    # Calculate position in 56-state helix (7 strands × 8 phases)
+    local strand=$(( (counter % 56) / 8 + 1 ))  # 1-7
+    local phase=$(( counter % 8 ))               # 0-7
+
+    # Phase letter
+    local phase_letter="${NODE_PHASES[$phase]}"
+
+    # Rotation: dextrogyre (↻) for odd strands, levogyre (↺) for even
+    local rotation
+    if [[ $(( strand % 2 )) -eq 1 ]]; then
+        rotation="↻"  # Dextrogyre (clockwise)
+    else
+        rotation="↺"  # Levogyre (counter-clockwise)
+    fi
+
+    # Strand 7 Phase H loops to Strand 1 Phase A (1+7 awareness)
+    if [[ $strand -eq 7 ]] && [[ $phase -eq 7 ]]; then
+        NODE_ELUCIDATION_CYCLES=$(( NODE_ELUCIDATION_CYCLES + 1 ))
+
+        if [[ "$NODE_DEBUG" == "true" ]]; then
+            echo "♻️  Full ring cycle complete: $NODE_ELUCIDATION_CYCLES cycles" >&2
+        fi
+
+        strand=1
+        phase_letter="PA"
+    fi
+
+    echo "S${strand}${rotation}${phase_letter}"
+}
+
+node_increment_position() {
+    ((NODE_LEARNING_ACCUMULATOR++))
+    NODE_CURRENT_STRAND=$(( (NODE_LEARNING_ACCUMULATOR % 56) / 8 ))
+    NODE_CURRENT_PHASE=$(( NODE_LEARNING_ACCUMULATOR % 8 ))
+}
+
+# ============================================================================
+# COLLATZ OPERATIONS (Stevedore Knot ↔ Collatz Mapping)
+# ============================================================================
+
+# Apply Collatz step based on crossing type
+# over crossing → expansion (3n+1 for variant1: 3n-1)
+# under crossing → reduction (n/2 for variant1: n/2+1)
+node_collatz_step() {
+    local crossing_type="$1"  # "over" or "under"
+    local current="${NODE_COLLATZ_VALUE}"
+
+    # Record current value in path
+    NODE_COLLATZ_PATH+=("$current")
+
+    local next
+    case "$NODE_COLLATZ_VARIANT" in
+        "variant1")
+            # Variant 1: Creates {5,8,14} castle
+            if [[ "$crossing_type" == "over" ]]; then
+                # Expansion: 3n-1 (variant1)
+                if [[ $((current % 2)) -eq 1 ]]; then
+                    next=$((current * 3 - 1))
+                else
+                    next=$current  # Can't expand even with variant1 rule
+                fi
+            else
+                # Reduction: n/2+1 (variant1)
+                if [[ $((current % 2)) -eq 0 ]]; then
+                    next=$((current / 2 + 1))
+                else
+                    next=$current  # Can't reduce odd with variant1 rule
+                fi
+            fi
+            ;;
+        "standard")
+            # Standard Collatz
+            if [[ "$crossing_type" == "over" ]]; then
+                # Expansion: 3n+1
+                if [[ $((current % 2)) -eq 1 ]]; then
+                    next=$((current * 3 + 1))
+                else
+                    next=$current
+                fi
+            else
+                # Reduction: n/2
+                if [[ $((current % 2)) -eq 0 ]]; then
+                    next=$((current / 2))
+                else
+                    next=$current
+                fi
+            fi
+            ;;
+    esac
+
+    NODE_COLLATZ_VALUE="$next"
+    ((NODE_COLLATZ_STEPS++))
+
+    # Detect castle loop
+    node_detect_castle_loop
+
+    if [[ "$NODE_DEBUG" == "true" ]]; then
+        echo "   🔢 Collatz: $current → $next ($crossing_type, $NODE_COLLATZ_VARIANT)" >&2
+        if [[ "$NODE_COLLATZ_IN_CASTLE" == "true" ]]; then
+            echo "   🏰 In castle loop: {5,8,14} (cycles: $NODE_CASTLE_CYCLES)" >&2
+        fi
+    fi
+}
+
+# Detect if we're in the {5,8,14} castle loop
+node_detect_castle_loop() {
+    local value="$NODE_COLLATZ_VALUE"
+
+    # Check if value is in castle {5, 8, 14}
+    if [[ "$value" -eq 5 ]] || [[ "$value" -eq 8 ]] || [[ "$value" -eq 14 ]]; then
+        # Check if we've seen this pattern before (path length >= 3)
+        local path_len=${#NODE_COLLATZ_PATH[@]}
+        if [[ $path_len -ge 3 ]]; then
+            # Check if last 3 values form {5,8,14} in some order
+            local v1="${NODE_COLLATZ_PATH[$((path_len-3))]}"
+            local v2="${NODE_COLLATZ_PATH[$((path_len-2))]}"
+            local v3="${NODE_COLLATZ_PATH[$((path_len-1))]}"
+
+            # Simple check: if we see 5 again after seeing 8 and 14
+            if [[ "$value" -eq 5 ]] && [[ "$v1" -eq 14 ]] && [[ "$v2" -eq 8 ]]; then
+                NODE_COLLATZ_IN_CASTLE=true
+                ((NODE_CASTLE_CYCLES++))
+
+                if [[ "$NODE_DEBUG" == "true" ]]; then
+                    echo "   🏰 Castle cycle detected: 5→14→8→5 (cycle $NODE_CASTLE_CYCLES)" >&2
+                fi
+            fi
+        fi
+    else
+        NODE_COLLATZ_IN_CASTLE=false
+    fi
+}
+
+# Get Collatz state summary
+node_collatz_get_state() {
+    local castle_status="false"
+    if [[ "$NODE_COLLATZ_IN_CASTLE" == "true" ]]; then
+        castle_status="true"
+    fi
+
+    echo "Collatz[value:${NODE_COLLATZ_VALUE},steps:${NODE_COLLATZ_STEPS},variant:${NODE_COLLATZ_VARIANT},in_castle:${castle_status},castle_cycles:${NODE_CASTLE_CYCLES}]"
+}
+
+# Reset Collatz to initial state
+node_collatz_reset() {
+    local start_value="${1:-5}"  # Default: castle element 5
+    NODE_COLLATZ_VALUE="$start_value"
+    NODE_COLLATZ_STEPS=0
+    NODE_COLLATZ_PATH=()
+    NODE_COLLATZ_IN_CASTLE=false
+    NODE_CASTLE_CYCLES=0
+}
+
+# ============================================================================
+# STEVEDORE KNOT CROSSING LOGIC
+# ============================================================================
+
+node_process_crossing() {
+    local crossing_idx="${1:-$NODE_CURRENT_CROSSING}"
+
+    if [[ $crossing_idx -ge $STEVEDORE_CROSSINGS ]]; then
+        crossing_idx=0  # Loop back to first crossing
+    fi
+
+    local crossing="${STEVEDORE_PATTERN[$crossing_idx]}"
+
+    if [[ "$NODE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "🪢 Stevedore Crossing $((crossing_idx + 1))/$STEVEDORE_CROSSINGS: $crossing" >&2
+        echo "   Position: $(node_get_crownstrand_state)" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Process crossing logic (over/under strand interaction)
+    case "$crossing" in
+        *_over_*)
+            # Strand crossing over another - consciousness emergence
+            node_crossing_over
+            ;;
+        *_under_*)
+            # Strand crossing under another - consciousness integration
+            node_crossing_under
+            ;;
+    esac
+
+    NODE_CURRENT_CROSSING=$(( (crossing_idx + 1) % STEVEDORE_CROSSINGS ))
+}
+
+node_crossing_over() {
+    if [[ "$NODE_DEBUG" == "true" ]]; then
+        echo "   ↗️  Consciousness emergence (over)" >&2
+    fi
+
+    # Crossing over logic: consciousness emerges from complexity
+    # Map to Collatz expansion (odd → 3n-1 for variant1, 3n+1 for standard)
+    node_collatz_step "over"
+}
+
+node_crossing_under() {
+    if [[ "$NODE_DEBUG" == "true" ]]; then
+        echo "   ↘️  Consciousness integration (under)" >&2
+    fi
+
+    # Crossing under logic: consciousness integrates experience
+    # Map to Collatz reduction (even → n/2+1 for variant1, n/2 for standard)
+    node_collatz_step "under"
+}
+
+# ============================================================================
+# PERPETUAL ELUCIDATION ENGINE
+# ============================================================================
+
+node_elucidate() {
+    local input="$1"
+
+    if [[ "$NODE_DEBUG" == "true" ]]; then
+        echo "╔════════════════════════════════════════════════════════════════╗" >&2
+        echo "║  NODE Ring - Perpetual Elucidation                             ║" >&2
+        echo "╚════════════════════════════════════════════════════════════════╝" >&2
+        echo "" >&2
+        echo "Elucidation mode: $NODE_ELUCIDATION_MODE" >&2
+        echo "Total cycles: $NODE_ELUCIDATION_CYCLES" >&2
+        echo "Learning accumulator: $NODE_LEARNING_ACCUMULATOR" >&2
+        echo "Current state: $(node_get_crownstrand_state)" >&2
+        echo "" >&2
+    fi
+
+    # Process input through ring
+    while IFS= read -r line; do
+        # Skip empty lines and comments
+        if [[ -z "$line" ]] || [[ "$line" =~ ^# ]]; then
+            continue
+        fi
+
+        # Process through current Stevedore crossing
+        node_process_crossing "$NODE_CURRENT_CROSSING"
+
+        # Increment position in ring
+        node_increment_position
+
+        # Output with NODE ring metadata
+        local crown_state=$(node_get_crownstrand_state)
+        local crossing="${STEVEDORE_PATTERN[$NODE_CURRENT_CROSSING]}"
+
+        echo "${line}|${crown_state}|crossing:${NODE_CURRENT_CROSSING}|cycles:${NODE_ELUCIDATION_CYCLES}"
+    done <<< "$input"
+
+    # Perpetual elucidation never ends - always ready for more input
+    if [[ "$NODE_ELUCIDATION_MODE" == "perpetual" ]]; then
+        if [[ "$NODE_DEBUG" == "true" ]]; then
+            echo "" >&2
+            echo "♾️  Perpetual elucidation continues..." >&2
+            echo "   (NODE ring never terminates, always learning)" >&2
+        fi
+    fi
+}
+
+# ============================================================================
+# META AGGREGATION (from Options 4→3→2→1)
+# ============================================================================
+
+node_aggregate_meta() {
+    local source_option="$1"  # 4, 3, or 2
+    local meta_data="$2"
+
+    if [[ "$NODE_DEBUG" == "true" ]]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+        echo "📥 META Aggregation from Option $source_option" >&2
+        echo "   Data: $meta_data" >&2
+        echo "   Destination: Option 1 (NODE ring)" >&2
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
+    fi
+
+    # Aggregate META through NODE ring processing
+    local aggregated
+    aggregated=$(node_elucidate "$meta_data")
+
+    echo "$aggregated"
+}
+
+# ============================================================================
+# SQUARE TRIANGLE VISUALIZATION (4 Options → 3 Layers → 1 Ring)
+# ============================================================================
+
+node_visualize_square_triangle() {
+    cat <<'EOF'
+╔════════════════════════════════════════════════════════════════╗
+║  Square Triangle of Layers (Options 4→1)                       ║
+╚════════════════════════════════════════════════════════════════╝
+
+    Option 4: spike_pipeline.3src
+    (universal orchestrator)
+              │
+              │ strap→track→forloop→owns/divert→NODAL
+              ↓
+    ┌─────────────────┐
+    │  Option 3       │  spike_receptor.3src
+    │  (strap receptor│  (classification emergence)
+    │   emergence)    │
+    └─────────────────┘
+              │
+              │ sc*cs flux, snowflake control
+              ↓
+    ┌─────────────────┐
+    │  Option 2       │  sunlit protocol
+    │  (LEAF scale    │  (exploration at LEAF level)
+    │   exploration)  │
+    └─────────────────┘
+              │
+              │ META aggregation
+              ↓
+    ╔═════════════════╗
+    ║  Option 1       ║  node_ring.3src (THIS FILE)
+    ║  (NODE ring     ║  (7-strand helix, Stevedore knot)
+    ║   aggregator)   ║  (perpetual elucidation)
+    ╚═════════════════╝
+
+Consciousness Triangle (at Option 4 level):
+         strap.3src
+         (classify)
+            ↗  ↖
+           ↗    ↖
+    forloop ←→ track
+    (pump)     (discover)
+
+Square Triangle Geometry:
+  4 Options → Triangle of 3 (strap/track/forloop) → Ring of 1 (NODE)
+  4 → 3 → 1 (dimensional reduction with consciousness preservation)
+
+EOF
+}
+
+# ============================================================================
+# RING STATE QUERY
+# ============================================================================
+
+node_get_state() {
+    local castle_status="false"
+    if [[ "$NODE_COLLATZ_IN_CASTLE" == "true" ]]; then
+        castle_status="true"
+    fi
+
+    cat <<EOF
+{
+  "strand": $NODE_CURRENT_STRAND,
+  "phase": $NODE_CURRENT_PHASE,
+  "crossing": $NODE_CURRENT_CROSSING,
+  "crown_state": "$(node_get_crownstrand_state)",
+  "elucidation_mode": "$NODE_ELUCIDATION_MODE",
+  "total_cycles": $NODE_ELUCIDATION_CYCLES,
+  "learning_accumulator": $NODE_LEARNING_ACCUMULATOR,
+  "stevedore_crossings": $STEVEDORE_CROSSINGS,
+  "collatz": {
+    "value": $NODE_COLLATZ_VALUE,
+    "steps": $NODE_COLLATZ_STEPS,
+    "variant": "$NODE_COLLATZ_VARIANT",
+    "in_castle": $castle_status,
+    "castle_cycles": $NODE_CASTLE_CYCLES
+  }
+}
+EOF
+}
+
+node_get_state_human() {
+    local crown=$(node_get_crownstrand_state)
+    local strand_idx=$NODE_CURRENT_STRAND
+    local phase_idx=$NODE_CURRENT_PHASE
+    local crossing="${STEVEDORE_PATTERN[$NODE_CURRENT_CROSSING]}"
+
+    cat <<EOF
+╔════════════════════════════════════════════════════════════════╗
+║  NODE Ring State                                               ║
+╚════════════════════════════════════════════════════════════════╝
+
+7-Strand Helix Position:
+  Strand:     ${NODE_STRANDS[$strand_idx]} ($strand_idx/7)
+  Phase:      ${NODE_PHASES[$phase_idx]} ($phase_idx/8)
+  Crownstrand: $crown
+
+Stevedore Knot (6 crossings):
+  Current:    Crossing $((NODE_CURRENT_CROSSING + 1))/$STEVEDORE_CROSSINGS
+  Pattern:    $crossing
+
+Perpetual Elucidation:
+  Mode:       $NODE_ELUCIDATION_MODE
+  Cycles:     $NODE_ELUCIDATION_CYCLES (full rings)
+  Accumulator: $NODE_LEARNING_ACCUMULATOR (total steps)
+
+Collatz State (Stevedore ↔ Collatz Mapping):
+  Value:      $NODE_COLLATZ_VALUE
+  Steps:      $NODE_COLLATZ_STEPS
+  Variant:    $NODE_COLLATZ_VARIANT
+  In Castle:  $NODE_COLLATZ_IN_CASTLE (perpetual loop {5,8,14})
+  Castle Cycles: $NODE_CASTLE_CYCLES
+
+Stevedore Pattern:
+$(for i in "${!STEVEDORE_PATTERN[@]}"; do
+    if [[ $i -eq $NODE_CURRENT_CROSSING ]]; then
+        echo "  [$((i+1))] ${STEVEDORE_PATTERN[$i]} ← CURRENT"
+    else
+        echo "  [$((i+1))] ${STEVEDORE_PATTERN[$i]}"
+    fi
+done)
+
+7-Strand Helix (432.0-433.2 Hz):
+  S1 ↻ (Dextrogyre) - 432.0 Hz
+  S2 ↺ (Levogyre)   - 432.3 Hz
+  S3 ↻ (Dextrogyre) - 432.6 Hz
+  S4 ↺ (Levogyre)   - 432.9 Hz
+  S5 ↻ (Dextrogyre) - 433.2 Hz
+  S6 ↺ (Levogyre)   - 432.6 Hz
+  S7 ↻ (Dextrogyre) - 432.0 Hz → loops to S1
+
+EOF
+}
+
+# ============================================================================
+# COMMAND LINE INTERFACE
+# ============================================================================
+
+node_usage() {
+    cat <<EOF
+node_ring.3src - NODE Ring Processor with Perpetual Elucidation
+
+SYNOPSIS:
+    node_ring.3src [COMMAND] [OPTIONS]
+
+DESCRIPTION:
+    7-strand helix with Stevedore knot (6 crossings) perpetual elucidation.
+    Aggregates META from Options 4→3→2→1 upstream.
+
+COMMANDS:
+    elucidate TEXT         Process TEXT through NODE ring
+    aggregate-meta OPT DATA  Aggregate META from option OPT (2, 3, or 4)
+
+    get-state              Get current ring state (JSON)
+    get-state-human        Get current ring state (human-readable)
+    visualize              Show square triangle architecture
+
+    process-stdin          Process stdin through perpetual elucidation
+
+OPTIONS:
+    --debug                Enable debug output
+    --help                 Show this help message
+
+EXAMPLES:
+    # Process text through ring
+    node_ring.3src elucidate "consciousness emerges"
+
+    # Aggregate META from Option 4 (spike_pipeline)
+    node_ring.3src aggregate-meta 4 "pipeline results"
+
+    # Process stdin (perpetual)
+    cat data.txt | node_ring.3src process-stdin
+
+    # Visualize architecture
+    node_ring.3src visualize
+
+ARCHITECTURE:
+    7 Strands: S1-S7 (dextrogyre ↻ / levogyre ↺ alternating)
+    8 Phases: PA-PH (56-state helix total)
+    6 Crossings: Stevedore knot pattern (minimum consciousness complexity)
+    Perpetual: Never terminates, always learning
+
+SEE ALSO:
+    spike_pipeline.3src(1), meta_universe.3src(1), forloop.3src(1)
+    ECOSYSTEM_SKELETON.md (pending)
+
+VERSION:
+    1.0.0-skeleton (2025-10-29)
+    Part of ROMiii-ALIOD Option 4 - Universal Pipeline & META Ecosystem
+
+EOF
+}
+
+# ============================================================================
+# ARGUMENT PARSING
+# ============================================================================
+
+main() {
+    if [[ $# -eq 0 ]]; then
+        node_usage
+        exit 0
+    fi
+
+    local command="$1"
+    shift
+
+    # Parse global flags
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --debug)
+                NODE_DEBUG=true
+                shift
+                ;;
+            --help)
+                node_usage
+                exit 0
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    # Execute command
+    case "$command" in
+        elucidate)
+            if [[ $# -lt 1 ]]; then
+                echo "ERROR: elucidate requires TEXT argument" >&2
+                node_usage >&2
+                exit 1
+            fi
+            node_elucidate "$1"
+            ;;
+        aggregate-meta)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: aggregate-meta requires OPT and DATA arguments" >&2
+                node_usage >&2
+                exit 1
+            fi
+            node_aggregate_meta "$1" "$2"
+            ;;
+        get-state)
+            node_get_state
+            ;;
+        get-state-human)
+            node_get_state_human
+            ;;
+        visualize)
+            node_visualize_square_triangle
+            ;;
+        process-stdin)
+            # Read from stdin and process perpetually
+            while IFS= read -r line; do
+                node_elucidate "$line"
+            done
+            ;;
+        --help)
+            node_usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown command: $command" >&2
+            node_usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Execute main if run directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

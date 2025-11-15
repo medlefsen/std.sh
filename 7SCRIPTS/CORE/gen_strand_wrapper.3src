@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# CORE/gen_strand_wrapper.3src
+# Strand-Aware Wrapper for gen.3src (Strand 2: Beta/Navigation)
+
+set -euo pipefail
+
+# Source strand awareness
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/strand_aware.inc"
+
+# Override for correct detection
+export MY_TOOL="gen.3src"
+export MY_STRAND=2
+
+# Handle strand options
+case "${1:-}" in
+    --strand-info|--strand)
+        get_my_strand_info
+        exit 0
+        ;;
+    --strand-status)
+        if am_i_active; then
+            echo "Strand $MY_STRAND (Beta/Navigation): ACTIVE ✓"
+            echo "Tool: gen.3src"
+            echo "Function: Pathway/Routing"
+            echo "Frequency: $(get_my_frequency) Hz $(get_my_chirality)"
+            exit 0
+        else
+            echo "Strand $MY_STRAND: INACTIVE"
+            echo "Run: strand_activator.3src activate 2"
+            exit 1
+        fi
+        ;;
+    --strand-banner)
+        show_strand_banner
+        exit 0
+        ;;
+esac
+
+# Delegate to original
+if [[ -f /home/cam/gen.3src ]]; then
+    exec /home/cam/gen.3src "$@"
+else
+    echo "ERROR: Original gen.3src not found" >&2
+    exit 1
+fi

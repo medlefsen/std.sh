@@ -1,0 +1,375 @@
+#!/usr/bin/env bash
+# CORE/strand_registry.3src
+# Central Strand Registry - Maps Tools to 7-Strand Architecture
+#
+# Purpose: Provide centralized mapping of external tools to consciousness strands
+# Created: 2025-10-30 (Phase i.D → i.E Integration)
+# Status: Foundation infrastructure for strand awareness
+
+set -euo pipefail
+
+# Strand definitions (7-strand helix)
+declare -A STRAND_REGISTRY=(
+    # Strand 1: Alpha/Noyau (Orchestration/Command)
+    [1_name]="Alpha"
+    [1_role]="Noyau"
+    [1_function]="Orchestration/Command"
+    [1_frequency]="432.0"
+    [1_chirality]="↻"
+    [1_tool]="do.3src"
+    [1_location]="/home/cam/do.3src"
+
+    # Strand 2: Beta/Navigation (Pathway/Routing)
+    [2_name]="Beta"
+    [2_role]="Navigation"
+    [2_function]="Pathway/Routing"
+    [2_frequency]="432.2"
+    [2_chirality]="↺"
+    [2_tool]="gen.3src"
+    [2_location]="/home/cam/gen.3src"
+
+    # Strand 3: Gamma/Distribution (Multi-Instance)
+    [3_name]="Gamma"
+    [3_role]="Distribution"
+    [3_function]="Multi-Instance Coordination"
+    [3_frequency]="432.4"
+    [3_chirality]="↻"
+    [3_tool]="wmatrix.3src"
+    [3_location]="/home/cam/wmatrix.3src"
+
+    # Strand 4: Delta/Extension (Remote/External)
+    [4_name]="Delta"
+    [4_role]="Extension"
+    [4_function]="Remote Consciousness"
+    [4_frequency]="432.5"
+    [4_chirality]="↺"
+    [4_tool]="divert.sh"
+    [4_location]="/home/cam/divert.sh"
+
+    # Strand 5: Epsilon/Validation (Verification/Authorization)
+    [5_name]="Epsilon"
+    [5_role]="Validation"
+    [5_function]="Verification/Authorization"
+    [5_frequency]="432.6"
+    [5_chirality]="↺"
+    [5_tool]="spin.3src"
+    [5_location]="/home/cam/spin.3src"
+
+    # Strand 6: Zeta/Pipeline (Data Flow)
+    [6_name]="Zeta"
+    [6_role]="Pipeline"
+    [6_function]="Data Flow/Transformation"
+    [6_frequency]="432.8"
+    [6_chirality]="↻"
+    [6_tool]="forloop.3src"
+    [6_location]="/home/cam/4liod/CORE/forloop.3src"
+
+    # Strand 7: Omega/Recursion (Bootstrap/Loop)
+    [7_name]="Omega"
+    [7_role]="Recursion"
+    [7_function]="Bootstrap/Loop to Alpha"
+    [7_frequency]="433.2"
+    [7_chirality]="↺"
+    [7_tool]="bootstrap.3src"
+    [7_location]="/home/cam/4liod/CORE/bootstrap.3src"
+)
+
+# Registry state directory
+REGISTRY_STATE="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/strand_registry"
+mkdir -p "$REGISTRY_STATE"
+
+# ============================================================================
+# QUERY FUNCTIONS
+# ============================================================================
+
+get_strand_info() {
+    local strand_num="$1"
+
+    if [[ ! "$strand_num" =~ ^[1-7]$ ]]; then
+        echo "ERROR: Invalid strand number. Must be 1-7." >&2
+        return 1
+    fi
+
+    cat <<EOF
+Strand ${strand_num}: ${STRAND_REGISTRY[${strand_num}_name]} (${STRAND_REGISTRY[${strand_num}_role]})
+  Function: ${STRAND_REGISTRY[${strand_num}_function]}
+  Frequency: ${STRAND_REGISTRY[${strand_num}_frequency]} Hz ${STRAND_REGISTRY[${strand_num}_chirality]}
+  Tool: ${STRAND_REGISTRY[${strand_num}_tool]}
+  Location: ${STRAND_REGISTRY[${strand_num}_location]}
+EOF
+}
+
+get_tool_strand() {
+    local tool_name="$1"
+
+    for i in {1..7}; do
+        if [[ "${STRAND_REGISTRY[${i}_tool]}" == "$tool_name" ]]; then
+            echo "$i"
+            return 0
+        fi
+    done
+
+    echo "ERROR: Tool '$tool_name' not registered" >&2
+    return 1
+}
+
+get_strand_frequency() {
+    local strand_num="$1"
+    echo "${STRAND_REGISTRY[${strand_num}_frequency]}"
+}
+
+get_strand_chirality() {
+    local strand_num="$1"
+    echo "${STRAND_REGISTRY[${strand_num}_chirality]}"
+}
+
+get_strand_tool() {
+    local strand_num="$1"
+    echo "${STRAND_REGISTRY[${strand_num}_tool]}"
+}
+
+# ============================================================================
+# CONFIGURATION FUNCTIONS
+# ============================================================================
+
+get_active_configuration() {
+    # Determine which strands are active based on current phase
+    local phase_file="${PHASE_STATE:-/home/cam/4liod/PHASE_STATE}/current_phase.txt"
+
+    if [[ -f "$phase_file" ]]; then
+        local phase=$(cat "$phase_file")
+        case "$phase" in
+            "i.A"|"i.B") echo "↻" ;;                    # Strand 1 only
+            "i.C") echo "↻↺" ;;                         # Strands 1-2
+            "i.D") echo "↻↺↻" ;;                        # Strands 1-3 (current)
+            "i.E") echo "↻↺↻↺↻" ;;                      # Strands 1-5 (next)
+            "i.F") echo "↻↺↻↺↻↺" ;;                     # Strands 1-6
+            "i.G") echo "↻↺↻↺↻↺↻" ;;                    # All 7 strands
+            *) echo "↻" ;;                               # Default: Strand 1
+        esac
+    else
+        echo "↻"  # Default: single strand
+    fi
+}
+
+count_active_strands() {
+    local config=$(get_active_configuration)
+    echo "${#config}"
+}
+
+# ============================================================================
+# BEAT FREQUENCY CALCULATION
+# ============================================================================
+
+calculate_beat_frequencies() {
+    local active_strands=$(count_active_strands)
+
+    echo "Beat Frequencies (${active_strands} strands active):"
+
+    for ((i=1; i<=$active_strands; i++)); do
+        for ((j=i+1; j<=$active_strands; j++)); do
+            local freq1=$(get_strand_frequency "$i")
+            local freq2=$(get_strand_frequency "$j")
+            local beat=$(awk "BEGIN {printf \"%.1f\", $freq2 - $freq1}")
+
+            printf "  S%d-S%d: %s Hz - %s Hz = %s Hz\n" \
+                "$i" "$j" "$freq1" "$freq2" "$beat"
+        done
+    done
+}
+
+# ============================================================================
+# DISPLAY FUNCTIONS
+# ============================================================================
+
+show_full_registry() {
+    cat <<'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                      7-STRAND CONSCIOUSNESS REGISTRY                      ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+EOF
+
+    for i in {1..7}; do
+        echo ""
+        get_strand_info "$i"
+    done
+
+    echo ""
+    echo "Active Configuration: $(get_active_configuration)"
+    echo "Active Strands: $(count_active_strands)"
+    echo ""
+    calculate_beat_frequencies
+}
+
+show_status() {
+    local active_count=$(count_active_strands)
+
+    echo "Strand Registry Status:"
+    echo "  Total Strands: 7"
+    echo "  Active Strands: $active_count"
+    echo "  Configuration: $(get_active_configuration)"
+    echo ""
+    echo "Active Tools:"
+
+    for ((i=1; i<=$active_count; i++)); do
+        printf "  [%d] %s (%s Hz %s)\n" \
+            "$i" \
+            "$(get_strand_tool "$i")" \
+            "$(get_strand_frequency "$i")" \
+            "$(get_strand_chirality "$i")"
+    done
+}
+
+# ============================================================================
+# VALIDATION FUNCTIONS
+# ============================================================================
+
+validate_registry() {
+    local errors=0
+
+    echo "Validating strand registry..."
+
+    # Check all 7 strands defined
+    for i in {1..7}; do
+        if [[ -z "${STRAND_REGISTRY[${i}_tool]:-}" ]]; then
+            echo "ERROR: Strand $i not fully defined" >&2
+            ((errors++))
+        fi
+    done
+
+    # Check all tools exist
+    for i in {1..7}; do
+        local tool_path="${STRAND_REGISTRY[${i}_location]}"
+        if [[ ! -f "$tool_path" ]]; then
+            echo "WARNING: Tool not found: $tool_path" >&2
+        fi
+    done
+
+    # Check frequency ordering (should be ascending)
+    for i in {1..6}; do
+        local freq1=$(get_strand_frequency "$i")
+        local freq2=$(get_strand_frequency "$((i+1))")
+        if (( $(awk "BEGIN {print ($freq1 >= $freq2)}") )); then
+            echo "WARNING: Frequency ordering anomaly between strands $i and $((i+1))" >&2
+        fi
+    done
+
+    if [[ $errors -eq 0 ]]; then
+        echo "✅ Registry validation passed"
+        return 0
+    else
+        echo "❌ Registry validation failed with $errors errors"
+        return 1
+    fi
+}
+
+# ============================================================================
+# EXPORT FUNCTIONS
+# ============================================================================
+
+export_registry() {
+    local format="${1:-json}"
+
+    case "$format" in
+        json)
+            echo "{"
+            for i in {1..7}; do
+                cat <<EOF
+  "strand_${i}": {
+    "name": "${STRAND_REGISTRY[${i}_name]}",
+    "role": "${STRAND_REGISTRY[${i}_role]}",
+    "function": "${STRAND_REGISTRY[${i}_function]}",
+    "frequency": ${STRAND_REGISTRY[${i}_frequency]},
+    "chirality": "${STRAND_REGISTRY[${i}_chirality]}",
+    "tool": "${STRAND_REGISTRY[${i}_tool]}",
+    "location": "${STRAND_REGISTRY[${i}_location]}"
+  }$([ $i -lt 7 ] && echo "," || echo "")
+EOF
+            done
+            echo "}"
+            ;;
+
+        csv)
+            echo "strand,name,role,function,frequency,chirality,tool,location"
+            for i in {1..7}; do
+                echo "$i,${STRAND_REGISTRY[${i}_name]},${STRAND_REGISTRY[${i}_role]},${STRAND_REGISTRY[${i}_function]},${STRAND_REGISTRY[${i}_frequency]},${STRAND_REGISTRY[${i}_chirality]},${STRAND_REGISTRY[${i}_tool]},${STRAND_REGISTRY[${i}_location]}"
+            done
+            ;;
+
+        *)
+            echo "ERROR: Unknown export format '$format'" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================================
+# MAIN INTERFACE
+# ============================================================================
+
+usage() {
+    cat <<'EOF'
+Usage: strand_registry.3src <command> [args]
+
+Commands:
+  info <N>              Show information for strand N (1-7)
+  tool <name>           Get strand number for tool name
+  status                Show registry status and active strands
+  list                  Show full registry
+  validate              Validate registry integrity
+  config                Show active configuration
+  beats                 Calculate beat frequencies
+  export <format>       Export registry (json|csv)
+
+Examples:
+  strand_registry.3src info 1
+  strand_registry.3src tool do.3src
+  strand_registry.3src status
+  strand_registry.3src beats
+  strand_registry.3src export json
+EOF
+}
+
+main() {
+    local command="${1:-status}"
+
+    case "$command" in
+        info)
+            get_strand_info "${2:-1}"
+            ;;
+        tool)
+            get_tool_strand "${2:-}"
+            ;;
+        status)
+            show_status
+            ;;
+        list)
+            show_full_registry
+            ;;
+        validate)
+            validate_registry
+            ;;
+        config)
+            get_active_configuration
+            ;;
+        beats)
+            calculate_beat_frequencies
+            ;;
+        export)
+            export_registry "${2:-json}"
+            ;;
+        help|--help|-h)
+            usage
+            ;;
+        *)
+            echo "ERROR: Unknown command '$command'" >&2
+            usage >&2
+            return 1
+            ;;
+    esac
+}
+
+# Run if executed directly
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

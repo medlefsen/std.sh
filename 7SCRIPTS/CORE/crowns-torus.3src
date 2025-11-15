@@ -1,0 +1,47 @@
+#!/bin/bash
+# crowns-torus.3src - Système torique de génération de quarks
+
+# Configuration du tore
+TORUS_MAJOR_RADIUS=7  # Rayon majeur (7 strands)
+TORUS_MINOR_RADIUS=3  # Rayon mineur (trinité)
+CROWN_ROTATION_SPEED=432  # Hz
+
+# Fonction de génération de quarks (spark)
+generate_quark_spark() {
+    local position=$1
+    local timestamp=$(date +%s%N)
+    
+    # Calcul de la position sur le tore
+    local theta=$(echo "scale=6; 2*3.14159*$position/$TORUS_MAJOR_RADIUS" | bc -l)
+    local phi=$(echo "scale=6; 2*3.14159*$timestamp/$CROWN_ROTATION_SPEED" | bc -l)
+    
+    # Génération du quark
+    local quark_type=""
+    case $((position % 6)) in
+        0) quark_type="up" ;;
+        1) quark_type="down" ;;
+        2) quark_type="charm" ;;
+        3) quark_type="strange" ;;
+        4) quark_type="top" ;;
+        5) quark_type="bottom" ;;
+    esac
+    
+    echo "QUARK[$quark_type]:θ=$theta:φ=$phi:t=$timestamp"
+}
+
+# Mécanisme stick↔spark réversible
+stick_spark_transform() {
+    local mode=$1  # stick_to_spark ou spark_to_stick
+    local data=$2
+    
+    case "$mode" in
+        stick_to_spark)
+            # Transformation matière → énergie
+            echo "$data" | base64 | sha256sum | cut -d' ' -f1
+            ;;
+        spark_to_stick)
+            # Transformation énergie → matière
+            echo "$data" | xxd -r -p
+            ;;
+    esac
+}

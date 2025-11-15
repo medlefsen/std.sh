@@ -1,0 +1,684 @@
+#!/bin/bash
+# tetrom_unified.3src - Architecture TETROM Unifiée
+# Système de configuration atomique compressée avec 8 modes × 4 surjectifs × 3 bijectifs
+# Intégration complète : pyramid_config + adaptive_bootstrap + carriage + slabcat + kmenu + macros
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    INITIALISATION DU SYSTÈME DE MACROS                    ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Détection et chargement du système std.sh si disponible
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STDSH_AVAILABLE=false
+
+if [[ -f "$SCRIPT_DIR/bin/std.sh" ]]; then
+    export STDSH_PATH="$SCRIPT_DIR"
+    eval "$(./bin/std.sh)"
+    use macro
+    use args
+    use error
+    use meta
+    STDSH_AVAILABLE=true
+    echo "🎯 Système de macros std.sh chargé avec succès"
+fi
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    CONFIGURATION TETROM ATOMIQUE                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# État quantique complet (8 bits pour 8 tétraèdres)
+declare -g TETROM_STATE="00000000"
+declare -g TETROM_MODE=""
+declare -g TETROM_CONTEXT=""
+
+# Matrice complète des 8 modes
+declare -gA TETROM_MODES=(
+    ["00000001"]="source:passive:init"           # Mode 1
+    ["00000010"]="external:normal:prime"         # Mode 2  
+    ["00000100"]="external:reinit:prime"         # Mode 3
+    ["00000111"]="external:reinit:post"          # Mode 4
+    ["00001000"]="internal:reinit:prime"         # Mode 5
+    ["00010000"]="internal:normal:prime"         # Mode 6
+    ["00100000"]="internal:reinit:post"          # Mode 7
+    ["01000000"]="internal:normal:post"          # Mode 8
+)
+
+# 4 Modes surjectifs (plusieurs entrées → une sortie)
+declare -gA SURJECTIVE_MODES=(
+    ["transform"]="Transformation multiple vers unique"
+    ["replicate"]="Réplication avec convergence"
+    ["propagate"]="Propagation multi-source"
+    ["intussuscept"]="Intussusception récursive"
+)
+
+# 3 Modes bijectifs (correspondance un-à-un)
+declare -gA BIJECTIVE_MODES=(
+    ["intussuscept"]="Intussusception bijective stricte"
+    ["stabilize"]="Stabilisation avec correspondance unique"
+    ["externalize"]="Externalisation bijective"
+)
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    INTÉGRATION CARRIAGE POUR COMPTABILITÉ                 ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Interface avec carriage.3src pour analyse exacte
+carriage_analyze() {
+    local file="$1"
+    local mode="${2:-precise}"
+    
+    if [[ -x "$SCRIPT_DIR/carriage.3src" ]]; then
+        CARRIAGE_MODE="$mode" \
+        CARRIAGE_OUTPUT_DIR="$SCRIPT_DIR/.tetrom_carriage" \
+        "$SCRIPT_DIR/carriage.3src" "$file"
+        
+        # Récupérer les métriques
+        local manifest="$SCRIPT_DIR/.tetrom_carriage/$(ls -t "$SCRIPT_DIR/.tetrom_carriage" | grep manifest | head -1)"
+        if [[ -f "$manifest" ]]; then
+            echo "$manifest"
+        fi
+    else
+        echo "❌ carriage.3src non disponible" >&2
+        return 1
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    INTÉGRATION SLABCAT POUR ANALYSE                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Interface avec slabcat.3src pour extraction intelligente
+slabcat_extract() {
+    local pattern="$1"
+    shift
+    local paths=("$@")
+    
+    if [[ -x "$SCRIPT_DIR/slabcat.3src" ]]; then
+        "$SCRIPT_DIR/slabcat.3src" "$pattern" --path "${paths[@]}" \
+            --pattern "*.3src" --pattern "*.sh" \
+            --exclude-dir ".git" \
+            --strings "# === TETROM: " \
+            --export -
+    else
+        echo "❌ slabcat.3src non disponible" >&2
+        return 1
+    fi
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    SYSTÈME DE DÉTECTION DYNAMIQUE                         ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Détection contextuelle améliorée
+detect_tetrom_context() {
+    local bitcode="00000000"
+    local bit_position=0
+    
+    # Test chaque condition et active le bit correspondant
+    [[ "${BASH_SOURCE[0]}" != "${0}" ]] && bitcode=$(set_bit "$bitcode" 0)
+    [[ -f /.dockerenv || -f /var/www/*/chroot.marker ]] && bitcode=$(set_bit "$bitcode" 1)
+    [[ -f "$PWD/.tetrom_initialized" ]] && bitcode=$(set_bit "$bitcode" 2)
+    [[ -f "$PWD/.tetrom_state" ]] && bitcode=$(set_bit "$bitcode" 3)
+    [[ -n "$TETROM_CHROOT" ]] && bitcode=$(set_bit "$bitcode" 4)
+    [[ -n "$TETROM_INTERNAL" ]] && bitcode=$(set_bit "$bitcode" 5)
+    [[ -n "$TETROM_REINIT" ]] && bitcode=$(set_bit "$bitcode" 6)
+    [[ -n "$TETROM_POST" ]] && bitcode=$(set_bit "$bitcode" 7)
+    
+    echo "$bitcode"
+}
+
+set_bit() {
+    local bitstring="$1"
+    local position="$2"
+    local arr=(${bitstring//?/ })
+    arr[$position]=1
+    echo "${arr[@]}" | tr -d ' '
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                 EXTRACTION ET ANALYSE DES FONCTIONS                       ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Extraction intelligente des fonctions avec gestion des modes
+extract_functions_intelligent() {
+    local mode="${1:-merge}"  # merge, converge, diverge
+    local source_files=("${@:2}")
+    
+    # Si aucun fichier spécifié, utiliser owns.3src et cleqc.sh
+    if [[ ${#source_files[@]} -eq 0 ]]; then
+        source_files=("owns.3src" "cleqc.sh")
+    fi
+    
+    echo "🔍 Analyse des fonctions en mode: $mode"
+    
+    # Créer les structures de données
+    declare -A functions_by_file
+    declare -A function_signatures
+    declare -A function_bodies
+    
+    # Analyser chaque fichier avec carriage
+    for file in "${source_files[@]}"; do
+        if [[ -f "$file" ]]; then
+            echo "📋 Analyse de $file..."
+            
+            # Utiliser carriage pour une analyse précise
+            local carriage_result=$(carriage_analyze "$file")
+            
+            # Extraire les fonctions avec slabcat
+            local functions=$(slabcat_extract '[a-zA-Z_][a-zA-Z0-9_]*\(\)' "$file" | \
+                grep -E '^[a-zA-Z_][a-zA-Z0-9_]*\(\)' | \
+                sed 's/()//' | sort -u)
+            
+            for func in $functions; do
+                functions_by_file["$file:$func"]=1
+                
+                # Extraire le corps de la fonction
+                local body=$(extract_function_body "$func" "$file")
+                function_bodies["$func:$file"]="$body"
+                
+                # Calculer la signature
+                local sig=$(echo "$body" | sha256sum | cut -d' ' -f1)
+                function_signatures["$func:$file"]="$sig"
+            done
+        fi
+    done
+    
+    # Appliquer la logique selon le mode
+    case "$mode" in
+        "converge")
+            extract_converged_functions "${!functions_by_file[@]}"
+            ;;
+        "diverge")
+            extract_diverged_functions "${!functions_by_file[@]}"
+            ;;
+        "merge"|*)
+            extract_merged_functions "${!functions_by_file[@]}"
+            ;;
+    esac
+}
+
+# Extraire uniquement les fonctions présentes dans tous les fichiers
+extract_converged_functions() {
+    local all_funcs=("$@")
+    declare -A func_count
+    declare -A func_files
+    
+    # Compter les occurrences
+    for entry in "${all_funcs[@]}"; do
+        local file="${entry%:*}"
+        local func="${entry#*:}"
+        ((func_count["$func"]++))
+        func_files["$func"]+="$file "
+    done
+    
+    # Ne garder que celles présentes partout
+    for func in "${!func_count[@]}"; do
+        if [[ ${func_count["$func"]} -eq ${#source_files[@]} ]]; then
+            echo "✅ Fonction convergente: $func"
+            generate_unified_function "$func" "converge"
+        fi
+    done
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    GÉNÉRATION DE CONFIGURATION PYRAMIDALE                 ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Génération dynamique des ensembles pyramidaux
+generate_pyramid_sets() {
+    local num_functions="$1"
+    shift
+    local functions=("$@")
+    
+    echo "🔺 Génération de la pyramide pour ${num_functions} fonctions"
+    
+    # Calculer les facteurs optimaux
+    local factors=($(factor_number "$num_functions"))
+    
+    declare -A pyramid_sets
+    
+    # Générer les 8 niveaux de la pyramide
+    for level in {1..8}; do
+        local num_sets=$level
+        local functions_per_set=$((num_functions / num_sets))
+        local remainder=$((num_functions % num_sets))
+        
+        echo "  Niveau $level: $num_sets ensembles"
+        
+        local start=0
+        for set in $(seq 1 "$num_sets"); do
+            local set_size=$functions_per_set
+            [[ $set -le $remainder ]] && ((set_size++))
+            
+            local set_name="set${level}_${set}"
+            pyramid_sets["$set_name"]="${functions[@]:$start:$set_size}"
+            
+            echo "    $set_name: ${set_size} fonctions"
+            start=$((start + set_size))
+        done
+    done
+    
+    # Sauvegarder la configuration
+    save_pyramid_config pyramid_sets
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    MENU DYNAMIQUE KMENU INTÉGRÉ                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Menu dynamique utilisant les principes de kmenu.3src
+tetrom_menu() {
+    local title="${1:-Sélection de Fonctions TETROM}"
+    local mode="${2:-kdialog}"
+    
+    echo "🎨 Construction du menu dynamique..."
+    
+    # Collecter toutes les fonctions disponibles
+    local -a available_functions=()
+    local -a function_sources=()
+    
+    # Scanner les répertoires
+    for dir in fonctions codes programs instances; do
+        if [[ -d "$dir" ]]; then
+            while IFS= read -r file; do
+                local func_name="${file##*/}"
+                func_name="${func_name%.3src}"
+                func_name="${func_name%.sh}"
+                available_functions+=("$func_name")
+                function_sources+=("$dir/$file")
+            done < <(find "$dir" -type f \( -name "*.3src" -o -name "*.sh" \) 2>/dev/null)
+        fi
+    done
+    
+    # Créer le menu selon le mode disponible
+    if command -v kdialog >/dev/null 2>&1 && [[ -n "$DISPLAY" ]]; then
+        menu_kdialog "${available_functions[@]}"
+    elif command -v dialog >/dev/null 2>&1; then
+        menu_dialog "${available_functions[@]}"
+    else
+        menu_text "${available_functions[@]}"
+    fi
+}
+
+# Menu avec kdialog
+menu_kdialog() {
+    local functions=("$@")
+    local -a options=()
+    
+    for i in "${!functions[@]}"; do
+        options+=("$i" "${functions[$i]}" "off")
+    done
+    
+    local selected=$(kdialog --checklist "$title" "${options[@]}")
+    echo "$selected"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    SYSTÈME DE TRANSFORMATION ADAPTATIF                    ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Transformation adaptative selon le mode TETROM
+transform_adaptive() {
+    local source_file="$1"
+    local target_mode="$2"
+    local surjective="${3:-transform}"
+    local bijective="${4:-stabilize}"
+    
+    echo "🔄 Transformation adaptative: $source_file"
+    echo "   Mode: $target_mode | Surjectif: $surjective | Bijectif: $bijective"
+    
+    # Analyser le fichier avec carriage
+    local metrics=$(carriage_analyze "$source_file" "precise")
+    
+    # Créer un répertoire temporaire pour les transformations
+    local work_dir="$SCRIPT_DIR/.tetrom_transform"
+    mkdir -p "$work_dir"
+    
+    # Appliquer la transformation surjective
+    case "$surjective" in
+        "transform")
+            transform_surjective_transform "$source_file" "$work_dir"
+            ;;
+        "replicate")
+            transform_surjective_replicate "$source_file" "$work_dir"
+            ;;
+        "propagate")
+            transform_surjective_propagate "$source_file" "$work_dir"
+            ;;
+        "intussuscept")
+            transform_surjective_intussuscept "$source_file" "$work_dir"
+            ;;
+    esac
+    
+    # Appliquer la transformation bijective
+    case "$bijective" in
+        "intussuscept")
+            transform_bijective_intussuscept "$work_dir"
+            ;;
+        "stabilize")
+            transform_bijective_stabilize "$work_dir"
+            ;;
+        "externalize")
+            transform_bijective_externalize "$work_dir"
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    ORCHESTRATION PRINCIPALE TETROM                        ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+tetrom_main() {
+    local command="${1:-help}"
+    shift
+    
+    # Détecter le contexte TETROM
+    TETROM_STATE=$(detect_tetrom_context)
+    TETROM_MODE="${TETROM_MODES[$TETROM_STATE]}"
+    
+    echo "╔═══════════════════════════════════════════════════════════════╗"
+    echo "║             TETROM UNIFIED ARCHITECTURE v1.0                  ║"
+    echo "╠═══════════════════════════════════════════════════════════════╣"
+    echo "║ État: $TETROM_STATE | Mode: ${TETROM_MODE:-undefined}        ║"
+    echo "╚═══════════════════════════════════════════════════════════════╝"
+    
+    case "$command" in
+        "analyze")
+            # Analyse complète avec tous les outils
+            tetrom_analyze "$@"
+            ;;
+            
+        "extract")
+            # Extraction des fonctions avec modes
+            local mode="${1:-merge}"
+            shift
+            extract_functions_intelligent "$mode" "$@"
+            ;;
+            
+        "configure")
+            # Configuration d'un script
+            tetrom_configure "$@"
+            ;;
+            
+        "pyramid")
+            # Génération de la pyramide
+            tetrom_pyramid "$@"
+            ;;
+            
+        "menu")
+            # Menu interactif
+            tetrom_menu "$@"
+            ;;
+            
+        "transform")
+            # Transformation adaptative
+            transform_adaptive "$@"
+            ;;
+            
+        "bootstrap")
+            # Bootstrap un environnement
+            tetrom_bootstrap "$@"
+            ;;
+            
+        "macro")
+            # Utilisation des macros si disponibles
+            if [[ "$STDSH_AVAILABLE" == "true" ]]; then
+                tetrom_macro "$@"
+            else
+                echo "❌ Système de macros non disponible"
+            fi
+            ;;
+            
+        "help"|*)
+            tetrom_help
+            ;;
+    esac
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    ANALYSE COMPLÈTE AVEC TOUS LES OUTILS                  ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+tetrom_analyze() {
+    local target="${1:-.}"
+    
+    echo "🔬 Analyse TETROM complète de: $target"
+    
+    # 1. Analyse avec carriage
+    echo -e "\n📊 Analyse de comptabilité (carriage):"
+    if [[ -f "$target" ]]; then
+        carriage_analyze "$target" "precise"
+    else
+        # Analyser tous les fichiers du répertoire
+        for file in "$target"/*.3src "$target"/*.sh; do
+            [[ -f "$file" ]] && carriage_analyze "$file" "fast"
+        done
+    fi
+    
+    # 2. Extraction avec slabcat
+    echo -e "\n🔍 Extraction intelligente (slabcat):"
+    slabcat_extract "*" "$target"
+    
+    # 3. Analyse des dépendances
+    echo -e "\n🔗 Analyse des dépendances:"
+    analyze_dependencies "$target"
+    
+    # 4. Génération du graphe de dépendances
+    echo -e "\n📈 Graphe de dépendances:"
+    generate_dependency_graph "$target"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    UTILISATION DES MACROS STD.SH                          ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Si le système de macros est disponible, créer des macros TETROM
+if [[ "$STDSH_AVAILABLE" == "true" ]]; then
+    
+    # Macro pour analyse rapide
+    tetrom_analyze_macro() {
+        @args file
+        @require "Le fichier $file doit exister" test -f "$file"
+        
+        echo "carriage_analyze '$file' 'precise'"
+        echo "slabcat_extract '[a-zA-Z_][a-zA-Z0-9_]*\(\)' '$file'"
+    }
+    macroify tetrom_analyze_macro
+    
+    # Macro pour transformation
+    tetrom_transform_macro() {
+        @args source mode
+        echo "transform_adaptive '$source' '$mode' 'transform' 'stabilize'"
+    }
+    macroify tetrom_transform_macro
+fi
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    CONFIGURATION D'UN SCRIPT                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+tetrom_configure() {
+    local script="$1"
+    local mode="${2:-auto}"
+    local context="${3:-$(basename "$script")}"
+    
+    echo "⚙️ Configuration TETROM pour: $script"
+    
+    # Créer une sauvegarde
+    cp "$script" "${script}.tetrom-backup-$(date +%s)"
+    
+    # Analyser le script
+    local analysis=$(carriage_analyze "$script")
+    
+    # Extraire les fonctions
+    local functions=$(slabcat_extract '[a-zA-Z_][a-zA-Z0-9_]*\(\)' "$script" | \
+        grep -E '^[a-zA-Z_][a-zA-Z0-9_]*\(\)' | sed 's/()//')
+    
+    # Déterminer la configuration optimale
+    local num_funcs=$(echo "$functions" | wc -w)
+    echo "📊 Nombre de fonctions détectées: $num_funcs"
+    
+    # Générer la pyramide pour ces fonctions
+    generate_pyramid_sets "$num_funcs" $functions
+    
+    # Injecter la configuration dans le script
+    inject_tetrom_config "$script" "$mode" "$context"
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    DÉMONSTRATION ET EXEMPLES                              ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+tetrom_demo() {
+    echo "🎭 Démonstration TETROM"
+    echo "====================="
+    
+    # Créer des fichiers de test
+    create_test_files
+    
+    # 1. Analyse
+    echo -e "\n1️⃣ Analyse des fichiers de test:"
+    tetrom_main analyze test_script.3src
+    
+    # 2. Extraction en mode converge
+    echo -e "\n2️⃣ Extraction des fonctions convergentes:"
+    tetrom_main extract converge test_script.3src test_script2.3src
+    
+    # 3. Configuration
+    echo -e "\n3️⃣ Configuration du script:"
+    tetrom_main configure test_script.3src auto test
+    
+    # 4. Menu interactif
+    echo -e "\n4️⃣ Menu interactif:"
+    tetrom_main menu "Sélection Demo"
+    
+    # 5. Transformation
+    echo -e "\n5️⃣ Transformation adaptative:"
+    tetrom_main transform test_script.3src "internal:normal:prime" replicate stabilize
+}
+
+# Créer des fichiers de test pour la démo
+create_test_files() {
+    cat > test_script.3src << 'EOF'
+#!/bin/bash
+# Test script 1
+
+journal() {
+    echo "[$(date)] $*"
+}
+
+processus() {
+    journal "Processus lancé"
+}
+
+menu() {
+    echo "Menu principal"
+}
+EOF
+
+    cat > test_script2.3src << 'EOF'
+#!/bin/bash
+# Test script 2
+
+journal() {
+    echo "[$(date)] $*" >> log.txt
+}
+
+processus() {
+    journal "Processus démarré"
+}
+
+work() {
+    echo "Travail en cours"
+}
+EOF
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    AIDE ET DOCUMENTATION                                  ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+tetrom_help() {
+    cat << 'HELP'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                    TETROM UNIFIED ARCHITECTURE                            ║
+╠═══════════════════════════════════════════════════════════════════════════╣
+║ Architecture de configuration atomique avec 8 modes × 4 surjectifs ×      ║
+║ 3 bijectifs, intégrant pyramid_config, adaptive_bootstrap, carriage,     ║
+║ slabcat, kmenu et le système de macros std.sh                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+USAGE:
+    ./tetrom_unified.3src <commande> [options]
+
+COMMANDES:
+    analyze <cible>         Analyse complète avec tous les outils
+    extract <mode> [files]  Extraction de fonctions (merge|converge|diverge)  
+    configure <script>      Configuration automatique d'un script
+    pyramid [options]       Génération de configuration pyramidale
+    menu [titre]           Menu interactif de sélection
+    transform <src> <mode>  Transformation adaptative
+    bootstrap <env>         Bootstrap d'un environnement
+    macro <cmd>            Utilisation des macros (si disponible)
+    demo                   Démonstration complète
+    help                   Afficher cette aide
+
+MODES D'EXTRACTION:
+    merge      Toutes les fonctions (défaut)
+    converge   Fonctions présentes dans tous les fichiers
+    diverge    Fonctions présentes dans un seul fichier
+
+MODES SURJECTIFS (plusieurs→un):
+    transform    Transformation multiple vers unique
+    replicate    Réplication avec convergence
+    propagate    Propagation multi-source
+    intussuscept Intussusception récursive
+
+MODES BIJECTIFS (un→un):
+    intussuscept Intussusception bijective stricte
+    stabilize    Stabilisation avec correspondance unique
+    externalize  Externalisation bijective
+
+EXEMPLES:
+    # Analyser un répertoire complet
+    ./tetrom_unified.3src analyze ./mon_projet
+
+    # Extraire les fonctions communes
+    ./tetrom_unified.3src extract converge owns.3src cleqc.sh
+
+    # Configurer un script automatiquement
+    ./tetrom_unified.3src configure mon_script.sh
+
+    # Lancer la démonstration
+    ./tetrom_unified.3src demo
+
+INTÉGRATION:
+    Le système utilise:
+    - carriage.3src pour la comptabilité exacte des octets
+    - slabcat.3src pour l'extraction intelligente
+    - kmenu.3src pour les menus dynamiques
+    - std.sh pour le système de macros avancé
+    - pyramid_config.3src pour la configuration pyramidale
+    - adaptive_bootstrap.3src pour le chargement adaptatif
+
+HELP
+}
+
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║                    POINT D'ENTRÉE PRINCIPAL                               ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Protection contre la récursion
+[[ "${TETROM_DEPTH:-0}" -gt 5 ]] && {
+    echo "❌ Profondeur TETROM excessive"
+    exit 1
+}
+export TETROM_DEPTH=$((${TETROM_DEPTH:-0} + 1))
+
+# Exécution principale
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    tetrom_main "$@"
+fi
+
+# Nettoyage
+export TETROM_DEPTH=$((TETROM_DEPTH - 1))

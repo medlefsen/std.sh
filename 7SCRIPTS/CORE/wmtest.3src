@@ -1,0 +1,100 @@
+#!/bin/bash
+
+# Test rapide pour vérifier que WMATRIX fonctionne
+
+echo "🧪 TEST RAPIDE WMATRIX"
+echo ""
+
+# Vérification des fichiers
+echo "📁 Vérification des fichiers..."
+files=("wmatrix.3src" "wmatrix.2rl" "wmatrix.1a" "wmcheck.3src")
+missing_files=()
+
+for file in "${files[@]}"; do
+    if [[ -f "$file" ]]; then
+        echo "   ✅ $file"
+    else
+        echo "   ❌ $file (manquant)"
+        missing_files+=("$file")
+    fi
+done
+
+if [[ ${#missing_files[@]} -gt 0 ]]; then
+    echo ""
+    echo "❌ Fichiers manquants détectés. Test interrompu."
+    exit 1
+fi
+
+# Test de syntaxe rapide
+echo ""
+echo "📝 Test de syntaxe..."
+if ./wmcheck.3src --check >/dev/null 2>&1; then
+    echo "   ✅ Syntaxe correcte"
+else
+    echo "   ❌ Erreurs de syntaxe détectées"
+    echo "      Lancez: ./wmcheck.3src --check pour plus de détails"
+    exit 1
+fi
+
+# Test de chargement
+echo ""
+echo "🔄 Test de chargement wmatrix.3src..."
+if (source wmatrix.3src >/dev/null 2>&1); then
+    echo "   ✅ Chargement réussi"
+else
+    echo "   ❌ Erreur de chargement"
+    exit 1
+fi
+
+# Test de fonctions
+echo ""
+echo "🎯 Test des fonctions principales..."
+(
+    source wmatrix.3src >/dev/null 2>&1
+    
+    functions=("wmatrix_start" "wmatrix_stop" "wmatrix_status" "wmatrix_help")
+    for func in "${functions[@]}"; do
+        if declare -F "$func" >/dev/null; then
+            echo "   ✅ $func disponible"
+        else
+            echo "   ❌ $func manquante"
+            exit 1
+        fi
+    done
+)
+
+# Test du lanceur
+echo ""
+echo "🚀 Test du lanceur wmatrix.2rl..."
+if ./wmatrix.2rl --help >/dev/null 2>&1; then
+    echo "   ✅ Lanceur fonctionnel"
+else
+    echo "   ❌ Problème avec le lanceur"
+    exit 1
+fi
+
+# Test de l'outil de gestion
+echo ""
+echo "🛠️  Test de wmcheck.3src..."
+if ./wmcheck.3src --status >/dev/null 2>&1; then
+    echo "   ✅ Outil de gestion fonctionnel"
+else
+    echo "   ❌ Problème avec l'outil de gestion"
+    exit 1
+fi
+
+echo ""
+echo "✅ TOUS LES TESTS RÉUSSIS !"
+echo ""
+echo "🎉 WMATRIX est prêt à l'utilisation !"
+echo ""
+echo "🚀 Commandes disponibles:"
+echo "   source wmatrix.3src                    # Charge le système"
+echo "   ./wmatrix.2rl 'votre_code'            # Lance directement"
+echo "   ./wmatrix.1a                          # Démonstration multi-console"
+echo "   ./wmcheck.3src --help                 # Gestion des processus"
+echo ""
+echo "📖 Exemples:"
+echo "   ./wmatrix.2rl 'function test() { return true; }' 5 2 10"
+echo "   ./wmcheck.3src --protocol             # Vérifier le protocole"
+echo "   ./wmcheck.3src --stop                 # Arrêt sécurisé"

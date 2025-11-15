@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+# bristlecone_health.3src - Bristlecone Forest Health Validation
+# Version: 1.0.0 - Comprehensive health check for all forests
+# NxMOT: N=3 (Bash generator)
+#
+# Human|||Machine
+# ═══════════════════════════════════════════════════════════════════════════
+# Human: Health validation tool checking symlink integrity, file accessibility,
+#        and forest consistency across all NxMOT layers
+# |||
+# Machine: {
+#   "tool": "bristlecone_health.3src",
+#   "nxmot": 3,
+#   "checks": ["symlinks", "targets", "permissions", "consistency"],
+#   "forests": 8,
+#   "output": ["summary", "detailed", "json"]
+# }
+
+set -euo pipefail
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Configuration
+# ═══════════════════════════════════════════════════════════════════════════
+
+readonly BRISTLECONE_ROOT="/home/cam/4liod/bristlecone"
+readonly VERSION="1.0.0"
+
+# Expected forest configuration
+readonly -A EXPECTED_FORESTS=(
+    [cam]="3src:633"
+    [pine]="4liod:93"
+    [answer]="6answer:1"
+    [symlate]="7symlate:1"
+    [template]="8template:1"
+    [manifest]="9manifest:1"
+    [interface]="10interface:1"
+    [ultrathink]="11ultrathink:1"
+)
+
+# Colors for output
+readonly RED='\033[0;31m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[1;33m'
+readonly NC='\033[0m' # No Color
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Display Functions
+# ═══════════════════════════════════════════════════════════════════════════
+
+show_header() {
+    cat << 'EOF'
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  Bristlecone Forest Health Check                                         ║
+║  Symlink Integrity & Forest Validation Tool                              ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+EOF
+    echo ""
+}
+
+show_help() {
+    cat << 'EOF'
+Usage: bristlecone_health.3src [OPTIONS]
+
+Comprehensive health check for Bristlecone forests
+
+OPTIONS:
+  -h, --help        Show this help message
+  -v, --version     Show version information
+  -d, --detailed    Detailed output (show all issues)
+  -q, --quiet       Quiet mode (errors only)
+  -f, --forest      Check specific forest
+  --fix             Attempt to fix broken symlinks (interactive)
+  --report FILE     Generate report to file
+
+CHECKS PERFORMED:
+  1. Forest directory existence
+  2. Symlink integrity (broken links)
+  3. Target file accessibility
+  4. File count consistency
+  5. Extension matching
+  6. Permissions
+
+EXAMPLES:
+  bristlecone_health.3src              # Full health check
+  bristlecone_health.3src -d           # Detailed report
+  bristlecone_health.3src -f cam       # Check cam forest only
+  bristlecone_health.3src --report health.md
+
+EOF
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Health Check Functions
+# ═══════════════════════════════════════════════════════════════════════════
+
+check_forest_exists() {
+    local forest="$1"
+    local forest_dir="$BRISTLECONE_ROOT/$forest"
+
+    if [[ -d "$forest_dir" ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+check_symlinks() {
+    local forest="$1"
+    local forest_dir="$BRISTLECONE_ROOT/$forest"
+
+    local total=0
+    local broken=0
+    local valid=0
+
+    while IFS= read -r symlink; do
+        ((total++))
+        if [[ -e "$symlink" ]]; then
+            ((valid++))
+        else
+            ((broken++))
+            [[ "${DETAILED:-0}" == "1" ]] && echo "    ⚠️  Broken: $(basename "$symlink")"
+        fi
+    done < <(find "$forest_dir" -type l 2>/dev/null)
+
+    echo "$total:$valid:$broken"
+}
+
+check_extension_consistency() {
+    local forest="$1"
+    local expected_ext="$2"
+    local forest_dir="$BRISTLECONE_ROOT/$forest"
+
+    local inconsistent=0
+
+    while IFS= read -r file; do
+        local basename
+        basename=$(basename "$file")
+        if [[ ! "$basename" =~ \.$expected_ext$ ]]; then
+            ((inconsistent++))
+            [[ "${DETAILED:-0}" == "1" ]] && echo "    ⚠️  Wrong ext: $basename (expected .$expected_ext)"
+        fi
+    done < <(find "$forest_dir" -type l 2>/dev/null)
+
+    echo "$inconsistent"
+}
+
+check_count_consistency() {
+    local forest="$1"
+    local expected_count="$2"
+    local forest_dir="$BRISTLECONE_ROOT/$forest"
+
+    local actual_count
+    actual_count=$(find "$forest_dir" -type l 2>/dev/null | wc -l)
+
+    if (( actual_count == expected_count )); then
+        echo "OK:$actual_count"
+    elif (( actual_count > expected_count )); then
+        echo "MORE:$actual_count:$expected_count"
+    else
+        echo "LESS:$actual_count:$expected_count"
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Report Generation
+# ═══════════════════════════════════════════════════════════════════════════
+
+generate_health_report() {
+    local detailed="${1:-0}"
+
+    show_header
+
+    local overall_status="HEALTHY"
+    local total_files=0
+    local total_broken=0
+
+    echo "╔═══════════════════════════════════════════════════════════════════════════╗"
+    echo "║  Forest-by-Forest Analysis                                               ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════╝"
+    echo ""
+
+    for forest in cam pine answer symlate template manifest interface ultrathink; do
+        local config="${EXPECTED_FORESTS[$forest]}"
+        IFS=: read -r ext expected_count <<< "$config"
+
+        echo "┌─ Forest: $forest/ (.$ext)"
+
+        # Check 1: Directory exists
+        if ! check_forest_exists "$forest"; then
+            echo "│  ❌ Directory missing"
+            overall_status="CRITICAL"
+            echo "└─"
+            echo ""
+            continue
+        fi
+
+        # Check 2: Symlink integrity
+        local symlink_result
+        symlink_result=$(check_symlinks "$forest")
+        IFS=: read -r total valid broken <<< "$symlink_result"
+
+        echo "│  Files: $total total, $valid valid, $broken broken"
+
+        if (( broken > 0 )); then
+            echo "│  ⚠️  WARNING: $broken broken symlinks"
+            overall_status="WARNING"
+            ((total_broken += broken))
+        else
+            echo "│  ✅ All symlinks valid"
+        fi
+
+        # Check 3: Count consistency
+        local count_result
+        count_result=$(check_count_consistency "$forest" "$expected_count")
+        IFS=: read -r status actual expected <<< "$count_result"
+
+        case "$status" in
+            OK)
+                echo "│  ✅ Count matches expected ($actual)"
+                ;;
+            MORE)
+                echo "│  ℹ️  More than expected: $actual (expected $expected)"
+                ;;
+            LESS)
+                echo "│  ⚠️  Fewer than expected: $actual (expected $expected)"
+                overall_status="WARNING"
+                ;;
+        esac
+
+        # Check 4: Extension consistency
+        local ext_issues
+        ext_issues=$(check_extension_consistency "$forest" "$ext")
+
+        if (( ext_issues > 0 )); then
+            echo "│  ⚠️  Extension issues: $ext_issues files"
+            overall_status="WARNING"
+        else
+            echo "│  ✅ Extensions consistent"
+        fi
+
+        echo "└─"
+        echo ""
+
+        ((total_files += total))
+    done
+
+    # Overall summary
+    echo "╔═══════════════════════════════════════════════════════════════════════════╗"
+    echo "║  Overall Health Summary                                                   ║"
+    echo "╚═══════════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    echo "  Total files: $total_files across 8 forests"
+    echo "  Broken symlinks: $total_broken"
+    echo ""
+
+    case "$overall_status" in
+        HEALTHY)
+            echo -e "  ${GREEN}✅ STATUS: HEALTHY${NC}"
+            echo "  All forests operational, no issues detected"
+            ;;
+        WARNING)
+            echo -e "  ${YELLOW}⚠️  STATUS: WARNING${NC}"
+            echo "  Minor issues detected, forest functional"
+            ;;
+        CRITICAL)
+            echo -e "  ${RED}❌ STATUS: CRITICAL${NC}"
+            echo "  Serious issues detected, manual intervention required"
+            ;;
+    esac
+
+    echo ""
+
+    # Return exit code based on status
+    case "$overall_status" in
+        HEALTHY) return 0 ;;
+        WARNING) return 1 ;;
+        CRITICAL) return 2 ;;
+    esac
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Main Execution
+# ═══════════════════════════════════════════════════════════════════════════
+
+main() {
+    local detailed=0
+    local quiet=0
+    local target_forest=""
+    local report_file=""
+
+    # Parse arguments
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -h|--help)
+                show_help
+                exit 0
+                ;;
+            -v|--version)
+                echo "bristlecone_health.3src version $VERSION"
+                exit 0
+                ;;
+            -d|--detailed)
+                detailed=1
+                export DETAILED=1
+                shift
+                ;;
+            -q|--quiet)
+                quiet=1
+                shift
+                ;;
+            -f|--forest)
+                target_forest="$2"
+                shift 2
+                ;;
+            --report)
+                report_file="$2"
+                shift 2
+                ;;
+            --fix)
+                echo "Fix mode not yet implemented"
+                exit 1
+                ;;
+            *)
+                echo "Error: Unknown option $1"
+                exit 1
+                ;;
+        esac
+    done
+
+    # Check bristlecone root exists
+    if [[ ! -d "$BRISTLECONE_ROOT" ]]; then
+        echo "❌ Error: Bristlecone root not found: $BRISTLECONE_ROOT"
+        exit 2
+    fi
+
+    # Generate report
+    if [[ -n "$report_file" ]]; then
+        generate_health_report "$detailed" > "$report_file"
+        echo "Report saved to: $report_file"
+    else
+        generate_health_report "$detailed"
+    fi
+}
+
+main "$@"

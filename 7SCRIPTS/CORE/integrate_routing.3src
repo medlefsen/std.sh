@@ -1,0 +1,659 @@
+#!/bin/bash
+# integrate_routing.sh - Script d'intégration du système de routage intelligent
+# Connecte le routeur avec divert.3src, owns.3src et unknot.3src
+
+# ============================================================================
+# MODIFICATIONS POUR divert.3src
+# ============================================================================
+
+cat << 'EOF' > divert_routing_patch.sh
+# Patch pour intégrer le routage intelligent dans divert.3src
+
+# Ajouter après les déclarations de variables globales :
+
+# Source le système de routage s'il existe
+if [[ -f "mstrap_routing_system.3src" ]]; then
+    source mstrap_routing_system.3src
+    ROUTING_AVAILABLE=true
+else
+    ROUTING_AVAILABLE=false
+fi
+
+# Remplacer la fonction translate_commands par :
+
+translate_commands() {
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        echo "🔄 Using intelligent routing system"
+        
+        LOCAL_CMD=""
+        REMOTE_CMD=""
+        
+        local i=0
+        while [[ $i -lt ${#PILE[@]} ]]; do
+            local token="${PILE[$i]}"
+            local command_buffer="$token"
+            local j=$((i+1))
+            
+            # Collecter la commande complète
+            while [[ $j -lt ${#PILE[@]} ]]; do
+                local next_token="${PILE[$j]}"
+                
+                # Arrêter si on trouve un nouveau marqueur de commande
+                if [[ "$next_token" =~ ^\[.*\]$ ]]; then
+                    break
+                fi
+                
+                command_buffer+=" $next_token"
+                ((j++))
+            done
+            
+            # Analyser et router la commande
+            local analysis=$(analyze_command_structure_enhanced "$command_buffer" "divert")
+            local cmd_type=$(echo "$analysis" | jq -r '.type')
+            local confidence=$(echo "$analysis" | jq -r '.confidence')
+            
+            echo "   📊 Commande: $command_buffer"
+            echo "      Type: $cmd_type (confiance: $confidence)"
+            
+            # Router selon le type
+            case "$cmd_type" in
+                "sftp"|"batch_sftp")
+                    # Ajouter aux commandes locales (batch SFTP)
+                    LOCAL_CMD+="process_sftp_enhanced '$command_buffer' ; "
+                    ;;
+                "ssh"|"remote")
+                    # Ajouter aux commandes distantes
+                    REMOTE_CMD+="$command_buffer ; "
+                    ;;
+                "local")
+                    # Commandes locales
+                    LOCAL_CMD+="$command_buffer ; "
+                    ;;
+                *)
+                    # Par défaut, traiter comme distant
+                    REMOTE_CMD+="$command_buffer ; "
+                    ;;
+            esac
+            
+            i=$j
+        done
+    else
+        # Fallback sur l'implémentation originale
+        translate_commands_original
+    fi
+}
+
+# Améliorer fastconnect avec le routage :
+
+fastconnect_enhanced() {
+    local pass="$1"
+    local srv="$2"
+    local localfile="$3"
+    local remotefile="${4:-$localfile}"
+    
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        # Construire une commande SCP et la router
+        local scp_command="scp $localfile $srv:$remotefile"
+        
+        # Analyser pour déterminer la meilleure méthode
+        local analysis=$(analyze_command_structure_enhanced "$scp_command" "fastconnect")
+        local processor=$(echo "$analysis" | jq -r '.recommended_processor')
+        
+        # Utiliser le processeur recommandé
+        if declare -f "$processor" &>/dev/null; then
+            "$processor" "$scp_command"
+        else
+            # Fallback sur fastconnect original
+            fastconnect_original "$@"
+        fi
+    else
+        fastconnect_original "$@"
+    fi
+}
+
+# Sauvegarder et remplacer fastconnect
+if declare -f fastconnect &>/dev/null; then
+    eval "fastconnect_original() { $(declare -f fastconnect | tail -n +2) }"
+    eval "fastconnect() { fastconnect_enhanced \"\$@\"; }"
+fi
+EOF
+
+# ============================================================================
+# MODIFICATIONS POUR owns.3src
+# ============================================================================
+
+cat << 'EOF' > owns_routing_patch.sh
+# Patch pour intégrer le routage dans owns.3src
+
+# Ajouter après programming_mapping :
+
+# Améliorer detect_and_process_command avec le routeur
+detect_and_process_command() {
+    local cmd="$1"
+    shift
+    
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        # Utiliser le routeur intelligent
+        route_command "$cmd" "$@"
+    else
+        # Logique originale simplifiée
+        case "$cmd" in
+            get|put|lcd|cd|ls|chmod)
+                process_sftp_command "$cmd" "$@"
+                ;;
+            ssh*|scp*)
+                process_ssh_command "$cmd" "$@"
+                ;;
+            *)
+                process_local_command "$cmd" "$@"
+                ;;
+        esac
+    fi
+}
+
+# Ajouter des helpers pour les nouveaux processeurs :
+
+process_remote_command() {
+    local cmd="$1"
+    shift
+    
+    echo "🌐 Processing Remote: $cmd"
+    
+    # Déterminer automatiquement le meilleur protocole
+    if [[ "$cmd" =~ ^(get|put|lcd|cd|ls) ]]; then
+        process_sftp_command "$cmd" "$@"
+    else
+        process_ssh_command "$cmd" "$@"
+    fi
+}
+
+process_batch_commands() {
+    local batch="$1"
+    shift
+    
+    echo "📦 Processing Batch"
+    
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        process_batch_intelligent "$batch" "$@"
+    else
+        # Traitement simple ligne par ligne
+        while IFS= read -r line; do
+            [[ -n "$line" ]] && detect_and_process_command "$line"
+        done <<< "$batch"
+    fi
+}
+
+process_docker_command() {
+    local cmd="$1"
+    shift
+    
+    echo "🐳 Processing Docker: $cmd"
+    
+    # Vérifier si Docker est disponible localement ou à distance
+    if command -v docker &>/dev/null; then
+        eval "docker $cmd" "$@"
+    elif [[ -n "$SERVER" ]]; then
+        ssh "$SERVER" "docker $cmd" "$@"
+    else
+        echo "❌ Docker non disponible"
+        return 1
+    fi
+}
+
+process_chroot_command() {
+    local cmd="$1"
+    shift
+    
+    echo "📦 Processing Chroot: $cmd"
+    
+    # Nécessite des privilèges élevés
+    if [[ $EUID -eq 0 ]]; then
+        chroot "$cmd" "$@"
+    else
+        sudo chroot "$cmd" "$@"
+    fi
+}
+
+# Tracker les changements pour owns.3src
+owns_track_changes() {
+    local before="$1"
+    local after="$2"
+    local command="$3"
+    
+    if [[ "$before" != "$after" ]]; then
+        echo "🔄 Changement détecté après: $command"
+        
+        # Enregistrer dans owns.3src
+        local change_entry="[$(date +%s)] $command # Before: $before, After: $after"
+        echo "$change_entry" >> "${SCRIPT_NAME}.changes"
+        
+        # Si le changement est significatif, propager
+        if owns_should_propagate "$change_entry"; then
+            echo "   📡 Propagation automatique activée"
+            auto_propagate "$change_entry"
+        fi
+    fi
+}
+
+# Déterminer si un changement doit être propagé
+owns_should_propagate() {
+    local change="$1"
+    
+    # Critères de propagation
+    if [[ "$change" =~ (strand|quantum|conductor) ]]; then
+        return 0  # Propager
+    elif [[ "$change" =~ (cache|temp|log) ]]; then
+        return 1  # Ne pas propager
+    else
+        # Analyser la criticité
+        local critical_patterns="(config|system|core|bootstrap)"
+        [[ "$change" =~ $critical_patterns ]] && return 0
+        return 1
+    fi
+}
+EOF
+
+# ============================================================================
+# MODIFICATIONS POUR unknot.3src
+# ============================================================================
+
+cat << 'EOF' > unknot_routing_patch.sh
+# Patch pour améliorer unknot.3src avec le routage
+
+# Ajouter après les hooks existants :
+
+# Enrichir l'analyse unknot pour le routeur
+unknot_deep_parse_enhanced() {
+    local cmd="$1"
+    
+    # Analyse multi-niveaux unknot
+    local level1=$(handle_unicity "$cmd")
+    local level2=$(handle_multipolarity "$level1")
+    local level3=$(handle_polyvalence "$level2")
+    local level4=$(handle_fuzziness "$level3")
+    
+    # Détection de patterns spéciaux
+    local special_patterns=()
+    
+    # Pattern 1: Commandes isomériques
+    if [[ "$cmd" =~ \$[1-4] ]]; then
+        special_patterns+=("isomeric")
+    fi
+    
+    # Pattern 2: Commandes tensorielles
+    if [[ "$cmd" =~ [0-9]{4} ]] && (( ${BASH_REMATCH[0]} >= 2000 )); then
+        special_patterns+=("tensorial")
+    fi
+    
+    # Pattern 3: Commandes chirales
+    if [[ "$cmd" =~ (n-1|chirality|rotation) ]]; then
+        special_patterns+=("chiral")
+    fi
+    
+    # Pattern 4: Commandes strand
+    if [[ "$cmd" =~ strand[0-9]|propagate|quantum ]]; then
+        special_patterns+=("strand_operation")
+    fi
+    
+    # Pattern 5: Commandes 11D
+    if [[ "$cmd" =~ (orthogonal|dimension|11D) ]]; then
+        special_patterns+=("dimensional")
+    fi
+    
+    # Construire l'analyse enrichie
+    local enriched_analysis='{
+        "unknot_levels": {
+            "unicity": "'$level1'",
+            "multipolarity": "'$level2'",
+            "polyvalence": "'$level3'",
+            "fuzziness": "'$level4'"
+        },
+        "special_patterns": ['
+    
+    # Ajouter les patterns détectés
+    local first=true
+    for pattern in "${special_patterns[@]}"; do
+        [[ "$first" == "true" ]] && first=false || enriched_analysis+=','
+        enriched_analysis+='"'$pattern'"'
+    done
+    
+    enriched_analysis+='],
+        "contemplation_depth": '${#CONTEMPLATION_TREE[@]}',
+        "chirality_rotation": '$CHIRALITY_ROTATION',
+        "isomerization_ready": '$(is_ready_for_modulefile)'
+    }'
+    
+    echo "$enriched_analysis"
+}
+
+# Vérifier si prêt pour isomérisation
+is_ready_for_modulefile() {
+    local ready=true
+    
+    # Vérifier les conditions
+    [[ ${#CONTEMPLATION_TREE[@]} -lt 3 ]] && ready=false
+    [[ $PASS_COUNT -lt 1 ]] && ready=false
+    
+    [[ "$ready" == "true" ]] && echo "true" || echo "false"
+}
+
+# Hook amélioré pour le routeur
+unknot_enhance_routing() {
+    # Enrichir analyze_command_structure_enhanced avec unknot
+    local original_analyzer=$(declare -f analyze_command_structure_enhanced)
+    
+    if [[ -n "$original_analyzer" ]]; then
+        eval "analyze_command_structure_enhanced_base() { $(echo "$original_analyzer" | tail -n +2) }"
+        
+        analyze_command_structure_enhanced() {
+            local cmd="$1"
+            local context="$2"
+            
+            # Analyse de base
+            local base_analysis=$(analyze_command_structure_enhanced_base "$cmd" "$context")
+            
+            # Enrichissement unknot
+            local unknot_analysis=$(unknot_deep_parse_enhanced "$cmd")
+            
+            # Fusionner les analyses
+            local merged=$(merge_json_analyses "$base_analysis" "$unknot_analysis")
+            
+            # Ajuster la confiance selon unknot
+            local special_patterns=$(echo "$unknot_analysis" | jq -r '.special_patterns[]' 2>/dev/null)
+            if [[ -n "$special_patterns" ]]; then
+                # Boost de confiance pour patterns reconnus
+                local current_confidence=$(echo "$merged" | jq -r '.confidence')
+                local new_confidence=$(echo "$current_confidence + 0.1" | bc -l)
+                [[ $(echo "$new_confidence > 1.0" | bc -l) -eq 1 ]] && new_confidence="1.0"
+                
+                merged=$(echo "$merged" | jq ".confidence = $new_confidence")
+            fi
+            
+            echo "$merged"
+        }
+    fi
+}
+
+# Fusionner deux analyses JSON
+merge_json_analyses() {
+    local base="$1"
+    local unknot="$2"
+    
+    # Utiliser jq pour fusionner si disponible
+    if command -v jq &>/dev/null; then
+        echo "$base" | jq ". + {unknot: $unknot}"
+    else
+        # Fusion manuelle basique
+        local merged="${base%\}}"
+        merged+=', "unknot": '$unknot'}'
+        echo "$merged"
+    fi
+}
+
+# Processeur spécialisé pour commandes unknot
+process_unknot_command() {
+    local cmd="$1"
+    shift
+    
+    echo "🧬 Processing Unknot Command: $cmd"
+    
+    # Appliquer les transformations unknot
+    local transformed=$(unknot_full_transform "$cmd")
+    
+    echo "   🔄 Transformé: $transformed"
+    
+    # Router la commande transformée
+    route_command "$transformed" "$@"
+}
+
+# Transformation complète unknot
+unknot_full_transform() {
+    local input="$1"
+    
+    # Appliquer la séquence complète de transformations
+    local stage1=$(handle_unicity "$input")
+    local stage2=$(handle_multipolarity "$stage1")
+    local stage3=$(handle_polyvalence "$stage2")
+    local stage4=$(handle_fuzziness "$stage3")
+    
+    # Appliquer la transformation tensorielle si nécessaire
+    if [[ $TENSOR_LINE -gt 0 ]]; then
+        stage4=$(apply_tensor_transformation "$stage4")
+    fi
+    
+    # Isomérisation finale
+    if [[ $(is_ready_for_modulefile) == "true" ]]; then
+        stage4=$(isomerize_to_modulefile "$stage4")
+    fi
+    
+    echo "$stage4"
+}
+EOF
+
+# ============================================================================
+# SCRIPT D'INSTALLATION AUTOMATIQUE
+# ============================================================================
+
+cat << 'EOF' > install_routing.sh
+#!/bin/bash
+# install_routing.sh - Installation automatique du système de routage
+
+echo "🚀 Installation du système de routage intelligent MStrap"
+echo "======================================================="
+
+# Vérifier les prérequis
+check_prerequisites() {
+    local missing=()
+    
+    command -v jq &>/dev/null || missing+=("jq")
+    command -v bc &>/dev/null || missing+=("bc")
+    
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        echo "⚠️  Dépendances manquantes: ${missing[*]}"
+        read -p "Installer automatiquement? (o/N) " -n 1 -r
+        echo
+        if [[ $REPLY =~ ^[Oo]$ ]]; then
+            if command -v apt-get &>/dev/null; then
+                sudo apt-get update && sudo apt-get install -y "${missing[@]}"
+            elif command -v yum &>/dev/null; then
+                sudo yum install -y "${missing[@]}"
+            elif command -v brew &>/dev/null; then
+                brew install "${missing[@]}"
+            else
+                echo "❌ Gestionnaire de paquets non supporté"
+                echo "   Installer manuellement: ${missing[*]}"
+                return 1
+            fi
+        else
+            return 1
+        fi
+    fi
+    
+    return 0
+}
+
+# Sauvegarder les fichiers originaux
+backup_files() {
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_dir="backup_routing_$timestamp"
+    
+    mkdir -p "$backup_dir"
+    
+    for file in divert.3src owns.3src unknot.3src; do
+        if [[ -f "$file" ]]; then
+            cp "$file" "$backup_dir/"
+            echo "   ✅ Sauvegardé: $file"
+        fi
+    done
+    
+    echo "   📁 Sauvegardes dans: $backup_dir"
+}
+
+# Appliquer les patches
+apply_patches() {
+    # Copier le système de routage principal
+    if [[ -f "mstrap_routing_system.3src" ]]; then
+        chmod +x mstrap_routing_system.3src
+        echo "   ✅ Système de routage installé"
+    else
+        echo "   ⚠️  mstrap_routing_system.3src non trouvé"
+        return 1
+    fi
+    
+    # Appliquer les patches si les fichiers existent
+    for file in divert.3src owns.3src unknot.3src; do
+        if [[ -f "$file" ]]; then
+            local patch_file="${file%.3src}_routing_patch.sh"
+            if [[ -f "$patch_file" ]]; then
+                echo "   🔧 Application du patch pour $file"
+                
+                # Injecter le patch au début du fichier après le shebang
+                local temp_file=$(mktemp)
+                head -n 1 "$file" > "$temp_file"  # Shebang
+                echo "" >> "$temp_file"
+                echo "# === ROUTING SYSTEM INTEGRATION ===" >> "$temp_file"
+                cat "$patch_file" >> "$temp_file"
+                echo "# === END ROUTING INTEGRATION ===" >> "$temp_file"
+                echo "" >> "$temp_file"
+                tail -n +2 "$file" >> "$temp_file"  # Reste du fichier
+                
+                mv "$temp_file" "$file"
+                chmod +x "$file"
+                
+                echo "   ✅ Patch appliqué: $file"
+            fi
+        fi
+    done
+}
+
+# Créer les alias et fonctions globales
+setup_global_commands() {
+    local shell_rc=""
+    
+    # Déterminer le fichier RC approprié
+    if [[ -n "$BASH_VERSION" ]]; then
+        shell_rc="$HOME/.bashrc"
+    elif [[ -n "$ZSH_VERSION" ]]; then
+        shell_rc="$HOME/.zshrc"
+    else
+        shell_rc="$HOME/.profile"
+    fi
+    
+    # Ajouter les alias
+    cat >> "$shell_rc" << 'ALIASES'
+
+# === MStrap Routing System Aliases ===
+alias route='route_command'
+alias analyze='analyze_command_structure_enhanced'
+alias routing-status='check_routing_status'
+
+# Fonction pour vérifier le statut du routage
+check_routing_status() {
+    if [[ "$ROUTING_AVAILABLE" == "true" ]]; then
+        echo "✅ Système de routage: ACTIF"
+        echo "   Version: $(grep -m1 'version=' mstrap_routing_system.3src 2>/dev/null || echo 'unknown')"
+        echo "   Processeurs disponibles: ${!COMMAND_PROCESSORS[@]}"
+    else
+        echo "❌ Système de routage: INACTIF"
+    fi
+}
+
+# Auto-source le système de routage si présent
+if [[ -f "$PWD/mstrap_routing_system.3src" ]]; then
+    source "$PWD/mstrap_routing_system.3src"
+fi
+ALIASES
+    
+    echo "   ✅ Alias ajoutés à: $shell_rc"
+}
+
+# Tester l'installation
+test_installation() {
+    echo ""
+    echo "🧪 Test de l'installation..."
+    
+    # Source le système
+    source mstrap_routing_system.3src
+    
+    # Test 1: Analyse de commande
+    echo "   Test 1: Analyse de commande SFTP"
+    local result=$(analyze_command_structure_enhanced "get remote.file" "test")
+    local type=$(echo "$result" | jq -r '.type' 2>/dev/null || echo "error")
+    
+    if [[ "$type" == "sftp" ]]; then
+        echo "   ✅ Analyse SFTP: OK"
+    else
+        echo "   ❌ Analyse SFTP: ÉCHEC ($type)"
+    fi
+    
+    # Test 2: Vérification des processeurs
+    echo "   Test 2: Processeurs disponibles"
+    local processor_count=$(declare -F | grep -c "process_.*_")
+    
+    if [[ $processor_count -gt 5 ]]; then
+        echo "   ✅ Processeurs: $processor_count trouvés"
+    else
+        echo "   ⚠️  Processeurs: seulement $processor_count trouvés"
+    fi
+    
+    # Test 3: Intégration
+    echo "   Test 3: Intégration avec les fichiers existants"
+    local integration_ok=true
+    
+    for func in route_command analyze_command_structure_enhanced process_sftp_enhanced; do
+        if ! declare -F "$func" &>/dev/null; then
+            echo "   ❌ Fonction manquante: $func"
+            integration_ok=false
+        fi
+    done
+    
+    [[ "$integration_ok" == "true" ]] && echo "   ✅ Intégration: OK"
+}
+
+# Main
+main() {
+    echo ""
+    echo "1️⃣  Vérification des prérequis..."
+    check_prerequisites || exit 1
+    
+    echo ""
+    echo "2️⃣  Sauvegarde des fichiers originaux..."
+    backup_files
+    
+    echo ""
+    echo "3️⃣  Application des patches..."
+    apply_patches
+    
+    echo ""
+    echo "4️⃣  Configuration globale..."
+    setup_global_commands
+    
+    echo ""
+    echo "5️⃣  Tests d'installation..."
+    test_installation
+    
+    echo ""
+    echo "✅ Installation terminée!"
+    echo ""
+    echo "Pour activer le système de routage:"
+    echo "   source mstrap_routing_system.3src"
+    echo ""
+    echo "Pour utiliser le routage:"
+    echo "   route_command 'votre commande ici'"
+    echo "   # ou"
+    echo "   route 'votre commande ici'"
+}
+
+main "$@"
+EOF
+
+chmod +x install_routing.sh
+
+echo "✅ Scripts d'intégration créés:"
+echo "   - divert_routing_patch.sh"
+echo "   - owns_routing_patch.sh"
+echo "   - unknot_routing_patch.sh"
+echo "   - install_routing.sh"
+echo ""
+echo "Pour installer le système de routage:"
+echo "   ./install_routing.sh"
